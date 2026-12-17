@@ -409,6 +409,8 @@ try {
   await expect(draft).toHaveValue('');
   const started = fixture.mutations.find(call => call.method === 'OpenAssistant' && call.body.purpose === 'artifact');
   assert.match(started?.body.context, /Workspace note/);
+  assert.equal(started.body.artifactId, standaloneNote.id);
+  assert.equal(started.body.artifactVersion, 1);
   assert.equal(started?.body.collectionId, 'alpha');
   assert.equal(fixture.mutations.filter(call => call.method === 'Apply').length, sendsBefore, 'starting the selected conversation must not send a user message');
 

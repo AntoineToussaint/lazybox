@@ -295,7 +295,7 @@ func (b *Bench) startPlannedActor(ctx context.Context, s missionv2.State, id, wo
 			current = b.Config.Defaults.Permission
 		}
 		opts := accounts.Options{NoRotation: true, Model: model, Permission: work.NarrowerPermission(permission, current)}
-		e, err = b.openWithID(id, profile, "", "", opts, "", "", "", workspace, purpose, "", false)
+		e, err = b.openWithID(id, nil, profile, "", "", opts, "", "", "", workspace, purpose, "", false)
 	}
 	if err != nil {
 		return err

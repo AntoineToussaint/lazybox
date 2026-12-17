@@ -1285,6 +1285,8 @@ message OpenAssistantRequest {
   string context = 3;
   RunnerOptions options = 4;
   string collection_id = 5;
+  string artifact_id = 6;
+  uint32 artifact_version = 7;
 }
 message AccountObservation {
   string state = 1;

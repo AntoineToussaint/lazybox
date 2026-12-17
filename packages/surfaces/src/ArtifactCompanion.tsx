@@ -30,7 +30,7 @@ export function ArtifactCompanion({ collectionId, artifactId, viewState, ...page
   const [requested, setRequested] = useState('');
   const [chatKey, setChatKey] = useState(0);
   const [pending, setPending] = useState<{ text: string; explicit: boolean; files?: File[] }>();
-  const lastDiscussed = useRef<{ sessionId: string; reference: string }>(undefined);
+  const lastDiscussed = useRef<{ sessionId: string; reference: string; pin: { artifactId: string; artifactVersion: number } }>(undefined);
   const pane = useRef<HTMLElement>(null);
   const documentPane = useRef<HTMLDivElement>(null);
 
@@ -92,7 +92,7 @@ export function ArtifactCompanion({ collectionId, artifactId, viewState, ...page
     if (id !== sessionId) setChatKey(key => key + 1);
     rememberSession(id);
   };
-  const discuss = (_artifact: Artifact, reference: string, explicit: boolean, files?: File[]) => {
+  const discuss = (artifact: Artifact, version: number, reference: string, explicit: boolean, files?: File[]) => {
     let id = sessionId;
     if (id === undefined) {
       id = '';
@@ -101,7 +101,7 @@ export function ArtifactCompanion({ collectionId, artifactId, viewState, ...page
     }
     if (files?.length || chatOpen || lastDiscussed.current?.sessionId !== id || lastDiscussed.current.reference !== reference) {
       setPending(previous => previous?.text === reference && !files?.length ? previous : { text: appendToDraft(previous?.text || '', reference), files: [...previous?.files || [], ...files || []], explicit: explicit || !!previous?.explicit });
-      lastDiscussed.current = { sessionId: id, reference };
+      lastDiscussed.current = { sessionId: id, reference, pin: { artifactId: artifact.id, artifactVersion: version } };
     }
     showChat();
   };
@@ -136,7 +136,7 @@ export function ArtifactCompanion({ collectionId, artifactId, viewState, ...page
         </p>}
         {!requested && <PanelShownContext.Provider value={shown && chatOpen}>
           <ChatPanel key={chatKey} embedded collectionId={collectionId} viewState={companionStore}
-            purpose={sessionId ? undefined : 'artifact'} assistantContext={pending?.files?.length ? '' : pending?.text ?? lastDiscussed.current?.reference}
+            purpose={sessionId ? undefined : 'artifact'} artifactPin={lastDiscussed.current?.pin} assistantContext={pending?.files?.length ? '' : pending?.text ?? lastDiscussed.current?.reference}
             initialSessionId={sessionId} onSessionChange={followSession} showCommands={false}
             draftAddition={sessionId ? pending : undefined} onDraftAdded={() => setPending(undefined)}/>
         </PanelShownContext.Provider>}

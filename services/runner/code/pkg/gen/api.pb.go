@@ -5575,14 +5575,16 @@ func (*ConversationFork_AfterTurnId) isConversationFork_Boundary() {}
 func (*ConversationFork_BeforePromptCursor) isConversationFork_Boundary() {}
 
 type OpenAssistantRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProfileId     string                 `protobuf:"bytes,1,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	Purpose       string                 `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`
-	Context       string                 `protobuf:"bytes,3,opt,name=context,proto3" json:"context,omitempty"`
-	Options       *RunnerOptions         `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`
-	CollectionId  string                 `protobuf:"bytes,5,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ProfileId       string                 `protobuf:"bytes,1,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	Purpose         string                 `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`
+	Context         string                 `protobuf:"bytes,3,opt,name=context,proto3" json:"context,omitempty"`
+	Options         *RunnerOptions         `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`
+	CollectionId    string                 `protobuf:"bytes,5,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
+	ArtifactId      string                 `protobuf:"bytes,6,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
+	ArtifactVersion uint32                 `protobuf:"varint,7,opt,name=artifact_version,json=artifactVersion,proto3" json:"artifact_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *OpenAssistantRequest) Reset() {
@@ -5648,6 +5650,20 @@ func (x *OpenAssistantRequest) GetCollectionId() string {
 		return x.CollectionId
 	}
 	return ""
+}
+
+func (x *OpenAssistantRequest) GetArtifactId() string {
+	if x != nil {
+		return x.ArtifactId
+	}
+	return ""
+}
+
+func (x *OpenAssistantRequest) GetArtifactVersion() uint32 {
+	if x != nil {
+		return x.ArtifactVersion
+	}
+	return 0
 }
 
 type AccountObservation struct {
@@ -44908,14 +44924,17 @@ const file_api_proto_rawDesc = "" +
 	"\vrequest_key\x18\x05 \x01(\tR\n" +
 	"requestKeyB\n" +
 	"\n" +
-	"\bboundary\"\xc9\x01\n" +
+	"\bboundary\"\x95\x02\n" +
 	"\x14OpenAssistantRequest\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\x12\x18\n" +
 	"\apurpose\x18\x02 \x01(\tR\apurpose\x12\x18\n" +
 	"\acontext\x18\x03 \x01(\tR\acontext\x129\n" +
 	"\aoptions\x18\x04 \x01(\v2\x1f.lazybox.bench.v1.RunnerOptionsR\aoptions\x12#\n" +
-	"\rcollection_id\x18\x05 \x01(\tR\fcollectionId\"\xa7\x02\n" +
+	"\rcollection_id\x18\x05 \x01(\tR\fcollectionId\x12\x1f\n" +
+	"\vartifact_id\x18\x06 \x01(\tR\n" +
+	"artifactId\x12)\n" +
+	"\x10artifact_version\x18\a \x01(\rR\x0fartifactVersion\"\xa7\x02\n" +
 	"\x12AccountObservation\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x19\n" +

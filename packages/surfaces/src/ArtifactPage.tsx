@@ -51,7 +51,7 @@ type Props = {
   onBack?(): void;
   /** In a workspace: show a conversation (source message, Send to agent). */
   onShowSession?(target: ViewTarget): void;
-  onDiscuss?(artifact: Artifact, reference: string, explicit: boolean, files?: File[]): void;
+  onDiscuss?(artifact: Artifact, version: number, reference: string, explicit: boolean, files?: File[]): void;
   chatOpen?: boolean;
   /** The conversation the page is beside, for Send to agent. */
   conversationId?: string;
@@ -445,7 +445,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         setDiscussionVersion(shown);
         setSelected(shown);
       }
-      onDiscuss(artifact, text, !!brief || !!excerpt, files);
+      onDiscuss(artifact, shown, text, !!brief || !!excerpt, files);
       return;
     }
     if (conversationId && onShowSession) {

@@ -3,6 +3,7 @@ package transport
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
@@ -46,5 +47,59 @@ func TestCritiqueRepairsArtifactVersion(t *testing.T) {
 	done := runUntil(t, f, func(r *pb.ReviewRun) bool { return r.StopReason != "" })
 	if done.StopReason != "clean" || done.Round != 2 {
 		t.Fatal(done)
+	}
+}
+
+func TestArtifactCompanionReceivesDisplayedSource(t *testing.T) {
+	f := newReviewFixture(t)
+	doc, err := f.bench.Artifacts.Put(f.mine.Id, artifacts.Put{Title: "Report", Content: "Original finding"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &pb.OpenAssistantRequest{ProfileId: "codex-default", Purpose: agent.Artifact, CollectionId: f.mine.Id, ArtifactId: doc.ID, ArtifactVersion: 1}
+	started, err := f.service.OpenAssistant(f.owner, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.codex.Session.Open.Context, "Original finding") {
+		t.Fatal("document became privileged instructions")
+	}
+	if _, err := f.bench.Artifacts.Put(f.mine.Id, artifacts.Put{ID: doc.ID, Title: "Report", ExpectedVersion: 1, Content: "Later finding"}); err != nil {
+		t.Fatal(err)
+	}
+	op := turn(t, f.service, f.codex, started.Session.Id, "explain", nil)
+	if op.Text != "Do explain" || !strings.Contains(op.Context, "Original finding") || strings.Contains(op.Context, "Later finding") {
+		t.Fatal("first question lost the displayed revision")
+	}
+	waitTurns(t, f.service, started.Session.Id, 1)
+	if next := turn(t, f.service, f.codex, started.Session.Id, "followup", nil); strings.Contains(next.Context, "Original finding") {
+		t.Fatal("follow-up repeated the source")
+	}
+	for _, version := range []uint32{0, 3} {
+		req.ArtifactVersion = version
+		if _, err := f.service.OpenAssistant(f.owner, req); err == nil {
+			t.Fatal("accepted missing revision", version)
+		}
+	}
+	req.ArtifactVersion = 1
+	req.CollectionId = f.createWorkspace(t, "Other").Collection.Id
+	if _, err := f.service.OpenAssistant(f.owner, req); err == nil {
+		t.Fatal("accepted a document from a different workspace")
+	}
+}
+
+func TestArtifactCompanionLargeSource(t *testing.T) {
+	f := newReviewFixture(t)
+	doc, err := f.bench.Artifacts.Put(f.mine.Id, artifacts.Put{Title: "Long", Content: strings.Repeat("a", (64<<10)-1) + "界end"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := f.service.OpenAssistant(f.owner, &pb.OpenAssistantRequest{ProfileId: "codex-default", Purpose: agent.Artifact, CollectionId: f.mine.Id, ArtifactId: doc.ID, ArtifactVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := turn(t, f.service, f.codex, started.Session.Id, "explain", nil)
+	if !utf8.ValidString(op.Context) || !strings.Contains(op.Context, "truncated") || !strings.Contains(op.Context, "lazybox artifact get "+doc.ID+" --version 1") || strings.Contains(op.Context, "界end") {
+		t.Fatal("expected a labeled, bounded excerpt with a pinned read command")
 	}
 }

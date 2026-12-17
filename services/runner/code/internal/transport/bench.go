@@ -422,6 +422,16 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 		options.Workflow = p.Options.Workflow
 		options.BehaviorProfile = p.Options.BehaviorProfile
 	}
+	if p.ArtifactId != "" || p.ArtifactVersion != 0 {
+		if p.Purpose != agent.Artifact {
+			return nil, rpcError(errors.New("only artifact companions accept a document revision"))
+		}
+		e, err := s.Bench.OpenCompanion(p.ProfileId, p.CollectionId, p.ArtifactId, p.ArtifactVersion, p.Context, options, gateway)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return s.sessionResponse(ctx, e)
+	}
 	e, err := s.Bench.OpenAssistant(p.ProfileId, p.Purpose, p.Context, options, gateway, p.CollectionId)
 	if err != nil {
 		return nil, rpcError(err)
@@ -544,7 +554,11 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		// since the last one.
 		briefing = s.Bench.BriefingForMessage(e)
 		reverted = s.Bench.CodeRevertNote(e)
-		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted)
+		source, err := s.Bench.CompanionSource(e)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted + "\n\n" + source)
 	case *pb.ApplyRequest_Permission:
 		receipt, err := s.Bench.SetPermission(ctx, e, p.OperationId, o.Permission.GetMode(), o.Permission.GetExitPlanRequestId())
 		if err != nil {

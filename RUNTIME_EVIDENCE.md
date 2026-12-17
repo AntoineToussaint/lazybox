@@ -1163,3 +1163,46 @@ Southstar and asks for a handoff note.
   marked new to an area. Learning a profile from conversations
   (`LearnCloneStyle`) was exercised with a scripted assistant only, never a
   live model.
+
+## 2026-12-17 — Codex 0.177.4: how sub-agents are announced and let go
+
+Three turns of the installed `codex-cli 0.177.4` app-server over stdio, with
+the person's own Codex home and account (not a Lazybox-managed one), a
+read-only sandbox and a scratch folder: one sub-agent that reads and searches
+(twice), and eight sub-agents spawned one after another. Every JSON-RPC
+message was recorded. Checked against the bindings that binary generates
+(`codex app-server generate-ts --experimental`) and Codex's source.
+
+- **A sub-agent is announced by one item.** `item/started` and
+  `item/completed` on the spawning thread carry
+  `{"type":"subAgentActivity","kind":"started","agentThreadId":…,"agentPath":"/root/worker_1"}`.
+  No `thread/started` followed for the child and no `collabAgentToolCall`
+  with tool `spawnAgent`; the only collaboration call was `wait`, with no
+  receivers and no agent states. The item has no prompt. The adapter now
+  names the child after the last segment of `agentPath` and takes its spawner
+  from the thread the item is on.
+- **The same item with `kind: completed`** goes to the thread that started
+  the work, before or after the child's own `turn/completed` (both orders
+  were recorded). The adapter reads nothing from it.
+- **A finished child is reported `notLoaded`.** From the fourth spawn on,
+  each new sub-agent was preceded by
+  `thread/status/changed {"type":"notLoaded"}` for the oldest finished
+  child. None came in 45 seconds of waiting with one finished child. The
+  adapter still reports that as `unknown`; the activity fold no longer lets
+  `unknown` replace an ended status.
+- **Tests:** `testdata/subagents-0.177.4.jsonl` holds the lifecycle lines of
+  the first three sub-agents of the eight (thread and turn ids shortened,
+  everything else dropped). `TestRecordedSubAgentsAreNamedAndStayFinished`
+  replays them through the fixture app-server, the adapter's read loop and
+  the engine.
+- **Not verified:**
+  - 0.177.4 stays outside `codex.TestedVersions` (0.164.0 to 0.171): only
+    the items above were checked, not everything the adapter sends and reads.
+  - Whether a Codex inside the tested range sends `subAgentActivity`, or
+    sends it beside a `spawnAgent` call (the sub-agent would then be named
+    by whichever arrived last).
+  - A sub-agent spawned by a sub-agent, and the `interacted` and
+    `interrupted` kinds: none was recorded. The nested case is tested with
+    lines written in the recorded shape.
+  - A Codex started by Lazybox with its managed home, and the conversation
+    whose screen recording prompted this (its journal was not read).

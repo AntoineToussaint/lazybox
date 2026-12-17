@@ -90,6 +90,28 @@ func spawnedThread(raw json.RawMessage, root string) (agent.Event, bool) {
 	}, true
 }
 
+// spawnedAgent is the sub-agent a subAgentActivity item announces as started.
+// Codex's multi-agent v2 says who a sub-agent is nowhere else: no
+// thread/started for it and no spawn call. The item is reported on the thread
+// that spawned it, the parent, and names the child by its agent path
+// ("/root/reviewer"), whose last segment is the task name the parent chose.
+//
+// Only a start is read. The item's other kinds (interacted, interrupted,
+// completed) go to whichever thread acted and may follow the end of the
+// child's own turn, which already says how it ended.
+func spawnedAgent(raw json.RawMessage, parent, root string) (agent.Event, bool) {
+	var p struct {
+		Item struct{ Type, Kind, AgentThreadID, AgentPath string }
+	}
+	if json.Unmarshal(raw, &p) != nil || p.Item.Type != "subAgentActivity" || p.Item.Kind != "started" || p.Item.AgentThreadID == "" || p.Item.AgentThreadID == root {
+		return agent.Event{}, false
+	}
+	return agent.Event{
+		Type: "agent_status", AgentID: actorID(p.Item.AgentThreadID, root), NativeID: p.Item.AgentThreadID,
+		ParentAgentID: parent, AgentKind: "agent", Name: agent.BoundedRunes(p.Item.AgentPath[strings.LastIndex(p.Item.AgentPath, "/")+1:], 120),
+	}, true
+}
+
 // Native collaboration states, rather than tool completion, describe the child.
 // A spawn also names the child after its brief and links it to the spawning
 // call, so a client can show the sub-agent where the parent started it.

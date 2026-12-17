@@ -109,6 +109,17 @@ func fixtureAppServer() {
 			}
 			send(map[string]any{"id": m.ID, "result": map[string]any{"turn": map[string]string{"id": "turn-1"}}})
 			send(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "thread-1", "turn": map[string]string{"id": "turn-1"}}})
+			if replay := os.Getenv("FIXTURE_REPLAY"); replay != "" {
+				// The notifications a real app-server sent (testdata), then the turn's end.
+				lines, err := os.ReadFile(replay)
+				if err != nil {
+					os.Exit(4)
+				}
+				out.Write(lines)
+				out.Flush()
+				send(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "thread-1", "turn": map[string]string{"id": "turn-1", "status": "completed"}}})
+				continue
+			}
 			if os.Getenv("FIXTURE_EXIT_IN_TURN") != "" {
 				// The app-server dies mid-turn.
 				os.Exit(3)

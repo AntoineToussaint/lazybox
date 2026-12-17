@@ -19,6 +19,7 @@ interface Task {
 export interface MissionPlanDocument {
   schema: 'mission-plan.v1';
   summary: string;
+  requireMerged?: { member: string; releaseTag?: string; environment?: string }[];
   tasks: Task[];
   doneWhen: Criterion[];
   'x-default'?: Record<string, unknown>;
@@ -52,6 +53,7 @@ export function missionPlanMarkdown(plan: MissionPlanDocument) {
     plan.summary,
     '## Mission criteria',
     criteriaText(plan.doneWhen),
+    ...(plan.requireMerged || []).map(deliveryRequirement),
     '## Dependencies',
     ['```mermaid', ...graph, '```'].join('\n'),
     '## Tasks',
@@ -64,4 +66,9 @@ export function missionPlanMarkdown(plan: MissionPlanDocument) {
   }
   if (plan['x-default']) parts.push('## Policy metadata', JSON.stringify(plan['x-default'], null, 2));
   return parts.join('\n\n');
+}
+
+export function deliveryRequirement(gate: NonNullable<MissionPlanDocument['requireMerged']>[number]) {
+  return [gate.member, 'Merge into default branch', gate.releaseTag && 'Release ' + gate.releaseTag,
+    gate.environment && 'Deploy to ' + gate.environment].filter(Boolean).join(' · ');
 }

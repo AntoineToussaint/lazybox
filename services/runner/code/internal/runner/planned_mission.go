@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -202,6 +203,13 @@ func (b *Bench) preparePlanned(ctx context.Context, id string) error {
 	}
 	if st.Status == "preparing" {
 		brief := policy.CoordinatorPrompt + "\n" + fmt.Sprintf("Coordinate mission %s. Goal:\n%s\nPublish a mission-plan.v1 artifact in this workspace, then attach its pinned revision with lazybox mission pilot attach. The person approves the plan.", id, st.Goal)
+		if len(st.RequireMerged) > 0 {
+			gates, err := json.Marshal(st.RequireMerged)
+			if err != nil {
+				return err
+			}
+			brief += "\nInclude this exact top-level requireMerged array in every plan revision. The Runner verifies each merge into the default branch and any specified GitHub release tag or deployment environment against the merge commit during acceptance.\n" + string(gates)
+		}
 		if st.ResumeStatus != "" {
 			brief = fmt.Sprintf("Resume coordination of mission %s after quiescence. Read the existing plan, attempts and board before deciding on another action.", st.ID)
 		}

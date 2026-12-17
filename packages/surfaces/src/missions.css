@@ -53,3 +53,12 @@
 .factory-roadmap li::before { content: ''; position: absolute; inset-inline-start: -6px; top: .3em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .factory-roadmap small { margin-inline-start: 10px; color: var(--accent); }
 .factory-roadmap p, .factory-roadmap li div { margin: 4px 0; color: var(--text-secondary); }
+.factory-launch[open] { display: flex; flex-direction: column; max-height: 85dvh; gap: 12px; overflow: auto; }
+.factory-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.factory-choice small { display: block; color: var(--text-secondary); margin-top: 4px; }
+.factory-launch .missions-panel { flex: 1 1 auto; }
+.factory-launch pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.factory-checks { border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.factory-checks section { display: grid; gap: 8px; padding-block: 6px; }
+.factory-checks label:has(input[type=checkbox]) { display: flex; align-items: center; }
+.factory-checks input[type=checkbox] { width: auto; }

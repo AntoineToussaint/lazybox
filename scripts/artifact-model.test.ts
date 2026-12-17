@@ -286,3 +286,13 @@ test('Factory keeps proposed work separate and uses the latest attempt for each 
   assert.equal(factoryProgress({ ...approved, held: true } as never).status, 'On hold');
   assert.equal(factoryProgress({ ...approved, status: 'accepted' } as never).status, 'Delivery accepted');
 });
+
+test('project scope includes transitive prerequisites once and omits accepted and unrelated work', async () => {
+  const { newMilestone, projectScope } = await import('../packages/surfaces/src/roadmap.ts');
+  const milestones = ['accepted', 'api', 'client', 'ship', 'extra'].map(id => newMilestone(id, id));
+  milestones[0].status = 'accepted';
+  milestones[1].dependsOn = ['accepted'];
+  milestones[2].dependsOn = ['api'];
+  milestones[3].dependsOn = ['client', 'api'];
+  assert.deepEqual(projectScope({ schema: 'roadmap.v1', milestones }, ['ship']).map(m => m.id), ['api', 'client', 'ship']);
+});

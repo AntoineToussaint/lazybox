@@ -25,6 +25,7 @@ type Attempt struct {
 	Dependencies                                           map[string]string
 }
 type Pull struct {
+	DeliveryEvidence                                              string `json:",omitempty"`
 	Member, Head, Branch, Repository, URL, Checks, IssueReference string
 	Number                                                        int64
 }

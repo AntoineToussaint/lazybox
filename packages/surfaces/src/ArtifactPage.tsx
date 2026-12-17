@@ -1,3 +1,4 @@
+import { RoadmapLaunch, type RoadmapSource } from './RoadmapLaunch';
 import { missionPlanMarkdown } from './mission-plan';
 import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
@@ -151,6 +152,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const sizes = useRef<ResizeObserver | null>(null);
   const measureRef = useCallback((node: HTMLElement | null) => { sizes.current?.disconnect(); if (!node) return; sizes.current = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 860)); sizes.current.observe(node); }, []);
   const [republishing, setRepublishing] = useState(false);
+  const [launch, setLaunch] = useState<RoadmapSource>();
   const [roadmapInput, setRoadmapInput] = useState<{ version: number; markdown: string; existing?: Roadmap }>();
   const [renaming, setRenaming] = useState(false), [dialog, setDialog] = useState<'delete' | 'save' | 'issue'>();
   const [status, setStatus] = useState('');
@@ -481,6 +483,10 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           title={onDiscuss ? 'Discuss this version with the agent companion' : conversationId ? `Put a reference in the message box of “${conversationTitle || 'the conversation'}” (not sent)` : 'Copy a reference an agent can read'}>
           <Icon name={onDiscuss ? 'chat' : 'send'} size={14}/><span className={onDiscuss ? 'artifact-companion-label' : 'artifact-tool-label'}>{onDiscuss ? (chatOpen ? 'Add to companion' : 'Agent companion') : conversationId ? (excerpt ? 'Send selection' : 'Send to agent') : 'Copy reference'}</span>
         </button>
+        {roadmap && !artifact.retired && <button type="button" className="artifact-tool"
+          disabled={!roadmap.milestones.some(m => m.status !== 'accepted')}
+          onClick={() => setLaunch({ plan: roadmap, id: artifactId, version: shown, title: artifact.title, workspace: collectionId })}>
+          <Icon name="target"/>Start Factory project</button>}
         <ActionMenu label="Export" className="artifact-export-menu" summary={<><Icon name="download" size={14}/><span className="artifact-tool-label">Export</span></>}>
           <button type="button" disabled={exportContent === undefined} onClick={() => void copy(exportContent ?? '', `Copied ${formatLabel}.`)}><Icon name="copy"/><span>{Preview ? 'Copy HTML source' : 'Copy as Markdown'}</span></button>
           <button type="button" disabled={exportContent === undefined} onClick={() => download()}><Icon name="download"/><span>Download .{extension}</span></button>
@@ -648,6 +654,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       <TerminalPanel key={terminal.id} workspaceId={collectionId} collections={collection ? [collection] : []} initialTerminalId={terminal.id} initialInput={terminal.command}
         sessionId={conversationId} onShowSession={onShowSession} onClosePanel={() => setTerminal(undefined)}/>
     </section>}
+    {launch && <RoadmapLaunch source={launch} collection={collection} close={() => setLaunch(undefined)}/> }
     {roadmapInput && <RoadmapDialog source={artifact} {...roadmapInput} reviews={siblings.artifacts.filter(item => item.kind === 'report' && item.id !== artifactId && item.versions.length > 0)}
       onClose={() => setRoadmapInput(undefined)} onSaved={plan => { setRoadmapInput(undefined); say('Roadmap saved.'); if (roadmapInput.existing) { setArtifact(plan); setSelected(0); } else onRelated({ id: plan.id }, shown); }}/>}
     {dialog === 'delete' && <DeleteArtifactDialog artifact={artifact} onClose={() => setDialog(undefined)} onDeleted={() => { setDialog(undefined); onDeleted?.(); }}/>}

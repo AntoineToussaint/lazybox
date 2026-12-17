@@ -11,10 +11,11 @@ import { forgetStarts, useRepositoryStarts } from './StartFrom';
 import { RepositoryStartChooser, startFromKey } from './RepositoryStartChooser';
 import { useRepositoryCatalog } from './repository-catalog';
 import { plannedStarts } from './start-from-model';
-import type { MissionPlanDocument } from './mission-plan';
+import { deliveryRequirement, type MissionPlanDocument } from './mission-plan';
 import { CouncilSeats, MissionPolicyPicker } from './MissionPolicyPicker';
 
 type Draft = {
+  requireMerged: NonNullable<MissionPlanDocument['requireMerged']>;
   title: string;
   goal: string;
   sourceCollectionId: string;
@@ -34,6 +35,7 @@ type Draft = {
   origin?: Pick<Item, 'ref' | 'title' | 'kind' | 'url' | 'closingReference'>;
 };
 const emptyDraft: Draft = {
+  requireMerged: [],
   title: '',
   goal: '',
   sourceCollectionId: '',
@@ -104,11 +106,13 @@ export function PlannedMissions({
   collections,
   onBack,
   initialMission = '',
+  launch,
   catalog,
 }: {
   collections: Collection[];
   onBack?(): void;
   initialMission?: string;
+  launch?: { title: string; brief: string; sourceCollectionId: string; onBusy(value: boolean): void };
   catalog: ReturnType<typeof usePlannedCatalog>;
 }) {
   const { missions, refresh } = catalog;
@@ -117,17 +121,19 @@ export function PlannedMissions({
   const [selected, setSelected] = useState(initialMission);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(emptyDraft);
+  const [draft, setDraft] = useState(() => launch ? { ...emptyDraft, title: launch.title.slice(0, 128), goal: launch.title,
+    sourceCollectionId: launch.sourceCollectionId } : emptyDraft);
   const [pickIssue, setPickIssue] = useState(false);
   // The repositories and where each starts: New workspace's chooser.
   const { catalog: repositoryCatalog } = useRepositoryCatalog(api);
   const [startInfo, setStartInfo] = useRepositoryStarts(api, draft.repositories);
   const [startPicker, setStartPicker] = useState<string>();
-  const storage = 'planned-mission-create/' + runner;
+  const storage = 'planned-mission-create/' + runner + (launch ? '/roadmap' : '');
   useEffect(() => {
     if (!runner) return;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft } | null;
+      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; brief?: string } | null;
+      if (launch && saved?.brief !== launch.brief) return;
       setDraft({ ...emptyDraft, ...saved?.draft });
     } catch {
       setError('The saved project request could not be read.');
@@ -136,6 +142,7 @@ export function PlannedMissions({
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
+    launch?.onBusy(true);
     setError('');
     try {
       await fn();
@@ -144,19 +151,27 @@ export function PlannedMissions({
       setError(ConnectError.from(e).rawMessage);
     } finally {
       setBusy(false);
+      launch?.onBusy(false);
     }
   };
+  const names = Object.fromEntries((repositoryCatalog?.entries || []).map(e => [e.identity, e.name]));
+  const starts = plannedStarts(draft.repositories, names, draft.starts);
+  const memberNames = draft.sourceCollectionId
+    ? collections.find(c => c.id === draft.sourceCollectionId)?.members.flatMap(m => m.spec?.name ? [m.spec.name] : []) || []
+    : starts.map(m => m.key);
+  const goal = launch ? draft.goal + '\n\n' + launch.brief : draft.goal;
+  const tooLarge = new TextEncoder().encode(goal).length > 65536;
   const create = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string } | null;
-      const key = saved && JSON.stringify(saved.draft) === JSON.stringify(draft) ? saved.key : crypto.randomUUID();
-      sessionStorage.setItem(storage, JSON.stringify({ key, draft }));
-      const { repositories, starts, ...fields } = draft;
-      const names = Object.fromEntries((repositoryCatalog?.entries || []).map((e) => [e.identity, e.name]));
+      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string; brief?: string } | null;
+      const key = saved && saved.brief === launch?.brief && JSON.stringify(saved.draft) === JSON.stringify(draft) ? saved.key : crypto.randomUUID();
+      sessionStorage.setItem(storage, JSON.stringify({ key, draft, brief: launch?.brief }));
+      const { repositories, starts: _starts, ...fields } = draft;
       const m = await api.createPlannedMission({
         ...fields,
-        members: plannedStarts(repositories, names, starts),
+        goal,
+        members: starts,
         requestKey: key,
         spendCapMicrousd: BigInt(Math.round(Number(draft.cap) * 1000000)),
       });
@@ -188,6 +203,7 @@ export function PlannedMissions({
           <>
             <form className="mission-form" onSubmit={create}>
               <h3>Project settings</h3>
+              {launch && <details open><summary>Pinned roadmap brief</summary><pre>{launch.brief}</pre></details>}
               <label>
                 Outcome
                 <input
@@ -207,7 +223,7 @@ export function PlannedMissions({
                   value={draft.deliverable}
                   onChange={(e) =>
                     update({
-                      deliverable: e.target.value,
+                      deliverable: e.target.value, requireMerged: [],
                       ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
                     })
                   }
@@ -252,7 +268,7 @@ export function PlannedMissions({
                   <select
                     required={!draft.repositories.length}
                     value={draft.sourceCollectionId}
-                    onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {} })}
+                    onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {}, requireMerged: [] })}
                   >
                     <option value="">Choose workspace</option>
                     {collections
@@ -284,8 +300,10 @@ export function PlannedMissions({
                     selected={new Set(draft.repositories)}
                     onSelected={(value) => {
                       const repositories = [...value];
+                      const previous = new Map(starts.map(m => [m.identity, m.key]));
+                      const retained = plannedStarts(repositories, names, draft.starts).filter(m => previous.get(m.identity) === m.key);
                       update({
-                        repositories,
+                        repositories, requireMerged: draft.requireMerged.filter(g => retained.some(m => m.key === g.member)),
                         starts: Object.fromEntries(Object.entries(draft.starts).filter(([id]) => value.has(id))),
                       });
                     }}
@@ -298,6 +316,26 @@ export function PlannedMissions({
                   />
                 </fieldset>
               )}
+              {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
+                <fieldset className="factory-checks">
+                  <legend>Verify delivery on GitHub</legend>
+                  <p>Passing CI is required. Select changed repositories that must also merge. Optional release and deployment checks use the merge commit.</p>
+                  {memberNames.map(member => {
+                    const gate = draft.requireMerged.find(g => g.member === member);
+                    const others = draft.requireMerged.filter(g => g.member !== member);
+                    return <section key={member}>
+                      <label><input type="checkbox" checked={!!gate} onChange={e =>
+                        update({ requireMerged: e.target.checked ? [...others, { member }] : others })}/>
+                        Require merge for {member}</label>
+                      {gate && <>
+                        <label>Release tag for {member}<input placeholder="v1.2.3" value={gate.releaseTag || ''}
+                          onChange={e => update({ requireMerged: [...others, { ...gate, releaseTag: e.target.value }] })}/></label>
+                        <label>Deployment environment for {member}<input placeholder="production" value={gate.environment || ''}
+                          onChange={e => update({ requireMerged: [...others, { ...gate, environment: e.target.value }] })}/></label>
+                      </>}
+                    </section>;
+                  })}
+                </fieldset>}
               <label>
                 Coordinator model
                 <input
@@ -394,7 +432,8 @@ export function PlannedMissions({
                 value={draft.policyDigest}
                 onChange={(policyDigest) => update({ policyDigest })}
               />
-              <button className="primary" disabled={busy || !runner}>
+              {tooLarge && <p role="alert">The goal and roadmap exceed 64 KiB. Shorten the goal or select fewer milestones.</p>}
+              <button className="primary" disabled={busy || !runner || tooLarge}>
                 Create project
               </button>
             </form>
@@ -652,6 +691,7 @@ function PlannedDetail({
                 ))}
               </ol>
               <h4>Definition of done</h4>
+              {plan.requireMerged?.map(g => <p key={g.member}>{deliveryRequirement(g)}</p>)}
               {plan.doneWhen.map(c => <p key={c.id}>{c.text}</p>)}
             </section>
           )}
@@ -914,6 +954,7 @@ function PlannedDetail({
         })}
       {tab === 'Delivery' && (
         <>
+          {approved?.requireMerged?.map(g => <p key={g.member}>{deliveryRequirement(g)}</p>)}
           {m.candidate ? (
             <>
               <p>
@@ -949,6 +990,7 @@ function PlannedDetail({
                     'Publishing'
                   )}{' '}
                   · {p.head} · {p.checks}
+                  {p.deliveryEvidence && <strong> · {p.deliveryEvidence}</strong>}
                 </p>
               ))}
               {m.deliverable === 'pull-requests' && !m.pulls.length && m.candidate.status === 'ready' && (

@@ -25,9 +25,11 @@ const fileDeliveryBriefing = "For file delivery (e.g. copy a report to Desktop),
 
 const highlightBriefing = "Highlight consequential changes only. End the final reply with one separate line like **API added** GET /orders lists open orders. Use the most important applicable label from **API added**, **API changed**, **Breaking change**, **Migration required**, **Risk**, **Decision needed**. Name the impact. Skip routine work and hypothetical changes. Never replace an approval with a label."
 
+const followThroughBriefing = "Before stopping, check every requested outcome. Continue independent authorized work through verification. Defer optional scope changes. Pause only the steps that need a decision or permission. When nothing else can proceed, ask once using a blocking question tool if available. Do not repeat a pending question after a command finishes. Silence is not authorization."
+
 const workspaceBriefing = `## Your Lazybox workspace
 You work inside a Lazybox workspace: your working directory holds one or more repositories, each a git worktree on this workspace's branch. Read and change code there; ` + "`lazybox workspace repos`" + ` lists them with their paths.
-- When progress requires the person's decision, ask once using a blocking question tool if available, then wait for their answer. If a goal hook continues the turn while the same decision is pending, leave the action pending and work only on independent steps. Silence is not authorization.
+- ` + followThroughBriefing + `
 - When the person asks to rename this workspace, run ` + "`lazybox workspace rename \"DISPLAY NAME\"`" + `. This updates the sidebar name.
 - When the person tells you something lasting about themselves (their background, how well they know an area, what they are learning, how they want to be answered), you may propose it for their profile: ` + "`lazybox profile propose --field background|expertise|strengths|growing|communication --text \"…\" [--level new|working|expert] --quote \"their own words\"`" + `. The quote must be from a message they sent in this conversation. They add or dismiss it on a card in this conversation: you never write their profile, and a proposal is not part of it. You are not waiting on their answer.
 - ` + fileDeliveryBriefing + `

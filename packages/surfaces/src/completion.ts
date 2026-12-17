@@ -67,7 +67,11 @@ export function completion({ session, tasks, links, trackingError, delivery, run
   const person = remaining.find(s => s.person);
   const blocker = remaining.find(s => s.blocked);
   const next = remaining[0];
-  const state = (label: string, hint: string, tone = 'open') => ({label, hint, tone, steps, count: steps.length - remaining.length});
+  const canContinue = !!tasks && !unavailable && !stale && !failed && !pending &&
+    !['waiting_input','waiting_approval'].includes(session.status) && !running && !session.queuedMessages.length &&
+    !background && commands === 0 && delivery !== undefined &&
+    remaining.some(step => !step.person && !step.pending && !step.unknown && !step.blocked);
+  const state = (label: string, hint: string, tone = 'open') => ({label, hint, tone, steps, canContinue, count: steps.length - remaining.length});
   if (unavailable) return state('Unconfirmed', 'Waiting for current status');
   if (pending || ['waiting_input','waiting_approval'].includes(session.status)) return state('Needs you', pending ? requestSummary(pending) : 'Reply to the agent', 'attention');
   if (failed || blocker) return state('Blocked', blocker ? blocker.detail + ' · ' + blocker.text : 'Agent stopped unexpectedly', 'attention');

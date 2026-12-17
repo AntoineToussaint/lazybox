@@ -9,6 +9,8 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 )
 
@@ -19,14 +21,15 @@ import (
 // asked for (a stop), or for a run that never left the foreground: that
 // agent's own call returned the result.
 func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
-	b, err := New(Config{State: t.TempDir(), OutputFallbackRoot: t.TempDir()})
+	source := upstreamOn(t, "main")
+	b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: source})
+	ws, err := b.Collections.Create(context.Background(), "fixture", collections.Spec{Name: "background", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api", BaseRef: gitIn(t, source, "rev-parse", "HEAD")}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer b.Close()
 	adapter := &agenttest.Adapter{}
 	b.Adapters["codex"] = adapter
-	e, err := b.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct")
+	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{}, "direct", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +62,19 @@ func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
 		return &commands.Report{ExitCode: code, Filter: "background", AgentView: view, OutputPath: "/tmp/suite.log"}
 	}
 
+	checklist := func(session string) string {
+		t.Helper()
+		doc, err := b.Artifacts.Put(e.CollectionID, artifacts.Put{
+			Title: "Definition of done", Kind: "todo-list", Format: "json",
+			Source:  artifacts.Source{Kind: "agent", SessionID: session},
+			Content: `{"schema":"todo-list.v1","items":[{"id":"ship","status":"todo","text":"private checklist text"}]}`,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc.ID
+	}
+	own, other := checklist(e.ID), checklist("other-session")
 	suite := background("npm run test:settings")
 	if err = b.FinishPipe(suite, nil, "", report(1, "[lazybox] npm run test:settings → exit 1 (4m2s)\nFAIL settings: the toggle is not saved\n")); err != nil {
 		t.Fatal(err)
@@ -71,6 +87,9 @@ func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
 		if !strings.Contains(o.Text, want) {
 			t.Errorf("the message misses %q:\n%s", want, o.Text)
 		}
+	}
+	if !strings.Contains(o.Text, "lazybox artifact get "+own) || strings.Contains(o.Text, other) || strings.Contains(o.Text, "private checklist text") {
+		t.Fatalf("expected only the current conversation checklist reference: %s", o.Text)
 	}
 	if o.Origin.Summary != "`npm run test:settings` ended: exit 1" {
 		t.Errorf("the transcript's line: %q", o.Origin.Summary)
@@ -142,7 +161,7 @@ func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
 	}
 	adapter.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 	o = told(10 * time.Second)
-	if o == nil || !strings.Contains(o.Text, abandoned.Status().ID) || !strings.Contains(o.Text, "next authorized step") {
+	if o == nil || !strings.Contains(o.Text, abandoned.Status().ID) || !strings.Contains(o.Text, "next authorized step") || !strings.Contains(o.Text, own) || !strings.Contains(o.Text, "independent") {
 		t.Fatalf("successful background completion did not resume follow-up: %+v", o)
 	}
 

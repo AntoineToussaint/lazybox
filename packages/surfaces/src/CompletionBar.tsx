@@ -11,12 +11,13 @@ import './completion.css';
 
 type Props = {
   messages: readonly TranscriptMessage[];
+  onContinue?(): void;
   reveal(id: string): void;
   session: Session; running: boolean; commands?: number; requestedAt: number;
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
+export function CompletionBar({ onContinue, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
   const { api } = useRunner();
   const [expanded, setExpanded] = useState(false);
   // Index only the loaded transcript, and only while the checklist is open.
@@ -72,6 +73,17 @@ export function CompletionBar({ messages, reveal, session, running, commands, re
         <span aria-label={step.done ? 'Complete' : 'Open'}>{step.done ? '✓' : '○'}</span>
         <span>{step.text}</span>{step.detail && <small>{step.detail}</small>}
       </li>)}</ol>
+      {result.canContinue && onContinue && <div className="completion-continue">
+        <button type="button" onClick={event => {
+          const details = event.currentTarget.closest('details');
+          if (details) {
+            details.open = false;
+            details.querySelector('summary')?.focus({preventScroll:true});
+          }
+          onContinue();
+        }}>Continue remaining work</button>
+        <span>Leaves decisions and approvals pending.</span>
+      </div>}
       {highlights.length > 0 && <div className="completion-highlights" role="group" aria-label="Conversation highlights">
         <strong>Conversation highlights · {highlights.length}</strong>
         {highlights.map(entry => <button type="button" key={entry.id} onClick={event => {

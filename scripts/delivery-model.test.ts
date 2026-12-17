@@ -159,3 +159,15 @@ test('checked CI goals distinguish missing, pending and failed checks even after
   assert.equal(ci('success').label, 'Done');
   assert.equal(completion({...finished,tasks}).label, 'Unconfirmed');
 });
+
+test('a manual decision leaves independent work resumable without granting approval', () => {
+  const tasks = [{text:'You: Decide whether to rename public packages', status:'todo' as const},
+    {text:'Finish the requested local changes', status:'todo' as const}];
+  const work = {...finished, tasks};
+  assert.equal(completion(work).canContinue, true);
+  assert.equal(completion({...work,tasks:tasks.slice(0,1)}).canContinue, false);
+  for (const change of [{running:true},{background:1},{commands:1},{commands:undefined},{unavailable:true},
+    {stale:true},{session:create(SessionSchema,{status:'waiting_approval'})},{session:create(SessionSchema,{status:'failed'})}]) {
+    assert.equal(completion({...work,...change}).canContinue, false);
+  }
+});

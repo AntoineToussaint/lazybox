@@ -23,6 +23,8 @@ in the notification. Your current view stays in place until you open it.
 
 The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
+When the agent is idle and its current checklist still has work for it, open the status and choose **Continue remaining work**. This sends a follow-up asking the agent to finish authorized steps and verify the results. It leaves your decisions and permissions unchanged. The action stays hidden while a draft, approval request or running command needs attention.
+
 Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. A checks goal stays **Waiting** during CI, **Blocked** on failure and **Unconfirmed** without results, even if the PR has merged. These steps grant no permissions.
 
 **Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.

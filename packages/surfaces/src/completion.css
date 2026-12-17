@@ -52,3 +52,6 @@
 .completion-highlights button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px;text-align:left;font:inherit;color:var(--text);background:transparent;border:0;border-radius:6px;white-space:normal}
 .completion-highlights button:hover,.completion-highlights button:focus-visible{background:var(--accent-bg)}
 @container(max-width:420px){.completion-highlights button{grid-template-columns:minmax(0,1fr) auto}.completion-highlights .agent-highlight-label{grid-column:1/-1}}
+.completion-continue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:10px;color:var(--text-soft)}
+.completion-continue button{border:1px solid var(--accent);border-radius:6px;color:var(--accent);padding:5px 9px;cursor:pointer;background:transparent;font:inherit;font-weight:600}
+.completion-continue button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}

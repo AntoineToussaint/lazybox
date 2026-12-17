@@ -9,7 +9,7 @@ publish = false
 [workspace]
 
 [build-dependencies]
-tauri-build = { version = "=2.8.0", features = [] }
+tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
 # `unstable` is Tauri's multiwebview: a Web panel is a child webview of the

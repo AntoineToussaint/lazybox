@@ -144,3 +144,21 @@ The reader renders sections and ordered content, compares revisions and exports 
 ### Writing a report for review
 
 Use the report template for decisions or measurements. Lead with the most important result and why it matters. Give each finding a short opening sentence. Keep sample sizes, units and source revisions in evidence. Put outstanding limits in verification gaps. Scope describes what you examined.
+
+The reader opens a structured report with numbered findings. Select a count to jump to the findings, verification gaps or evidence. **Scan findings** keeps the opening sentences of supported findings on screen. It leaves gaps and evidence visible. **Show full findings** restores the details. These controls change only the view. Existing Markdown and HTML retain their original presentation and source.
+
+### Handing a revision to another person or agent
+
+Use **History** to choose the revision. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
+
+The local `artifact-handoff.v1` format supports Markdown, structured JSON and HTML. A future Hub receiver can use the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `origin` | Runner ID, collection ID, artifact ID and version identify the revision together. |
+| `parent` | Previous version number and SHA-256 digest, or null for version one. |
+| `revision` | Original format, media type, optional schema, author kind, creation time, byte count and SHA-256 digest. |
+| `content` | Exact source string. Hash its UTF-8 bytes before parsing or rendering. Treat HTML as untrusted. |
+| `currentMetadata` | Title and kind at export time. These can change after a revision is written. |
+
+For reconciliation, a receiver should verify the sender and workspace permissions separately. A matching origin and digest identifies a replay. A different digest for that origin is a conflict. A missing parent requires fetching history before accepting the child. A digest alone cannot authenticate the author. Exporting does not publish, upload, import or grant access. Hub transport, authorization and reconciliation remain separate work.

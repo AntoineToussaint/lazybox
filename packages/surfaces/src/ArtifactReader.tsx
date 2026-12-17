@@ -49,18 +49,40 @@ function rehypeCallouts() {
 
 // Group schema-defined fields in the existing Markdown tree. Its links,
 // footnotes, diagrams, code controls and source-based heading ids stay intact.
+// Emphasize a complete opening sentence only when it is plain text. Never
+// flatten a link, code span or other author markup to manufacture a summary.
+function leadSentences(list: HastNode) {
+  for (const item of list.children || []) {
+    if (item.tagName !== 'li') continue;
+    const first = item.children?.[0];
+    const nodes = first?.tagName === 'p' ? first.children : item.children;
+    const start = nodes?.[0];
+    if (!nodes || start?.type !== 'text' || !start.value) continue;
+    const lead = /^(.{6,155}?[.!?])(?=\s+[A-Z0-9])/.exec(start.value)?.[1];
+    if (!lead) continue;
+    // Wrap only inline content. Complex findings retain their full structure.
+    if (nodes.some(n => n.type !== 'text' && !['a','strong','em','del','code','br'].includes(n.tagName || ''))) continue;
+    const rest = [{...start,value:start.value.slice(lead.length)}, ...nodes.slice(1)];
+    nodes.splice(0, nodes.length, {type:'element', tagName:'strong', properties:{className:['report-lead']},
+      children:[{type:'text',value:lead}]}, {type:'element',tagName:'span',properties:{className:['report-detail']},children:rest});
+  }
+}
+
 function rehypeArtifactSections(sections: ArtifactSection[]) {
   const byLine = new Map(sections.map(section => [section.line, section]));
   return (tree: HastNode) => {
     const grouped: HastNode[] = [];
     let current: HastNode | undefined;
+    let findings = false;
     for (const node of tree.children || []) {
       const field = node.tagName === 'h2' && byLine.get(node.position?.start.line ?? 0);
       if (field) {
+        findings = field.field === 'findings';
         current = { type: 'element', tagName: 'section', properties: { className: ['typed-field', 'field-' + field.field], ariaLabel: field.label }, children: [] };
         grouped.push(current);
       }
       if (node.tagName === 'section' && node.properties?.dataFootnotes !== undefined) current = undefined;
+      if (current && findings && node.tagName === 'ul') leadSentences(node);
       (current?.children || grouped).push(node);
     }
     tree.children = grouped;
@@ -75,6 +97,31 @@ function scrollToId(container: HTMLElement | null, id: string) {
   const smooth = document.documentElement.dataset.motion !== 'reduce';
   target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
   if (/^H[1-6]$/.test(target.tagName)) target.focus({ preventScroll: true });
+}
+
+export function ReportIndex({sections, headings, scroller}: {
+  sections: ArtifactSection[]; headings: TocEntry[]; scroller: RefObject<HTMLElement | null>;
+}) {
+  return <nav className="report-index" aria-label="Report overview">
+    {sections.map(({field, line, label, count}) => {
+      const id = headings.find(h => h.line === line)?.id;
+      if (!id || !count) return null;
+      const name = field === 'evidence' ? 'Evidence' : count === 1 ? label.slice(0,-1) : label;
+      return <button key={field} type="button" data-section={field} onClick={() => scrollToId(scroller.current,id)}>
+        <strong>{count}</strong><span>{name}</span><Icon name="chevron" size={12}/>
+      </button>;
+    })}
+  </nav>;
+}
+
+function Findings({children}: {children: ReactNode}) {
+  const [scan, setScan] = useState(false);
+  return <section className="typed-field field-findings" data-scan={scan} aria-label="Findings">
+    <button className="report-scan" type="button" aria-pressed={scan} onClick={() => setScan(!scan)}>
+      <Icon name="checklist" size={13}/>{scan ? 'Show full findings' : 'Scan findings'}
+    </button>
+    {children}
+  </section>;
 }
 
 type BodyProps = {
@@ -159,7 +206,9 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
       },
       // Do not load external images from an agent's document just by reading it.
       img: ({ alt }) => <span className="content-reference">{alt || 'Image reference'}</span>,
-      section: ({ node, children, className, ...attrs }) => (className || '').includes('footnotes') || node?.properties?.dataFootnotes !== undefined ? <section className="doc-footnotes" aria-label="Footnotes">{children}</section> : <section {...attrs} className={className}>{children}</section>,
+      section: ({ node, children, className, ...attrs }) => className?.split(' ').includes('field-findings')
+        ? <Findings>{children}</Findings>
+        : (className || '').includes('footnotes') || node?.properties?.dataFootnotes !== undefined ? <section className="doc-footnotes" aria-label="Footnotes">{children}</section> : <section {...attrs} className={className}>{children}</section>,
     };
   }, [byLine, scroller, marked, markdown, canReviewShell]);
   const plugins = useMemo(() => sections ? [rehypeCallouts, () => rehypeArtifactSections(sections)] : [rehypeCallouts], [sections]);

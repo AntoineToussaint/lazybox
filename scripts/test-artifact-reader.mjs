@@ -81,6 +81,36 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
+  const replaySource = JSON.stringify({schema:'report.v1',scope:'Local synthetic traffic on the main branch. No customer data or external services.',
+    findings:['Live traffic stayed responsive. The replay shared four slots with new arrivals, with a measured p95 of 154.87 ms across 31 arrivals.',
+      'Duplicate requests returned the original task. Changing intent under an existing key was rejected. See [the test run](https://example.org/run).'],
+    evidence:['90 replay windows · 363 unique admissions · 18 retries','362 completions and one permanent refusal.'],
+    verificationGaps:['Production traffic and cloud storage remain untested.']});
+  const replay = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,title:'Historical replay alongside live work',kind:'report',format:'json',content:replaySource});
+  await page.goto(standalone.replace(doc.id,replay.id));
+  const index = page.getByRole('navigation',{name:'Report overview'});
+  await expect(index.getByRole('button')).toHaveCount(3);
+  await expect(page.locator('.field-findings .report-lead').first()).toHaveText('Live traffic stayed responsive.');
+  await expect(page.locator('.field-findings a[href="https://example.org/run"]')).toBeVisible();
+  await reviewShot(page,{path:'.cache/report-overview.png'});
+  await page.getByRole('button',{name:'Scan findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeHidden();
+  await expect(page.locator('.field-verificationGaps')).toBeVisible();
+  await page.getByRole('button',{name:'Show full findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeVisible();
+  await index.getByRole('button',{name:/Verification gap/}).click();
+  await expect(page.locator('.field-verificationGaps h2')).toBeFocused();
+  await page.setViewportSize({width:390,height:844});
+  await expect(index).toBeVisible();
+  await expect.poll(()=>index.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByLabel('Export',{exact:true}).click();
+  const handoffFile = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download handoff · v1'}).click();
+  const snapshot = JSON.parse(await readFile(await (await handoffFile).path(),'utf8'));
+  assert.equal(snapshot.content,replaySource);
+  assert.equal(snapshot.origin.artifactId,replay.id);
+  assert.equal(snapshot.parent,null);
   await page.goto(standalone);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await page.getByLabel('Artifact actions', { exact: true }).click();

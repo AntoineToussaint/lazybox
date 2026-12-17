@@ -1,8 +1,9 @@
+import { artifactHandoff } from './artifact-handoff';
 import { RoadmapLaunch, type RoadmapSource } from './RoadmapLaunch';
 import { missionPlanMarkdown } from './mission-plan';
 import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
-import { specOrPlanDocument } from './artifact-sections';
+import { typedFieldDocument } from './artifact-sections';
 import { deliveryOutcomeMarkdown } from './delivery-model';
 import { lessonsMarkdown } from './lessons-model';
 import { roadmapMarkdown, typedMissionPlan, type Roadmap } from './roadmap';
@@ -18,7 +19,7 @@ import { artifactsChanged, restoreArtifacts, retireArtifact } from './artifact-c
 import { TodoList, todoMarkdown, todoProgress } from './TodoList';
 import { ARTIFACT_KINDS, agentReference, ago, asKind, kindIcon, kindLabel, lineDiff, pinnedArtifactReference, roadmapMissionPlan, slug, structuredMarkdown, versionOrigin } from './artifact-model';
 import { extractToc, readingMinutes, tocOutline, withoutRepeatedTitle } from './artifact-reader';
-import { DocumentBody, RenderedDiff, TableOfContents, useScrollSpy } from './ArtifactReader';
+import { DocumentBody, ReportIndex, RenderedDiff, TableOfContents, useScrollSpy } from './ArtifactReader';
 import { htmlHeadings, htmlText, readableHtml } from './artifact-html';
 import { openArtifact, revealMessage } from './artifact-events';
 import { OTHER_ARTIFACTS_POLL_MS, retiredStamp, useArtifacts } from './useArtifacts';
@@ -244,8 +245,8 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     return parsed.schema === 'roadmap.v1' ? parsed : undefined;
   }, [artifact?.kind, structured, content]);
   const fieldDocument = useMemo(() => {
-    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan')) return;
-    return specOrPlanDocument(JSON.parse(content));
+    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan' && artifact?.kind !== 'report')) return;
+    return typedFieldDocument(JSON.parse(content));
   }, [artifact?.kind, structured, content]);
   const project = (body: string) => {
     if (!structured || !body) return body;
@@ -256,7 +257,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     if (artifact?.kind === 'spec' && parsed.schema === 'requirements.v1') return requirementsMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'delivery-outcome.v1') return deliveryOutcomeMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'lessons.v1') return lessonsMarkdown(parsed);
-    const typed = body === content ? fieldDocument : specOrPlanDocument(parsed);
+    const typed = body === content ? fieldDocument : typedFieldDocument(parsed);
     return typed?.markdown ?? structuredMarkdown(parsed);
   };
   const currentText = useMemo(() => content === undefined ? undefined : project(content), [content, fieldDocument, structured, artifact?.kind]);
@@ -360,10 +361,10 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const retiredBy = artifact.retired?.by?.kind === 'agent' ? 'an agent' : 'you';
   const copy = async (text: string, said: string) => { try { await navigator.clipboard.writeText(text); say(said); } catch (e) { setError(`Copy failed: ${humanError(e)}`); } };
   const exportContent = structured ? currentText : content;
-  const downloadFile = async (payload: string, extension: string, mime: string) => {
+  const downloadFile = async (payload: string, extension: string, mime: string, stem = slug(artifact.title)) => {
     if (savePending.current) return;
     setError('');
-    const filename = `${slug(artifact.title)}.${extension}`;
+    const filename = `${stem}.${extension}`;
     savePending.current = true;
     try {
       if (saveArtifactExport) {
@@ -381,6 +382,14 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       say(`Download started for ${filename}.`);
     } catch (error) { setError(`Could not export the artifact: ${humanError(error)}`); }
     finally { savePending.current = false; }
+  };
+  const handoff = async () => {
+    if (!info?.runnerId || content === undefined) return;
+    try {
+      const snapshot = await artifactHandoff(info.runnerId, artifact, shown, content);
+      await downloadFile(JSON.stringify(snapshot, null, 2), 'json', 'application/json',
+        slug(artifact.title).slice(0,38) + '-v' + shown + '-handoff');
+    } catch (error) { setError(humanError(error)); }
   };
   const download = (source = false) => {
     const payload = source ? content : exportContent;
@@ -490,6 +499,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         <ActionMenu label="Export" className="artifact-export-menu" summary={<><Icon name="download" size={14}/><span className="artifact-tool-label">Export</span></>}>
           <button type="button" disabled={exportContent === undefined} onClick={() => void copy(exportContent ?? '', `Copied ${formatLabel}.`)}><Icon name="copy"/><span>{Preview ? 'Copy HTML source' : 'Copy as Markdown'}</span></button>
           <button type="button" disabled={exportContent === undefined} onClick={() => download()}><Icon name="download"/><span>Download .{extension}</span></button>
+          <button type="button" disabled={!info?.runnerId || content === undefined}
+            title="Save this revision and its origin locally. Includes the full source. Nothing is uploaded."
+            onClick={() => void handoff()}><Icon name="download"/><span>Download handoff · v{shown}</span></button>
           {artifact.kind === 'plan' && artifact.format !== 'html' && <button type="button" disabled={currentText === undefined} onClick={() => {
             try {
               const plan = roadmap ? typedMissionPlan(roadmap, artifact.title, artifactId, shown) : roadmapMissionPlan(currentText ?? '', artifact.title, artifactId, shown);
@@ -575,6 +587,8 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                     {outline.map(entry => <button key={entry.id} type="button" className={entry.level > Math.min(...outline.map(e => e.level)) ? 'is-sub' : undefined} onClick={() => requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`#${CSS.escape(entry.id)}`)?.scrollIntoView({ block: 'start' }))}><span>{entry.text}</span></button>)}
                   </ActionMenu>}
                 </div>
+                {view === 'document' && artifact.kind === 'report' && fieldDocument &&
+                  <ReportIndex sections={fieldDocument.sections} headings={headings} scroller={scroller}/>}
               </header>
               {shown !== latestNumber && (!updateReady || (!artifact.trackedPath && !artifact.retired)) && <div className="artifact-old-version" role="note">
                 <Icon name="history" size={14}/><span>You are viewing v{shown} of {latestNumber}.</span>

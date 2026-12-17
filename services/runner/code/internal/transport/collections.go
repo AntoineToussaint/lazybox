@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -79,6 +80,19 @@ func (s *Service) CreateCollection(ctx context.Context, r *pb.CreateCollectionRe
 	_ = s.Bench.WorkspaceCreated(ctx, c.ID, nil, nil)
 	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
+
+// Only the active owners that Archive would reject need consent. Avoid
+// running a deletion preview (including Git checks) just to archive.
+func (s *Service) archiveSessions(c collections.Collection) []string {
+	var ids []string
+	for _, id := range c.OwnerExecutionIDs {
+		if s.Bench.Active(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func (s *Service) GetCollection(ctx context.Context, r *pb.CollectionRequest) (*pb.CollectionResponse, error) {
 	m, err := s.collectionStore()
 	if err != nil {
@@ -88,7 +102,7 @@ func (s *Service) GetCollection(ctx context.Context, r *pb.CollectionRequest) (*
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c), ArchiveSessionIds: s.archiveSessions(c)}, nil
 }
 func (s *Service) ListCollections(ctx context.Context, r *pb.ListCollectionsRequest) (*pb.ListCollectionsResponse, error) {
 	m, err := s.collectionStore()
@@ -153,6 +167,28 @@ func (s *Service) ArchiveCollection(ctx context.Context, r *pb.CollectionRequest
 	m, err := s.collectionStore()
 	if err != nil {
 		return nil, err
+	}
+	if len(r.EndSessionIds) > 0 {
+		current, err := m.Get(r.CollectionId)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if current.State != "ready" || current.OwnershipUncertain {
+			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace is not ready to archive"))
+		}
+		// Check the whole set before stopping even one session. Never expand
+		// consent to a new arrival. Archive rechecks ownership under its lock.
+		active, confirmed := s.archiveSessions(current), slices.Clone(r.EndSessionIds)
+		slices.Sort(active)
+		slices.Sort(confirmed)
+		if !slices.Equal(active, confirmed) {
+			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace sessions changed, check the updated list before archiving"))
+		}
+		for _, id := range active {
+			if _, err := s.StopSessionResources(ctx, &pb.SessionRequest{SessionId: id}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	c, err := m.Archive(r.CollectionId, s.Bench.Active)
 	if err != nil {

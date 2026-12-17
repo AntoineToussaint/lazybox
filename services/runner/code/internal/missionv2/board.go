@@ -17,3 +17,8 @@ func (s State) BoardDelivery(sequence uint64, execution string) string {
 	}
 	return ""
 }
+
+// ForWorker excludes handoffs pinned to a superseded plan, including on retry.
+func (p Post) ForWorker(task, digest string) bool {
+	return (p.PlanDigest == "" || p.PlanDigest == digest) && (p.Recipient == "all" || p.Recipient == task)
+}

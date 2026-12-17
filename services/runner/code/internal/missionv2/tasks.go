@@ -209,7 +209,7 @@ func (s State) NewAttempt(task string) (Attempt, error) {
 	}
 	var posts []Post
 	for _, p := range s.Board {
-		if p.Recipient == "all" || p.Recipient == t.ID {
+		if p.ForWorker(t.ID, a.Plan) {
 			posts = append(posts, p)
 			a.BoardThrough = p.Sequence
 		}
@@ -277,7 +277,7 @@ func foldAttempt(s *State, e Event) {
 	a := e.Attempt.Copy()
 	if e.Type == "task.running" {
 		for _, p := range s.Board {
-			if p.Sequence <= a.BoardThrough && (p.Recipient == "all" || p.Recipient == a.Task) {
+			if p.Sequence <= a.BoardThrough && p.ForWorker(a.Task, a.Plan) {
 				s.recordBoardDelivery(BoardReceipt{Sequence: p.Sequence, Execution: a.Execution, State: "queued"})
 			}
 		}

@@ -54,6 +54,7 @@ type Pin struct {
 	Version                              uint32
 }
 type Post struct {
+	PlanDigest             string `json:",omitempty"`
 	Sequence, ReplyTo      uint64
 	Actor, Recipient, Text string
 }

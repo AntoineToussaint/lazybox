@@ -21,7 +21,7 @@ func (b *Bench) reconcilePlannedBoard(ctx context.Context, s missionv2.State) er
 	for _, a := range s.Attempts {
 		if a.Status == "running" {
 			for _, p := range s.Board {
-				if p.Sequence > a.BoardThrough && p.Actor != a.Execution && (p.Recipient == a.Task || p.Recipient == "all") {
+				if p.Sequence > a.BoardThrough && p.Actor != a.Execution && p.ForWorker(a.Task, a.Plan) {
 					if err := b.sendPlannedPost(ctx, s, p, a.Execution); err != nil {
 						return err
 					}

@@ -341,6 +341,9 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 		if st.Status == "accepted" || st.Status == "cancelled" || actor != "owner" && st.ActiveRole(actor) != "worker" && st.ActiveRole(actor) != "head" {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
+		if r.ApprovedPlanDigest != "" && (st.Approved == nil || st.Approved.Digest != r.ApprovedPlanDigest) {
+			return missionv2.Event{}, missionv2.ErrConflict
+		}
 		if strings.TrimSpace(r.Text) == "" || len(r.Text) > 32<<10 {
 			return missionv2.Event{}, errors.New("board post needs text of at most 32 KiB")
 		}
@@ -360,7 +363,7 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 				return missionv2.Event{}, errors.New("unknown task recipient")
 			}
 		}
-		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
+		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, PlanDigest: r.ApprovedPlanDigest, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
 	})
 	if err != nil {
 		return nil, pilotError(err)

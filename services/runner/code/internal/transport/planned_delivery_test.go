@@ -153,6 +153,18 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	taskID := "search"
+	if kind == "local" {
+		if _, err := f.client.MissionBoardPost(ctx, &pb.MissionBoardPostRequest{MissionId: m.Id, OperationId: "old-handoff", ApprovedPlanDigest: "superseded", Recipient: taskID, Text: "Old scope"}); status.Code(err) != codes.Aborted {
+			t.Fatalf("expected stale handoff conflict, got %v", err)
+		}
+		if _, err := f.client.MissionBoardPost(ctx, &pb.MissionBoardPostRequest{MissionId: m.Id, OperationId: "new-handoff", ApprovedPlanDigest: m.ApprovedPlan.Digest, Recipient: taskID, Text: "Current scope"}); err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := f.bench.Planned.Get(m.Id)
+		if err != nil || len(snapshot.Board) == 0 || snapshot.Board[len(snapshot.Board)-1].PlanDigest != m.ApprovedPlan.Digest {
+			t.Fatalf("handoff lost its pin: %v", err)
+		}
+	}
 	act := func(action, subject, digest string) (*pb.PlannedMission, error) {
 		t.Helper()
 		for i := 0; i < 6; i++ {

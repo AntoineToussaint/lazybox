@@ -470,6 +470,10 @@ function PlannedDetail({
   const pin = m.proposedPlan || m.approvedPlan;
   const { approved, proposed, rows: tasks, count, status } = factoryProgress(m);
   const plan = m.proposedPlan ? proposed : approved;
+  const [draftDigest, setDraftDigest] = useState('');
+  const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
+  const outdated = (draftDigest && draftDigest !== m.approvedPlan?.digest) || !recipients.includes(recipient);
+  const oversized = new TextEncoder().encode(message).length > 32768;
   const check = (criterion: string, subjectId: string, manifestDigest: string) =>
     void run(async () => {
       await missionOperation(m, 'missionCheck', { criterion, subjectId, manifestDigest }, (req) =>
@@ -793,13 +797,15 @@ function PlannedDetail({
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (outdated || oversized || terminal || !message.trim()) return;
               void run(async () => {
                 await missionOperation(
                   m,
                   'missionBoardPost',
-                  { text: message, recipient, replyTo: reply },
+                  { text: message, recipient, replyTo: reply, approvedPlanDigest: draftDigest },
                   (req) => api.missionBoardPost(req),
                 );
+                setDraftDigest('');
                 setMessage('');
                 setReply(0n);
               });
@@ -807,8 +813,9 @@ function PlannedDetail({
           >
             <label>
               To
-              <select value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-                {['all', 'coordinator', ...tasks.map((t) => t.id)].map((id) => (
+              <select disabled={busy || !!outdated} value={recipient} onChange={(e) => setRecipient(e.target.value)}>
+                {!recipients.includes(recipient) && <option value={recipient}>{recipient} (removed)</option>}
+                {recipients.map((id) => (
                   <option key={id}>{id}</option>
                 ))}
               </select>
@@ -820,9 +827,14 @@ function PlannedDetail({
             )}
             <label>
               Board message
-              <textarea required value={message} onChange={(e) => setMessage(e.target.value)} />
+              <textarea required disabled={busy} value={message} onChange={(e) => setMessage(e.target.value)} />
             </label>
-            <button disabled={busy}>Post</button>
+            {oversized && <p role="alert">Shorten the message to 32 KiB or less.</p>}
+            {outdated && <p role="alert">The approved plan changed. Copy any notes you need before discarding this draft.</p>}
+            {(message || outdated) && <button type="button" disabled={busy} onClick={() => {
+              setMessage(''); setDraftDigest(''); setRecipient('all'); setReply(0n);
+            }}>Discard draft</button>}
+            <button disabled={busy || terminal || !!outdated || oversized || !message.trim()}>Post</button>
           </form>
         </>
       )}
@@ -841,6 +853,7 @@ function PlannedDetail({
                 <button disabled={busy || !!message || reply !== 0n}
                   title={message || reply ? 'Finish your Board draft first' : 'Draft a message for this task'}
                   onClick={() => {
+                    setDraftDigest(m.approvedPlan!.digest);
                     setRecipient(t.id);
                     setMessage(handoffDraft(t, m.approvedPlan!.version));
                     setTab('Board');

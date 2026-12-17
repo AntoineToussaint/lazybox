@@ -143,6 +143,10 @@ try {
   await click('Tasks');
   await expect(page.getByRole('button', { name: 'Prepare handoff' })).toBeDisabled();
   await click('Board');
+  const draft = await page.getByLabel('Board message').inputValue();
+  await page.getByLabel('Board message').fill('🙂'.repeat(8193));
+  await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeDisabled();
+  await page.getByLabel('Board message').fill(draft);
   await click('Post');
   await expect(page.getByLabel('Board message')).toHaveValue('');
   await click('Tasks');

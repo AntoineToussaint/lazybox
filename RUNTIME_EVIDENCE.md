@@ -1224,3 +1224,33 @@ supporting evidence only, and marked below where a statement rests on it.
   - A Codex started by Lazybox with its managed home, a running Lazybox
     showing these sub-agents in Agent Theater, and the conversation whose
     screen recording prompted this (its journal was not read).
+
+## 2026-12-17 — Codex 0.177.4: most command lines state no file
+
+One turn of the installed `codex-cli 0.177.4` app-server over stdio (the
+person's own Codex home, read-only sandbox): the main agent and three
+sub-agents were asked to investigate three parts of this repository and
+change nothing. Every JSON-RPC message was recorded.
+
+- **18 `commandExecution` items.** Their `commandActions`: 15 `unknown`,
+  7 `read`, 6 `search`, 2 `listFiles`. Fifteen items carried one `unknown`
+  action holding the whole script and no `read`; the 7 reads came from the
+  other three. Two of the 7 named files outside the working directory, which
+  the transport does not serve: 5 touches for the run.
+- **Why, from Codex's source** (its default branch that day, not the 0.177.4
+  tag): `parse_command` reports the whole command line as one unknown command
+  as soon as any command of it is not one it summarises.
+- **With `scriptReads`:** a temporary test (not kept) ran the rule over the 15
+  recorded scripts against this checkout. All 15 state at least one file: 27
+  reads of 17 distinct files, by `cat`, `head`, `nl` and `sed -n`.
+- **Tests:** `TestAScriptStatesTheFilesItsReadingCommandsName` holds four of
+  the recorded scripts, cut and with other paths;
+  `TestARecordedScriptLeavesTouches` sends one through the fixture
+  app-server, the adapter's read loop and the engine against real files.
+- **Not verified:**
+  - A run that changes files: the sandbox was read-only, so no mutating
+    command was recorded. The rule states none by construction (tested).
+  - Whether a Codex inside `codex.TestedVersions` (0.164.0 to 0.171) reports
+    such scripts as one `unknown` action carrying the script; without that
+    shape the rule states nothing and nothing else changes.
+  - The Footsteps map drawing these touches in a running Lazybox.

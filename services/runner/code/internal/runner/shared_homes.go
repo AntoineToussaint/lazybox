@@ -21,7 +21,7 @@ func (b *Bench) shareSubscription(p accounts.Profile) {
 	// The person's own configuration is located the way their tools locate
 	// it (Config.MCPEnvironment); a Runner told no environment, as tests
 	// are, reads none of it.
-	report, err := accounts.Share(accounts.SharedStore(b.Config.SubscriptionState), p, accounts.PersonalDirs(b.Config.MCPEnvironment), b.skillSources()...)
+	report, err := accounts.ShareWith(accounts.SharedStore(b.Config.SubscriptionState), p, accounts.PersonalDirs(b.Config.MCPEnvironment), b.skillSources())
 	if err != nil {
 		log.Printf("subscription %s: sharing memory and skills: %v", p.ID, err)
 	}

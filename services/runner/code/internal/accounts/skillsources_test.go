@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,7 +72,7 @@ func TestChosenSkillsOfASourceReachEverySubscription(t *testing.T) {
 		if err := os.MkdirAll(p.Home, 0700); err != nil {
 			t.Fatal(err)
 		}
-		report, err := Share(store, p, Personal{}, chosen)
+		report, err := ShareWith(store, p, Personal{}, Skills{Owner: root, Sources: []SkillSource{chosen}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +109,7 @@ func TestASkillNoLongerChosenLeavesEverySubscription(t *testing.T) {
 	share := func(sources ...SkillSource) {
 		t.Helper()
 		for _, p := range []Profile{a, b} {
-			if _, err := Share(store, p, Personal{}, sources...); err != nil {
+			if _, err := ShareWith(store, p, Personal{}, Skills{Owner: root, Sources: sources}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -165,7 +166,7 @@ func TestASourceNeverTakesTheNameOfThePersonsOwnSkill(t *testing.T) {
 	p := profile(root, "claude-a", "claude")
 	put(t, filepath.Join(p.Home, "skills", "status", "SKILL.md"), "the subscription's status", now)
 	chosen := SkillSource{Path: dir, Skills: []string{"cr", "plan", "status"}}
-	report, err := Share(store, p, Personal{Claude: own}, chosen)
+	report, err := ShareWith(store, p, Personal{Claude: own}, Skills{Owner: root, Sources: []SkillSource{chosen}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +180,7 @@ func TestASourceNeverTakesTheNameOfThePersonsOwnSkill(t *testing.T) {
 		t.Fatalf("status %q", got)
 	}
 	// The second start finds the subscription's skill in the store.
-	if report, err = Share(store, p, Personal{Claude: own}, chosen); err != nil || report.Sources != 0 {
+	if report, err = ShareWith(store, p, Personal{Claude: own}, Skills{Owner: root, Sources: []SkillSource{chosen}}); err != nil || report.Sources != 0 {
 		t.Fatalf("report %+v (%v)", report, err)
 	}
 	if got := read(t, filepath.Join(p.Home, "skills", "status", "SKILL.md")); got != "the subscription's status" {
@@ -187,11 +188,237 @@ func TestASourceNeverTakesTheNameOfThePersonsOwnSkill(t *testing.T) {
 	}
 	// The person writes their own cr: theirs replaces the source's.
 	put(t, filepath.Join(own, "skills", "cr", "SKILL.md"), "my cr", now)
-	if _, err = Share(store, p, Personal{Claude: own}, chosen); err != nil {
+	if _, err = ShareWith(store, p, Personal{Claude: own}, Skills{Owner: root, Sources: []SkillSource{chosen}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, filepath.Join(p.Home, "skills", "cr", "SKILL.md")); got != "my cr" {
 		t.Fatalf("cr %q", got)
 	}
 	linkedTo(t, filepath.Join(store, "skills", "cr"), filepath.Join(own, "skills", "cr"))
+}
+
+// Whichever provider's agent starts first, a skill the person keeps for
+// either provider keeps its name: the source's is never installed under it.
+func TestThePersonsSkillOfEitherProviderKeepsItsNameInBothLaunchOrders(t *testing.T) {
+	for _, first := range []string{"claude", "codex"} {
+		t.Run(first+" first", func(t *testing.T) {
+			root := t.TempDir()
+			store := SharedStore(root)
+			dir := source(t, root)
+			personal := Personal{Claude: filepath.Join(root, "home", ".claude"), Codex: filepath.Join(root, "home", ".codex")}
+			// Only Claude's configuration has plan; only Codex's has status.
+			put(t, filepath.Join(personal.Claude, "skills", "plan", "SKILL.md"), "my plan", time.Now())
+			put(t, filepath.Join(personal.Codex, "skills", "status", "SKILL.md"), "my status", time.Now())
+			chosen := Skills{Owner: root, Sources: []SkillSource{{Path: dir, Skills: []string{"cr", "plan", "status"}}}}
+			profiles := map[string]Profile{"claude": profile(root, "claude-a", "claude"), "codex": profile(root, "codex-a", "codex")}
+			order := []string{first, map[string]string{"claude": "codex", "codex": "claude"}[first]}
+			for _, provider := range append(order, order...) {
+				p := profiles[provider]
+				if err := os.MkdirAll(p.Home, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ShareWith(store, p, personal, chosen); err != nil {
+					t.Fatal(err)
+				}
+				for name, mine := range map[string]string{"plan": "my plan", "status": "my status"} {
+					data, err := os.ReadFile(filepath.Join(p.Home, "skills", name, "SKILL.md"))
+					if err == nil && string(data) != mine {
+						t.Fatalf("after %s started, %s reads the source's %s: %q", provider, p.ID, name, data)
+					}
+				}
+			}
+			for _, p := range profiles {
+				for name, mine := range map[string]string{"plan": "my plan", "status": "my status"} {
+					if got := read(t, filepath.Join(p.Home, "skills", name, "SKILL.md")); got != mine {
+						t.Fatalf("%s: %s %q", p.ID, name, got)
+					}
+				}
+				linkedTo(t, filepath.Join(p.Home, "skills", "cr"), filepath.Join(store, "skills", "cr"))
+			}
+		})
+	}
+}
+
+// A source is someone else's checkout: a SKILL.md that is a link to a
+// device or a pipe is not opened, a huge one is read only at its top, and a
+// directory with too many entries is refused rather than listed in part.
+func TestDiscoveryIsBoundedAndReadsOnlyRegularFiles(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "team")
+	put(t, filepath.Join(dir, "skills", "real", "SKILL.md"), "---\ndescription: real\n---\n", time.Now())
+	for name, target := range map[string]string{"device": "/dev/zero", "dangling": filepath.Join(root, "nowhere")} {
+		if err := os.MkdirAll(filepath.Join(dir, "skills", name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, "skills", name, "SKILL.md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "skills", "folder", "SKILL.md"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "skills", "notes.md"), "a file, not a skill", time.Now())
+	// Larger than what is read, its description past the bound.
+	put(t, filepath.Join(dir, "skills", "huge", "SKILL.md"), "---\n"+strings.Repeat("# filler\n", maxSkillFrontMatter/8)+"description: late\n---\n", time.Now())
+	skills, err := SkillsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(skills) != 2 || skills[0].Name != "huge" || skills[0].Description != "" || skills[1].Name != "real" || skills[1].Description != "real" {
+		t.Fatalf("skills %+v", skills)
+	}
+	crowded := filepath.Join(root, "crowded")
+	for i := 0; i <= maxSourceEntries; i++ {
+		if err := os.MkdirAll(filepath.Join(crowded, "skills", "s"+strings.Repeat("x", i%7)+string(rune('a'+i%26))+strings.Repeat("y", i/26)), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := SkillsIn(crowded); err == nil {
+		t.Fatal("a directory with too many entries was listed")
+	}
+}
+
+// A source whose skills cannot be read for now is an error, not an empty
+// source: its links leave, its choices are the caller's to keep.
+func TestAnUnreadableSourceIsAnErrorNotAnEmptySource(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	root := t.TempDir()
+	dir := source(t, root)
+	for _, locked := range []string{filepath.Join(dir, "skills"), filepath.Join(dir, "skills", "cr")} {
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		skills, err := SkillsIn(dir)
+		if chmodErr := os.Chmod(locked, 0700); chmodErr != nil {
+			t.Fatal(chmodErr)
+		}
+		if err == nil {
+			t.Fatalf("%s unreadable: listed %+v", locked, skills)
+		}
+		if strings.Contains(err.Error(), root) {
+			t.Fatalf("the problem repeats the path: %v", err)
+		}
+	}
+}
+
+// A link that could not be removed stays recorded: the next agent start
+// removes it, and until then it is still known as a source's link.
+func TestALinkThatCouldNotBeRemovedIsRemovedAtTheNextStart(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes every directory")
+	}
+	root := t.TempDir()
+	store := SharedStore(root)
+	dir := source(t, root)
+	p := profile(root, "claude-a", "claude")
+	if err := os.MkdirAll(p.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	chosen := func(names ...string) Skills {
+		return Skills{Owner: root, Sources: []SkillSource{{Path: dir, Skills: names}}}
+	}
+	if _, err := ShareWith(store, p, Personal{}, chosen("cr", "plan")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(store, "skills"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ShareWith(store, p, Personal{}, chosen("cr"))
+	if chmodErr := os.Chmod(filepath.Join(store, "skills"), 0700); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	if err == nil {
+		t.Fatal("a removal that failed was not reported")
+	}
+	linkedTo(t, filepath.Join(store, "skills", "plan"), filepath.Join(dir, "skills", "plan"))
+	if !strings.Contains(read(t, filepath.Join(store, skillSourceManifest)), `"plan"`) {
+		t.Fatal("the link that stayed is no longer recorded")
+	}
+	if _, err := ShareWith(store, p, Personal{}, chosen("cr")); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(store, "skills", "plan"))
+	absent(t, filepath.Join(p.Home, "skills", "plan"))
+	if strings.Contains(read(t, filepath.Join(store, skillSourceManifest)), `"plan"`) {
+		t.Fatal("the removed link is still recorded")
+	}
+	// A recorded link the person replaced with a skill of the same name is
+	// no longer a source's: it is left and forgotten.
+	if err := os.Remove(filepath.Join(store, "skills", "cr")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(store, "skills", "cr", "SKILL.md"), "written since", time.Now())
+	if _, err := ShareWith(store, p, Personal{}, chosen()); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(p.Home, "skills", "cr", "SKILL.md")); got != "written since" {
+		t.Fatalf("cr %q", got)
+	}
+	absent(t, filepath.Join(store, skillSourceManifest))
+}
+
+// Runners that share one subscription store (Dev, Working) keep their own
+// settings: a link stays while any of them wants it, a Runner that chose
+// nothing removes nothing, and the links of a Runner whose state is gone go.
+func TestRunnersSharingAStoreKeepEachOthersSkills(t *testing.T) {
+	root := t.TempDir()
+	store := SharedStore(root)
+	dir := source(t, root)
+	dev, working := filepath.Join(root, "dev"), filepath.Join(root, "working")
+	for _, state := range []string{dev, working} {
+		if err := os.MkdirAll(state, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := profile(root, "claude-a", "claude")
+	if err := os.MkdirAll(p.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	start := func(owner string, names ...string) {
+		t.Helper()
+		chosen := Skills{Owner: owner}
+		if names != nil {
+			chosen.Sources = []SkillSource{{Path: dir, Skills: names}}
+		}
+		if _, err := ShareWith(store, p, Personal{}, chosen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(name string, want bool) {
+		t.Helper()
+		_, err := os.Stat(filepath.Join(p.Home, "skills", name, "SKILL.md"))
+		if (err == nil) != want {
+			t.Fatalf("%s reaches the subscription: %v, want %v", name, err == nil, want)
+		}
+	}
+	start(dev, "cr", "plan")
+	// Working chose nothing: Dev's skills stay, start after start.
+	start(working)
+	start(dev, "cr", "plan")
+	start(working)
+	has("cr", true)
+	has("plan", true)
+	// A Runner without a name (one that knows no skill sources) removes nothing.
+	if _, err := Share(store, p, Personal{}); err != nil {
+		t.Fatal(err)
+	}
+	has("cr", true)
+	// Both want cr; Working also wants status.
+	start(working, "cr", "status")
+	has("status", true)
+	// Dev drops everything: what Working wants stays, the rest goes.
+	start(dev)
+	has("cr", true)
+	has("status", true)
+	has("plan", false)
+	// Working's state is deleted: its links go at the next start of any Runner.
+	if err := os.RemoveAll(working); err != nil {
+		t.Fatal(err)
+	}
+	start(dev)
+	has("cr", false)
+	has("status", false)
+	absent(t, filepath.Join(store, skillSourceManifest))
 }

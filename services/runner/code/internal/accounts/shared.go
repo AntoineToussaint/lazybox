@@ -131,9 +131,14 @@ func SharedStore(subscriptionState string) string {
 // Share links p's provider directory to the store. It is safe to call before
 // every session start: an entry already linked costs one Lstat. Profiles
 // without a private directory (the person's own sign-in, ACP agents) are left
-// untouched: their directory is the person's. sources are the skill sources
-// the person chose skills from (skillsources.go).
-func Share(store string, p Profile, personal Personal, sources ...SkillSource) (SharedReport, error) {
+// untouched: their directory is the person's.
+func Share(store string, p Profile, personal Personal) (SharedReport, error) {
+	return ShareWith(store, p, personal, Skills{})
+}
+
+// ShareWith is Share, and links the skills a Runner chose from skill sources
+// (skillsources.go).
+func ShareWith(store string, p Profile, personal Personal, chosen Skills) (SharedReport, error) {
 	var report SharedReport
 	if p.Home == "" || p.Isolation != "environment" || (p.Provider != "claude" && p.Provider != "codex") {
 		return report, nil
@@ -154,11 +159,20 @@ func Share(store string, p Profile, personal Personal, sources ...SkillSource) (
 	}
 	// Before the person's own layer: a source's skill gives its name back to
 	// a skill the person has added since.
-	if err := s.skillSourceLayer(sources, own); err != nil {
+	if err := s.skillSourceLayer(chosen, personal); err != nil {
 		errs = append(errs, fmt.Errorf("skill sources: %w", err))
 	}
 	if err := s.personalLayer(own, p); err != nil {
 		errs = append(errs, fmt.Errorf("personal configuration: %w", err))
+	}
+	// Skills follow one format for both providers: a skill the person keeps
+	// for the other provider reaches this one too, after its own.
+	other := personal.Codex
+	if p.Provider == "codex" {
+		other = personal.Claude
+	}
+	if err := s.personalSkills(other, p); err != nil {
+		errs = append(errs, fmt.Errorf("personal skills: %w", err))
 	}
 	entries, err := sharedEntries(store, p)
 	if err != nil {
@@ -227,6 +241,37 @@ func (s sharer) personalLayer(own string, p Profile) error {
 	}
 	if p.Provider == "claude" {
 		errs = append(errs, s.deriveSettings(filepath.Join(own, "settings.json"), filepath.Join(s.store, "claude", "settings.json")))
+	}
+	return errors.Join(errs...)
+}
+
+// personalSkills links the skills of own, the person's configuration for
+// the other provider than p's, into the store where it has none of that
+// name, and removes the links to skills the person removed since.
+func (s sharer) personalSkills(own string, p Profile) error {
+	if own == "" || !filepath.IsAbs(own) {
+		return nil
+	}
+	own = filepath.Clean(own)
+	if own == filepath.Clean(p.Home) || strings.HasPrefix(own+string(filepath.Separator), filepath.Clean(s.store)+string(filepath.Separator)) {
+		return nil
+	}
+	var errs []error
+	list, _ := os.ReadDir(filepath.Join(own, "skills"))
+	for _, e := range list {
+		if strings.HasPrefix(e.Name(), ".") || e.Name() == "synced" {
+			continue
+		}
+		errs = append(errs, s.seed(filepath.Join(own, "skills", e.Name()), filepath.Join(s.store, "skills", e.Name())))
+	}
+	stale, _ := os.ReadDir(filepath.Join(s.store, "skills"))
+	for _, e := range stale {
+		at := filepath.Join(s.store, "skills", e.Name())
+		if target, err := os.Readlink(at); err == nil && strings.HasPrefix(target, own+string(filepath.Separator)) {
+			if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, os.Remove(at))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }

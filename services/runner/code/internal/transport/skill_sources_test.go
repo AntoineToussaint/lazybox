@@ -76,6 +76,26 @@ func TestSkillSourcesAreAddedChosenAndKept(t *testing.T) {
 			t.Fatalf("%s: %v", bad, err)
 		}
 	}
+	// A source that is there but cannot be read for now keeps its choice
+	// too: an unrelated save never clears it.
+	if os.Geteuid() != 0 {
+		if err = os.Chmod(filepath.Join(team, "skills"), 0); err != nil {
+			t.Fatal(err)
+		}
+		settings, _ = s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+		locked := settings.SkillSources.Sources[0]
+		settings.PlainTitles = !settings.PlainTitles
+		settings, err = s.SaveRunnerSettings(ctx, settings)
+		if chmodErr := os.Chmod(filepath.Join(team, "skills"), 0700); chmodErr != nil {
+			t.Fatal(chmodErr)
+		}
+		if locked.Problem == "" || len(locked.Available) != 0 {
+			t.Fatalf("an unreadable source %v", locked)
+		}
+		if err != nil || len(settings.SkillSources.Sources[0].Skills) != 1 || len(b.Preferences.Snapshot().SkillSources[0].Skills) != 1 {
+			t.Fatalf("unreadable source %v (%v)", settings.GetSkillSources(), err)
+		}
+	}
 	// A source that went missing keeps its choice and says why; saving
 	// other settings still works.
 	if err = os.Rename(team, team+".moved"); err != nil {

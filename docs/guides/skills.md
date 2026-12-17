@@ -6,8 +6,8 @@ architecture diagram. Many teams keep theirs in one repository. Open
 **Settings → Skills** to give agents the ones you want from it, on every
 Claude and Codex subscription.
 
-Your own skills (`~/.claude/skills`) need nothing: every subscription gets
-them already.
+Your own skills (`~/.claude/skills`, `~/.codex/skills`) need nothing: every
+subscription of both agents gets them already.
 
 ## Add a folder
 

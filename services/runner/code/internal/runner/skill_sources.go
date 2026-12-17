@@ -2,7 +2,6 @@ package runner
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,14 +38,8 @@ func (b *Bench) SkillSources() []SkillSourceView {
 		}
 		view.Available = offered
 		for _, skill := range offered {
-			for _, own := range []string{personal.Claude, personal.Codex} {
-				if own == "" {
-					continue
-				}
-				if _, err := os.Stat(filepath.Join(own, "skills", skill.Name)); err == nil {
-					view.Own = append(view.Own, skill.Name)
-					break
-				}
+			if personal.HasSkill(skill.Name) {
+				view.Own = append(view.Own, skill.Name)
 			}
 		}
 		out = append(out, view)
@@ -95,15 +88,18 @@ func (b *Bench) ResolveSkillSources(sources []preferences.SkillSource) ([]prefer
 	return out, nil
 }
 
-// skillSources are the saved sources as accounts.Share links them; a Bench
-// without settings has none.
-func (b *Bench) skillSources() []accounts.SkillSource {
-	if b.Preferences == nil {
-		return nil
+// skillSources is this Runner's choice as accounts.ShareWith links it. The
+// store is shared by the Runners of one subscription state (Dev, Working),
+// each with its own settings: the choice is recorded under this Runner's
+// state directory, and a link stays while any of them wants it. A Bench
+// without settings or state chooses nothing and removes nothing.
+func (b *Bench) skillSources() accounts.Skills {
+	if b.Preferences == nil || !filepath.IsAbs(b.Config.State) {
+		return accounts.Skills{}
 	}
-	var out []accounts.SkillSource
+	chosen := accounts.Skills{Owner: filepath.Clean(b.Config.State)}
 	for _, source := range b.Preferences.Snapshot().SkillSources {
-		out = append(out, accounts.SkillSource{Path: source.Path, Skills: source.Skills})
+		chosen.Sources = append(chosen.Sources, accounts.SkillSource{Path: source.Path, Skills: source.Skills})
 	}
-	return out
+	return chosen
 }

@@ -1,36 +1,45 @@
-# Missions
+# Factory
 
-> **Preview.** Planned missions work end to end on one Runner. The design,
+> **Preview.** Factory projects work end to end on one Runner. The design,
 > scheduling rules and rollout are in [Missions](../../MISSIONS.md).
 
-An agent saying "done" is a claim. A **mission** turns a goal into a plan you
+An agent saying "done" is a claim. A **Factory project** turns a goal into a plan you
 approve, runs each task in its own conversation from pinned commits, and
 accepts a delivery only when the approved checks pass on the combined
 result. A coordinator agent plans and drives the work; you keep the
 decisions: the plan, each task's output and the delivery.
 
-## Start a mission
+## Read the roadmap
 
-1. Choose **Missions** in the main navigation, then **Planned missions**.
-   **All missions** goes back to the list.
-2. Under **New planned mission**, fill in:
+Open **Factory** or type `/factory`. The directory counts accepted task
+outputs on the approved revision. A proposed roadmap stays in **Plan**
+until approval. **Delivery pending** means the outputs are accepted and
+the combined result still needs acceptance. **Delivery accepted** is the
+finish line for the approved scope. For a pull request, check the merge
+state separately. Passing checks alone do not prove it merged.
+
+## Start a project
+
+1. Choose **Factory** in the main navigation, then **New project**.
+   **Back to Factory** goes back to the list.
+2. Under **Project settings**, fill in:
 
    | Field | What it means |
    | --- | --- |
-   | **Outcome** | What should be true when the mission is done. |
+   | **Outcome** | What should be true when the project is done. |
    | **Goal** | The brief the coordinator works from. |
    | **Delivery** | **Local manifest** (accepted commits on this machine), **Pull request per changed member**, or **Attested report** for research. |
-   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the mission is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The mission pins each member's commit when it is created. |
+   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the project is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The project pins each member's commit when it is created. |
    | **Coordinator** and **Coordinator model** | The agent that writes the plan and runs the tasks. |
    | **Consultant** | Optional: a second agent that reviews the plan read-only before you approve it. |
-   | **Permission ceiling** | The most any agent of the mission may get: **Read only**, **Ask before changes** or **Full access**. |
-   | **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the mission is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
-   | **Spend cap (USD)** | The most the mission may admit in new paid turns. |
-   | **Mission policy** | The prompts, timings and consultant roster the mission pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
+   | **Permission ceiling** | The most any agent of the project may get: **Read only**, **Ask before changes** or **Full access**. |
+   | **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the project is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
+   | **Spend cap (USD)** | The most the project may admit in new paid turns. |
+   | **Project policy** | The prompts, timings and consultant roster the project pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
 
    **From an issue…** quotes an issue into the goal. From the issue sheet in
-   New task, **Run as a planned mission** fills the same form.
-3. **Create planned mission**. The mission opens on its **Plan** tab and the
+   New task, **Run as a Factory project** fills the same form.
+3. **Create project**. The project opens on its **Plan** tab and the
    coordinator starts.
 
 ## Approve the plan
@@ -60,7 +69,15 @@ commits its output; **Capture clean output** records it. Read the result,
 then **Accept task output** with a decision note, or **Retry task**.
 Retrying an upstream task makes the attempts that used its old output stale.
 
-The **Board** tab is the mission's discussion: you, the coordinator and the
+Choose **Prepare handoff** on a task to draft a Board message addressed
+to its worker. Review the inputs, task brief and definition of done before
+choosing **Post**. An existing draft or reply takes priority. Workers can
+read `lazybox mission board` and post blockers with
+`lazybox mission post --to coordinator 'message'`. For a threaded reply,
+add `--reply SEQUENCE` before the message. Report workers pin an artifact
+version and code workers commit their output.
+
+The **Board** tab is the project's discussion: you, the coordinator and the
 workers post and reply there, with delivery receipts per recipient. The
 **Coordinator** tab opens the coordinator's conversation.
 
@@ -72,11 +89,11 @@ one candidate without merging branches. Run each approved **Check** against
 it: a check runs in a fresh checkout with the approved command and timeout.
 A failed check creates a repair task. For pull requests, **Publish pull
 requests** and let CI finish. **Accept delivery** verifies the candidate,
-the current remote heads and the evidence, then closes the mission.
+the current remote heads and the evidence, then closes the project.
 
-**Mission controls** hold the mission (no new paid turns), change its spend
-cap, apply a policy revision, or cancel it (**Cancel mission and preserve
-files**). An accepted mission can be reopened with a reason and a fresh
+**Project controls** hold the project (no new paid turns), change its spend
+cap, apply a policy revision, or cancel it (**Cancel project and preserve
+files**). An accepted project can be reopened with a reason and a fresh
 coordinator.
 
 From a terminal, `lazybox mission pilot ls` and `lazybox mission pilot show

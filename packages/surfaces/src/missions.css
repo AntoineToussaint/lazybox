@@ -36,3 +36,20 @@
 .mission-directory-row:hover { background: var(--surface-hover); }
 .mission-directory-row span, .mission-directory-row small { color: var(--text-soft); }
 
+
+.missions-panel .factory-progress {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  color: var(--text-secondary); font-variant-numeric: tabular-nums;
+  padding-block: 8px; overflow-wrap: anywhere;
+}
+.factory-progress b { color: var(--accent); margin-inline-end: auto; }
+.factory-progress[data-accepted=true] b { color: var(--ok); }
+.factory-progress progress { width: 8rem; height: 6px; accent-color: var(--accent); }
+.factory-roadmap { margin-block: 16px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+.factory-roadmap h3, .factory-roadmap h4 { margin: 0 0 8px; }
+.factory-roadmap ol { list-style: none; padding: 0; margin: 16px 6px; }
+.factory-roadmap li { position: relative; border-inline-start: 2px solid var(--line); padding: 0 0 16px 18px; }
+.factory-roadmap li:last-child { border-color: transparent; padding-bottom: 0; }
+.factory-roadmap li::before { content: ''; position: absolute; inset-inline-start: -6px; top: .3em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.factory-roadmap small { margin-inline-start: 10px; color: var(--accent); }
+.factory-roadmap p, .factory-roadmap li div { margin: 4px 0; color: var(--text-secondary); }

@@ -137,8 +137,8 @@ try {
   await expect(options.first()).toContainText('Notifications settings');
   await expect(options.first().locator('.command-palette-kind')).toHaveText('Settings');
   await search.fill('missions');
-  await expect(options.filter({hasText: 'Open the missions board'})).toHaveCount(1);
-  await expect(options.filter({hasText: 'Show Missions'})).toHaveCount(0);
+  await expect(options.filter({hasText: 'Open Factory'})).toHaveCount(1);
+  await expect(options.filter({hasText: 'Show Factory'})).toHaveCount(0);
   // Recent first: the file opened a moment ago leads the empty palette (the current workspace is left out).
   await search.fill('');
   await expect(palette.getByRole('group', {name: 'Recent'}).getByRole('option').first()).toContainText('routes.ts');
@@ -244,6 +244,7 @@ try {
   const chatPalette = chat.getByRole('dialog', {name: 'Command palette'});
   await expect(chatPalette).toBeVisible();
   await chatPalette.getByRole('combobox').fill('@ship');
+  await expect(chatPalette.getByRole('option').first()).toContainText('Ship release notes');
   await chat.keyboard.press('Enter');
   await expect(conversation).toHaveValue('beta-session');
   await expect(workspace).toHaveValue('beta');

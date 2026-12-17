@@ -416,3 +416,24 @@ func TestCouncilRoundsAndOpenFindings(t *testing.T) {
 		t.Fatal("the person's new cycle")
 	}
 }
+
+func TestWorkerBriefRoutesBlockersAndReportsExactOutput(t *testing.T) {
+	raw, _ := json.Marshal(planFixture(t))
+	_, policy, _ := ParsePolicy(DefaultPolicy)
+	st := State{Status: "approved", Approved: &Pin{Content: string(raw), Digest: "p"}, Mission: Mission{PolicyPin: policy, Baseline: []Member{{"api", "repo", "base"}}}}
+	for _, kind := range []string{"code", "report"} {
+		st.Deliverable = kind
+		a, err := st.NewAttempt("search")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, phrase := range []string{"lazybox mission board", "lazybox mission post --to coordinator", "--reply SEQUENCE", "lazybox mission report --subject " + a.ID, "evidence for each"} {
+			if !strings.Contains(a.Brief, phrase) {
+				t.Fatalf("missing %q in %s", phrase, a.Brief)
+			}
+		}
+		if strings.Contains(a.Brief, "--artifact ID --version N") != (kind == "report") || strings.Contains(a.Brief, "Commit your output") != (kind == "code") {
+			t.Fatal(a.Brief)
+		}
+	}
+}

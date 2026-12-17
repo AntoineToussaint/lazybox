@@ -184,8 +184,8 @@ const tail = [
   { id: 'cost-dashboard.open', title: 'Show PR cost dashboard', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
   // Know Me's page (KnowMePage.tsx), on one entry of its answer log when given its id.
   { id: 'know-me.open', title: 'Open Know Me', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
-  { id: 'missions.open', title: 'Show missions', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals plan' },
-  { id: 'missions.page', title: 'Open the missions board', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission board timeline messages leases orchestrator agents plan' },
+  { id: 'missions.open', title: 'Show Factory', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals plan' },
+  { id: 'missions.page', title: 'Open Factory', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission missions board timeline messages leases orchestrator agents plan' },
   { id: 'pulls.open', title: 'Show pull requests', group: 'Workspace', icon: 'pullRequest', keys: '', scope: 'global', safe: true, keywords: 'pull requests prs checks reviews merge github tracked' },
   // Voice (VOICE.md): dictation and spoken commands, held or toggled.
   { id: 'voice.dictate', title: 'Dictate', group: 'Voice', icon: 'mic', keys: 'AltRight or Alt+Space', scope: 'global', hold: true, keywords: 'voice speech speak talk microphone dictation push to talk dictée micro parler' },

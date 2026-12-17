@@ -254,3 +254,33 @@ test('the requirements starter the Runner validates renders in the reader', asyn
   assert.match(text, /\| A1 \| must \| Describe one required behavior \| observable-outcome \|\n\| ↳ A1-1 \| should \|/);
   assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
 });
+
+import { factoryProgress, handoffDraft } from '../packages/surfaces/src/factory-model.ts';
+
+test('Factory keeps proposed work separate and uses the latest attempt for each input', () => {
+  const task = (id: string, dependsOn: string[] = []) => ({
+    id, title: id.toUpperCase(), dependsOn, brief: 'Build ' + id, doneWhen: [{ text: 'Tests pass' }],
+  });
+  const pin = (...tasks: ReturnType<typeof task>[]) => ({
+    content: JSON.stringify({ schema: 'mission-plan.v1', tasks, doneWhen: [] }),
+  });
+  const project = {
+    approvedPlan: pin(task('api'), task('client', ['api'])), proposedPlan: pin(task('replacement')),
+    repairs: [], attempts: [{ taskId: 'api', status: 'done' }, { taskId: 'api', status: 'stopped' }],
+  };
+  const pending = factoryProgress(project as never);
+  assert.equal(pending.status, 'Plan awaiting approval');
+  assert.equal(pending.count, 0);
+  assert.deepEqual(pending.rows.map(t => t.id), ['api', 'client']);
+  assert.equal(pending.rows[1].state, 'Waiting for API');
+  assert.match(handoffDraft(pending.rows[1], 4), /Plan v4.*Input · API .*pending.*Tests pass/s);
+  const approved = { ...project, proposedPlan: undefined };
+  approved.attempts.push({ taskId: 'api', status: 'done' });
+  assert.equal(factoryProgress(approved as never).status, 'Next · CLIENT');
+  approved.attempts.push({ taskId: 'client', status: 'reported' });
+  assert.equal(factoryProgress(approved as never).status, 'Review output · CLIENT');
+  approved.attempts.push({ taskId: 'client', status: 'done' });
+  assert.equal(factoryProgress(approved as never).status, 'Delivery pending');
+  assert.equal(factoryProgress({ ...approved, held: true } as never).status, 'On hold');
+  assert.equal(factoryProgress({ ...approved, status: 'accepted' } as never).status, 'Delivery accepted');
+});

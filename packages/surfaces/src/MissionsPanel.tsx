@@ -1,3 +1,4 @@
+import { factoryProgress } from './factory-model';
 import { PlannedMissions, usePlannedCatalog } from './PlannedMissions';
 import { useEffect, useState } from 'react';
 import type { ModuleProps } from './PanelRegistry';
@@ -13,20 +14,32 @@ export function MissionsPanel({ collections, pinned }: Pick<ModuleProps, 'collec
   useMissionSelection(id => { setPlanned(false); setSelected(id); });
   const id = pinned ?? selected;
   const selectedPlanned = id ? catalog.missions.find(m => m.id === id) : undefined;
-  useEffect(() => { if (pinned && selectedPlanned?.title) document.title = selectedPlanned.title + ' · Missions'; }, [pinned, selectedPlanned?.title]);
-  if (planned || selectedPlanned) return <PlannedMissions key={selectedPlanned?.id || 'directory'} catalog={catalog} initialMission={selectedPlanned?.id} collections={collections} onBack={() => { setPlanned(false); setSelected(''); }}/>;
-  return <section className="missions-panel" aria-label="Missions">
+  useEffect(() => { if (pinned && selectedPlanned?.title) document.title = selectedPlanned.title + ' · Factory'; }, [pinned, selectedPlanned?.title]);
+  if (planned || selectedPlanned) return <PlannedMissions key={selectedPlanned?.id || 'directory'} catalog={catalog} initialMission={selectedPlanned?.id} collections={collections} onBack={pinned ? undefined : () => { setPlanned(false); setSelected(''); }}/>;
+  return <section className="missions-panel" aria-label="Factory">
     <header className="missions-header">
-      <strong className="missions-heading">Missions</strong>
-      {pinned === undefined && <div className="missions-tools"><button type="button" onClick={() => setPlanned(true)}>Planned missions</button></div>}
+      <strong className="missions-heading">Factory</strong>
+      {pinned === undefined && <div className="missions-tools"><button type="button" onClick={() => setPlanned(true)}>New project</button></div>}
     </header>
     <div className="missions-body">
       {catalog.error && <p className="missions-error" role="alert">{catalog.error}</p>}
-      {pinned !== undefined && catalog.loaded && <p role="status">This mission is unavailable on this Runner.</p>}
+      {pinned !== undefined && catalog.loaded && <p role="status">This project is unavailable on this Runner.</p>}
       {pinned === undefined && catalog.missions.length > 0 && <div className="mission-directory">
-        {catalog.missions.map(m => <button type="button" className="mission-directory-row" key={m.id} onClick={() => setSelected(m.id)}><strong>{m.title}</strong><span>{m.goal}</span><small>{m.status}</small></button>)}
+        {catalog.missions.map(m => {
+          const { status, count, rows } = factoryProgress(m);
+          return <button type="button" className="mission-directory-row" key={m.id} onClick={() => setSelected(m.id)}>
+            <strong>{m.title}</strong>
+            <span>{m.goal}</span>
+            <span className="factory-progress" data-accepted={m.status === 'accepted'}>
+              <b>{status}</b>
+              {!!rows.length && <><progress aria-label="Accepted task outputs" value={count} max={rows.length}/>{count}/{rows.length} outputs accepted</>}
+            </span>
+          </button>;
+        })}
       </div>}
-      {pinned === undefined && !catalog.missions.length && <p className="missions-empty">No planned missions yet. Choose <b>Planned missions</b> to start one.</p>}
+      {!catalog.loaded && !catalog.error && <p role="status">Loading projects…</p>}
+      {pinned === undefined && catalog.loaded && !catalog.error && !catalog.missions.length &&
+        <p className="missions-empty">Choose <b>New project</b> to plan an outcome, coordinate agents and verify delivery.</p>}
     </div>
   </section>;
 }

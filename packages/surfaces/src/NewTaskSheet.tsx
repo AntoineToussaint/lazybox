@@ -71,7 +71,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
     forgetStarts(api, plan.identities);
   }
   if (plan.planned && plan.item) {
-    progress('Starting the planned mission…');
+    progress('Starting the Factory project…');
     const mission = await api.createPlannedMission({
       requestKey:attempt.operationId, sourceCollectionId:attempt.collectionId,
       title:plan.name, goal:plan.message || plan.name, deliverable:'pull-requests',
@@ -309,7 +309,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       return undefined;
     }
     if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
-      setError('Choose a repository and a positive mission spend cap.'); return undefined;
+      setError('Choose a repository and a positive project spend cap.'); return undefined;
     }
     return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
@@ -418,8 +418,8 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a planned mission</label>}
-      {itemRef && draft.planned && <label className="new-task-label">Mission spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project</label>}
+      {itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}
         onAnother={() => { setAnother(true); prompt.current?.focus(); }}/>}

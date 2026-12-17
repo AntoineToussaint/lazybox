@@ -229,7 +229,9 @@ func TestItemsWaitSettlesOnlyOnAnEnd(t *testing.T) {
 		{item("review", newHead, "success"), true, true},
 		{item("review", newHead, "failure"), true, false},
 		{item("review", newHead, "incomplete"), true, false},
-		{item("merged", oldHead, "pending"), true, true},
+		{item("merged", oldHead, "pending"), true, false},
+		{item("merged", newHead, "pending"), true, true},
+		{item("merged", "", "success"), true, false},
 		{item("closed", oldHead, "pending"), true, false},
 		{&pb.Item{Ref: &pb.ItemRef{Key: "acme/api#1"}}, false, false},
 	} {

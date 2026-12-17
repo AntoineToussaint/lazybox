@@ -52,6 +52,25 @@
 .completion-highlights button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px;text-align:left;font:inherit;color:var(--text);background:transparent;border:0;border-radius:6px;white-space:normal}
 .completion-highlights button:hover,.completion-highlights button:focus-visible{background:var(--accent-bg)}
 @container(max-width:420px){.completion-highlights button{grid-template-columns:minmax(0,1fr) auto}.completion-highlights .agent-highlight-label{grid-column:1/-1}}
-.completion-continue{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:10px;color:var(--text-soft)}
-.completion-continue button{border:1px solid var(--accent);border-radius:6px;color:var(--accent);padding:5px 9px;cursor:pointer;background:transparent;font:inherit;font-weight:600}
-.completion-continue button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.completion-continue{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--text-soft)}
+.completion .completion-continue button{border:1px solid var(--accent);border-radius:6px;color:var(--accent);padding:5px 9px;cursor:pointer;background:transparent;font:inherit;font-weight:600}
+.completion .completion-continue button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+
+.completion .completion-resume{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:5px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:650;padding:3px 7px;margin:-3px -6px -3px 2px;cursor:pointer}
+.completion-resume:hover{filter:brightness(1.12)}
+.completion-resume:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@container chat-heading (max-width:700px){
+  .completion .completion-resume{margin-inline:0 -3px;padding:5px 6px}
+  .completion-resume span{display:none}
+}
+.completion-track{display:flex;gap:4px;margin-top:9px}
+.completion-track span{flex:1;height:4px;border-radius:4px;background:var(--line)}
+.completion-track [data-step=done]{background:var(--ok)}
+.completion-track [data-step=attention]{background:var(--warn)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .completion-track span{transition:background-color 240ms ease}
+  html:not([data-motion=reduce]) .completion-body{animation:completion-enter 160ms ease-out}
+  html:not([data-motion=reduce]) .completion-resume:hover svg{transform:translateX(1px)}
+  html:not([data-motion=reduce]) .completion-resume svg{transition:transform 140ms ease}
+}
+@keyframes completion-enter{from{opacity:0;transform:translateY(-4px)}}

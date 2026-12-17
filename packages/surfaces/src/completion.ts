@@ -25,7 +25,7 @@ export function completion({ session, tasks, links, trackingError, delivery, run
   const pulls = links.filter(link => link.collectionId === session.collectionId && link.item?.pullRequest && link.item.ref?.provider === 'github');
   const steps: Step[] = (tasks || []).map(({text, status}) => {
     const match = /^(Merge|Checks pass on) ([\w.-]+\/[\w.-]+#\d+)$/i.exec(text.trim());
-    if (!match) return { text, done: status === 'done', person: /^You:/i.test(text) };
+    if (!match) return { text, done: status === 'done', person: /^You:/i.test(text.trim()) };
     const link = pulls.find(p => p.item?.ref?.key.toLowerCase() === match[2].toLowerCase());
     if (!link || trackingError) return { text, done: false, unknown: true, detail: 'PR status unavailable' };
     const state = pullStatus(link);

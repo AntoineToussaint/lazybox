@@ -114,7 +114,11 @@ func (e *Engine) observe(ev agent.Event) {
 	if ev.NativeID != "" {
 		a.NativeID = ev.NativeID
 	}
-	if ev.ParentAgentID != "" && id != "root" && ev.ParentAgentID != id {
+	// Who spawned an agent is said by the event that announces it. On the
+	// agent's other events an emitter names the main agent (the Codex adapter
+	// on each, the Claude worker on text and usage): the conversation the
+	// event belongs to, which says nothing of a spawner already known.
+	if ev.ParentAgentID != "" && ev.ParentAgentID != "root" && id != "root" && ev.ParentAgentID != id {
 		a.ParentID = ev.ParentAgentID
 	}
 	now := time.Now().UTC()

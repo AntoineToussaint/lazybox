@@ -416,6 +416,26 @@ func TestAnEndedSubagentIsNotReportedUnknown(t *testing.T) {
 	}
 }
 
+// The spawner of a sub-agent is named when it is announced. The emitters put
+// the main agent on its other events (text, usage, each Codex notification),
+// which used to move a sub-agent's sub-agent under the main agent.
+func TestASubagentsLaterEventsDoNotMoveItUnderTheMainAgent(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "child", Status: "running"}
+	s.Events <- agent.Event{Type: "message_delta", AgentID: "grandchild", ParentAgentID: "root", Text: "working"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "root", Status: "running"}
+	// Its own events may come first: the announcement then says who spawned it.
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "child"}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	agents := e.Snapshot().Agents
+	if agents["child"].ParentID != "root" || agents["grandchild"].ParentID != "child" || agents["early"].ParentID != "child" {
+		t.Fatalf("lineage: child under %q, grandchild under %q, early under %q", agents["child"].ParentID, agents["grandchild"].ParentID, agents["early"].ParentID)
+	}
+}
+
 // A Claude worker from before the fix (agents outlive the Runner) may still
 // announce a backgrounded command's call as a forked run: it is no agent.
 // The command's own task, and a forked Skill, are.

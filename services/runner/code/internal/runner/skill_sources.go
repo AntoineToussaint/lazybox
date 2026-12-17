@@ -95,8 +95,12 @@ func (b *Bench) ResolveSkillSources(sources []preferences.SkillSource) ([]prefer
 	return out, nil
 }
 
-// skillSources are the saved sources as accounts.Share links them.
+// skillSources are the saved sources as accounts.Share links them; a Bench
+// without settings has none.
 func (b *Bench) skillSources() []accounts.SkillSource {
+	if b.Preferences == nil {
+		return nil
+	}
 	var out []accounts.SkillSource
 	for _, source := range b.Preferences.Snapshot().SkillSources {
 		out = append(out, accounts.SkillSource{Path: source.Path, Skills: source.Skills})

@@ -247,8 +247,12 @@ try {
   await page.getByRole('button', { name: 'Edit source' }).click();
   await specSource.fill(JSON.stringify({ ...editedSpec, problem: 'My unsaved revision' }));
   fixture.artifacts.agentPut({ collectionId: 'alpha', artifactId: structuredSpec.id, content: JSON.stringify({ ...editedSpec, problem: 'A concurrent revision' }) });
-  await page.getByRole('button', { name: 'Save version' }).click();
+  // The update may already have disabled Save. A native click then does
+  // nothing, just as it would for a person. Both orders must keep the draft.
+  const saveDraft = page.getByRole('button', { name: 'Save version' });
+  await saveDraft.evaluate(button => button.click());
   await expect(page.getByRole('button', { name: 'View v3' })).toBeVisible();
+  await expect(saveDraft).toBeDisabled();
   await expect(specSource).toHaveValue(/My unsaved revision/);
   await page.reload();
   await page.getByRole('tab', { name: 'Source' }).click();

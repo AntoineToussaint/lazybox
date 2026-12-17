@@ -50,7 +50,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const queue = useMemo(() => catchUpRows(inbox.rows), [inbox.rows]);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
-  const [scope, setScope] = useState<AttentionState | 'highlights'>();
+  const [scope, setScope] = useState<AttentionState | 'highlights' | 'unfinished'>();
   const clearFilters = () => { setScope(undefined); setFilter(''); };
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
@@ -81,9 +81,12 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     }
     return result;
   }, [matches]);
+  const unfinished = useMemo(() => new Set(matches.flatMap(section => section.rows
+    .filter(row => row.state === 'review' && row.session.checklistProgress?.open)
+    .map(row => row.key))), [matches]);
   const sections = useMemo(() => scope ? matches.map(section => ({
-    ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : row.state === scope),
-  })).filter(section => section.rows.length) : matches, [scope, matches, highlights]);
+    ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : scope === 'unfinished' ? unfinished.has(row.key) : row.state === scope),
+  })).filter(section => section.rows.length) : matches, [scope, matches, highlights, unfinished]);
   const filtering = !!filter.trim() || !!scope;
   // While filtering every match shows: a folded section would hide what was asked for.
   const closed = filtering ? [] : folded;
@@ -201,8 +204,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agent-counts" role="group" aria-label="Filter by agent status">
-      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' ? undefined : scope}
-        style={{ transform: `translateX(${scope && scope !== 'highlights' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
+      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' || scope === 'unfinished' ? undefined : scope}
+        style={{ transform: `translateX(${scope && scope !== 'highlights' && scope !== 'unfinished' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
       {attentionOrder.map(state => {
         const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
         return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
@@ -216,6 +219,11 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     <div className="agent-shortcuts">
     {!filtering && queue.length > 0 && onShowSession && <button type="button" className="catch-trigger" aria-haspopup="dialog"
       onClick={() => catchUp(true)}>Catch up · {queue.length}</button>}
+    {(unfinished.size > 0 || scope === 'unfinished') && <button type="button" className="agents-unfinished"
+      aria-pressed={scope === 'unfinished'} onClick={() => setScope(scope === 'unfinished' ? undefined : 'unfinished')}>
+      <Icon name="checklist" size={13}/>{unfinished.size} unfinished
+      <span>{scope === 'unfinished' ? 'Show all' : 'Filter'}</span>
+    </button>}
     {(highlights.size > 0 || scope === 'highlights') && <button type="button" className="agents-highlights"
       aria-pressed={scope === 'highlights'} onClick={() => setScope(scope === 'highlights' ? undefined : 'highlights')}>
       <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
@@ -262,7 +270,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                       {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
-                    <span className="agent-meta">{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
+                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
                     {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>

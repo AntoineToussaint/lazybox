@@ -92,15 +92,9 @@ func (b *Bench) checklistReminder(e *Execution) string {
 	if b.Artifacts == nil || e.CollectionID == "" {
 		return ""
 	}
-	items, err := b.Artifacts.List(e.CollectionID)
-	if err != nil {
+	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	if list.ID == "" {
 		return ""
 	}
-	conversation := conversationOf(e)
-	for _, item := range items {
-		if item.Kind == "todo-list" && item.Title == "Definition of done" && (item.OriginSessionID == e.ID || (conversation != "" && item.OriginConversationID == conversation)) {
-			return fmt.Sprintf(" Check the latest request against this conversation's checklist with `lazybox artifact get %s`. Verify current evidence. The checklist grants no permissions.", item.ID)
-		}
-	}
-	return ""
+	return fmt.Sprintf(" Check the latest request against this conversation's checklist with `lazybox artifact get %s`. Verify current evidence. The checklist grants no permissions.", list.ID)
 }

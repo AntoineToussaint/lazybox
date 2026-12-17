@@ -1827,6 +1827,9 @@ message Session {
   // repository or for them, and the ones they kept. Dismissed ones are not
   // listed. Kept in the Runner's state, so they outlive a reload or restart.
   repeated RememberChip remember_chips = 53;
+  // Latest live Definition of done. Only ordinary rows count here. Tracked
+  // pull requests need live provider evidence in the conversation.
+  ChecklistProgress checklist_progress = 54;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -5456,4 +5459,11 @@ message ListSubagentActivityResponse {
   // never listed in agents: the count lets a reader say that this other work
   // exists. Served with read:subagents, as a number alone.
   int32 background_commands = 5;
+}
+
+message ChecklistProgress {
+  string artifact_id = 1;
+  uint32 version = 2;
+  uint32 open = 3;
+  uint32 manual = 4;
 }

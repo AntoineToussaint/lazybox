@@ -18,7 +18,7 @@ export type LessonClose = '' | 'archive_workspace' | 'delete_workspace' | 'archi
 /** The work: a workspace, and one of its conversations or none. */
 export type LessonWork = { collectionId: string; sessionId?: string };
 
-export const REVIEW_FIRST = 'Start a Compound Engineering Session first';
+export const REVIEW_FIRST = 'Review lessons first (Compound Engineering)';
 export const REVIEW_FOR_LESSONS = 'Compound Engineering Session';
 
 /** Whether Lessons (Compound Engineering) is on, and starting a review: it opens as a tab. */
@@ -45,11 +45,9 @@ export function useLessonReviews() {
 export function useLessonOffer(work: LessonWork | undefined, close: LessonClose, onStarted: () => void, offer = true) {
   const { available, start } = useLessonReviews();
   if (!available || !offer || !work?.collectionId) return undefined;
-  const what = close === 'delete_workspace' ? 'Nothing is deleted' : 'Nothing is archived';
   return {
-    label: REVIEW_FIRST, working: 'Starting the session…',
-    hint: `A Compound Engineering Session is a conversation that reviews this work with you and proposes improvements to the repository instructions, which you then accept in Settings → Learning. ${what} now: when you are done, the bar above that conversation finishes it.`,
+    label: REVIEW_FIRST, confirm: 'Start review', working: 'Starting review…',
+    hint: 'Open a conversation to capture lessons. The work stays open until you finish closing it from the review.',
     run: async () => { await start(work, close); onStarted(); },
   };
 }
-

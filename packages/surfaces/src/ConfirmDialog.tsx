@@ -33,7 +33,7 @@ export function ConfirmWarning({ title, children }: { title: ReactNode; children
  * button; it never confirms by itself, and a held Enter does not carry on
  * into the confirm button.
  */
-export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', alternative, onClose, onConfirm }: {
+export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', option, alternative, onClose, onConfirm }: {
   title: string;
   /** The dialog's accessible name, when it is not the title ("Delete conversation"). */
   label?: string;
@@ -73,11 +73,8 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
   /** Which button has the focus at first: Cancel for a destructive choice. */
   focus?: 'cancel' | 'confirm';
   className?: string;
-  /**
-   * Another way out than confirming, apart in the footer ("Review this work
-   * for lessons first"): it needs no consent, works like confirming (a
-   * failure is shown in the dialog), and the caller closes the dialog.
-   */
+  /** An optional action instead of confirmation. Never part of Check all. */
+  option?: { label: string; confirm: string; working: string; hint: string; run(): Promise<void> };
   alternative?: { label: string; working: string; hint?: ReactNode; run(): Promise<void> | void };
   onClose(): void;
   /** Resolves when done (the caller closes the dialog); a rejection is shown in it. */
@@ -90,8 +87,10 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
   const first = focus || (tone === 'danger' ? 'cancel' : 'confirm');
   // Focus as soon as it opens: a menu that opened it gives the focus back to its trigger as it closes.
   useEffect(() => { dialog.current?.showModal(); dialog.current?.querySelector<HTMLElement>('footer [data-autofocus]')?.focus(); }, []);
-  const allowed = canConfirm && (!check?.required || check.checked);
-  const canCheckAll = consents.length > 1 && consents.some(box => !box.checked);
+  const [optedIn, setOptedIn] = useState(false);
+  // Losing the extension while opted in must never switch the action back to deletion.
+  const allowed = optedIn ? !!option : canConfirm && (!check?.required || check.checked);
+  const canCheckAll = !optedIn && consents.length > 1 && consents.some(box => !box.checked);
   const confirmButton = useRef<HTMLButtonElement>(null), cancelButton = useRef<HTMLButtonElement>(null);
   // Check all hides itself once it has ticked every box: in the render that
   // shows them ticked, the focus goes on to confirm, or to Cancel when
@@ -108,31 +107,43 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
     catch (e) { setFailure(humanError(e)); }
     finally { pending.current = false; setBusy(false); setChoosing(false); }
   };
-  const run = () => allowed ? attempt(onConfirm) : Promise.resolve();
-  const shownError = failure || error;
-  return <DraggableDialog ref={dialog} className={`confirm-dialog ${className}`.trim()} aria-label={label || title} aria-describedby={describedBy}
+  const run = () => {
+    if (!allowed) return;
+    if (optedIn) return option && attempt(option.run);
+    return attempt(onConfirm);
+  };
+  const actionLabel = optedIn ? option?.confirm || 'Unavailable' : confirm;
+  const busyLabel = optedIn ? option?.working : working;
+  const shownError = failure || (optedIn ? !option && 'Review is unavailable. Cancel and reopen this dialog.' : error);
+  return <DraggableDialog ref={dialog} className={`confirm-dialog ${className}`.trim()} aria-label={label || title} aria-describedby={optedIn ? undefined : describedBy}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <DialogHeader><h2>{title}</h2><button type="button" className="confirm-close" aria-label={closeLabel || cancelLabel} disabled={busy} onClick={onClose}>×</button></DialogHeader>
     {subject && <p className="confirm-subject"><span>{subject}</span>{subjectMeta && <small>{subjectMeta}</small>}</p>}
-    <div id={describedBy} className="confirm-body">
-      {children && <p className="confirm-lead">{children}</p>}
-      {kept && <p className="confirm-kept">{kept}</p>}
-    </div>
-    {status && <p className="confirm-status" role="status">{status}</p>}
-    {typeof details === 'function' ? details(busy) : details}
-    {(warning || check) && <ConfirmWarning title={warning}>
-      {check && <ConfirmCheckbox label={check.label} hint={check.hint} checked={check.checked} disabled={busy} onChange={check.onChange}/>}
-    </ConfirmWarning>}
+    {option && <div className="confirm-option">
+      <ConfirmCheckbox label={option.label} hint={option.hint} checked={optedIn} disabled={busy}
+        onChange={checked => { setFailure(''); setOptedIn(checked); }}/>
+    </div>}
+    {!optedIn && <>
+      <div id={describedBy} className="confirm-body">
+        {children && <p className="confirm-lead">{children}</p>}
+        {kept && <p className="confirm-kept">{kept}</p>}
+      </div>
+      {status && <p className="confirm-status" role="status">{status}</p>}
+      {typeof details === 'function' ? details(busy) : details}
+      {(warning || check) && <ConfirmWarning title={warning}>
+        {check && <ConfirmCheckbox label={check.label} hint={check.hint} checked={check.checked} disabled={busy} onChange={check.onChange}/>}
+      </ConfirmWarning>}
+    </>}
     {alternative?.hint && <p className="confirm-alternative-hint">{alternative.hint}</p>}
     {shownError && <p className="confirm-error" role="alert">{shownError}</p>}
     <footer>
       {canCheckAll && <button type="button" className="confirm-check-all" disabled={busy} onClick={checkAll}>Check all</button>}
       {alternative && <button type="button" className="confirm-alternative" disabled={busy} onClick={() => void attempt(alternative.run, true)}>{choosing ? alternative.working : alternative.label}</button>}
       <button type="button" ref={cancelButton} data-autofocus={first === 'cancel' || undefined} disabled={busy} onClick={onClose}>{cancelLabel}</button>
-      <button type="button" ref={confirmButton} className={tone} data-autofocus={first === 'confirm' || undefined} disabled={busy || !allowed}
+      <button type="button" ref={confirmButton} className={optedIn ? 'primary' : tone} data-autofocus={first === 'confirm' || undefined} disabled={busy || !allowed}
         // Enter activates a button on keydown, so a held Enter repeats: the
         // press that went to Check all, or to anything before, must not confirm.
-        onKeyDown={event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} onClick={() => void run()}>{busy && !choosing ? working : confirm}</button>
+        onKeyDown={event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} onClick={() => void run()}>{busy && !choosing ? busyLabel : actionLabel}</button>
     </footer>
   </DraggableDialog>;
 }

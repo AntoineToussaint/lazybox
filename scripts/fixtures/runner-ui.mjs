@@ -760,6 +760,9 @@ actions:
       case 'ArchiveCollection': {
         const workspace=collections.find(c=>c.id===body.collectionId);
         if (!workspace) return error('not_found','workspace missing');
+        const active=sessions.filter(s=>s.collectionId===workspace.id&&!s.closed);
+        if(active.length!==(body.endSessionIds||[]).length||active.some(s=>!body.endSessionIds?.includes(s.id)))return error('failed_precondition','workspace sessions changed');
+        for(const session of active)Object.assign(session,{closed:true,busy:false,status:'stopped'});
         workspace.state='archived'; mutations.push({method,body}); return json({collection:workspace});
       }
       // Lessons' (Compound Engineering) review of work for lessons (runner/lesson_reviews.go): refused while the
@@ -904,7 +907,7 @@ actions:
         return json({collection:workspace});
       }
       case 'ArrangeWorkspaces': { if (runner.arrangeError) return error('unavailable', runner.arrangeError); mutations.push({method,body}); arrangement.splice(0, arrangement.length, ...new Set((body.collectionIds || []).filter(id => collections.some(c => c.id === id)))); return json({ collections: visibleCollections() }); }
-      case 'GetCollection': { const collection = collections.find(c => c.id === body.collectionId); return collection ? json({ collection }) : error('not_found', 'Workspace missing'); }
+      case 'GetCollection': { const collection = collections.find(c => c.id === body.collectionId); return collection ? json({ collection, archiveSessionIds: sessions.filter(s=>s.collectionId===collection.id&&!s.closed).map(s=>s.id) }) : error('not_found', 'Workspace missing'); }
       case 'AddLocalRepository': {
         mutations.push({ method, body });
         let repository = library.find(repo => repo.path === body.path);

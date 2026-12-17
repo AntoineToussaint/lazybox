@@ -23,7 +23,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
   onClose(): void; onDeleted(): void;
 }) {
   const { api, refresh } = useRunner();
-  const alternative = useLessonOffer({ collectionId: workspace.id }, 'delete_workspace', onClose, offerReview && workspace.state === 'ready');
+  const review = useLessonOffer({ collectionId: workspace.id }, 'delete_workspace', onClose, offerReview && workspace.state === 'ready');
   const [preview, setPreview] = useState<WorkspaceDeletionPreview>();
   const [error, setError] = useState('');
   const [discard, setDiscard] = useState(false);
@@ -110,7 +110,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
         <ConfirmCheckbox label="Discard these workspace files permanently" checked={discard} disabled={busy} onChange={setDiscard}/>
       </ConfirmWarning>}
     </>}
-    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} alternative={alternative}
+    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}
     onConfirm={async () => {
       const entry = await api.scheduleDeletion({ target: { case: 'workspace', value: {
         collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && !deleteArtifacts,

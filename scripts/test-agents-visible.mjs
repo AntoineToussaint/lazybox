@@ -116,6 +116,8 @@ try {
   await agents.getByRole('button', {name:/Catch up/}).click();
   const overview = catchUp.getByRole('group', {name:'Catch up filters'});
   await expect(overview.getByRole('button', {name:'Needs you 1'})).toBeVisible();
+  await overview.getByRole('button', {name:'Daily brief 2'}).click();
+  await expect(catchUp.locator('.catch-list button')).toHaveCount(2);
   await overview.getByRole('button', {name:'Highlights 1'}).click();
   await expect(catchUp.locator('.catch-list button')).toHaveCount(1);
   await expect(catchUp.locator('.catch-impact')).toContainText('GET /tokens');

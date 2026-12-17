@@ -3,7 +3,7 @@ import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInbox, type Seen } from '../packages/surfaces/src/attention.ts';
-import { catchUpRows, agentSections, isArchivedAway, liveSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
+import { dailyBrief, catchUpRows, agentSections, isArchivedAway, liveSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
 
 type Agent = { id?: string; parentId?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; updated?: number; ended?: number };
 function session(id: string, init: Omit<Partial<Session>, 'agents'> & { agents?: Agent[]; pinned?: number; archived?: number } = {}): Session {
@@ -103,4 +103,7 @@ test('catch up prioritizes pending decisions, unread failures and impact across 
     session('read', { status: 'failed' }),
   ], none).rows.map(row => row.session.id === 'read' ? {...row, unread: false} : row);
   assert.deepEqual(catchUpRows(rows).map(row => row.session.id), ['waiting', 'failure', 'change', 'ordinary']);
+  const midnight = new Date(2026, 11, 17).getTime();
+  const queue = catchUpRows(rows).map(row => ({ ...row, at: row.session.id === 'change' ? midnight : midnight - 1 }));
+  assert.deepEqual(dailyBrief(queue, midnight + 1000).map(row => row.session.id), ['waiting', 'failure', 'change']);
 });

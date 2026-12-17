@@ -17,7 +17,8 @@ import { useWorkspaceReview } from './useWorkspaceReview';
 export function ReviewActions({ workspaceId, sessionId }: { workspaceId: string; sessionId: string }) {
   const conversation = useWorkConversation(workspaceId, sessionId);
   const review = useWorkspaceReview(workspaceId);
-  const asReviewer = conversation && review.review?.runs.find(run => run.reviewerSessionId === conversation.id);
+  // The review already identifies its author while GetSession is in flight.
+  const asReviewer = review.review?.runs.find(run => run.reviewerSessionId === (conversation?.id || sessionId));
   const author = asReviewer ? { id: asReviewer.sourceSessionId, profileId: '', provider: asReviewer.sourceProvider } : conversation;
   const launcher = useReviewLauncher(workspaceId, author);
   const choice = (provider: string) => launcher.choices.find(c => c.provider === provider && !c.profileId);

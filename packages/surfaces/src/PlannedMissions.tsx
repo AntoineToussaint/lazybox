@@ -1,3 +1,4 @@
+import { factoryProgress, handoffDraft } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -106,7 +107,7 @@ export function PlannedMissions({
   catalog,
 }: {
   collections: Collection[];
-  onBack(): void;
+  onBack?(): void;
   initialMission?: string;
   catalog: ReturnType<typeof usePlannedCatalog>;
 }) {
@@ -129,7 +130,7 @@ export function PlannedMissions({
       const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft } | null;
       setDraft({ ...emptyDraft, ...saved?.draft });
     } catch {
-      setError('The saved mission request could not be read.');
+      setError('The saved project request could not be read.');
     }
   }, [storage, runner]);
   const run = async (fn: () => Promise<void>) => {
@@ -170,12 +171,10 @@ export function PlannedMissions({
   const current = missions.find((m) => m.id === selected);
   const profiles = info?.profiles || [];
   return (
-    <section className="missions-panel" aria-label="Planned missions">
+    <section className="missions-panel" aria-label="Factory project">
       <header className="missions-header">
-        <button type="button" onClick={current ? () => setSelected('') : onBack}>
-          {current ? 'Planned missions' : 'All missions'}
-        </button>
-        <strong>{current?.title || 'Planned missions'}</strong>
+        {onBack && <button type="button" onClick={onBack}>Back to Factory</button>}
+        <strong>{current?.title || 'New project'}</strong>
       </header>
       <div className="missions-body">
         {(error || catalog.error) && (
@@ -187,14 +186,8 @@ export function PlannedMissions({
           <PlannedDetail key={current.id} mission={current} run={run} busy={busy} />
         ) : (
           <>
-            {missions.map((m) => (
-              <button className="mission-directory-row" key={m.id} onClick={() => setSelected(m.id)}>
-                <strong>{m.title}</strong>
-                <span>{m.status}</span>
-              </button>
-            ))}
             <form className="mission-form" onSubmit={create}>
-              <h3>New planned mission</h3>
+              <h3>Project settings</h3>
               <label>
                 Outcome
                 <input
@@ -402,7 +395,7 @@ export function PlannedMissions({
                 onChange={(policyDigest) => update({ policyDigest })}
               />
               <button className="primary" disabled={busy || !runner}>
-                Create planned mission
+                Create project
               </button>
             </form>
           </>
@@ -475,18 +468,8 @@ function PlannedDetail({
       );
     });
   const pin = m.proposedPlan || m.approvedPlan;
-  const plan: MissionPlanDocument | undefined = pin && JSON.parse(pin.content);
-  const tasks = [
-    ...(plan?.tasks || []),
-    ...m.repairs.map((r) => ({
-      id: r.id,
-      brief: r.brief,
-      title: 'Repair ' + r.criterion,
-      members: [r.member],
-      dependsOn: r.dependsOn,
-      doneWhen: [{ id: r.id, text: 'Accept corrected output', signoff: 'coordinator' }],
-    })),
-  ];
+  const { approved, proposed, rows: tasks, count, status } = factoryProgress(m);
+  const plan = m.proposedPlan ? proposed : approved;
   const check = (criterion: string, subjectId: string, manifestDigest: string) =>
     void run(async () => {
       await missionOperation(m, 'missionCheck', { criterion, subjectId, manifestDigest }, (req) =>
@@ -532,10 +515,13 @@ function PlannedDetail({
   return (
     <>
       <p>{m.goal}</p>
-      <p role="status">
-        {m.status}
-        {m.held ? ' · on hold' : ''}
-      </p>
+      <div className="factory-progress" role="status" data-accepted={m.status === 'accepted'}>
+        <b>{status}</b>
+        {!!tasks.length && <>
+          <progress aria-label="Accepted task outputs" max={tasks.length} value={count}/>
+          {count}/{tasks.length} outputs accepted · approved v{m.approvedPlan?.version}
+        </>}
+      </div>
       {m.lastTick && (
         <p>
           Supervisor · {m.lastTick.action} · {m.lastTick.outcome} · idle{' '}
@@ -564,12 +550,12 @@ function PlannedDetail({
       )}
       {!terminal && (
         <button disabled={busy} onClick={() => act(m.held ? 'resume' : 'hold')}>
-          {m.held ? 'Resume mission' : 'Hold mission'}
+          {m.held ? 'Resume project' : 'Hold project'}
         </button>
       )}
       {!terminal && (
         <details>
-          <summary>Mission controls</summary>
+          <summary>Project controls</summary>
           <details>
             <summary>Pinned policy</summary>
             <code>{m.policyDigest}</code>
@@ -606,15 +592,15 @@ function PlannedDetail({
           >
             Update cap
           </button>
-          <p>Cancel stops mission work and preserves the workspaces, including uncommitted files.</p>
+          <p>Cancel stops project work and preserves the workspaces, including uncommitted files.</p>
           <button disabled={busy || !note.trim()} onClick={() => act('cancel')}>
-            Cancel mission and preserve files
+            Cancel project and preserve files
           </button>
         </details>
       )}
       {m.status === 'accepted' && (
         <details>
-          <summary>Reopen mission</summary>
+          <summary>Reopen project</summary>
           <label>
             Reason
             <input value={note} onChange={(e) => setNote(e.target.value)} />
@@ -624,7 +610,7 @@ function PlannedDetail({
           </button>
         </details>
       )}
-      <nav aria-label="Mission views">
+      <nav aria-label="Project views">
         {['Plan', 'Board', 'Coordinator', 'Tasks', 'Delivery'].map((t) => (
           <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
             {t}
@@ -649,14 +635,21 @@ function PlannedDetail({
       {tab === 'Plan' && (
         <>
           {plan && (
-            <ul>
-              {tasks.map((t) => (
-                <li key={t.id}>
-                  {t.title}
-                  {t.dependsOn.length > 0 && ' · after ' + t.dependsOn.join(', ')}
-                </li>
-              ))}
-            </ul>
+            <section className="factory-roadmap">
+              <h3>{m.proposedPlan ? 'Proposed roadmap' : 'Approved roadmap'} · v{pin?.version}</h3>
+              <ol>
+                {(m.proposedPlan ? plan.tasks : tasks).map(t => (
+                  <li key={t.id}>
+                    <strong>{t.title}</strong>
+                    {'state' in t && <small>{String(t.state)}</small>}
+                    {!!t.dependsOn?.length && <p>After {t.dependsOn.map(id => plan.tasks.find(dep => dep.id === id)?.title || id).join(', ')}</p>}
+                    {t.doneWhen.map(c => <div key={c.id}>{c.text}</div>)}
+                  </li>
+                ))}
+              </ol>
+              <h4>Definition of done</h4>
+              {plan.doneWhen.map(c => <p key={c.id}>{c.text}</p>)}
+            </section>
           )}
           {m.proposedPlan && m.approvedPlan && (
             <details>
@@ -835,16 +828,26 @@ function PlannedDetail({
       )}
       {tab === 'Tasks' &&
         tasks.map((t) => {
-          const a = m.attempts.filter((a) => a.taskId === t.id).at(-1);
+          const a = t.attempt;
           return (
             <section key={t.id}>
               <h3>{t.title}</h3>
               <p>{t.brief}</p>
               <p>
-                {t.members.join(', ')} · {a?.status || 'planned'}
+                {t.members.join(', ')} · {t.state}
               </p>
+              {t.inputs.map(input => <p key={input.id}>{input.title} · {input.accepted ? 'Input accepted' : 'Input pending'}</p>)}
+              {!terminal && m.approvedPlan && (
+                <button disabled={busy || !!message || reply !== 0n}
+                  title={message || reply ? 'Finish your Board draft first' : 'Draft a message for this task'}
+                  onClick={() => {
+                    setRecipient(t.id);
+                    setMessage(handoffDraft(t, m.approvedPlan!.version));
+                    setTab('Board');
+                  }}>Prepare handoff</button>
+              )}
               {!terminal && m.approvedPlan && (!a || ['stale', 'done', 'stopped'].includes(a.status)) && (
-                <button disabled={busy || m.held} onClick={() => act('start', { taskId: t.id })}>
+                <button disabled={busy || m.held || !!t.waiting.length || !!m.proposedPlan} onClick={() => act('start', { taskId: t.id })}>
                   {a ? 'Retry task' : 'Start task'}
                 </button>
               )}
@@ -919,9 +922,9 @@ function PlannedDetail({
                   <code>{r.digest}</code>
                 </details>
               ))}
-              {plan &&
+              {approved &&
                 m.candidate.status === 'ready' &&
-                controls(plan.doneWhen, m.candidate.id, m.candidate.manifestDigest)}
+                controls(approved.doneWhen, m.candidate.id, m.candidate.manifestDigest)}
               {m.pulls.map((p) => (
                 <p key={p.member}>
                   {p.member} ·{' '}

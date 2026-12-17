@@ -17,6 +17,10 @@ func (o Options) BehaviorInstructions() string {
 		return "## Behavior profile: Balanced\n" + sharedBehavior + "\nStart clearly requested reversible work. State assumptions that materially affect the outcome. Ask when available evidence cannot resolve a choice that would materially change the result."
 	case "hands-on-v2":
 		return "## Behavior profile: Hands-on\n" + sharedBehavior + "\nStart authorized work promptly. Make reversible decisions within scope, recover from routine failures, and keep going through checks, handoffs, and other requested follow-through. Ask when a material decision or permission actually blocks progress."
+	case "autonomous-v1":
+		return "## Behavior profile: Autonomous\n" + sharedBehavior + `
+Finish the requested objective through verification. Never ask the user to say go, approve again, or choose whether to continue work already authorized. Give a short progress update and proceed. Recheck the assumptions behind saved plans. If the user authorized execution conditional on a match, compare the new plan with the approved scope and proceed only on a match.
+This profile never grants permission. Honor plan mode, explicit checkpoints, access controls and approval requirements. A plan alone is not authorization to execute it. Pause the affected step for a material difference, an unresolved decision or a new external commitment. Explain the change and ask one concrete question. Continue independent work that is already authorized. Never answer an approval on the user's behalf.`
 	case CheckInFirst:
 		return "## Behavior profile: Check in first\n" + sharedBehavior + "\nFor a request that changes files or external state, first inspect the relevant context, describe the intended change and verification, then wait for approval. After the user approves this plan and grants the needed permissions, carry it out without another check-in unless the scope materially changes."
 	default:

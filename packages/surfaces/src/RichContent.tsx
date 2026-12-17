@@ -1,3 +1,5 @@
+import { agentHighlight } from './agent-highlight';
+import './agent-highlight.css';
 import { CanSaveHelpSnippet, SaveHelpSnippet } from './SnippetProposal';
 import { ApplyWindowArrangement, ReviewLayoutProposal, windowArrangements } from './layout-proposal';
 import { actionEnabled, runAction } from './actions';
@@ -77,7 +79,19 @@ function documentComponents(doc:RichDocument){
   img:({src,alt}:{src?:string;alt?:string})=>{const url=typeof src==='string'?doc.image(src):undefined;return url?<img src={url} alt={alt||''} loading="lazy"/>:<span className="content-reference">{alt||'Image'}</span>;},
  };
 }
-export const RichContent=memo(function RichContent({text,onOpenFile,document:doc}:{text:string;onOpenFile?(reference:FileLink,how:OpenModifiers):void;document?:RichDocument}) {
+// Attach the attribute to the Markdown tree. A fresh paragraph component
+// on every delta would replace the text nodes holding native selections.
+function rehypeHighlight(highlight: NonNullable<ReturnType<typeof agentHighlight>>) {
+ return () => (tree: { children: { tagName?: string; position?: {start: {offset?: number}}; properties?: Record<string, unknown> }[] }) => {
+  const last = tree.children.at(-1);
+  if (last?.tagName === 'p' && last.position?.start.offset === highlight.start) {
+   last.properties = {...last.properties, 'data-agent-highlight': highlight.tone};
+  }
+ };
+}
+
+export const RichContent=memo(function RichContent({text,onOpenFile,document:doc,agentReply}:{agentReply?:boolean;text:string;onOpenFile?(reference:FileLink,how:OpenModifiers):void;document?:RichDocument}) {
+ const highlight=agentReply?agentHighlight(text):undefined;
  const fileMenu=(file:FileLink)=>contextMenu('file-link',()=>fileLinkItems(file,onOpenFile!),file);
  // In an agent's message, inline code that reads as a command offers to run it, from its menu only.
  const arrangeWindows = useContext(ApplyWindowArrangement);
@@ -87,7 +101,7 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
  const rawJSON=useMemo(()=>{if(doc||text.length>200000||!/^\s*[\[{]/.test(text))return false;try{JSON.parse(text);return true;}catch{return false;}},[text,doc]);
  const docComponents=useMemo(()=>doc?documentComponents(doc):undefined,[doc]);
  if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} components={{...components,...docComponents}}>{text}</Markdown></div>;
- return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} components={{...components,
+ return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={highlight ? [rehypeHighlight(highlight)] : []} components={{...components,
  a:({href,children})=>{
   if (arrangeWindows && href?.startsWith('#lazybox-arrange-')) {
     const choice = href.slice('#lazybox-arrange-'.length);

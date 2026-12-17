@@ -66,7 +66,8 @@ function textWidth(text: string, font: string): number {
  * when it is not the only one, then the numbers as compact chips. What does
  * not fit folds whole into "⋯" — nothing on the line is cut.
  */
-export function ChatHeader({ agentName, session, sessionID, title, status, statusText, statusBusy, model, realTitle, branch, shownAccount, onOpenChat, menu, onContextMenu, onPickModel, onSwitchSubscription, stats, origin, review, detailButton }: Omit<HeaderProps, 'inspection'> & {
+export function ChatHeader({ completion, agentName, session, sessionID, title, status, statusText, statusBusy, model, realTitle, branch, shownAccount, onOpenChat, menu, onContextMenu, onPickModel, onSwitchSubscription, stats, origin, review, detailButton }: Omit<HeaderProps, 'inspection'> & {
+  completion?: ReactNode;
   /** Review this conversation's work (ReviewFromChat.tsx): first of the actions; folds into ⋯ in a slim panel. */
   review?: ReactNode;
   detailButton?: ReactNode;
@@ -177,6 +178,7 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
   return <header ref={header} className="chat-heading" onContextMenu={onContextMenu}>
     <span className={'agent-avatar ' + agentName.toLowerCase()} aria-hidden="true">{agentName === 'Claude' ? '✳︎' : '›'}</span>
     <div className="chat-heading-title">{title}</div>
+    {completion}
     <div className="chat-heading-actions">
       {review}
       {origin}

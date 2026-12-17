@@ -1,8 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -162,6 +165,7 @@ func (t *timeline) add(r record) {
 			d = &delta{r: r}
 			t.deltas[key] = d
 		}
+		d.r.Cursor = r.Cursor
 		d.text.WriteString(r.Text)
 		d.last = time.Now()
 		return
@@ -241,4 +245,25 @@ func (c *cli) watch(args []string) error {
 		return err
 	}
 	return c.follow(cl, []conversation{v}, false, after, from, *since != "", *tail)
+}
+
+// Catching up is a transport boundary, not the end of a message. Reserve
+// one tail slot per unfinished line so its next live delta can continue it.
+// With more speakers than slots, keep the most recently updated ones.
+func (t *timeline) finishHistoryLocked(history []string, tail int) []string {
+	tail = max(tail, 0)
+	if tail == 0 {
+		clear(t.deltas)
+		return nil
+	}
+	if len(t.deltas) > tail {
+		keys := slices.SortedFunc(maps.Keys(t.deltas), func(a, b string) int {
+			return cmp.Compare(t.deltas[b].r.Cursor, t.deltas[a].r.Cursor)
+		})
+		for _, key := range keys[tail:] {
+			delete(t.deltas, key)
+		}
+	}
+	available := tail - len(t.deltas)
+	return history[max(0, len(history)-available):]
 }

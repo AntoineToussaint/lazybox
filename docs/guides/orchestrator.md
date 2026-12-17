@@ -90,3 +90,34 @@ these codes:
 
 If the agent no longer waits, your answer reaches it as a note in its
 conversation.
+
+## How the two conversations coordinate
+
+Give the new agent a specific goal, the files or decisions it owns, and what
+counts as finished. In the same workspace both agents see the same files.
+In a new workspace they work on separate branches. Include the commit or PR
+when handing changes back. A copied brief does not sync later edits.
+
+For work that depends on the other conversation, the starter gets instructions
+in the command result or the later approval note. The new agent gets matching
+instructions with the approved brief. Both can exchange questions, blockers,
+and verified results as versioned notes in **Artifacts**.
+
+- Each agent writes in its own workspace. The titles `From starter REQUEST_ID`
+  and `From peer REQUEST_ID` use the same request ID, even when the two
+  conversations have similar titles. Each updates its own note by artifact ID.
+- The starter reads the peer’s note with
+  `lazybox artifact get --collection WORKSPACE_ID --title "From peer REQUEST_ID"`.
+  The peer receives the corresponding command for the starter. The lookup
+  requires one exact active match and prints the ID and version on stderr.
+  If several titles match, list the artifacts and confirm the ID before using it.
+- **Depends on** names the required result and its owner. **Outcome** says
+  whether the work is waiting, blocked or verified, gives the evidence and
+  names the next action. Cite the other note’s ID@version when relying on it.
+  Notes are visible to the person and readable by agents with artifact access.
+- Notes do not start a turn. Agents check them before dependent work and at
+  handoff. If the other conversation has stopped, prompt it to check the note
+  when you want it to continue. A note cannot approve an action.
+
+Direct `lazybox send` between agents is disabled. `lazybox ask` is for an
+author and reviewer in a review. A planned mission uses its own board.

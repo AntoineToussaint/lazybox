@@ -3,7 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { RunnerLink, follow, reconnectDelay, runnerLink, type RunnerAuthority } from '../packages/client-core/src/index.ts';
+import { readFileSync } from 'node:fs';
+import { ScalarType } from '@bufbuild/protobuf';
+import { RunnerService } from '@lazybox/protocol';
+import { runnerReplay } from '../packages/client-core/src/runner-replay.ts';
+import { idempotent, RunnerLink, follow, reconnectDelay, runnerLink, type RunnerAuthority } from '../packages/client-core/src/index.ts';
 
 /** A fake Runner reachable at one origin with one bearer; it records every request it is sent. */
 function fakeRunner(origin: string, token: string) {
@@ -218,4 +222,31 @@ test('while the Runner is known to be away, reads wait for it instead of going o
   await Promise.all([first, ...polls]);
   assert.equal(link.state, 'connected');
   assert.ok(reads() - before <= 21, `the reads went more than once each: ${reads() - before}`);
+});
+
+test('each RPC has an explicit owner and replay policy matching its request', () => {
+  assert.deepEqual(Object.keys(runnerReplay).sort(), RunnerService.methods.map(m => m.name).sort());
+  for (const method of RunnerService.methods) {
+    const [owner, policy] = runnerReplay[method.name]!;
+    const source = readFileSync(new URL(`../services/runner/code/internal/transport/${owner}.go`, import.meta.url), 'utf8');
+    assert.ok(source.includes(`*Service) ${method.name}(`), `${method.name} moved from ${owner}.go`);
+    assert.equal(policy === 'stream', method.methodKind !== 'unary', method.name);
+    const always = policy === 'read' || policy === 'repeatable';
+    assert.equal(idempotent(method.name, {}), always, method.name);
+    if (policy === 'operationId' || policy === 'requestKey') {
+      assert.ok(method.input.fields.some(f => f.localName === policy && f.scalar === ScalarType.STRING), method.name);
+    }
+    for (const key of ['operationId','requestKey']) {
+      assert.equal(idempotent(method.name, {[key]: ''}), always, method.name);
+      assert.equal(idempotent(method.name, {[key]: 'key'}), always || key === policy, method.name);
+    }
+  }
+});
+
+test('names and stray keys do not grant replay after an ambiguous failure', () => {
+  assert.equal(idempotent('GetOrCreateFutureThing', {}), false);
+  assert.equal(idempotent('OpenSession', {operationId:'extra'}), false);
+  assert.equal(idempotent('Apply', {requestKey:'wrong'}), false);
+  assert.equal(idempotent('Apply', {operationId:'known'}), true);
+  assert.equal(idempotent('CreateCollection', {requestKey:'known'}), true);
 });

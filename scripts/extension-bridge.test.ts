@@ -257,7 +257,11 @@ test('SDK polling pauses for hidden windows and dock tabs and never overlaps', a
   const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
   const window = new EventTarget() as EventTarget & { lazybox: { every(ms: number, fn: () => unknown, refreshOn?: string): () => void } };
   const send = (data: object) => window.dispatchEvent(Object.assign(new Event('message'), { source: parent, data: { lazybox: 1, ...data } }));
-  const parent = { postMessage({ id }: { id: string }) { send({ id, result: {} }); } };
+  const errors: string[] = [];
+  const parent = { postMessage({ id, event, data }: { id: string; event?: string; data?: { message: string } }) {
+    if (event === 'error') errors.push(data!.message);
+    else send({ id, result: {} });
+  } };
   const timers = new Set<() => void>();
   runInNewContext(runtime('lazybox.js'), { document, window, parent,
     setTimeout(fn: () => void) { timers.add(fn); return fn; }, clearTimeout(fn: () => void) { timers.delete(fn); } });
@@ -286,6 +290,24 @@ test('SDK polling pauses for hidden windows and dock tabs and never overlaps', a
   stop(); finish(); tab(false); tab(true); send({ event: 'attention.changed' }); await flush();
   assert.equal(calls, 4);
   assert.equal(timers.size, 0);
+
+  let failure: Error | undefined = new Error('refresh broke');
+  const stopRetry = window.lazybox.every(1000, () => { if (failure) throw failure; }, 'refresh');
+  const retry = async () => { send({ event: 'refresh' }); await flush(); };
+  await flush();
+  await retry();
+  assert.deepEqual(errors, ['refresh broke']);
+  failure = undefined;
+  await retry();
+  failure = new Error('refresh broke');
+  await retry();
+  failure = Object.assign(new Error('denied'), {name:'LazyboxError', code:'not-granted'});
+  await retry();
+  failure = Object.assign(new Error('no reply'), {name:'LazyboxError', code:'timeout'});
+  await retry();
+  await retry();
+  assert.deepEqual(errors, ['refresh broke', 'refresh broke', 'no reply']);
+  stopRetry();
 });
 
 test('attention changes on decisions, not token streaming or row ordering', () => {
@@ -308,5 +330,33 @@ test('the starter detects event support and falls back on older hosts', async ()
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], supportedEvents ? 60000 : 5000);
     assert.equal(calls[0][2], 'attention.changed');
+  }
+});
+
+test('the decision starter opens the exact conversation only with host support and a grant', async () => {
+  const { runInNewContext } = await import('node:vm');
+  for (const [supported, granted] of [[true, true], [false, true], [true, false]]) {
+    const opened: string[] = [];
+    const buttons: { onclick?: () => Promise<void> }[] = [];
+    const element = () => ({ append() {}, replaceChildren() {} });
+    const document = { getElementById: element, createElement(name: string) {
+      const node = { ...element(), onclick: undefined };
+      if (name === 'button') buttons.push(node);
+      return node;
+    } };
+    let refresh!: () => Promise<void>;
+    const lazybox = {
+      ready: Promise.resolve({ supportedMethods: supported ? ['conversations.show'] : [], grants: granted ? ['show:conversations'] : [] }),
+      every(_ms: number, fn: typeof refresh) { refresh = fn; },
+      attention: { list: async () => ({items: [{state:'needs-input', sessionId:'waiting'}, {state:'review', sessionId:'done'}]}) },
+      conversations: { show: async (id: string) => opened.push(id) },
+    };
+    runInNewContext(runtime('../starter/app.js'), { document, lazybox });
+    await new Promise(resolve => setImmediate(resolve));
+    await refresh();
+    assert.deepEqual(opened, []);
+    assert.equal(buttons.length, supported && granted ? 1 : 0);
+    await buttons[0]?.onclick?.();
+    assert.deepEqual(opened, supported && granted ? ['waiting'] : []);
   }
 });

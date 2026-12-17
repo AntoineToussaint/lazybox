@@ -26,6 +26,19 @@ func write(t *testing.T, root, name, text string) {
 		t.Fatal(err)
 	}
 }
+func checkReviewFiles(t *testing.T, files, detailed []File, err error) {
+	t.Helper()
+	if err != nil || len(files) != len(detailed) {
+		t.Fatalf("review files: %v, want %v, error %v", files, detailed, err)
+	}
+	for i, want := range detailed {
+		want.Lines = nil
+		if files[i] != want {
+			t.Fatalf("review file %d = %+v, want %+v", i, files[i], want)
+		}
+	}
+}
+
 func TestInspectionHandlesStagedUnstagedRenamesOddNamesAndRejectsEscapes(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
@@ -53,6 +66,8 @@ func TestInspectionHandlesStagedUnstagedRenamesOddNamesAndRejectsEscapes(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	working, err := g.WorkingFiles(ctx, root)
+	checkReviewFiles(t, working, state.Files, err)
 	var rename bool
 	for _, f := range state.Files {
 		if f.Path == "renamed.txt" {
@@ -135,6 +150,8 @@ func TestCommittedChangesSinceBaseIncludeRenamesCommitsAndDiffs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	committed, err := Git{}.CommittedFiles(context.Background(), root, base)
+	checkReviewFiles(t, committed, got.Files, err)
 	files := map[string]File{}
 	for _, f := range got.Files {
 		files[f.Path] = f

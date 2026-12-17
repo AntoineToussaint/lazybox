@@ -338,7 +338,7 @@ export function useSlashCommands(o: Options) {
         break;
       }
       case 'artifact': void startTracking(); break;
-      case 'mission': if (!runAction('missions.open')) notice('Missions open in the main window'); break;
+      case 'mission': if (!runAction('missions.open')) notice('Factory opens in the main window'); break;
       case 'run': if (!runAction('code.run-last')) notice('No command block to run yet'); break;
       case 'stop': actions.interrupt(); break;
       case 'detail': {

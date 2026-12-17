@@ -91,7 +91,7 @@ function Decision({ mission: m }: { mission: PlannedMission }) {
         {m.title} · {m.held ? 'On hold' : m.proposedPlan ? 'Plan approval' : 'Delivery acceptance'}
       </summary>
       <p>{m.goal}</p>
-      {m.held && <p>{m.lastTick?.detail || 'The owner placed this mission on hold.'}</p>}
+      {m.held && <p>{m.lastTick?.detail || 'The owner placed this project on hold.'}</p>}
       {m.proposedPlan && <pre>{m.proposedPlan.content}</pre>}
       {m.reviews.flatMap((r) =>
         r.findings.map((f) => (

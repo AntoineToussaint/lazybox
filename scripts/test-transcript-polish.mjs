@@ -334,6 +334,10 @@ try{
   f.attachments.set(attachmentPath,attachment);
   // What the field shows is what is sent, even if the page missed a change to it.
   await editor.evaluate(node=>Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(node,'Run the tests first.'));
+  // Force a transcript render between the browser edit and Enter.
+  beta.push({type:'operation_accepted',text:NOTE,operationId:'repository-note-rr-2',data:origin('repository_added','Added a repository while editing')},at(0));
+  await expect(chat.getByRole('note',{name:/Repository request/})).toBeVisible();
+  await expect(editor).toHaveValue('Run the tests first.');
   await editor.press('Enter');
   await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toBe('Run the tests first.');
   const rewinds=f.mutations.filter(m=>m.method==='RewindSession');

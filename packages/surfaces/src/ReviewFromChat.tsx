@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { Session } from '@lazybox/protocol';
 import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
@@ -22,7 +21,7 @@ import './review-agents.css';
  * other agent, by default) or one picked for this run. The review shows in
  * the conversation (its card) and as a background tab beside it.
  */
-export function useChatReview({ session, sessionID, onError }: { session?: Session; sessionID: string; onError(message: string): void }) {
+export function useChatReview({ session, sessionID }: { session?: Session; sessionID: string }) {
   const workspaceId = session?.collectionId || '';
   const runs = useWorkspaceReview(workspaceId).review?.runs;
   // A review conversation is never itself reviewed (its `/review` reviews the
@@ -33,8 +32,6 @@ export function useChatReview({ session, sessionID, onError }: { session?: Sessi
   // One launcher per chat: the header's button, its ⋯ item and `/review`
   // (useSlashCommands.tsx) share it, and so its busy state: never two reviews at once.
   const launcher = useReviewLauncher(workspaceId, asReviewer ? { id: asReviewer.sourceSessionId, profileId: '', provider: asReviewer.sourceProvider } : coding ? session : undefined);
-  const latest = useRef(onError); latest.current = onError;
-  useEffect(() => { if (launcher.error) { latest.current(`Could not start the review: ${launcher.error}`); launcher.setError(''); } }, [launcher.error]);
   const shown = !!workspaceId && coding && !isReviewer && launcher.choices.length > 0;
   const conversationSessions = [sessionID, session?.conversationId, session?.previousExecutionId].filter(Boolean);
   const active = runs?.filter(run => conversationSessions.includes(run.sourceSessionId) && reviewInProgress(run));

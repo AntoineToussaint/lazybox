@@ -1,3 +1,5 @@
+import { agentHighlight } from './agent-highlight';
+import './agent-highlight.css';
 import { panelError } from './human-error';
 import { useListReorder } from './useListReorder';
 import { inOrder } from './workspace-order';
@@ -104,6 +106,7 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
   function conversationRow(session: Session, reviewing?: Session) {
       const nested = !!reviewing, reviews = reviewing ? `Reviews “${conversationName(reviewing)}”` : '';
       const dragProps = arrange && !nested ? reorder.itemProps(session.conversationId || session.id) : undefined;
+      const highlight = agentHighlight(session.lastMessage || '');
       const marker = unread(session), title = conversationName(session), status = sessionStatus(session), archived = archivedAt(session) > 0, pinned = isPinned(session);
       const items = actions.items(session, { rename: () => setRenaming(session.id) }), at = activityAt(session);
       const details = [allWorkspaces || !compact ? workspaceName?.(session.collectionId) : '', conversationDetails(session, info?.profiles || [])].filter(Boolean).join(' · ');
@@ -122,7 +125,8 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
                 <strong>{title}</strong>
                 {!compact && <small className="conversation-agent">{details}</small>}
               </span>
-              {pinned && <span className="conversation-pinned" aria-hidden="true"><Icon name="pin" size={10}/></span>}
+              {highlight && <span className="agent-highlight-label" data-agent-highlight={highlight.tone} title={highlight.summary}>{highlight.label}</span>}
+              {pinned && <span className="conversation-pinned"  aria-hidden="true"><Icon name="pin" size={10}/></span>}
               {archived && <span className="conversation-archived">Archived</span>}
               <time className="conversation-age" dateTime={at ? new Date(at).toISOString() : undefined}>{ageLabel(at, now)}</time>
             </button>}

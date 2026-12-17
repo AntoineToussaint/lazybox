@@ -153,12 +153,15 @@ try {
       assert.ok(send.y + send.height <= r.y + r.height + 1 && send.x + send.width <= r.x + r.width + 1, 'Send stays in the row');
     }
 
-    // A phone: the percentage alone.
+    // A phone: keep the model and context on the same line as voice and Send.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url(session.id));
     await expect(contextButton).toHaveText('91.2%');
     await expect(modelButton).toBeVisible();
     await expect(contextButton.locator('.composer-info-meter')).toBeHidden();
+    const talk = composer.getByRole('button', {name:'Talk',exact:true});
+    await expect(talk.locator('svg')).toBeVisible();
+    await expect(talk.locator('span')).toBeHidden();
     await reviewShot(composer, { path: `.cache/composer-info-phone-${scheme}.png` });
     {
       // One row on a phone, even with a notice chip: the percentage takes Attach's word, never Send's place.

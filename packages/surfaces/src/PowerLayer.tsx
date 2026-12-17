@@ -153,7 +153,7 @@ export function PowerLayer(props: PowerLayerProps) {
       if (request.panel === 'missions' && !request.file) {
         navigation.openPanel('missions', { collectionId: '', sessionId: '' });
         await p.host?.focusWindow?.().catch(() => undefined);
-        return 'Showed Missions';
+        return 'Opened Factory';
       }
       if (request.file) navigation.openFile(target, request.file, request.line || 1);
       else if (request.sessionId) p.onShowSession(target);

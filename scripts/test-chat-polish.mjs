@@ -15,7 +15,7 @@ const now=Date.now();
 Object.assign(f.sessions[0],{title:'Fix the flaky login test',provider:'claude',model:'claude-fable-5-1',modelReported:true,busy:true,status:'running',agents:[{id:'root',status:'running',phase:'tool',tool:'Bash',phaseSinceUnixMillis:String(now-12000),turnStartedAtUnixMillis:String(now-40000)}]});
 // A conversation that opened and never ran a turn, titled after its workspace folder.
 Object.assign(f.sessions[1],{title:'beta',provider:'claude',status:'starting',agents:[{id:'root',status:'starting'}]});
-const alpha=f.openEvents('alpha-session');alpha.push({type:'operation_accepted',text:'The login test is flaky, can you find out why?'});alpha.push({type:'message_delta',text:'Let me look at the test and the CI logs.'},new Date(now-150_000).toISOString());alpha.push({type:'activity',status:'tool',name:'Bash'});
+const alpha=f.openEvents('alpha-session');alpha.push({type:'operation_accepted',text:'The login test is flaky, can you find out why?'});alpha.push({type:'message_delta',text:'Let me look at the test and the CI logs.\n\n**API added** `GET /sessions` lists active sessions.'},new Date(now-150_000).toISOString());alpha.push({type:'activity',status:'tool',name:'Bash'});
 const beta=f.openEvents('beta-session');beta.push({type:'runner_reattached'});beta.push({type:'runner_reattached'});
 // Two conversations, each waiting for an approval, to show side by side.
 f.collections.push({id:'delta',name:'approvals',workId:'delta',root:'/fixture/collections/delta',state:'ready',members:[member(2,'delta','feature/approvals')]});
@@ -37,6 +37,10 @@ try{
  const chat=page.locator('.embedded-chat:visible').first(),header=chat.locator('.chat-heading');
  await expect(header.locator('.conversation-title')).toContainText('Fix the flaky login test');
  const reply=chat.locator('article.message_delta').filter({hasText:'Let me look at the test'});
+ const highlight=reply.locator('p[data-agent-highlight="added"]');
+ await expect(highlight).toBeVisible();
+ await expect(highlight.locator('code')).toHaveText('GET /sessions');
+ await expect(highlight).toHaveCSS('border-left-width','3px');
  await expect(reply.locator('.eyebrow')).toHaveCount(0);
  const replyTime=reply.getByRole('button',{name:/Show exact time/});
  await expect(chat.locator('.message-day').first()).toBeVisible();
@@ -66,7 +70,11 @@ try{
  await expect(rowStatus).toHaveText(/^Running a command · \d+s$/);
  const first=await rowStatus.textContent();await expect.poll(()=>rowStatus.textContent(),{timeout:4000}).not.toBe(first);
  await reviewShot(page, {path:'.cache/chat-polish-header.png'});
+ const running=chat.locator('.live-bar:not([data-only])');
+ await expect(running).toHaveCSS('animation-name','live-bar-arrive');
+ await expect(alphaRow).toHaveCSS('background-image',/linear-gradient/);
  await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(running).toHaveCSS('animation-name','none');
  assert.equal(await header.locator('.chat-status .live-indicator').evaluate(n=>getComputedStyle(n).animationName),'none','reduced motion stops the indicator');
  await page.emulateMedia({reducedMotion:'no-preference'});
 
@@ -90,7 +98,10 @@ try{
 
  // ↑/↓ recall what was sent, newest first, and give the draft back.
  const message=chat.getByRole('textbox',{name:'Message',exact:true});
+ // The box clears immediately for the next draft. History is available once the send is confirmed.
+ const historyButton=chat.getByRole('button',{name:'Prompt history',exact:true});
  for(const text of ['first prompt','second prompt']){await message.fill(text);await message.press('Enter');await expect(message).toHaveValue('');}
+ await expect(historyButton).toBeEnabled();
  await message.focus();await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await message.press('ArrowUp');await expect(message).toHaveValue('first prompt');
  await message.press('ArrowUp');await expect(message).toHaveValue('The login test is flaky, can you find out why?');
@@ -106,6 +117,13 @@ try{
  await message.fill('half a draft');
  await releaseFrames();
  assert.equal(await message.evaluate(n=>n.selectionStart),'half a draft'.length,'typing after a recall keeps its caret');
+ const box=chat.locator('form.composer');
+ await expect(box).toHaveCSS('box-shadow',/3px/);
+ await expect(box.locator('.send-button')).toBeEnabled();
+ await box.locator('.send-button').hover();
+ await expect(box.locator('.send-button svg')).not.toHaveCSS('transform','none');
+ await expect(message).toBeFocused();
+ await reviewShot(page,{path:'.cache/chat-polish-draft.png'});
  await message.press('ArrowUp');await expect(message).toHaveValue('half a draft','a draft is never replaced from the middle');
  await message.press('Home');await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await holdFrames();
@@ -115,6 +133,7 @@ try{
  await message.press('Backspace');await expect(message,'a selection made after a recall is kept').toHaveValue('');
  await message.fill('First line\nSecond line');
  await message.press('Enter');await expect(message).toHaveValue('');
+ await expect(historyButton).toBeEnabled();
  await message.press('ArrowUp');await expect(message).toHaveValue('First line\nSecond line');
  await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await message.press('ArrowDown');await expect(message).toHaveValue('First line\nSecond line');
@@ -135,6 +154,7 @@ try{
  await message.fill('Look at the retry loop too.');await message.press('Enter');
  await expect(message).toHaveValue('');await expect(message).toBeFocused();
  // Text another panel adds while a send is in flight (Quote in reply) waits for it: the send no longer erases it.
+ await expect(historyButton).toBeEnabled();
  f.runner.journalMessages=true;
  f.sessions[0].applyDelayMs=1500;
  await message.fill('And the timeout.');await message.press('Enter');
@@ -148,6 +168,21 @@ try{
  await expect(chat.getByText('And the timeout.',{exact:true})).toHaveCount(1);
  f.runner.journalMessages=false;
  f.sessions[0].applyDelayMs=0;
+ // A later ordinary turn must not bury an API change.
+ alpha.push({type:'turn_ended',status:'completed'});
+ alpha.push({type:'operation_accepted',text:'And the tests?'});
+ alpha.push({type:'turn_started'});
+ alpha.push({type:'message_delta',text:'The new tests pass.'});
+ alpha.push({type:'activity',status:'tool',name:'Bash'});
+ await expect(chat.locator('article.message_delta').filter({hasText:'The new tests pass.'})).toBeVisible();
+ await header.locator('.completion summary').click();
+ const impactList=header.getByRole('group',{name:'Conversation highlights'});
+ await expect(impactList.getByRole('button')).toHaveCount(1);
+ await impactList.getByRole('button',{name:/GET .sessions/}).click();
+ await expect(impactList).toBeHidden();
+ await expect(reply).toHaveClass(/message-flash/);
+
+
  await message.fill('');
  // A failure says what happened in words, never the raw Connect error.
  f.sessions[0].turnOver=true;

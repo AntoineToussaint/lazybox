@@ -105,6 +105,12 @@ try {
   assert.ok((await untokenizedColours(page)).some(line => line.includes('#2a2b2f') || line.includes('42, 43, 47')), 'a literal colour is reported');
   assert.ok((await lowContrastText(page)).some(line => line.includes('control text')), 'faint body text is reported');
   await page.evaluate(() => document.getElementById('audit-control').remove());
+  // The main chat fixture waits for approval, so it has no foreground activity bar.
+  const running = fixture.sessions.find(s => s.id === 'beta-session');
+  Object.assign(running, { busy: true, status: 'running', agents: [{ id: 'root', status: 'running', phase: 'tool', tool: 'Bash' }] });
+  await page.goto(`${base}/?view=workspace&collection=beta&session=beta-session#token=${fixture.token}`);
+  await expect(page.locator('.live-bar:not([data-only])')).toBeVisible();
+  await audit(page, 'dark', 'running');
   await dark.close();
 
   const light = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });

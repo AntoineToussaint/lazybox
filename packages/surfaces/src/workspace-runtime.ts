@@ -267,3 +267,17 @@ export function useRuntimeRequest(workspaceId: string, kind: Request['kind'], on
   });
 }
 
+
+/** Surface blockers before progress, even when another member already finished. */
+export function runtimeSummary(runtime: WorkspaceRuntime): { text: string; tone: Tone } | undefined {
+  const setups = runtime.setups.filter(s => s.run);
+  const tones = setups.map(s => setupLabel(s).tone);
+  if (runtime.sources.some(s => s.error)) return { text: 'Script error', tone: 'bad' };
+  if (tones.includes('bad')) return { text: 'Setup failed', tone: 'bad' };
+  if (runtime.actions.some(a => a.runState?.state === 'failed')) return { text: 'Action failed', tone: 'bad' };
+  if (needsApproval(runtime).length || runtime.setups.some(s => s.pendingApproval)) return { text: 'Approval needed', tone: 'warn' };
+  if (tones.includes('warn')) return { text: 'Setup stopped', tone: 'warn' };
+  if (tones.includes('busy')) return { text: 'Setup in progress', tone: 'busy' };
+  if (tones.includes('idle')) return { text: 'Setup pending', tone: 'idle' };
+  if (setups.length) return { text: 'Setup complete', tone: 'ok' };
+}

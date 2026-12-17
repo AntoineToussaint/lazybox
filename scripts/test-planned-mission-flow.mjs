@@ -49,7 +49,7 @@ try {
   );
   await page
     .getByRole('navigation', { name: 'Pages' })
-    .getByRole('button', { name: 'Missions', exact: true })
+    .getByRole('button', { name: 'Factory', exact: true })
     .click();
   proc = spawn(
     process.execPath,
@@ -89,7 +89,7 @@ try {
     },
   );
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
-  await click('Planned missions');
+  await click('New project');
   await page.getByLabel('Outcome', { exact: true }).fill('Ship search');
   await page.getByLabel('Goal', { exact: true }).fill('Deliver search.txt');
   // Supervised (the per-minute nudge of an idle coordinator) is the default.
@@ -117,7 +117,7 @@ try {
   await expect(startPicker).toHaveCount(0);
   await expect(chooser.locator('[data-start-from="local:backend"]')).toHaveText(/from\s*release\/1\.4/);
   assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
-  await click('Create planned mission');
+  await click('Create project');
   await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
   await page.unroute(/RunnerService\/CreatePlannedMission$/, refuse);
   assert.deepEqual(sent.members, [{ key: 'backend', identity: 'local:backend', branch: 'release/1.4' }], 'the mission starts from the chosen repository and branch');
@@ -128,24 +128,39 @@ try {
   // The policy picker lists the built-in policy and the installed files; an
   // invalid file is shown with the Runner's reason and cannot be chosen.
   await expect(page.getByRole('list', { name: 'Invalid policy files' })).toContainText('broken.json');
-  await page.getByLabel('Mission policy').selectOption({ label: 'Fixture council · v1 · fixture.json' });
+  await page.getByLabel('Project policy').selectOption({ label: 'Fixture council · v2 · fixture.json' });
   await expect(page.getByText('Consultants: design, security')).toBeVisible();
-  await click('Create planned mission');
+  await click('Create project');
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));
   await click('Attach revision');
+  await expect(page.getByText('Plan awaiting approval', { exact: true })).toBeVisible();
+  await expect(page.getByText('search file exists', { exact: true })).toBeVisible();
   await click('Approve revision');
+  await click('Tasks');
+  await click('Prepare handoff');
+  await expect(page.getByLabel('Board message')).toHaveValue(/Create search.txt.*search implemented/s);
+  await expect(page.getByRole('combobox', { name: 'To', exact: true })).toHaveValue('search');
+  await click('Tasks');
+  await expect(page.getByRole('button', { name: 'Prepare handoff' })).toBeDisabled();
+  await click('Board');
+  await click('Post');
+  await expect(page.getByLabel('Board message')).toHaveValue('');
   await click('Tasks');
   await click('Start task');
   await fixture(endpoint + '.worker');
   await click('Capture clean output');
   await page.getByLabel('Decision note').fill('Inspected the committed result');
   await click('Accept task output');
+  await expect(page.getByText('Delivery pending', { exact: true })).toBeVisible();
   await click('Delivery');
   await click('Prepare delivery candidate');
   await click('Check delivered');
   await expect(page.getByText('passed', { exact: true })).toBeVisible();
   await click('Accept delivery');
-  await expect(page.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(page.getByText('Delivery accepted', { exact: true })).toBeVisible();
+  await click('Back to Factory');
+  await expect(page.locator('.mission-directory-row')).toContainText('1/1 outputs accepted');
+  await expect(page.locator('.mission-directory-row')).toContainText('Delivery accepted');
   await page.unrouteAll({ behavior: 'wait' });
   await drainPageErrors(errors);
   assert.deepEqual(errors, []);

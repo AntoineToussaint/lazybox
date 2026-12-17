@@ -36,6 +36,7 @@ const artifactUsage = `Usage:
   lazybox artifact put <file|-> --title T [--id ID] [--kind plan|report|spec|notes|todo-list|other] [--format markdown|html|json] [--design ID@VERSION] [--review ID@VERSION] [--supersedes ID[,ID…]]
   lazybox artifact retire ID [--superseded-by ID] [--reason "…"]
   lazybox artifact get ID [--version N]
+  lazybox artifact get --title T [--collection WORKSPACE] [--version N]
   lazybox artifact list [--all]
 
 New artifacts with --kind use its JSON schema by default. Use artifact template KIND to get started.
@@ -135,7 +136,7 @@ func artifactCommand(ctx context.Context, client artifactAPI, workspace string, 
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, artifactUsage); flags.PrintDefaults() }
 	collection := flags.String("collection", workspace, "workspace whose artifacts to use (set for agents and workspace terminals)")
-	title := flags.String("title", "", "put: the artifact's title (required to create one)")
+	title := flags.String("title", "", "put: title to publish, get: exact title of one active artifact")
 	id := flags.String("id", "", "put: publish a new version of this artifact instead of creating one")
 	format := flags.String("format", "", "put: markdown, html or json (set at creation)")
 	kind := flags.String("kind", "", "put: plan, report, spec, notes, todo-list or other")
@@ -255,12 +256,39 @@ func artifactCommand(ctx context.Context, client artifactAPI, workspace string, 
 		_, err = fmt.Fprintf(stdout, "%s %s\n", retiredLine(r.Msg, by), restorable)
 		return err
 	case "get":
-		if len(positional) != 1 {
-			return errors.New("usage: lazybox artifact get ID [--version N]")
+		var key string
+		switch {
+		case len(positional) == 1 && *title == "":
+			key = positional[0]
+		case len(positional) == 0 && strings.TrimSpace(*title) != "":
+			list, err := client.ListArtifacts(ctx, connect.NewRequest(&pb.ListArtifactsRequest{CollectionId: *collection}))
+			if err != nil {
+				return err
+			}
+			for _, a := range list.Msg.Artifacts {
+				if a.Title != *title || a.Retired != nil {
+					continue
+				}
+				if key != "" {
+					return fmt.Errorf("multiple active artifacts named %q, use an artifact ID", *title)
+				}
+				key = a.Id
+			}
+			if key == "" {
+				return fmt.Errorf("no active artifact named %q in this workspace", *title)
+			}
+		default:
+			return errors.New("usage: lazybox artifact get (ID | --title T) [--version N]")
 		}
-		r, err := client.GetArtifact(ctx, connect.NewRequest(&pb.GetArtifactRequest{CollectionId: *collection, ArtifactId: positional[0], Version: uint32(*version)}))
+		r, err := client.GetArtifact(ctx, connect.NewRequest(&pb.GetArtifactRequest{CollectionId: *collection, ArtifactId: key, Version: uint32(*version)}))
 		if err != nil {
 			return err
+		}
+		if *title != "" {
+			if r.Msg.Title != *title || r.Msg.Retired != nil {
+				return errors.New("artifact changed during lookup, refresh the list before continuing")
+			}
+			fmt.Fprintf(stderr, "Read artifact %s@%d\n", key, r.Msg.ContentVersion)
 		}
 		content := r.Msg.Content
 		if !strings.HasSuffix(content, "\n") {

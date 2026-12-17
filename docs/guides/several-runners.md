@@ -108,3 +108,15 @@ Repositories and the rest are those of the Runner the page shows.
   it shows its own Runner.
 - In a browser tab the page shows its one Runner; the desktop app finds the
   others.
+
+### Filter the Agents panel
+
+Select a status count to show only conversations waiting for input, failed,
+ready for review, active, or idle (including completed work). Select it again
+to show everything. Search narrows all five counts, including pinned rows.
+Escape clears both filters. The panel shows workspace ownership and repository
+warnings alongside affected conversations. Hover over a warning for details.
+
+The highlight follows the selected filter. The Active icon stops spinning
+when the count reaches zero. Turn on reduced motion in Settings → Appearance
+or your system settings to skip the transitions.

@@ -40,8 +40,33 @@ fn client() -> &'static reqwest::Client {
 #[derive(Default)]
 pub struct Requests {
     next: AtomicU64,
-    sending: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
-    bodies: Mutex<HashMap<u64, reqwest::Response>>,
+    sending: Mutex<HashMap<(String, String), tauri::async_runtime::JoinHandle<()>>>,
+    bodies: Mutex<HashMap<(String, u64), Body>>,
+}
+
+// Keep a cancellation handle in the registry even during an asynchronous
+// read. Removing it wakes a quiet stream and prevents a late reinsertion.
+enum Body {
+    Idle(reqwest::Response),
+    Reading {
+        _cancel: tokio::sync::oneshot::Sender<()>,
+    },
+}
+
+impl Requests {
+    pub fn discard(&self, label: &str) {
+        if let Ok(mut sending) = self.sending.lock() {
+            sending.retain(|(owner, _), task| {
+                if owner == label {
+                    task.abort();
+                }
+                owner != label
+            });
+        }
+        if let Ok(mut bodies) = self.bodies.lock() {
+            bodies.retain(|(owner, _), _| owner != label);
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -131,13 +156,17 @@ pub async fn runner_fetch(
         .sending
         .lock()
         .map_err(|e| e.to_string())?
-        .insert(meta.id.clone(), task);
+        .insert((webview.label().to_owned(), meta.id.clone()), task);
     let outcome = answer.await;
-    requests
-        .sending
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&meta.id);
+    // Hold this lock through registering the response so a dying window
+    // cannot leave a body behind between the two registries.
+    let mut sending = requests.sending.lock().map_err(|e| e.to_string())?;
+    if sending
+        .remove(&(webview.label().to_owned(), meta.id))
+        .is_none()
+    {
+        return Err("the request was cancelled".into());
+    }
     let response = match outcome {
         Ok(Ok(response)) => response,
         Ok(Err(error)) => return Err(sent_error(&error)),
@@ -154,7 +183,7 @@ pub async fn runner_fetch(
         .bodies
         .lock()
         .map_err(|e| e.to_string())?
-        .insert(rid, response);
+        .insert((webview.label().to_owned(), rid), Body::Idle(response));
     Ok(Answer {
         status: status.as_u16(),
         status_text: status.canonical_reason().unwrap_or("").into(),
@@ -182,7 +211,7 @@ pub fn runner_fetch_cancel(webview: Webview, requests: State<'_, Requests>, id: 
         return;
     }
     if let Ok(mut sending) = requests.sending.lock()
-        && let Some(task) = sending.remove(&id)
+        && let Some(task) = sending.remove(&(webview.label().to_owned(), id))
     {
         task.abort();
     }
@@ -201,21 +230,33 @@ pub async fn runner_fetch_read_body(
         crate::host::is_app_window(webview.label()),
         "only the app's own pages read a Runner's answer",
     )?;
-    let Some(mut response) = requests
-        .bodies
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&rid)
-    else {
-        return Ok(Response::new(vec![1]));
+    let key = (webview.label().to_owned(), rid);
+    let (cancel, cancelled) = tokio::sync::oneshot::channel();
+    let mut response = {
+        let mut bodies = requests.bodies.lock().map_err(|e| e.to_string())?;
+        let Some(slot) = bodies.get_mut(&key) else {
+            return Ok(Response::new(vec![1]));
+        };
+        if matches!(slot, Body::Reading { .. }) {
+            return Err("read already in progress".into());
+        }
+        let Body::Idle(response) = std::mem::replace(slot, Body::Reading { _cancel: cancel })
+        else {
+            unreachable!()
+        };
+        response
     };
-    match response.chunk().await {
+    let chunk = tokio::select! {
+        _ = cancelled => return Ok(Response::new(vec![1])),
+        chunk = response.chunk() => chunk,
+    };
+    let mut bodies = requests.bodies.lock().map_err(|e| e.to_string())?;
+    if bodies.remove(&key).is_none() {
+        return Ok(Response::new(vec![1]));
+    }
+    match chunk {
         Ok(Some(bytes)) => {
-            requests
-                .bodies
-                .lock()
-                .map_err(|e| e.to_string())?
-                .insert(rid, response);
+            bodies.insert(key, Body::Idle(response));
             let mut piece = bytes.to_vec();
             piece.push(0);
             Ok(Response::new(piece))
@@ -233,7 +274,7 @@ pub fn runner_fetch_cancel_body(webview: Webview, requests: State<'_, Requests>,
         return;
     }
     if let Ok(mut bodies) = requests.bodies.lock() {
-        bodies.remove(&rid);
+        bodies.remove(&(webview.label().to_owned(), rid));
     }
 }
 
@@ -290,4 +331,20 @@ mod tests {
             Some("{\"a\":\"b+c\"}")
         );
     }
+}
+
+#[test]
+fn discarding_a_window_wakes_only_its_pending_reads() {
+    use tokio::sync::oneshot::{channel, error::TryRecvError};
+    let requests = Requests::default();
+    let (a, mut left) = channel();
+    let (b, mut right) = channel();
+    {
+        let mut bodies = requests.bodies.lock().expect("registry");
+        bodies.insert(("main".into(), 1), Body::Reading { _cancel: a });
+        bodies.insert(("chat".into(), 2), Body::Reading { _cancel: b });
+    }
+    requests.discard("main");
+    assert_eq!(left.try_recv(), Err(TryRecvError::Closed));
+    assert_eq!(right.try_recv(), Err(TryRecvError::Empty));
 }

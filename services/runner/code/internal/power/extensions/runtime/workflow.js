@@ -34,13 +34,21 @@ const workflow = (() => {
     notice.textContent = text;
     notice.hidden = !text;
   };
+  // A successful poll says nothing about the last action on a row. Keep its
+  // error until the person retries or that conversation leaves the list.
+  let actionError;
   const button = (label, run) => {
     const node = document.createElement('button');
     node.type = 'button';
     node.textContent = label;
     node.onclick = async () => {
       node.disabled = true;
-      try { await run(); } catch (error) { say(error.message); }
+      const key = node.closest('li[data-key]')?.dataset.key;
+      if (key) { actionError = undefined; say(''); }
+      try { await run(); } catch (error) {
+        if (key) actionError = { key, message: error.message };
+        say(error.message);
+      }
       finally { node.disabled = false; }
     };
     return node;
@@ -66,7 +74,8 @@ const workflow = (() => {
     rows.replaceChildren(...items);
     applyFilter();
     if (key) [...items.find(item => item.dataset.key === key)?.querySelectorAll('button') || []].find(node => node.textContent === action)?.focus();
-    say(items.length ? '' : message);
+    if (actionError && !items.some(item => item.dataset.key === actionError.key)) actionError = undefined;
+    say(actionError?.message || (items.length ? '' : message));
   };
   const workspace = async () => {
     const { workspace: value } = await lazybox.workspaces.focused();

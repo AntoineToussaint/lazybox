@@ -64,6 +64,10 @@
 .token-reference{padding:4px 16px 14px}
 .token-reference-toggle{display:flex!important;align-items:center;gap:6px;width:100%;padding:8px 0!important;border:0!important;background:transparent!important;color:var(--text)!important;text-align:left}
 .token-reference-toggle small{margin-left:6px;color:var(--text-muted)}
+@container settings-group (max-width:440px){
+  .token-reference-toggle{flex-wrap:wrap;row-gap:3px;height:auto}
+  .token-reference-toggle small{flex-basis:100%;margin-left:19px;white-space:normal}
+}
 .token-reference-toggle svg{transition:transform .12s}
 .token-reference-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
 .token-filter{margin:6px 0 10px;max-width:320px}

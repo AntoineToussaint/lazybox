@@ -42,7 +42,9 @@ import (
 const conversationBriefing = `## Starting another conversation
 To start another conversation (e.g. the person asks you to), run ` + "`lazybox conversation new --title \"…\" --brief \"…\"`" + ` (` + "`--brief -`" + ` reads it from stdin, ` + "`--brief-artifact ID`" + ` hands over an artifact, ` + "`--workspace new`" + ` inherits this workspace’s repositories; pass --repo OWNER/NAME when the person names a specific repository); the person approves it in one click.
 - To hand work to another agent, including one of a different provider (e.g. Codex), use ` + "`lazybox conversation new --provider codex …`" + ` (` + "`--provider`" + ` takes claude, codex or an ACP agent; ` + "`--model`" + ` and ` + "`--profile`" + ` choose its model and subscription). Your own sub-agent tool only starts copies of yourself.
-- Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.`
+- Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.` + "\n- " + peerBriefing
+
+const peerBriefing = "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews."
 
 // Conversation start request states.
 const (
@@ -685,7 +687,7 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 	if r.Artifact != "" && b.Artifacts != nil {
 		held := r
 		if workspace != r.Workspace {
-			// A workspace of its own reads only its own artifacts: the brief goes with it.
+			// Give the new workspace an editable copy of the approved version.
 			copied, err := b.copyArtifact(r, workspace)
 			if err != nil {
 				return nil, err
@@ -711,6 +713,7 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 		why = ": " + r.Reason
 	}
 	text := r.Title + "\n\n" + brief + fmt.Sprintf("\n\n(The conversation “%s” asked to start this one, at the person's request%s. The person approved this brief: it is your task, and you answer to them here. You are a separate conversation, not its sub-agent.)", r.From, why)
+	text += artifacts.PeerHandoff(r.ID, r.Workspace, false)
 	origin := agent.Origin{Kind: agent.OriginConversationBrief, Summary: "Started from “" + r.From + "” at your request: " + r.Title, Detail: r.Reason, From: r.From, Conversation: r.Conversation, Session: r.Session}
 	if _, err := b.deliverAgentMessage(ctx, e, "conversation-start-"+r.ID, text, origin, work.PromptSource{Kind: work.SourceAgent}); err != nil {
 		// The conversation stands; the person sees it has no brief and can paste one.
@@ -801,7 +804,7 @@ func startOutcome(r ConversationStart) (kind, line, note string) {
 			where = "in a new workspace"
 		}
 		return agent.OriginConversationStarted, fmt.Sprintf("Started “%s” · %s · you approved", r.StartedTitle, where),
-			fmt.Sprintf("[Lazybox] The person started the conversation you asked for: “%s” (conversation %s, %s). It works on its own and answers to them; do not do its work here.", r.StartedTitle, r.StartedConversation, where)
+			fmt.Sprintf("[Lazybox] The person started the conversation you asked for: “%s” (conversation %s, %s). It works on its own and answers to them; do not do its work here.", r.StartedTitle, r.StartedConversation, where) + artifacts.PeerHandoff(r.ID, r.StartedWorkspace, true)
 	case StartDeclined:
 		why, said := "", ""
 		if r.DeclineReason != "" {

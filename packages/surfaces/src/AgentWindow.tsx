@@ -37,6 +37,7 @@ import { conversationName, currentSession } from './conversation-model';
 import { useComposeRequests } from './compose';
 import { hasAcceptedMessage, queuedMessages } from './transcript-model';
 export type { RunnerConnection } from './RunnerContext';
+import { CompletionBar } from './CompletionBar';
 import { DeliveryVerdict } from './DeliveryVerdict';
 import { useDeliveryOutcome } from './useDeliveryOutcome';
 import './style.css';
@@ -48,7 +49,7 @@ import { useComposerAttachments } from './useComposerAttachments';
 import { usePromptRecall } from './usePromptRecall';
 import { useSessionRefresh, useSessionWorkspace } from './useSessionPolling';
 import { useFileDrop } from './useFileDrop';
-import { NewSessionForm, useSessionLauncher, type ConversationCopy } from './NewSessionForm';
+import { NewSessionForm, useSessionLauncher, type ConversationCopy, type PendingLaunch } from './NewSessionForm';
 import { agentTitle } from './providers';
 import { ChatHeader, ChatStatus, SessionHeader, SessionInspection, WindowTopbar, type HeaderStats } from './ChatHeader';
 import { showConversation, showReview } from './review-client';
@@ -114,6 +115,7 @@ export type AgentWindowProps = {
   allowStart?: boolean;
   /** Set only by an explicit Quick start action; never persisted. */
   autoStart?: boolean;
+  onLaunching?(pending?: PendingLaunch): void;
   onOpenChat?: () => void;
   initialCommandId?: string;
   initialCommandsOpen?: boolean;
@@ -155,7 +157,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -257,7 +259,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     requestAnimationFrame(() => { const box = composer.current; if (box) { box.focus(); box.setSelectionRange(next.length, next.length); box.scrollTop = box.scrollHeight; } });
   };
   useComposerOffers(canCompose && !sending && !assistant ? sessionID : '', text => addToDraft(text, HANDOVER_NOTICE));
-  useSharedRuns(api, assistant ? '' : sessionID, session?.conversationId || session?.id || '', (claimedFor, command, view) => {
+  const activeCommands = useSharedRuns(api, assistant ? '' : sessionID, session?.conversationId || session?.id || '', (claimedFor, command, view) => {
     const text = composeRunMessage(command, view);
     if (claimedFor === sessionID && !sending) { addToDraft(text, `“${command.title}” was shared from your terminal. Review it, add what you want, and send.`); return; }
     // The view moved on after the claim: keep the run in that conversation's draft.
@@ -421,7 +423,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       if (ids.length && session?.collectionId) {
         try { await api.setReviewDisposition({ collectionId: session.collectionId, ids, disposition: 'sent', sessionId: destination, sessionTitle: conversationName(session, '') }); }
         catch (e) { afterDelivery = `Sent. The review findings could not be marked as sent: ${humanError(e)}`; }
-        refreshWorkspaceReview(session.collectionId);
+        refreshWorkspaceReview(api, session.collectionId);
       }
       savePrompt(viewState, text, session?.conversationId || sessionID); recall.reset();
       // Queued behind a busy turn, it shows above the box now, not at the next poll.
@@ -495,7 +497,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     try {
       const result = await api.stopSessionResources({ sessionId: sessionID }); setSession(result.session);
       // Ending a reviewer stops its review: its card says so at once.
-      if (result.session?.collectionId) refreshWorkspaceReview(result.session.collectionId);
+      if (result.session?.collectionId) refreshWorkspaceReview(api, result.session.collectionId);
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
@@ -576,6 +578,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const activeProfile = info?.profiles.find(p => p.id === session?.profileId);
   const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const agentName = agentTitle(provider, info?.profiles);
+  useLayoutEffect(() => {
+    const detach = launcher.detach.current;
+    if (!launcher.opening || !detach || !onLaunching) return;
+    onLaunching({ agentName, detach });
+    return () => onLaunching();
+  }, [onLaunching, launcher.opening, launcher.detach, agentName]);
   const currentCommand = command || commands.at(-1)?.id;
   // How much tool activity this conversation shows: the default, or its own.
   const display = useDisplayDetail(viewState);
@@ -712,7 +720,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   });
 
   // Review from the chat: the header's Review button, its ⋯ item, the right-click menu and `/review`.
-  const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID, onError: setError });
+  const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID });
   // Shows another conversation in this chat, leaving nothing of this one behind.
   const displayHere = (id: string) => {
     setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
@@ -907,6 +915,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     onRenamed={renamed => { setSession(renamed); refresh(); }} onError={setError}/>;
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
+  const completion = purpose === 'coding' && session && session.id === sessionID && <CompletionBar key={sessionID} session={session} messages={conversation} reveal={scroll.revealMessage}
+    running={workingTurn || sending} commands={activeCommands} delivery={delivery} disconnected={disconnected || !!refreshError}
+    requestedAt={conversation.findLast(m => m.type === 'operation_accepted' && !m.origin)?.at || 0}/>;
   const stats: HeaderStats = { background: <BackgroundWorkButton/>, usage: <TelemetryPanel messages={transcript.messages} executionId={sessionID} conversationId={session?.conversationId} compact/>, tools: <ToolActivity sessionId={sessionID} events={transcript.activity} truncated={transcript.activityTruncated}/>,
     artifacts: session?.collectionId ? <ArtifactsChip collectionId={session.collectionId} sessionId={sessionID} conversationId={session.conversationId} title={realTitle}/> : undefined };
   const detailButton = sessionID && <button type="button" className="session-detail-button" title="Cycle conversation activity detail" onClick={() => activity.cycle()}>
@@ -921,6 +932,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       onCatalog={slash.updateSnippetCatalog} onInsert={insertSnippet}
       onSend={(text, key) => send(undefined, text, key)}/>}
     {!embedded && <WindowTopbar connecting={connecting} info={info} sessionID={sessionID} session={session}/>}
+    {chatReview.launcher.error && <div className="error" role="alert">
+      <span>Could not start the review: {chatReview.launcher.error}</span>
+      <button onClick={() => chatReview.launcher.setError('')}>Dismiss</button>
+    </div>}
     {(error || connectionError || refreshError) && !(embedded && connectionError) && <div className={sessionID ? "error" : "error session-launch-error"} role="alert"><span>{error || connectionError || refreshError}</span><button onClick={() => { setError(''); setRefreshError(''); }}>Dismiss</button></div>}
     {!info && !connecting && <div className="connection-retry"><button onClick={refresh}>Retry connection</button></div>}
     {!sessionID && !allowStart
@@ -929,7 +944,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
         ? <NewSessionForm launcher={launcher} info={info} purpose={purpose} emptyWorkspace={emptyWorkspace} collectionId={collectionId} agentName={agentName}/>
         : <SubagentContext.Provider value={subagents}><CurrentChatContext.Provider value={activity.current}><ResponseDetailStore.Provider value={viewState}><PromptSnippets.Provider value={slash.snippetRows}><section className="single-session">
           {embedded
-            ? <ChatHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} statusText={live.text + (queued.length ? ` · ${queued.length} queued` : '')} statusBusy={live.tone === 'busy' || live.tone === 'waiting'}
+            ? <ChatHeader completion={completion} agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} statusText={live.text + (queued.length ? ` · ${queued.length} queued` : '')} statusBusy={live.tone === 'busy' || live.tone === 'waiting'}
               model={model.active} stats={stats} realTitle={realTitle} branch={branch} shownAccount={headerAccount} onOpenChat={onOpenChat} origin={assistant ? undefined : <ItemOriginChip workspace={workspace}/>}
               detailButton={detailButton} review={!assistant && <ReviewChatButton review={chatReview} keys={keymap['review.start']}/>}
               onContextMenu={contextMenu('session', () => [...chatReview.menuItems, onOpenChat && { label: 'Open in its own window', icon: 'external', run: onOpenChat }, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart,
@@ -943,6 +958,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
+          {!embedded && completion}
           {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
@@ -1017,8 +1033,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
           {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
           {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
-            talkButton={talkAvailable && <button type="button" className="talk-start" disabled={sending || restoring || !!uncertainSend || draftToSend()}
-              onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}>Talk</button>}
+            talkButton={talkAvailable && <button type="button" className="talk-start" aria-label="Talk" title="Talk" disabled={sending || restoring || !!uncertainSend || draftToSend()}
+              onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}><Icon name="waveform" size={17}/><span>Talk</span></button>}
             limited={limited} message={sending ? followUpText : message} files={files} attachments={boxes} missingFiles={missingFiles} uncertainSend={uncertainSend} handedOver={handedOver}
             sending={sending} canCompose={canCompose} canAttach={canAttach} canSend={canSend}
             permissionPrompt={<>{restartTo && <PermissionRestartPrompt mode={restartTo} restarting={permissionRestarting} busy={!!session?.busy} returnTo={composer} onRestart={() => void restartWithPermission(restartTo)} onCancel={() => setRestartTo('')}/>}{slash.prompt}</>}

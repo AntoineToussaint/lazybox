@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRunner } from './RunnerContext';
+import { humanError } from './human-error';
 import { Icon } from './Icons';
 import { emptyHistory, visit, webPage } from './web-address';
 import { useLinkPreferences } from './web-links';
@@ -13,11 +14,13 @@ import './workspace-runtime.css';
  */
 export function PreviewPanel({ workspaceId }: { workspaceId: string }) {
   const { api } = useRunner();
-  const { runtime, unsupported, busy, store } = useWorkspaceRuntime(api, workspaceId);
+  const { runtime, error, unsupported, busy, store } = useWorkspaceRuntime(api, workspaceId);
+  const [failure, setFailure] = useState<{ key: string; message: string }>();
   const targets = previewable(runtime);
   const [chosen, setChosen] = useState('');
   useRuntimeRequest(workspaceId, 'preview', key => setChosen(key));
   const target = targets.find(a => a.key === chosen) || targets[0];
+  useEffect(() => { if (target) setFailure(undefined); }, [target?.key]);
   const base = webPage(target?.url || '');
   const [history, setHistory] = useState(() => base ? visit(emptyHistory(), base) : emptyHistory());
   const [zoom, setZoom] = useState(1);
@@ -34,10 +37,16 @@ export function PreviewPanel({ workspaceId }: { workspaceId: string }) {
     return <section className="preview-panel" aria-label="App preview">
       <div className="runtime-empty preview-empty">
         <Icon name="eye" size={24}/>
-        {!runtime ? <p role="status">Loading…</p> : first ? <>
+        {error && <p className="runtime-notice tone-warn" role="status">Couldn’t refresh actions. Retrying… {error}</p>}
+        {!runtime ? error ? null : <p role="status">Loading…</p> : first ? <>
           <p><strong>Start {actionName(first, runtime.actions)} to preview it.</strong></p>
           <p>Its page opens here while it runs{first.port ? `, on port ${first.port}` : ''}.</p>
-          {first.blocked ? <p className="tone-warn-text">{first.blocked}</p> : <button type="button" className="primary" disabled={starting} onClick={() => void store?.startAction(first, false, runtime.actions)}><span aria-hidden="true">▶</span> {starting ? 'Starting…' : `Start ${actionName(first, runtime.actions)}`}</button>}
+          {first.blocked ? <p className="tone-warn-text">{first.blocked}</p> : <button type="button" className="primary" disabled={starting} onClick={async () => {
+            setFailure(undefined);
+            const result = await store?.startAction(first, false, runtime.actions);
+            if (result?.error) setFailure({ key: first.key, message: humanError(result.error) });
+          }}><span aria-hidden="true">▶</span> {starting ? 'Starting…' : `Start ${actionName(first, runtime.actions)}`}</button>}
+          {failure?.key === first.key && !starting && <p className="runtime-notice tone-warn" role="status">{failure.message}</p>}
         </> : <>
           <p><strong>Nothing to preview.</strong></p>
           <p>An action with a <code>url:</code> in <code>.lazybox/workspace.yaml</code> shows its page here while it runs.</p>

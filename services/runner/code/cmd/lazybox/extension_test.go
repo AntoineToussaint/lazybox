@@ -47,6 +47,16 @@ func TestExtensionVerbs(t *testing.T) {
 	if out := r.cli(r.owner(), "", "extension", "validate"); out.code != 0 || !strings.Contains(out.stdout, "✓ Agent board — 1 panel; asks for read:missions, show:conversations") || !strings.Contains(out.stdout, "✓ My panel") {
 		t.Fatalf("validate: %+v", out)
 	}
+	zipPath := filepath.Join(t.TempDir(), "panel.zip")
+	if out := r.cli(r.owner(), "", "extension", "pack", "my-panel", "--out", zipPath); out.code != 0 {
+		t.Fatalf("pack: %+v", out)
+	}
+	if out := r.cli(r.owner(), "", "extension", "pack", "my-panel", "--out", zipPath); out.code == 0 {
+		t.Fatal("overwrote existing archive")
+	}
+	if out := r.cli(r.owner(), "", "extension", "preview", "my-panel", "--panel", "missing"); out.code == 0 {
+		t.Fatal("previewed a missing panel")
+	}
 	// A mistake, by file and line.
 	manifest := filepath.Join(dir, "my-panel", "extension.yaml")
 	data, _ := os.ReadFile(manifest)

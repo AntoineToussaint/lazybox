@@ -1,3 +1,5 @@
+import { agentHighlight } from '../agent-highlight';
+import '../agent-highlight.css';
 import { PlannedMissionDecisions } from '../PlannedMissionDecisions';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, type DeviceSession } from '@lazybox/client-core';
@@ -151,6 +153,7 @@ function RowBody({ row, plan, workspace, now, pinned, state, profiles, onOpen, o
   onOpen(): void; onMore(): void; onAllow(): void; onDeny(): void; onAnswer(labels: string[]): void; onUndo(): void;
 }) {
   const title = conversationName(row.session);
+  const highlight = row.state === 'review' || row.state === 'idle' ? agentHighlight(row.session.lastMessage || '') : undefined;
   return <>
     <div className="remote-row-head">
       <button className="remote-row-open" onClick={onOpen}>
@@ -158,7 +161,8 @@ function RowBody({ row, plan, workspace, now, pinned, state, profiles, onOpen, o
         <span className="remote-row-main">
           <span className="remote-row-title">{row.unread && row.state !== 'needs-input' && <i className="unread-dot" aria-label="unread"/>}<strong>{title}</strong>{pinned && <span className="remote-pin-mark" aria-label="pinned"><PinGlyph size={12} filled/></span>}</span>
           <span className="remote-row-meta">{[workspace, conversationDetails(row.session, profiles, false)].filter(Boolean).join(' · ')}</span>
-          {(row.line || row.state !== 'idle') && plan.kind === 'none' && <span className="remote-row-line">{row.state === 'working' ? <LiveText session={row.session}/> : <em>{row.reason}</em>}{row.line && <> · {row.line}</>}</span>}
+          {highlight && plan.kind === 'none' ? <span className="remote-row-line"><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span>{highlight.summary}</span>
+            : (row.line || row.state !== 'idle') && plan.kind === 'none' && <span className="remote-row-line">{row.state === 'working' ? <LiveText session={row.session}/> : <em>{row.reason}</em>}{row.line && <> · {row.line}</>}</span>}
           {plan.kind !== 'none' && <span className="remote-row-line"><em>{row.reason}</em>{plan.kind === 'question' && <> · {plan.question.text}</>}{plan.kind === 'elsewhere' && <> · {row.line}</>}</span>}
         </span>
       </button>

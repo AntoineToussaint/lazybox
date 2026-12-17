@@ -111,7 +111,7 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
         {reply && at !== undefined && <ActivityTime at={at} className="message-time"/>}
       </div>}
     {/* Only an agent's own words offer to run their commands. */}
-    {editor ? editor : m.type === 'message_delta' ? <RunMessageContext.Provider value={m}><RichContent text={m.text} onOpenFile={onOpenFile}/><InlineRuns messageId={m.id}/></RunMessageContext.Provider> : <PersonText text={m.text} quoted={m.type === 'operation_accepted'} onOpenFile={onOpenFile}/>}
+    {editor ? editor : m.type === 'message_delta' ? <RunMessageContext.Provider value={m}><RichContent agentReply text={m.text} onOpenFile={onOpenFile}/><InlineRuns messageId={m.id}/></RunMessageContext.Provider> : <PersonText text={m.text} quoted={m.type === 'operation_accepted'} onOpenFile={onOpenFile}/>}
     {m.files?.length ? <SentAttachments files={m.files}/> : null}
     {/* What the provider said, for whoever reports it: never the line itself. */}
     {m.type === 'failure' && m.detail ? <details className="failure-detail"><summary>Details</summary><pre>{m.detail}</pre></details> : null}
@@ -148,7 +148,9 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false); }
   };
   return <form className="prompt-editor" onSubmit={event => { event.preventDefault(); void submit(); }}>
-    <textarea aria-label="Edit message" ref={field} disabled={busy} value={draft} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
+    {/* The browser owns the live edit. Transcript renders must not restore a
+        stale draft between a native edit and its input event. */}
+    <textarea aria-label="Edit message" ref={field} disabled={busy} defaultValue={text} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
       onChange={event => { setDraft(event.target.value); setError(''); }}
       onKeyDown={event => {
         // An input method's own keys: the Enter that accepts its text sends nothing, its Escape closes nothing.

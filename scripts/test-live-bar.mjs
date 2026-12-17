@@ -213,6 +213,50 @@ try{
  Object.assign(session,{busy:false,status:'ready',agents:[{id:'root',status:'done'}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});
  // The "Moved to the background" notice may outlive the turn by a few seconds; the bar itself leaves.
  await expect(chat.locator('.live-bar:not([data-only="notice"])')).toHaveCount(0);
+ // A turn ending is not delivery. A merged PR, pending CI and a manual
+ // release prerequisite coexist, then a new version closes the last step.
+ const completion = chat.locator('.completion');
+ await expect(completion).not.toHaveAttribute('data-tone','done');
+ const next = f.sessions[1];
+ Object.assign(next,{busy:false,status:'ready',agents:[{id:'root',status:'done',lastTurnStatus:'completed'}]});
+ const follow = f.openEvents(next.id);
+ follow.push({type:'operation_accepted',text:'Ship the CLI and publish python-connect.'},at(-20000));
+ follow.push({type:'turn_ended',status:'completed'},at(-15000));
+ const publish = (artifactId, complete) => f.artifacts.agentPut({collectionId:next.collectionId,sessionId:next.id,
+   title:'Definition of done',kind:'todo-list',format:'json',artifactId,content:JSON.stringify({schema:'todo-list.v1',items:[
+     {id:'fix',text:'Merge org/fastapi#153',status:'todo'},
+     {id:'cli',text:'Merge org/cli#1473',status:'todo'},
+     {id:'build',text:'You: Rebuild Codefly',status:complete?'done':'todo'},
+     {id:'release',text:'Publish python-connect',status:complete?'done':'todo'},
+   ]})});
+ const task = publish(undefined,false);
+ const pull = (key,category) => ({collectionId:next.collectionId,sessionId:next.id,role:'delivers',
+   item:{kind:'pull_request',ref:{provider:'github',key},state:{category},pullRequest:{checks:'success',mergeable:true}}});
+ const links = [pull('org/fastapi#153','merged'),pull('org/cli#1473','open')];
+ await page.route('**/ListLinks', route=>route.fulfill({json:{links}}));
+ await page.route('**/GetDeliveryOutcome', route=>route.fulfill({status:400,json:{code:'failed_precondition',message:'no delivery contract'}}));
+ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=${next.collectionId}&session=${next.id}#token=${f.token}`);
+ const progress=page.locator('.embedded-chat:visible .completion').first();
+ await expect(progress.locator('summary')).toContainText('Needs you');
+ await expect(progress.locator('summary')).toContainText('1/4');
+ // Collapsed progress shares the existing header, leaving the transcript
+ // room for the same choices, slash menu and checkpoint notices.
+ assert.ok(await progress.evaluate(node=>{
+   const header=node.closest('.chat-heading');
+   if(!header) return false;
+   const rect=node.getBoundingClientRect();
+   const row=header.querySelector('.chat-heading-meta').getBoundingClientRect();
+   return rect.right<=header.getBoundingClientRect().right && rect.bottom<=row.bottom+1;
+ }), 'progress fits inside the two header lines');
+ await progress.locator('summary').click();
+ await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
+ assert.ok(await progress.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+ await reviewShot(page,{path:'.cache/completion-needs-you.png'});
+ links[1].item.state.category='merged';
+ publish(task.id,true);
+ await page.reload();
+ await expect(progress.locator('summary strong')).toHaveText('Done');
+ await expect(progress.locator('summary')).toContainText('4/4');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS live bar: step with real command and directory, elapsed, managed output tail (3 lines, more, console), Stop command vs Interrupt, step in words, Move to background for a listening lazybox run (then out of the bar) and the may-never-end hint for a shell step, sub-agents in the bar, reduced motion, phone width, leaves when the turn ends. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

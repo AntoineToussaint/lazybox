@@ -47,7 +47,7 @@ export function RunnersSettings() {
     catch (failure) { setError(humanError(failure)); }
   };
   return <>
-    <SettingsHeader title="Runners" description="Every Runner this window can show: Dev and Working, the installed app's, a standalone Runner or another checkout, and Runners on your other computers. A window shows its own Runner; another Runner on this computer shows only when you turn on Show in this window. The page shows one at a time; Workspaces, Agents, the Inbox and ⌘K show every Runner shown."/>
+    <SettingsHeader title="Runners" description="Choose which Runners appear in Workspaces, Agents, the Inbox and ⌘K. The primary Runner opens first."/>
     {directory.listError && <p className="settings-error" role="alert">Could not look for Runners: {directory.listError}</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
     {host?.addComputer && <div className="runners-computers">

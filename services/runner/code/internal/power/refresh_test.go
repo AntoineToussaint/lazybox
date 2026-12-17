@@ -97,7 +97,7 @@ func hidden(t *testing.T, dir string) []string {
 func TestRefreshShippedExtensions(t *testing.T) {
 	_, current := bundled()
 	board := bundledManifest(t, "agent-board")
-	oldBoard := replaced(t, replaced(t, board, "version: 2.0.0", "version: 1.0.0"), "name: Agent board", "name: Mission board")
+	oldBoard := replaced(t, replaced(t, board, "version: 2.0.1", "version: 1.0.0"), "name: Agent board", "name: Mission board")
 	planning := bundledManifest(t, "mission-planning")
 	oldPlanning := replaced(t, replaced(t, planning, "grants: [read:workspaces, read:sessions, send:messages]", "grants: [read:workspaces, read:sessions]"), "version: 1.1.0", "version: 1.0.0")
 	editedClone := replaced(t, bundledManifest(t, "clone-me"), "name: Know Me", "name: My Clone")
@@ -148,7 +148,7 @@ func TestRefreshShippedExtensions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []UpdatedExtension{
-		{ID: "agent-board", OldName: "Mission board", OldVersion: "1.0.0", Name: "Agent board", Version: "2.0.0", UpdatedAt: now.UnixMilli()},
+		{ID: "agent-board", OldName: "Mission board", OldVersion: "1.0.0", Name: "Agent board", Version: "2.0.1", UpdatedAt: now.UnixMilli()},
 		{ID: "mission-planning", OldName: "Mission Planning", OldVersion: "1.0.0", Name: "Mission Planning", Version: "1.1.0", NeedsApproval: true, UpdatedAt: now.UnixMilli()},
 	}
 	if !slices.Equal(updated, want) {
@@ -209,7 +209,7 @@ func TestRefreshShippedExtensions(t *testing.T) {
 func TestRefreshShippedTwoRunnersOneFolder(t *testing.T) {
 	_, current := bundled()
 	board := bundledManifest(t, "agent-board")
-	oldBoard := replaced(t, board, "version: 2.0.0", "version: 1.0.0")
+	oldBoard := replaced(t, board, "version: 2.0.1", "version: 1.0.0")
 	withShipped(t, map[string][]map[string]string{"agent-board": {withManifest(t, "agent-board", oldBoard), current["agent-board"]}})
 	root := t.TempDir()
 	dir := filepath.Join(root, "extensions")
@@ -267,7 +267,7 @@ func TestRefreshShippedTwoRunnersOneFolder(t *testing.T) {
 // aside: the next start puts it back, and then updates it.
 func TestRefreshShippedRecoversAnInterruptedSwap(t *testing.T) {
 	_, current := bundled()
-	oldBoard := replaced(t, bundledManifest(t, "agent-board"), "version: 2.0.0", "version: 1.0.0")
+	oldBoard := replaced(t, bundledManifest(t, "agent-board"), "version: 2.0.1", "version: 1.0.0")
 	withShipped(t, map[string][]map[string]string{"agent-board": {withManifest(t, "agent-board", oldBoard), current["agent-board"]}})
 	dir := filepath.Join(t.TempDir(), "extensions")
 	installAs(t, dir, "agent-board", oldBoard)
@@ -340,7 +340,7 @@ func TestReplaceEditedWithShipped(t *testing.T) {
 func TestRefreshShippedLeavesAFolderWithHiddenFiles(t *testing.T) {
 	_, current := bundled()
 	board := bundledManifest(t, "agent-board")
-	oldBoard := replaced(t, replaced(t, board, "version: 2.0.0", "version: 1.0.0"), "name: Agent board", "name: Mission board")
+	oldBoard := replaced(t, replaced(t, board, "version: 2.0.1", "version: 1.0.0"), "name: Agent board", "name: Mission board")
 	withShipped(t, map[string][]map[string]string{
 		"agent-board": {withManifest(t, "agent-board", oldBoard), current["agent-board"]},
 	})

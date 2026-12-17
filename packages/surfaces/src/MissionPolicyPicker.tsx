@@ -32,7 +32,7 @@ export function MissionPolicyPicker({ value, onChange }: { value: string; onChan
     <fieldset className="mission-policy-picker">
       <legend>Policy</legend>
       <label>
-        Mission policy
+        Project policy
         <select value={value} onChange={(e) => onChange(e.target.value)}>
           {policies
             .filter((p) => !p.error)

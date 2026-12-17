@@ -4,6 +4,11 @@ The chat replaces the agent's own terminal interface, so everything you would
 do there — answer, approve, steer, stop — is here, plus a clearer view of what
 it did.
 
+While a new conversation starts, choose **Start in background** to keep
+working in this window. When the agent is ready, choose **Open conversation**
+in the notification. Your current view stays in place until you open it.
+
+- [Are we done?](#are-we-done)
 - [Send, steer and stop](#send-steer-and-stop)
 - [Hand off to another conversation](#hand-off-to-another-conversation)
 - [Have another agent review the work](#have-another-agent-review-the-work)
@@ -14,7 +19,23 @@ it did.
 - [Reuse your prompts and snippets](#reuse-your-prompts-and-snippets)
 - [Peek without leaving the page](#peek-without-leaving-the-page)
 
+## Are we done?
+
+The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+
+Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. A checks goal stays **Waiting** during CI, **Blocked** on failure and **Unconfirmed** without results, even if the PR has merged. These steps grant no permissions.
+
+**Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.
+
 ## Send, steer and stop
+
+A highlighted border shows when the composer has focus. Once you send,
+you can type the next draft immediately. The sent prompt becomes available
+for recall when the Runner confirms delivery. The activity bar above the
+composer shows the current turn. Reduce motion in Settings → Appearance
+or your system settings to skip the transitions.
+On narrow screens, the waveform button starts **Talk**. The microphone
+beside it dictates text into your draft.
 
 - By default, `Enter` sends and `Shift+Enter` starts a new line. To send with
   `Shift+Enter`, assign it to **Send message** in **Settings → Shortcuts**. A message sent
@@ -323,6 +344,14 @@ fixed. When Claude rejected only your own settings files (or the conversation
 is not in Ask), its warning shows in the conversation, naming the file, and
 the agent goes on.
 
+## Spot important changes
+
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
+
+An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
+
+The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
+
 ## Follow what it does
 
 Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. The scrollbar covers the whole conversation: its thumb shows where you are in all of it, and dragging it anywhere shows the messages there, however long the conversation is. Lazybox keeps only the messages around you on screen, and sizes the rest from the ones it has shown, so in history you have not visited yet the thumb can shift slightly as messages appear. While you scroll, the messages ahead load a few at a time, and a larger batch follows once the gesture settles. Scroll or drag to the bottom, press End, or click **Jump to latest** to return to the newest reply and follow it. While you hold the mouse button down in the conversation, to select text say, the reply it follows stops scrolling under the pointer; when you let go it catches up.
@@ -618,6 +647,11 @@ supported harnesses. The session menu shows the selected profile.
   and asks about decisions that materially change the outcome.
 - **Hands-on** makes reversible decisions and carries requested steps through
   verification, including recovery from routine failures.
+- **Autonomous** follows through on the authorized objective without asking
+  for another “go”. For example, if you approve applying a plan only if it
+  still matches, the agent checks it and proceeds on a match. A material
+  difference pauses that step while independent work continues. This setting
+  never answers an approval, overrides plan mode or grants more access.
 - **Check in first** starts Claude or Codex with read-only access. The agent
   inspects the workspace and proposes a plan. Approve the plan when the
   harness presents it. If the conversation is still read-only afterward,
@@ -638,7 +672,7 @@ none is saved until you add it. After six months without a change, Settings
 asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
-`hands-on-v2`, or `check-in-first-v1`. Existing conversations keep the
+`hands-on-v2`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 

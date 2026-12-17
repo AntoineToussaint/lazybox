@@ -109,6 +109,22 @@ async function scenario(browser, scheme, full) {
     const category = panel.getByRole('combobox', {name:'Extension category'});
     const status = panel.getByRole('combobox', { name: 'Installation status' });
     const catalog = panel.getByRole('list', { name: 'Extension catalog' });
+    const offline = route => route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Offline' } });
+    await page.route('**/ListExtensions', offline);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const stale = panel.getByRole('status').filter({ hasText: 'Showing the last catalog' });
+    await expect(stale).toBeVisible();
+    await expect(catalog).toBeVisible();
+    await page.unroute('**/ListExtensions', offline);
+    await stale.getByRole('button', { name: 'Retry' }).click();
+    await expect(stale).toHaveCount(0);
+    const attention = panel.getByRole('button', { name: '1 needs attention' });
+    await attention.click();
+    await expect(status).toHaveValue('attention');
+    await expect(catalog.locator(':scope > li')).toHaveCount(1);
+    await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
+    await attention.click();
+    await expect(status).toHaveValue('all');
     await status.selectOption('installed');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
@@ -124,7 +140,8 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.locator(':scope > li')).toHaveCount(7);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
-    await category.selectOption('');
+    await expect(category).toHaveValue(''); // a hidden category must not silently reapply
+    await expect(catalog.getByRole('listitem', { name: 'Agent board' })).toBeVisible();
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
     const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);
@@ -142,6 +159,7 @@ async function scenario(browser, scheme, full) {
     assert.deepEqual(await late.evaluate(() => window.taken), [], 'the app moved the focus under someone using the panel');
     await drainPageErrors(errors); await late.close();
     await expect(panel.getByText('Know Me',{exact:true})).toBeVisible();
+    await expect(catalog.getByRole('listitem', {name:'Know Me'})).toBeInViewport();
     await category.selectOption('Mission & Orchestration');
     await expect(panel.getByText('No matching extensions.',{exact:false})).toBeVisible();
     await panel.getByRole('button',{name:'Clear filters'}).click();
@@ -152,7 +170,9 @@ async function scenario(browser, scheme, full) {
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
     await expect(previewButton).toBeFocused();
-    await expect(catalog.getByRole('listitem', {name:'Know Me'})).toBeInViewport();
+    // Closing the preview must restore its trigger in view. The unfiltered
+    // gallery wraps differently with platform fonts and panel widths.
+    await expect(previewButton).toBeInViewport();
     await shot('home');
     // Configure the workspace source from the installed extension card.
     const instructionsCard = catalog.getByRole('listitem', { name: 'Workspace instructions', exact: true });
@@ -218,7 +238,19 @@ async function scenario(browser, scheme, full) {
     await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
     // The catalog's own Install buttons stay on screen until the page has switched: wait for the board's page first.
     await expect(panel.getByRole('heading', { name: 'Agent board', exact: true })).toBeVisible();
-    await panel.getByRole('button', { name: 'Install', exact: true }).click();
+    const install = f.holdRequest('InstallExampleExtension');
+    try {
+      await panel.getByRole('button', { name: 'Install', exact: true }).click();
+      await expect(panel.getByRole('status').filter({ hasText: 'Installing Agent board' })).toBeVisible();
+      await panel.getByRole('button', { name: 'Back to extensions' }).click();
+      await catalog.getByRole('button', { name: 'Details for Model catalog' }).click();
+      await expect(panel.getByRole('heading', { name: 'Model catalog', exact: true })).toBeVisible();
+    } finally { install.release(); }
+    const installed = panel.getByRole('status').filter({ hasText: 'Agent board installed' });
+    await expect(installed).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Model catalog', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Allow Agent board?' })).toHaveCount(0);
+    await installed.getByRole('button', { name: 'Review access' }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
     const picker = page.getByRole('combobox', { name: 'Extension panel' });
@@ -292,10 +324,21 @@ async function scenario(browser, scheme, full) {
     await boardFrame.evaluate(() => window.restoreOpenOwner());
     await boardFrame.evaluate(() => {
       const list = lazybox.missions.list;
-      lazybox.missions.list = async () => { throw Error('Runner unavailable'); };
+      // Hold one response while a person requests another refresh.
+      let reads = 0;
+      lazybox.missions.list = async () => {
+        if (++reads === 1) {
+          await new Promise(resolve => { window.releaseBoardRead = resolve; });
+          return list();
+        }
+        throw Error('Runner unavailable');
+      };
       window.restoreMissionList = () => { lazybox.missions.list = list; };
     });
     await board.getByRole('button', {name:'Refresh'}).click();
+    await expect.poll(() => boardFrame.evaluate(() => !!window.releaseBoardRead)).toBe(true);
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await boardFrame.evaluate(() => window.releaseBoardRead());
     await expect(board.locator('#notice')).toContainText('Showing the last loaded board');
     await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
     await boardFrame.evaluate(() => window.restoreMissionList());
@@ -1093,6 +1136,38 @@ async function agentTheater(browser) {
 let browser;
 try {
   browser = await webkit.launch();
+  // Exercise the embedded preview host with the real SDK and starter.
+  const preview = await browser.newPage();
+  const previewErrors = []; await collectPageErrors(preview, previewErrors);
+  const power = 'services/runner/code/internal/power/';
+  const previewURL = new URL('/preview', shown).href;
+  const host = (await readFile(power + 'preview.html', 'utf8')).replaceAll('{{.Name}}', 'Demo')
+    .replaceAll('{{.Attention}}', 'true').replaceAll('{{.URL}}', JSON.stringify(previewURL + '/index.html'));
+  await preview.route('**/preview**', route => {
+    const name = new URL(route.request().url()).pathname.slice('/preview/'.length);
+    return route.fulfill(name ? { path: power + 'extensions/' + (name.startsWith('_lazybox/') ? name.replace('_lazybox/', 'runtime/') : 'starter/' + name) }
+      : { contentType: 'text/html', body: host });
+  });
+  await preview.goto(previewURL);
+  const sample = preview.frameLocator('iframe').locator('#status');
+  const decisions = preview.frameLocator('iframe').locator('#items li');
+  await expect(sample).toHaveText('1 needs you');
+  await expect(decisions).toContainText(['Which build?']);
+  await preview.selectOption('select', 'Mixed');
+  await expect(sample).toHaveText('2 need you');
+  await expect(decisions).toHaveCount(2);
+  await expect(decisions.last()).toContainText('Run the documentation build?');
+  await expect(decisions.getByRole('button')).toHaveCount(0);
+  await preview.selectOption('select', 'Denied');
+  await expect(sample).toContainText('Unavailable in preview');
+  await expect(decisions).toHaveCount(0);
+  await preview.selectOption('select', 'Empty');
+  await expect(sample).toHaveText('Nothing needs you');
+  await preview.selectOption('select', 'Denied');
+  await expect(sample).toContainText('Unavailable in preview');
+  await drainPageErrors(previewErrors);
+  assert.deepEqual(previewErrors, []);
+  await preview.close();
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);

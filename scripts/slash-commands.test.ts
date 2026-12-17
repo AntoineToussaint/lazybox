@@ -339,3 +339,9 @@ test('account models and future effort levels stay scoped to the selected profil
  const live = mergeCatalog(emptyCatalog(), {models:[{value:'future',effortLevels:['future-level','bad level']}]});
  assert.deepEqual(live.models[0].effortLevels,['future-level']);
 });
+
+test('Factory and existing mission shortcuts open the same project directory', () => {
+  for (const name of ['factory', 'mission', 'missions']) {
+    assert.equal(findCommand(all(), name)?.key, 'lazybox:mission');
+  }
+});

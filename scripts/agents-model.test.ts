@@ -3,7 +3,7 @@ import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInbox, type Seen } from '../packages/surfaces/src/attention.ts';
-import { agentSections, isArchivedAway, liveSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
+import { catchUpRows, agentSections, isArchivedAway, liveSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
 
 type Agent = { id?: string; parentId?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; updated?: number; ended?: number };
 function session(id: string, init: Omit<Partial<Session>, 'agents'> & { agents?: Agent[]; pinned?: number; archived?: number } = {}): Session {
@@ -91,4 +91,16 @@ test('the meta line has a separator between workspace and reason', () => {
   assert.equal(metaLine(asks, 'Beta release', false), 'Question · Which version?');
   const done = inbox.rows.find(row => row.session.id === 'works')!;
   assert.equal(metaLine(done, 'Alpha feature', true), 'Alpha feature · Working');
+});
+
+test('catch up prioritizes pending decisions, unread failures and impact across workspaces', () => {
+  const rows = buildInbox([
+    session('ordinary', { pinned: 50, agents: [{ended: 4000}] }),
+    session('old', { archived: 10, agents: [{ended: 5000}] }),
+    session('change', { lastMessage: '**API added** GET /tokens', agents: [{ended: 2000}] }),
+    session('waiting', { pending: [question] }),
+    session('failure', { status: 'failed' }),
+    session('read', { status: 'failed' }),
+  ], none).rows.map(row => row.session.id === 'read' ? {...row, unread: false} : row);
+  assert.deepEqual(catchUpRows(rows).map(row => row.session.id), ['waiting', 'failure', 'change', 'ordinary']);
 });

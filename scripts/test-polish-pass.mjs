@@ -200,6 +200,10 @@ try {
     }
     await expect(card.getByText('Check option 6', { exact: true })).toBeVisible();
     await reviewShot(page, { path: '.cache/polish-pass-question.png' });
+    // Change the space available to chat without resizing the window.
+    await page.locator('.panel-chat .composer').first().evaluate(node => node.style.minHeight = '260px');
+    await expect.poll(() => card.evaluate(node => node.offsetHeight <= node.closest('.messages').clientHeight)).toBe(true);
+    await expect(send).toBeInViewport();
     await drainPageErrors(errors);
     await page.context().close();
   }

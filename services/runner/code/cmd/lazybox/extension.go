@@ -18,10 +18,12 @@ import (
 // knows what the person approved. Approving happens in the app, where the
 // sheet shows exactly what an extension may read and do.
 
-const extensionUsage = "usage: lazybox extension new <id> [--name N] [--example ID] | validate [<id>|PATH…] | list | path"
+const extensionUsage = "usage: lazybox extension new <id> [--name N] [--example ID] | validate [<id>|PATH…] | preview <id|PATH> [--panel ID] | pack <id|PATH> --out FILE | list | path"
 
 func (c *cli) extension(args []string) error {
 	f := c.flags("extension")
+	panel := f.String("panel", "", "preview: panel ID (default first panel)")
+	out := f.String("out", "", "pack: new ZIP archive outside the extension")
 	name := f.String("name", "", "new: the extension's name (default: from its id)")
 	example := f.String("example", "", "new: start from a bundled example ("+strings.Join(exampleIDs(), ", ")+")")
 	positional, err := c.parse(f, args)
@@ -56,6 +58,60 @@ func (c *cli) extension(args []string) error {
 		c.out("  Edit its files; Lazybox reloads an open panel when you save.\n")
 		c.out("  Check it:   lazybox extension validate %s\n", rest[0])
 		c.out("  Turn it on: Settings → Extensions, where you approve what it may read and do.\n")
+		return nil
+	case "preview", "pack":
+		if len(rest) != 1 {
+			return fail(exitUsage, "%s", extensionUsage)
+		}
+		folder := rest[0]
+		if power.ExtensionIDPattern.MatchString(folder) {
+			if _, err := os.Stat(folder); os.IsNotExist(err) {
+				folder = filepath.Join(dir, folder)
+			}
+		}
+		folder, err := filepath.Abs(folder)
+		if err != nil {
+			return err
+		}
+		if sub == "preview" {
+			address, stop, err := power.PreviewExtension(folder, *panel)
+			if err != nil {
+				return err
+			}
+			defer stop()
+			if c.json {
+				if err := c.printJSON(map[string]string{"url": address}); err != nil {
+					return err
+				}
+			} else {
+				c.out("Open %s\nSample inbox only. Reload the panel after edits. Ctrl+C stops preview.\n", address)
+			}
+			<-c.ctx.Done()
+			return nil
+		}
+		if *out == "" {
+			return fail(exitUsage, "pack requires --out FILE.zip")
+		}
+		dest, err := filepath.Abs(*out)
+		if err != nil {
+			return err
+		}
+		if rel, err := filepath.Rel(folder, dest); err == nil && filepath.IsLocal(rel) {
+			return fail(exitUsage, "write the archive outside the extension folder")
+		}
+		file, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		err = errors.Join(power.PackExtension(folder, file), file.Close())
+		if err != nil {
+			_ = os.Remove(dest)
+			return err
+		}
+		if c.json {
+			return c.printJSON(map[string]string{"path": dest})
+		}
+		c.out("Packed %s\n", dest)
 		return nil
 	case "validate":
 		return c.extensionValidate(dir, rest)

@@ -1,11 +1,15 @@
+import { agentHighlight } from './agent-highlight';
+import './agent-highlight.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { Collection, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { Icon } from './Icons';
 import { AttentionIcon, LiveText } from './Inbox';
 import { conversationDetails, conversationName } from './conversation-model';
-import { ageLabel, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
-import { agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
+import { brokenRepositories, healthBadgeTitle } from './workspace-health';
+import { ageLabel, attentionOrder, type AttentionState, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
+import { AgentCatchUp } from './AgentCatchUp';
+import { catchUpRows, agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -18,6 +22,7 @@ import { LiveIndicator } from './LiveIndicator';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
 import type { ViewTarget } from './workspace-model';
+import { ImplementationComparison } from './ImplementationComparison';
 import './agents-panel.css';
 
 const read = <T,>(store: ViewStateStore | undefined, name: string, fallback: T): T => { try { const value = JSON.parse(readPreference(store, name) || 'null'); return value ?? fallback; } catch { return fallback; } };
@@ -41,7 +46,12 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const grouping: Grouping = savedGrouping === 'runner' && !inbox.multi ? 'priority' : savedGrouping;
   const [folded, setFolded] = useState<string[]>(() => strings(read<unknown>(viewState, 'agents.folded', ['idle'])));
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [catchingUp, catchUp] = useState(false);
+  const queue = useMemo(() => catchUpRows(inbox.rows), [inbox.rows]);
+  const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
+  const [scope, setScope] = useState<AttentionState | 'highlights'>();
+  const clearFilters = () => { setScope(undefined); setFilter(''); };
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
   const open = (row: RunnerRow) => onShowSession?.(row.runner === inbox.here ? { collectionId: row.session.collectionId, sessionId: row.session.id, commandId: '' } : rowTarget(row));
@@ -56,8 +66,25 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const collectionsOf = (row: Attention) => !row.runner || row.runner === inbox.here ? collections : directory?.runners.find(value => value.id === row.runner)?.collections || [];
   const runnerName = (row: Attention) => directory?.runners.find(value => value.id === row.runner)?.label || 'Runner';
   const workspace = (row: Attention) => collectionsOf(row).find(value => value.id === row.session.collectionId)?.name || (row.session.collectionId ? 'Unavailable workspace' : 'No workspace');
-  const sections = useMemo(() => agentSections(inbox, grouping, workspace, filter, runnerName), [inbox, grouping, collections, filter, directory?.runners]);
-  const filtering = !!filter.trim();
+  const matches = useMemo(() => agentSections(inbox, grouping, workspace, filter, runnerName), [inbox, grouping, collections, filter, directory?.runners]);
+  // Count the same rows the list can display, once each, including pins.
+  const counts = useMemo(() => {
+    const result: Record<AttentionState, number> = { working: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
+    for (const section of matches) for (const row of section.rows) result[row.state]++;
+    return result;
+  }, [matches]);
+  const highlights = useMemo(() => {
+    const result = new Map<string, NonNullable<ReturnType<typeof agentHighlight>>>();
+    for (const section of matches) for (const row of section.rows) {
+      const highlight = agentHighlight(row.session.lastMessage || '');
+      if (highlight) result.set(row.key, highlight);
+    }
+    return result;
+  }, [matches]);
+  const sections = useMemo(() => scope ? matches.map(section => ({
+    ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : row.state === scope),
+  })).filter(section => section.rows.length) : matches, [scope, matches, highlights]);
+  const filtering = !!filter.trim() || !!scope;
   // While filtering every match shows: a folded section would hide what was asked for.
   const closed = filtering ? [] : folded;
 
@@ -125,10 +152,12 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const element = event.target as HTMLElement;
+    if (event.key === 'Escape' && (scope || filter) && !renaming) {
+      event.preventDefault(); event.stopPropagation(); clearFilters(); filterInput.current?.focus(); return;
+    }
     if (element === filterInput.current) {
       if (event.key === 'ArrowDown') { event.preventDefault(); focusFirst(); }
       else if (event.key === 'Enter') { event.preventDefault(); const first = visibleRows(sections, closed)[0]; if (first) open(runnerRow(first)); }
-      else if (event.key === 'Escape' && filter) { event.preventDefault(); event.stopPropagation(); setFilter(''); }
       return;
     }
     if (element.matches('input,textarea,select')) return;
@@ -137,7 +166,6 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     if (step) { event.preventDefault(); const next = rows[Math.max(0, Math.min(rows.length - 1, index < 0 ? 0 : index + step))]; next?.focus(); next?.scrollIntoView({ block: 'nearest' }); return; }
     if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); (event.key === 'Home' ? rows[0] : rows.at(-1))?.focus(); return; }
     if (event.key === '/') { event.preventDefault(); filterInput.current?.focus(); return; }
-    if (event.key === 'Escape' && filter) { event.preventDefault(); setFilter(''); return; }
     const key = element.closest<HTMLElement>('[data-key]')?.dataset.key, row = rowOf(key), acts = row && actionsFor(row);
     if (!row || !acts) return;
     if (event.key === 'p') { event.preventDefault(); void acts.pin(row.session); }
@@ -149,9 +177,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
 
   const waiting = inbox.counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
-  // Three grouping choices leave less room: the short form says the same.
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting${inbox.multi ? '' : ' for you'}` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
+  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
   return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
@@ -159,6 +186,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <input ref={filterInput} type="search" aria-label="Filter agents" placeholder="Filter agents" autoComplete="off" spellCheck={false} value={filter} onChange={event => setFilter(event.target.value)}/>
         {filter && <button type="button" className="icon-button agents-filter-clear" aria-label="Clear filter" title="Clear (Esc)" onClick={() => { setFilter(''); filterInput.current?.focus(); }}><Icon name="close" size={11}/></button>}
       </label>
+      <button className="agents-compare" title="Compare implementations" aria-label="Compare implementations" onClick={() => compare(true)}><Icon name="columns" size={14}/>Compare</button>
+      {comparing && <ImplementationComparison collections={collections} close={() => compare(false)}
+        open={s => onShowSession?.({ collectionId: s.collectionId, sessionId: s.id, commandId: '' })}/>}
       <button className="icon-button agents-mark-all" aria-label="Mark all as read" title={unread.length ? `Mark ${unread.length} as read` : 'Nothing to mark as read'} disabled={!unread.length} onClick={markAll}><Icon name="checkAll" size={14}/></button>
     </header>
     <div className="agents-toolbar">
@@ -168,25 +198,53 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <button aria-pressed={grouping === 'workspace'} onClick={() => choose('workspace')}>{inbox.multi ? 'Workspace' : 'By workspace'}</button>
         {inbox.multi && <button aria-pressed={grouping === 'runner'} onClick={() => choose('runner')}>Runner</button>}
       </div>
-      <span className="agents-summary" role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
+      <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
+    </div>
+    <div className="agent-counts" role="group" aria-label="Filter by agent status">
+      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' ? undefined : scope}
+        style={{ transform: `translateX(${scope && scope !== 'highlights' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
+      {attentionOrder.map(state => {
+        const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
+        return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
+          aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
+          <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
+          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', idle: 'Idle' })[state]}</span>
+        </button>;
+      })}
     </div>
     <div className="agents-list">
-    {onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
-    {onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
+    <div className="agent-shortcuts">
+    {!filtering && queue.length > 0 && onShowSession && <button type="button" className="catch-trigger" aria-haspopup="dialog"
+      onClick={() => catchUp(true)}>Catch up · {queue.length}</button>}
+    {(highlights.size > 0 || scope === 'highlights') && <button type="button" className="agents-highlights"
+      aria-pressed={scope === 'highlights'} onClick={() => setScope(scope === 'highlights' ? undefined : 'highlights')}>
+      <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
+      <span>{scope === 'highlights' ? 'Show all' : 'Filter'}</span>
+    </button>}
+    </div>
+    {catchingUp && <AgentCatchUp rows={queue} now={now} offline={inbox.offline.length}
+      location={row => inbox.multi ? workspace(row) + ' · ' + runnerName(row) : workspace(row)}
+      close={() => catchUp(false)} open={open} mark={row => inbox.mark([{ key: row.key, at: seenMark(row) }])}/>}
+    {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
+    {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}
     {!inbox.rows.length && <div className="agents-empty"><Icon name="activity" size={20}/><p>Agents from every workspace show up here, the ones that need you first.</p></div>}
-    {inbox.rows.length > 0 && filtering && !visibleCount && <div className="agents-empty"><p>No agent matches “{filter.trim()}”.</p><button onClick={() => setFilter('')}>Clear filter</button></div>}
+    {inbox.rows.length > 0 && filtering && !visibleCount && <div className="agents-empty"><p>{scope ? "No conversations match these filters." : <>No agent matches “{filter.trim()}”.</>}</p><button onClick={clearFilters}>Clear filter</button></div>}
     {sections.map(section => {
       const shut = closed.includes(section.id);
       return <section key={section.id} className="agents-group" data-group={section.id} aria-label={section.title}>
         <button className="agents-group-title" aria-expanded={!shut} title={shut ? `Show ${section.title}` : `Fold ${section.title}`} onClick={() => toggleFold(section.id)}>
-          <Icon name={shut ? 'chevronRight' : 'chevron'} size={11}/>
+          <Icon name="chevron" size={11}/>
           {section.state ? <AttentionIcon state={section.state} size={12}/> : section.id === 'pinned' ? <span className="agents-group-pin" aria-hidden="true"><Icon name="pin" size={11}/></span> : null}
           <span className="agents-group-name">{section.title}</span><b>{section.rows.length}</b>
         </button>
         {!shut && <ul>{(grouping === 'recent' ? section.rows.map(row => ({ row, depth: 0 })) : nestByLineage(section.rows)).map(({ row: listed, depth }) => {
           const row = runnerRow(listed), acts = actionsFor(row), elsewhere = row.runner !== inbox.here;
           const title = conversationName(row.session), pinned = isPinned(row.session), dot = row.unread && row.state !== 'needs-input';
+          const collection = collectionsOf(row).find(item => item.id === row.session.collectionId);
+          const highlight = highlights.get(row.key);
+          const broken = brokenRepositories(collection);
+          const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
           const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
           return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
@@ -202,9 +260,10 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                   <span className="agent-main">
                     <span className="agent-title"><strong>{title}</strong>{pinned && section.id !== 'pinned' && <span className="agent-pinned" aria-hidden="true"><Icon name="pin" size={10}/></span>}
                       {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
+                    {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
                     <span className="agent-meta">{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
-                    {grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
+                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>
                 </button>}

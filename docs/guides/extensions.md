@@ -39,7 +39,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | --- | --- | --- |
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
 | Mission & Orchestration | Agent Theater | Watch a conversation delegate work and see the subagents finish. |
-| Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
+| Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. Clicking Refresh during an update queues one more read. |
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
@@ -61,7 +61,9 @@ and `info.grants.includes('manage:reminders')` are both true.
 Use `lazybox.every` for periodic updates. It pauses in hidden windows and
 inactive dock tabs, then refreshes when the panel returns. A refresh that
 is already running finishes before another starts. Call the returned stop
-function when the panel no longer needs updates.
+function when the panel no longer needs updates. An uncaught refresh error
+or timeout appears once per repeating message. A successful refresh resets
+that notice suppression. Permission refusals keep their own access notices.
 
 ## What an extension may do
 
@@ -95,7 +97,7 @@ If an extension's files change to ask for more, it keeps running
 with what you allowed and shows **Asks for more** in Settings and in its panel
 bar; the sheet marks what is new. Asking for less needs nothing from you.
 
-Open **Settings → Extensions → Details** for any installed extension, including ones that work in the background. The page shows what it adds, whether it’s enabled, and what access it requests. From there you can turn it on or off, review access, use any extension-specific settings, open its panels, or remove it. Installation takes you to this page. Use **Extension details** in a running extension panel to return to its details.
+Open **Settings → Extensions → Details** for any installed extension, including ones that work in the background. The page shows what it adds, whether it’s enabled, and what access it requests. From there you can turn it on or off, review access, use any extension-specific settings, open its panels, or remove it. Installation opens this page unless you keep browsing. If you move on during installation, choose **Review access** in the completion notice when you’re ready. Use **Extension details** in a running extension panel to return to its details.
 
 For manifest settings, use **Copy folder path** under **Extension files** and edit `extension.yaml` in that folder on the Runner.
 
@@ -150,7 +152,25 @@ lazybox extension new my-panel          # ~/.config/lazybox/extensions/my-panel
 lazybox extension validate my-panel     # every problem by file:line
 ```
 
-That writes `extension.yaml`, `index.html`, `app.js`, `style.css` and
+To try the starter before enabling it, run `lazybox extension preview my-panel`.
+Open the local URL and switch the sample inbox between Waiting, Mixed, Empty and
+Denied. Mixed includes a question, an approval and a completed turn. The starter
+shows only pending decisions with their workspace and request text. Denying the
+read clears stale requests. To add an **Open conversation** button on a real host,
+add `show:conversations` to the manifest grants and approve it. The panel cannot
+answer requests for you. Preview supports `read:attention` with sample data only. Other bridge
+calls are refused. Choose **Reload panel** after edits or restart preview
+after manifest changes. Use `--panel ID` to select a different entry. Ctrl+C
+stops the server.
+
+To share a copy, run `lazybox extension pack my-panel --out my-panel.zip`.
+Choose a new file outside the extension. Review the archive before sharing.
+It includes supported assets throughout the folder, skips hidden files and
+node_modules, and rejects links and unknown file types. Nothing is uploaded.
+Unzip into the folder printed by `lazybox extension path` and review grants in
+Settings → Extensions. Both commands also accept a folder path.
+
+The starter contains `extension.yaml`, `index.html`, `app.js`, `style.css` and
 `lazybox.d.ts` (the bridge's types, for your editor). Open a **New Extensions
 panel**, review and allow it, and edit: **every save reloads the panel**.
 

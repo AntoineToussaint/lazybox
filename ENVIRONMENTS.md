@@ -712,3 +712,17 @@ lock of a build that is still running is never touched, and that build's
 request is refused as before.
 
 Managed Dev stop requests are durable files addressed to the launcher nonce in its control receipt. The launcher checks that exact file every 100 ms rather than relying on filesystem notification delivery; closing the control listener stops the checks. A request for another launcher generation has no effect.
+
+### Desktop response lifetime
+
+Desktop RPC streams remove their cancellation listener on completion, error or
+cancellation, even when a window reuses one signal for many requests. The
+regression in `scripts/runner-fetch.test.ts` counts listeners after repeated
+requests. It does not measure total WebKit memory.
+
+On macOS, if WebKit terminates the renderer, Lazybox discards outstanding
+HTTP requests and unread streams owned by that view and reloads the affected
+window. If the app has not bootstrapped within ten seconds it retries once.
+Repeated terminations within a minute stop automatic recovery. Use **Surfaces →
+Reconnect This Window** for a manual retry. Neither path restarts the Runner
+or resends an agent message.

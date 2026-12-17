@@ -4,9 +4,9 @@
   /* Its layout follows its own width (a narrow panel), not the window's. */
   container:subagent-card/inline-size}
 .subagent-card[data-nested]{margin:6px 0;background:var(--surface);border-color:var(--line-subtle)}
-.subagent-card[data-status=running],.subagent-card[data-status=starting]{border-color:color-mix(in srgb,var(--sa-working) 34%,var(--line))}
-.subagent-card[data-status=waiting]{border-color:color-mix(in srgb,var(--sa-waiting) 40%,var(--line))}
-.subagent-card[data-status=failed]{border-color:color-mix(in srgb,var(--sa-failed) 45%,var(--line))}
+.subagent-card[data-status=running],.subagent-card[data-status=starting]{border-color:color-mix(in srgb,var(--sa-working) 34%,transparent)}
+.subagent-card[data-status=waiting]{border-color:color-mix(in srgb,var(--sa-waiting) 40%,transparent)}
+.subagent-card[data-status=failed]{border-color:color-mix(in srgb,var(--sa-failed) 45%,transparent)}
 /* A running card carries a thin moving line along its top edge. */
 .subagent-card[data-status=running]::before,.subagent-card[data-status=starting]::before{content:'';position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--sa-working) 80%,transparent),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:subagent-sweep 1.8s ease-in-out infinite}
 @keyframes subagent-sweep{from{background-position:-40% 0}to{background-position:140% 0}}

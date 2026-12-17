@@ -721,7 +721,7 @@
   },
   {
    "id": "missions.open",
-   "title": "Show missions",
+   "title": "Show Factory",
    "group": "Go to",
    "scope": "global",
    "keys": "",
@@ -729,7 +729,7 @@
   },
   {
    "id": "missions.page",
-   "title": "Open the missions board",
+   "title": "Open Factory",
    "group": "Go to",
    "scope": "global",
    "keys": "",

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{{.Name}} · Lazybox preview</title>
+<style nonce="{{.Nonce}}">
+body{margin:0;background:#191c23;color:#f4f5fa;font:14px system-ui;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+header,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px}
+strong{margin-right:auto}button,select{background:#2e3442;color:inherit;border:1px solid #535f72;border-radius:6px;padding:6px 10px}
+iframe{border:0;width:100%;height:100%;background:#fff}footer{color:#c3cad7}output{overflow-wrap:anywhere}
+</style>
+<header><strong>{{.Name}} · Preview</strong><label>Sample inbox <select><option>Waiting</option><option>Mixed</option><option>Empty</option><option>Denied</option></select></label><button>Reload panel</button></header>
+<iframe sandbox="allow-scripts" title="Panel preview"></iframe>
+<footer>Sample data only · No Runner access <output aria-live="polite"></output></footer>
+<script nonce="{{.Nonce}}">
+const panel=document.querySelector('iframe'), mode=document.querySelector('select'), statusLine=document.querySelector('output');
+const attention={{.Attention}};
+const post=message=>panel.contentWindow.postMessage({lazybox:1,...message},'*');
+window.addEventListener('message',event=>{
+ const m=event.data;
+ if(event.source!==panel.contentWindow || m?.lazybox!==1) return;
+ if(m.event==='error'||m.event==='blocked'){statusLine.textContent=String(m.data?.message||m.data?.directive||m.event).slice(0,250);return}
+ if(typeof m.id!=='string'||typeof m.method!=='string') return;
+ const id=m.id;
+ statusLine.textContent=m.method.slice(0,80);
+ if(m.method==='hello')return post({id,result:{protocol:1,grants:attention?['read:attention']:[],supportedMethods:['attention.list'],supportedEvents:['attention.changed'],theme:{scheme:'light'}}});
+ if(m.method==='attention.list'&&attention&&mode.value!=='Denied'){
+   const items=mode.value==='Empty'?[]:[{title:'Review the test run',workspaceName:'Sample workspace',sessionId:'sample',conversationId:'sample',workspaceId:'demo',state:'needs-input',reason:'Question',line:'Which build?'}];
+   if(mode.value==='Mixed') items.push(
+     {...items[0],sessionId:'deploy',conversationId:'deploy',title:'Publish docs',reason:'Approval',line:'Run the documentation build?'},
+     {...items[0],sessionId:'done',conversationId:'done',title:'Finished work',state:'review',reason:'Turn ended',line:'Ready to review.'});
+   const counts={'needs-input':0,failed:0,working:0,idle:0,review:0};
+   for(const item of items) counts[item.state]++;
+   return post({id,result:{items,counts,hasMore:false}});
+ }
+ statusLine.textContent+=' · refused';
+ post({id,error:{code:'not-granted',message:'Unavailable in preview: '+m.method.slice(0,80)}});
+});
+mode.onchange=()=>post({event:'attention.changed'});
+document.querySelector('button').onclick=()=>{panel.src={{.URL}}};
+document.querySelector('button').click();
+</script></html>

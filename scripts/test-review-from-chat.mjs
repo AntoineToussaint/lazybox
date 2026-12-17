@@ -78,7 +78,35 @@ try{
  await reviewShot(page, {path:'.cache/review-from-chat-header.png'});
  // One click: the same review Changes starts (the workspace's changes), the default reviewer left to the Runner.
  await box().fill('Keep this draft during review');
+ const pending=page.locator('.dv-groupview').filter({has:tabs().filter({hasText:'Harden the handler'})}).getByRole('status',{name:'Starting review'});
+ // A rejected start must release its slot and preserve the draft for a retry.
+ await page.route('**/StartReview',route=>route.fulfill({status:400,json:{code:'failed_precondition',message:'Reviewer unavailable'}}),{times:1});
  await button.click();
+ await expect(chat()).toContainText('Could not start the review: Reviewer unavailable');
+ await expect(button).toBeEnabled();
+ await expect(pending).toHaveCount(0);
+ await expect(reviewTabs()).toHaveCount(0);
+ await expect(box()).toHaveValue('Keep this draft during review');
+ // Hold both responses separately. Feedback must precede a session ID and the
+ // real tab must show the returned run even if the next list poll is slow.
+ const startGate=fixture.holdRequest('StartReview'), listGate=fixture.holdRequest('ListReviewComments');
+ try {
+  await button.click();
+  await expect(pending).toContainText('Codex');
+  await expect(chat()).not.toContainText('Reviewer unavailable');
+  await expect(button).toBeDisabled();
+  await expect(reviewTabs()).toHaveCount(0);
+  await box().fill('Still typing during startup');
+  await expect(box()).toBeFocused();
+  await box().fill('Keep this draft during review');
+  await reviewShot(page, {path:'.cache/review-pending.png'});
+  await expect.poll(()=>startGate.reads).toBe(1);
+  startGate.release();
+  await expect(reviewTabs()).toHaveCount(1);
+  await expect(pending).toHaveCount(0);
+  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','busy');
+  await expect(box()).toBeFocused();
+ } finally {startGate.release();listGate.release();}
  await expect.poll(()=>starts().length).toBe(1);
  assert.deepEqual(pick(starts()[0]),{provider:'',profileId:'',focus:'',scope:'changes',compare:''});
  assert.equal(starts()[0].sourceSessionId,author.id);

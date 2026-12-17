@@ -30,7 +30,7 @@ tauri-plugin-updater = "=2.14.1"
 base64 = "0.23"
 # The notification center answers on its own threads: a oneshot and a timeout
 # await it without holding a blocking thread (src/attention.rs). Tauri's runtime.
-tokio = { version = "1", default-features = false, features = ["sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["sync", "time", "macros"] }
 
 [dev-dependencies]
 glob = "0.3"

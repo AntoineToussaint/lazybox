@@ -31,7 +31,7 @@ Object.assign(f.sessions[0], {title: 'Index the API', model: 'claude-fable-5', s
 Object.assign(f.sessions[1], {title: 'Ship release notes', provider: 'codex', model: 'gpt-codex-6', status: 'waiting_input', createdAtUnixMillis: ms(now - 8_000_000), agents: [root('waiting_input', now - 300_000)],
   pending: [{type: 'question', requestId: 'q-release', providerDataJson: data({questions: [{question: 'Which version should the notes cover?'}]})}]});
 f.sessions.push(
-  {...base, id: 'review-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser into three files', status: 'done', createdAtUnixMillis: ms(now - 3_600_000), agents: [root('done', now - 120_000)], lastMessage: 'All 42 tests pass.'},
+  {...base, id: 'review-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser into three files', status: 'done', createdAtUnixMillis: ms(now - 3_600_000), agents: [root('done', now - 120_000)], lastMessage: 'All 42 tests pass.\n\n**API added** GET /tokens lists parser tokens.'},
   {...base, id: 'failing-session', collectionId: 'beta', workingDirectory: '/fixture/collections/beta', title: 'Deploy preview', status: 'failed', fault: 'provider delivery failed; reconcile before continuing', createdAtUnixMillis: ms(now - 7_200_000), agents: [root('failed', now - 20_000)]},
   {...base, id: 'old-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Old exploration of the auth flow', status: 'done', createdAtUnixMillis: ms(now - 9e7), agents: [root('done', now - 8.64e7, {turnEndedAtUnixMillis: ms(now - 8.64e7), lastTurnStatus: 'completed'})], lastMessage: 'Nothing else to do.'},
 );
@@ -109,7 +109,38 @@ try {
   // A turn ends after the person's first look: it is ready for review, unread.
   endReviewTurn();
   await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible({timeout: 10_000});
+  await expect(agents.locator('[data-state="review"] .agent-highlight-preview')).toContainText('GET /tokens');
+  await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
+  const catchUp = page.getByRole('dialog', {name:'Catch up'});
+  await agents.getByRole('button', {name:/Catch up/}).click();
+  const overview = catchUp.getByRole('group', {name:'Catch up filters'});
+  await expect(overview.getByRole('button', {name:'Needs you 1'})).toBeVisible();
+  await overview.getByRole('button', {name:'Highlights 1'}).click();
+  await expect(catchUp.locator('.catch-list button')).toHaveCount(1);
+  await expect(catchUp.locator('.catch-impact')).toContainText('GET /tokens');
+  await overview.getByRole('button', {name:'All 2', exact:true}).click();
+  await catchUp.locator('.catch-list button').first().focus();
+  await expect(catchUp.locator('.catch-list .agent-highlight-label')).toHaveText('API added');
+  await expect(catchUp.locator('article')).toContainText('Which version should the notes cover?');
+  await expect(catchUp.getByText('Mark read')).toHaveCount(0);
+  await page.keyboard.press('m');
+  await expect(catchUp.locator('article')).toContainText('Ship release notes');
+  await page.keyboard.press('j');
+  await expect(catchUp.locator('.catch-list button')).toHaveCount(2);
+  await expect(catchUp.locator('.catch-impact')).toContainText('GET /tokens');
+  await catchUp.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await shot(page, 'catch-up');
+  await page.keyboard.press('Escape');
+  await expect(catchUp).toHaveCount(0);
+  await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible();
+  const highlights = agents.locator('.agents-highlights');
+  await expect(highlights).toContainText('1 highlight');
+  await highlights.click();
+  await expect(agents.locator('.agent-row')).toHaveCount(1);
+  await expect(agents.locator('.agent-row')).toContainText('GET /tokens');
+  await highlights.press('Escape');
+  await expect(highlights).toHaveAttribute('aria-pressed','false');
 
   // Workspaces: every workspace with conversations lists them all, one line each — status mark, title, age — and folds.
   const alpha = workspaces.locator('.collection-group').filter({has: page.locator('.workspace-row', {hasText: 'Alpha feature'})});
@@ -133,7 +164,7 @@ try {
   // Agents by priority: what needs you first, folded sections keep their counts.
   const titles = () => agents.locator('.agents-group-title').allInnerTexts().then(v => v.map(t => t.replace(/\s+/g, ' ').trim()));
   assert.deepEqual(await titles(), ['NEEDS INPUT 1', 'FAILED 1', 'READY FOR REVIEW 1', 'WORKING 1', 'DONE 1']);
-  await expect(agents.locator('.agents-summary')).toHaveText('1 waiting for you');
+  await expect(agents.locator('.agents-summary')).toHaveText('1 waiting');
   await expect(agents.locator('li[data-state="needs-input"] .agent-meta')).toHaveText('Beta release · Question · Which version should the notes cover?');
   // Done starts folded, with its count; a fold is remembered.
   await expect(agents.locator('[data-group="idle"] .agent-row')).toHaveCount(0);
@@ -193,6 +224,29 @@ try {
   await page.keyboard.press('Escape');
   await expect(filter).toHaveValue('');
   await expect(rows).toHaveCount(5);
+
+  const status = agents.getByRole('group', { name: 'Filter by agent status' });
+  await status.getByRole('button', { name: 'Failed (1)' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Deploy preview');
+  const indicator = status.locator('.agent-selection');
+  await expect(indicator).toHaveCSS('opacity', '1');
+  await expect.poll(async () => Math.abs((await indicator.boundingBox()).x - (await status.locator('[aria-pressed=true]').boundingBox()).x)).toBeLessThan(1);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  // The appearance reset uses 0.01 ms so transitionend can still fire.
+  const maxTransition = (node, pseudo) => Math.max(...getComputedStyle(node, pseudo).transitionDuration.split(',').map(s => parseFloat(s) * (s.endsWith('ms') ? 1 : 1000)));
+  await expect.poll(() => indicator.evaluate(maxTransition)).toBeLessThanOrEqual(0.01);
+  await filter.fill('flaky');
+  await expect(status.locator('.attention-working svg')).toHaveCSS('animation-name','none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await filter.fill('deploy preview');
+  await expect(status.locator('[data-empty] .attention-working svg')).toHaveCSS('animation-name','none');
+  await filter.fill('flaky');
+  await expect(rows).toHaveCount(0);
+  await expect(status.getByRole('button', { name: 'Failed (0)' })).toHaveAttribute('aria-pressed','true');
+  await filter.press('Escape');
+  await expect(rows).toHaveCount(5);
+  await expect(status.locator('[aria-pressed=true]')).toHaveCount(0);
 
   // Every conversation row has the same menu, in one order, Delete last.
   const menu = page.locator('.context-menu[data-depth="0"]');
@@ -318,6 +372,7 @@ try {
   await phone.evaluate(id => localStorage.setItem(`remote:${id}:pins:v1`, JSON.stringify(['review-session'])), deviceId);
   await phone.reload();
   await expect.poll(() => Number(session('review-session').pinnedAtUnixMillis || 0), {timeout: 10_000}).toBeGreaterThan(0);
+  await expect(phoneRow('Parser split').locator('[data-agent-highlight="added"]')).toBeVisible();
   await expect.poll(() => phone.evaluate(id => localStorage.getItem(`remote:${id}:pins:v1`), deviceId)).toBe('[]');
   await expect(phone.locator('.group-pinned .remote-row')).toHaveCount(2);
   await expect(phoneRow('Old exploration')).toHaveCount(1);
@@ -363,6 +418,74 @@ try {
   await expect(agents.locator('.agent-row').first()).toBeFocused();
 
   assert.equal(f.mutations.filter(m => ['Apply', 'OpenSession', 'CloseSession', 'DeleteConversation'].includes(m.method)).length, 0, 'nothing started, stopped, answered or deleted an agent');
+  // Only explicit Start both can send work, on this isolated pair.
+  for (const collectionId of ['alpha','beta']) f.sessions.push({...base, collectionId, id: 'pair-'+collectionId, title: 'Try '+collectionId, status: 'done'});
+  const docs = [], bound = new Set(), sent = [];
+  const contract = {title: 'Comparison', digest: 'same', criteria: [{id:'check-1', expected:'Compiles', required:true}]};
+  await page.route('**/GetDeliveryOutcome', route => {
+    const {sessionId} = route.request().postDataJSON();
+    if (!bound.has(sessionId)) return route.fulfill({status:400,json:{code:'failed_precondition',message:'no delivery contract'}});
+    const current = sessionId === 'pair-alpha';
+    return route.fulfill({json:{contract,current:'latest',candidates:[{current,candidate:current?'latest':'old',verdict:'passed',criteria:[{id:'check-1',state:'passed'}]}]}});
+  });
+  await page.route('**/PutArtifact', route => {
+    const doc = route.request().postDataJSON();
+    docs.push(doc);
+    return route.fulfill({json:{id:doc.collectionId,contentVersion:1}});
+  });
+  await page.route('**/BindDelivery', route => {
+    bound.add(route.request().postDataJSON().sessionId);
+    return route.fulfill({json:{digest:contract.digest}});
+  });
+  await page.route('**/Apply', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await page.reload();
+  await agents.getByRole('button',{name:'Compare implementations'}).click();
+  const compare = page.getByRole('dialog',{name:'Compare implementations'});
+  await compare.getByLabel('Conversation A').selectOption('pair-alpha');
+  await expect(compare.getByLabel('Conversation B').locator('option[value="review-session"]')).toBeDisabled();
+  await compare.getByLabel('Conversation B').selectOption('pair-beta');
+  await compare.getByLabel('Shared objective').fill('Build the parser');
+  await compare.getByLabel('Acceptance checks').fill('Compiles');
+  assert.equal(sent.length,0);
+  await expect(compare).toHaveCSS('animation-name', 'compare-enter');
+  await shot(page, 'comparison');
+  await compare.getByText('Start both').click();
+  await expect(compare).toContainText('Both briefs sent');
+  await expect(compare).toContainText('Earlier files only');
+  await expect(compare.locator('td')).toHaveText(['passed','—']);
+  await page.route('**/ListWorkspaceChanges', route => route.fulfill({json:{repositories:[{member:'parser',files:[{path:'parse.ts'}],committed:[{path:'parse.ts'}]}]}}));
+  await page.route('**/ListReviewComments', route => route.fulfill({json:{comments:[{disposition:'sent'},{disposition:'resolved'}]}}));
+  await page.route('**/GetTelemetry', route => route.fulfill({json:{groups:route.request().postDataJSON().execution === 'pair-alpha' ? [{nanos:'2500000000',unpriced:'1'}] : []}}));
+  await compare.getByRole('button',{name:'Compare files, reviews and cost'}).click();
+  await expect(compare.getByRole('row',{name:/Estimated cost/}).locator('td')).toHaveText(['Execution · $2.50 (partial)','Execution · Unknown']);
+  await expect(compare.getByRole('row',{name:/Unresolved workspace/}).locator('td')).toHaveText(['1','1']);
+  await expect(compare.getByText('1 changed',{exact:true})).toHaveCount(2);
+  assert.equal(docs.length,2);
+  assert.equal(docs[0].content,docs[1].content);
+  assert.deepEqual(sent.map(s=>s.sessionId).sort(),['pair-alpha','pair-beta']);
+  assert.equal(sent[0].message.text,sent[1].message.text);
+  await compare.getByText('Close',{exact:true}).click();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await agents.getByRole('button',{name:'Compare implementations'}).click();
+  await expect(compare).toHaveCSS('animation-name','none');
+  await expect.poll(() => page.locator('.workspace-header nav .selected').evaluate(maxTransition, '::after')).toBeLessThanOrEqual(0.01);
+  await page.keyboard.press('Escape');
+  await expect(compare).toHaveCount(0);
+  // Parser split is open beside the chat and automatically seen. Fail a background session.
+  Object.assign(session('failing-session'), {agents:[root('failed', Date.now())]});
+  await expect(agents.locator('.agent-row', {hasText:'Deploy preview'}).locator('.unread-dot')).toBeVisible({timeout:10000});
+  await agents.getByRole('button', {name:/Catch up/}).click();
+  await expect(catchUp).toHaveCSS('animation-name','none');
+  await catchUp.getByRole('button', {name:/Deploy preview/}).click();
+  await page.keyboard.press('m');
+  await expect(catchUp.locator('.catch-list')).not.toContainText('Deploy preview');
+  await expect(catchUp.getByRole('button', {name:/Ship release notes/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(catchUp).toHaveCount(0);
+  await expect(sessionChoice).toHaveValue(f.sessions.find(row => row.title === 'Ship release notes').id);
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS agents visible: Workspaces above Agents in dark/light at 1440 and 1024, no scrolling tab strip, no pin over an age, a full-height background; every workspace lists its conversations with status and age, folds and remembers; Priority/By workspace, folded counts, unread dots, nested sub-agents, j/k/Space/Enter, filter as you type; one conversation menu in order with Delete last; rename, mark read, pin kept by the Runner and shown on the phone, open beside, archive confirmed and deletion undone; the Inbox opens the Agents panel. Fake Runner.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

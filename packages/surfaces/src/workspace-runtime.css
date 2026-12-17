@@ -56,8 +56,8 @@
 
 /* The Actions panel. */
 .actions-panel{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--canvas,var(--surface));container-type:inline-size}
-.actions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:4px 14px;border-bottom:1px solid var(--line,var(--line-subtle));background:var(--surface)}
-.actions-summary{display:flex;align-items:baseline;gap:10px;min-width:0;font-size:calc(11px * var(--text-scale));color:var(--muted,var(--text-muted))}
+.actions-header{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:4px 14px;border-bottom:1px solid var(--line,var(--line-subtle));background:var(--surface)}
+.actions-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;min-width:0;font-size:calc(11px * var(--text-scale));color:var(--muted,var(--text-muted))}
 .actions-summary strong{font-size:calc(12px * var(--text-scale));font-weight:600;color:var(--text,var(--text));white-space:nowrap}
 .actions-summary>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .actions-body{flex:1;min-height:0;overflow:auto;padding:8px 14px 16px}
@@ -162,3 +162,9 @@
 .runtime-script>summary>small{flex:none;font-size:calc(10.5px * var(--text-scale));color:var(--text-muted);padding:0 6px;border-radius:9px;background:var(--surface-selected)}
 .runtime-script>pre{margin:4px 0 2px;padding:8px 10px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--code-bg);color:var(--code-text);font-size:calc(11.5px * var(--code-scale));line-height:1.5;white-space:pre;tab-size:2}
 @media (prefers-reduced-motion:reduce){.runtime-script>summary::before{transition:none}}
+
+.actions-summary .runtime-summary{font-weight:600;color:var(--text-soft)}
+.runtime-summary[data-tone=warn]{color:var(--warn)}
+.runtime-summary[data-tone=bad]{color:var(--danger)}
+.runtime-summary[data-tone=ok]{color:var(--ok)}
+.runtime-summary[data-tone=busy]{color:var(--accent)}

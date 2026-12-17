@@ -6,6 +6,7 @@ const refresh = document.getElementById('refresh');
 let missions = [];
 let snapshot;
 let loading = false;
+let refreshRequested = false;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -144,9 +145,18 @@ async function load() {
     showNotice([error.message, snapshot ? 'Showing the last loaded board.' : 'Use Refresh to try again.'].join(' '));
   } finally {
     loading = false;
-    refresh.removeAttribute('aria-busy');
+    if (refreshRequested) {
+      refreshRequested = false;
+      void load();
+    } else {
+      refresh.removeAttribute('aria-busy');
+    }
   }
 }
 picker.onchange = render;
-refresh.onclick = load;
+// Coalesce manual clicks during a read. Periodic ticks can still be skipped.
+refresh.onclick = () => {
+  if (loading) refreshRequested = true;
+  else void load();
+};
 lazybox.every(10000, load);

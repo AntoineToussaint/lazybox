@@ -114,6 +114,7 @@ try {
   await expect(dialog).toHaveCount(0);
   assert.equal(mutations('ApproveWorkspaceScripts').length, 0, 'Not now approved something');
 
+  await expect(actions.locator('.runtime-summary')).toHaveText('Approval needed');
   // Approve and run setup, from the panel's banner: the hash shown is the hash approved.
   await actions.getByRole('note').filter({ hasText: 'web’s scripts changed since you approved them' }).getByRole('button', { name: 'Review…' }).click();
   dialog = page.getByRole('dialog', { name: 'Review web’s workspace scripts' });
@@ -126,6 +127,7 @@ try {
   await expect(actions.getByRole('group', { name: 'web setup, Running' })).toBeVisible();
   await expect(actions.getByRole('listitem', { name: 'storybook, Not running' }).getByRole('button', { name: 'Start storybook', exact: true })).toBeEnabled();
   await reviewShot(page, { path: '.cache/runtime-setup.png' });
+  await expect(actions.locator('.runtime-summary')).toHaveText('Setup in progress');
   // The setup status opens its log.
   await settingUp.click();
   await expect(actions.getByRole('group', { name: 'web setup, Running' }).getByTestId('console-output')).toContainText('pnpm install');
@@ -141,6 +143,12 @@ try {
   await expect(run.getByRole('button', { name: 'Run dev', exact: true })).toBeVisible();
   // With nothing running, the preview offers to start what it would show.
   await expect(preview.getByRole('button', { name: 'Start dev', exact: true })).toBeVisible();
+
+  // A failed start should explain itself in Preview even without Actions open.
+  await page.route('**/StartWorkspaceAction', route => route.fulfill({ status: 400, json: { code: 'invalid_argument', message: 'Port is occupied' } }), { times: 1 });
+  await preview.getByRole('button', { name: 'Start dev', exact: true }).click();
+  await expect(preview.getByRole('status')).toContainText('Port is occupied');
+  await expect(preview.getByRole('button', { name: 'Start dev', exact: true })).toBeEnabled();
 
   // Settings → Workspaces: the port range and your own additions, refused with the line when wrong.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

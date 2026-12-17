@@ -67,11 +67,10 @@ func (c *cli) stream(ctx context.Context, cl *client, out *sync.Mutex, labelled 
 			t.mu.Unlock()
 			return
 		}
-		t.flushSessionLocked(v.Head.Id)
+		defer t.mu.Unlock()
+		lines := t.finishHistoryLocked(history, tail)
 		replaying = false
-		lines := history
 		history = nil
-		t.mu.Unlock()
 		for _, line := range lines {
 			print(line)
 		}

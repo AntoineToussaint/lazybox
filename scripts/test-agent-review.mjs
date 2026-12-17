@@ -172,13 +172,17 @@ try{
 
  // 7. A review of a review is never offered: from the reviewer's conversation
  // the work under review is still the author's.
- await page.locator('.messages:visible').getByRole('group',{name:'Codex review'}).getByRole('button',{name:'Open conversation'}).click();
+ const readingReviewer=fixture.holdSessionReads(reviewer.id);
+ try {
+  await page.locator('.messages:visible').getByRole('group',{name:'Codex review'}).getByRole('button',{name:'Open conversation'}).click();
+  await expect.poll(()=>readingReviewer.reads).toBeGreaterThan(0);
+  // A narrow Changes panel shows the files or the tray in its left column: the files come to the front.
+  await changes.getByRole('tab',{name:/^Files/}).click();
+  await changes.getByRole('navigation',{name:'Changed files'}).getByRole('button',{name:/src\/handler\.go/}).first().click({button:'right'});
+  const menu=page.getByRole('menu');
+  await menu.getByRole('menuitem',{name:'Review the changes with Codex'}).click();
+ } finally {readingReviewer.release();}
  await expect(chat.locator('.system-event[data-kind=review_brief] .system-event-text')).toHaveText("Asked Codex to review Claude's work");
- // A narrow Changes panel shows the files or the tray in its left column: the files come to the front.
- await changes.getByRole('tab',{name:/^Files/}).click();
- await changes.getByRole('navigation',{name:'Changed files'}).getByRole('button',{name:/src\/handler\.go/}).first().click({button:'right'});
- const menu=page.getByRole('menu');
- await menu.getByRole('menuitem',{name:'Review the changes with Codex'}).click();
  await expect.poll(()=>starts().length).toBe(2);
  assert.equal(starts()[1].sourceSessionId,author.id,'the reviewer conversation is never itself reviewed');
  const listed=fixture.reviewOf('alpha').runs.at(-1).id;

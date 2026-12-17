@@ -187,7 +187,7 @@ func TestConversationStartRequestsAreBounded(t *testing.T) {
 // A brief published as an artifact goes with the conversation: in this
 // workspace by reference, in a new workspace as a copy there.
 func TestABriefArtifactGoesWithTheConversation(t *testing.T) {
-	f, _ := startFixture(t)
+	f, asker := startFixture(t)
 	ctx := context.Background()
 	doc, err := f.b.Artifacts.Put(f.workspace.ID, artifacts.Put{Title: "Module review spec", Kind: "spec", Format: "json", Content: `{"schema":"spec.v1","problem":"Review","requirements":["Every module"],"acceptanceCriteria":["Coverage"]}`, Author: artifacts.Author{Kind: "agent", SessionID: f.agent.ID}})
 	if err != nil {
@@ -218,6 +218,11 @@ func TestABriefArtifactGoesWithTheConversation(t *testing.T) {
 	brief := appliedOp(t, f.fake.Session, "conversation-start-"+r.ID)
 	if !strings.Contains(brief.Text, "lazybox artifact get "+copies[0].ID+" --version 1") {
 		t.Fatalf("brief does not name the copy: %s", brief.Text)
+	}
+	note := appliedOp(t, asker, "conversation-note-"+r.ID)
+	if !strings.Contains(note.Text, "lazybox artifact list --collection "+started.StartedWorkspace) ||
+		!strings.Contains(note.Text, "From peer "+r.ID) || !strings.Contains(brief.Text, "From starter "+r.ID) {
+		t.Fatalf("mismatched delayed handoff: %q, %q", note.Text, brief.Text)
 	}
 }
 

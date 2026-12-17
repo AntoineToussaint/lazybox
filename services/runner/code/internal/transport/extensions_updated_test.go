@@ -86,3 +86,28 @@ func TestExtensionPollUsesTheRunnerScan(t *testing.T) {
 		t.Fatalf("did not return the new revision: %v", next.Extensions)
 	}
 }
+
+// Measure the hot poll separately from a full disk refresh on the same catalog.
+func BenchmarkExtensionCatalog(b *testing.B) {
+	dir := b.TempDir()
+	for _, example := range power.ExtensionExamples() {
+		if _, err := power.WriteExtension(dir, example.ID, "", example.ID); err != nil {
+			b.Fatal(err)
+		}
+	}
+	extensions := power.NewExtensions(dir, filepath.Join(b.TempDir(), "extensions.json"))
+	known := listExtensions(extensions, "").CatalogToken
+	if known == "" {
+		b.Fatal("expected a catalog token")
+	}
+	for _, mode := range []struct{ name, token string }{{"poll", known}, {"refresh", ""}} {
+		b.Run(mode.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if listExtensions(extensions, mode.token).CatalogToken != known {
+					b.Fatal("unchanged catalog changed revision")
+				}
+			}
+		})
+	}
+}

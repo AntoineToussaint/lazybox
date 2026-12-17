@@ -89,6 +89,8 @@ export async function startRunnerFixture(nowMs = Date.now) {
   // passes through, so a route there holds nothing and the test cannot tell.
   const heldSessionReads=new Map(),heldCommandReads=new Map();
   const holdReads=(held,id)=>{const hold={reads:0,...Promise.withResolvers()};held.set(id,hold);return{get reads(){return hold.reads;},release(){if(held.get(id)===hold)held.delete(id);hold.resolve();}};};
+  const heldRequests = new Map();
+  const holdRequest = method => holdReads(heldRequests, method);
   const holdSessionReads=id=>holdReads(heldSessionReads,id),holdCommandReads=id=>holdReads(heldCommandReads,id);
   const openEvents=id=>{const channel={events:[],clients:new Set(),done:false,push({receipt,...event},capturedAt){const record={cursor:String(this.events.length+1),event,...(receipt?{receipt}:{}),...(capturedAt?{capturedAt}:{})};this.events.push(record);for(const res of this.clients)res.write(frame({...record,retained:record.cursor}));},complete(){this.done=true;for(const res of this.clients)res.end(frame({},2));this.clients.clear();},
     // A live event (a file edit being written): sent only to readers that asked (live_events), at the last record's cursor, never kept.
@@ -588,6 +590,8 @@ actions:
     const json = value => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(device && method === 'Info' ? { ...value, profiles: value.profiles.map(({ id, provider, label, managed, isolation }) => ({ id, provider, label, managed, isolation })), pendingEnrollments: [], gateways: [], restartAvailable: false } : value)); };
     const error = (code, message) => { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ code, message })); };
     if (method.includes('Artifact')) { if (artifactStore.handle(method, body, json, error) === false) error('unimplemented', `Unsupported fixture RPC ${method}`); return; }
+    const hold = heldRequests.get(method);
+    if (hold) { hold.reads++; await hold.promise; }
     switch (method) {
       // The Runner's version and which lazybox agents' shells reach (Settings → About).
       // Like the Runner: a phone's connection probe gets the version only, never the CLI and shell paths, and never waits for them.
@@ -1248,7 +1252,9 @@ actions:
       // The sidebar's git line, from the same ship state (behind, behindDefault and dirty are the test's to set).
       case 'ListWorkspaceGitSummaries': return json({workspaces:collections.filter(c=>!body.collectionIds?.length||body.collectionIds.includes(c.id)).map(c=>({collectionId:c.id,repositories:c.members.map(m=>{const s=shipState(c.id,m.spec.name);if(s.summaryError)return {member:m.spec.name,error:s.summaryError};const pr=s.pr;return {member:m.spec.name,branch:s.branch,head:s.head,upstream:s.upstream,ahead:s.ahead,behind:s.behind||0,defaultBranch:'origin/main',aheadOfDefault:s.commits.length,behindDefault:s.behindDefault||0,dirty:s.dirty??s.files.length,githubRepository:s.githubRepository,...(body.changes?{changes:s.lines||{base:'origin/main',files:s.files.length+s.committed.length,additions:0,deletions:0,truncated:false}}:{}),...(pr?{pullRequest:{number:pr.number,title:pr.title||'',url:pr.url||'',state:pr.state||'open',draft:!!pr.draft,checksState:pr.checksState||'none',reviewDecision:pr.reviewDecision||''}}:{})};})}))});
       case 'ReadWorkspaceDiff': {const text=diffs.get(`${body.collectionId}/${body.member}/${body.path}`);return json({text:text??`@@ fixture ${body.committed?'branch':'working tree'} diff @@\n+${body.path}`});}
-      case 'ListReviewComments': if(!collections.some(c=>c.id===body.collectionId))return error('not_found','workspace missing');return json(reviewReply(body.collectionId));
+      case 'ListReviewComments': {
+        if(!collections.some(c=>c.id===body.collectionId))return error('not_found','workspace missing');return json(reviewReply(body.collectionId));
+      }
       case 'AddReviewComment': {
         mutations.push({method,body});const r=reviewOf(body.collectionId);const snippet=body.snippet||[];
         if(!(body.body||'').trim())return error('failed_precondition','write a comment first');
@@ -1708,7 +1714,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

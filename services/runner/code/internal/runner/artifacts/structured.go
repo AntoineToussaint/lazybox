@@ -82,6 +82,10 @@ func validateStructured(kind, content string) error {
 	}
 	for name, shape := range fields {
 		raw := body[name]
+		// Earlier revisions and short documents can omit the summary.
+		if name == "executiveSummary" && raw == nil {
+			continue
+		}
 		if shape[0] == '[' {
 			var rows []string
 			if json.Unmarshal(raw, &rows) != nil || rows == nil {

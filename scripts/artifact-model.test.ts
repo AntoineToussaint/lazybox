@@ -325,3 +325,19 @@ test('handoffs pin the requested source, omit machine metadata and detect mismat
     await assert.rejects(artifactHandoff('runner',doc,4,body));
   }
 });
+
+test('executive summaries lead standard documents without changing old revisions', async () => {
+  const {typedFieldDocument} = await import('../packages/surfaces/src/artifact-sections.ts');
+  for (const fields of [
+    {schema:'report.v1',scope:'Lab',findings:['Stable'],evidence:['Build'],verificationGaps:[]},
+    {schema:'plan.v1',goal:'Ship',steps:['Build'],completionChecks:['Test']},
+    {schema:'notes.v1',topic:'Release',entries:['Friday']},
+    {schema:'spec.v1',problem:'Latency',requirements:['Fast'],acceptanceCriteria:['100ms']},
+  ]) {
+    const original = typedFieldDocument(fields)?.markdown ?? structuredMarkdown(fields);
+    const doc = typedFieldDocument({...fields, executiveSummary:'Release is blocked.\n\n**Owner** needs a decision.'});
+    assert.ok(doc);
+    assert.equal(doc.markdown,'## Executive summary\n\nRelease is blocked.\n\n**Owner** needs a decision.\n\n'+original);
+    for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
+  }
+});

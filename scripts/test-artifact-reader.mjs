@@ -81,7 +81,9 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
-  const replaySource = JSON.stringify({schema:'report.v1',scope:'Local synthetic traffic on the main branch. No customer data or external services.',
+  const replaySource = JSON.stringify({schema:'report.v1',
+    executiveSummary:'Live requests stayed responsive during the replay. **Production capacity remains unverified.**',
+    scope:'Local synthetic traffic on the main branch. No customer data or external services.',
     findings:['Live traffic stayed responsive. The replay shared four slots with new arrivals, with a measured p95 of 154.87 ms across 31 arrivals.',
       'Duplicate requests returned the original task. Changing intent under an existing key was rejected. See [the test run](https://example.org/run).'],
     evidence:['90 replay windows · 363 unique admissions · 18 retries','362 completions and one permanent refusal.'],
@@ -92,6 +94,8 @@ try {
   await expect(index.getByRole('button')).toHaveCount(3);
   await expect(page.locator('.field-findings .report-lead').first()).toHaveText('Live traffic stayed responsive.');
   await expect(page.locator('.field-findings a[href="https://example.org/run"]')).toBeVisible();
+  const summary = page.locator('.doc-body > .field-executiveSummary:first-child');
+  await expect(summary.locator('strong')).toHaveText('Production capacity remains unverified.');
   await reviewShot(page,{path:'.cache/report-overview.png'});
   await page.getByRole('button',{name:'Scan findings'}).click();
   await expect(page.locator('.report-detail').first()).toBeHidden();
@@ -111,6 +115,15 @@ try {
   assert.equal(snapshot.content,replaySource);
   assert.equal(snapshot.origin.artifactId,replay.id);
   assert.equal(snapshot.parent,null);
+  await page.getByLabel('Artifact actions', {exact:true}).click();
+  await page.getByRole('button',{name:'Draft TL;DR in chat…'}).click();
+  const summaryChat = page.getByRole('complementary',{name:'Agent companion'});
+  await summaryChat.getByRole('combobox',{name:'Conversation',exact:true}).selectOption(session.id);
+  const summaryDraft = summaryChat.getByRole('textbox',{name:'Message',exact:true});
+  await expect(summaryDraft).toHaveValue(/executive summary.*Leave the artifact unchanged/);
+  await expect(summaryDraft).toHaveValue(new RegExp(replay.id + ' --version 1'));
+  await summaryDraft.fill('');
+  await summaryChat.getByRole('button',{name:'Close agent companion'}).click();
   await page.goto(standalone);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await page.getByLabel('Artifact actions', { exact: true }).click();

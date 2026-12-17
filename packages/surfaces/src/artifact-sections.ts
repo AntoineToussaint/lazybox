@@ -7,13 +7,15 @@ export type ArtifactSection = { line: number; field: string; label: string; coun
 export function typedFieldDocument(fields: Record<string, unknown>) {
   const spec = fields.schema === 'spec.v1' || fields.schema === 'spec.v2';
   const report = fields.schema === 'report.v1';
-  if (!spec && !report && fields.schema !== 'plan.v1') return;
+  const notes = fields.schema === 'notes.v1';
+  if (!spec && !report && !notes && fields.schema !== 'plan.v1') return;
   const reportFields = [['findings', 'Findings'], ['verificationGaps', 'Verification gaps'], ['evidence', 'Evidence'], ['scope', 'Scope']];
   // Fall back to the generic projection rather than lose an unfamiliar field.
-  if (report && Object.keys(fields).some(k => k !== 'schema' && !reportFields.some(([name]) => name === k))) return;
-  const layout = report ? reportFields : spec
+  const layout = notes ? [['topic', 'Topic'], ['entries', 'Entries']] : report ? reportFields : spec
     ? [['problem', 'Problem'], ['requirements', 'Requirements'], ['acceptanceCriteria', 'Acceptance criteria']]
     : [['goal', 'Goal'], ['steps', 'Steps'], ['completionChecks', 'Completion checks']];
+  if (typeof fields.executiveSummary === 'string') layout.unshift(['executiveSummary','Executive summary']);
+  if (Object.keys(fields).some(k => k !== 'schema' && !layout.some(([name]) => name === k))) return;
   const sections: ArtifactSection[] = [];
   const parts: string[] = [];
   let line = 1;

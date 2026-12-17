@@ -8,7 +8,7 @@ import { MermaidDiagram } from './MermaidDiagram';
 import { Icon } from './Icons';
 import type { ArtifactSection } from './artifact-sections';
 import { lineDiff } from './artifact-model';
-import { blockDiff, calloutLabel, cellTone, parseCallout, type BlockChange, type CalloutKind, type TocEntry } from './artifact-reader';
+import { isSummaryHeading, blockDiff, calloutLabel, cellTone, parseCallout, type BlockChange, type CalloutKind, type TocEntry } from './artifact-reader';
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
@@ -161,7 +161,7 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
     const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') => function Heading({ node, children, className }: { node?: HastNodeProp; children?: ReactNode; className?: string }) {
       const entry = node?.position ? byLine.get(node.position.start.line) : undefined;
       if (!entry) return <Tag className={className}>{children}</Tag>;
-      return <Tag id={entry.id} tabIndex={-1} className={`doc-heading${className ? ' ' + className : ''}`}>
+      return <Tag data-summary={isSummaryHeading(entry.text) || undefined} id={entry.id} tabIndex={-1} className={`doc-heading${className ? ' ' + className : ''}`}>
         <a className="doc-anchor" href={`#${entry.id}`} aria-hidden="true" tabIndex={-1} onClick={event => { event.preventDefault(); scrollToId(scroller?.current || null, entry.id); }}>#</a>{children}
       </Tag>;
     };

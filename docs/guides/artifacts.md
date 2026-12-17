@@ -141,6 +141,14 @@ The reader renders sections and ordered content, compares revisions and exports 
 | Other | Summary, sections |
 | TODO list | Ordered items with stable ID, text and status |
 
+### Executive summaries
+
+Start a substantial document with two to four sentences. Give the main result or proposal, why it matters and any decision, blocker or uncertainty. Update the summary with the rest of the revision.
+
+Standard reports, plans, specs and notes (`report.v1`, `plan.v1`, `spec.v1`, `notes.v1`) accept an optional `executiveSummary` string. The reader places it first regardless of field order. Short documents can omit it. Use the existing `summary` in `other.v1`. Specialized schemas such as delivery outcomes and roadmaps retain their own fields. In Markdown or HTML, put an **Executive summary** or **TL;DR** heading near the top. The reader highlights the heading and opening text.
+
+For an existing document, select a version and choose **Artifact actions → Draft TL;DR in chat…**. Review the prompt before sending it. If there is no connected chat, **Copy TL;DR request** copies a prompt with the same pinned revision. The prompt asks for a summary in chat and leaves the saved document unchanged.
+
 ### Writing a report for review
 
 Use the report template for decisions or measurements. Lead with the most important result and why it matters. Give each finding a short opening sentence. Keep sample sizes, units and source revisions in evidence. Put outstanding limits in verification gaps. Scope describes what you examined.

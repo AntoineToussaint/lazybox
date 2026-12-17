@@ -94,6 +94,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 8, since: "Publish a set of requirements as records", note: "Publish a set of requirements as records, not prose: start with `lazybox artifact template requirements` (schema requirements.v1, kind spec). Each requirement has a stable id, a group, a level (must, should or may), a statement and verifiedBy; groups and requirements nest with \"parent\"."},
 		{version: 9, since: "Definition of done", note: doneBriefing},
 		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
+		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

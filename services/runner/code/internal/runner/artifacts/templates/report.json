@@ -7,5 +7,6 @@
   "evidence": [
     "Identify the source revision, sample size and measurements with units."
   ],
-  "verificationGaps": []
+  "verificationGaps": [],
+  "executiveSummary": "State the main result or proposal, its impact and any decision needed. Omit this field for a short document."
 }

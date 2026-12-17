@@ -245,7 +245,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     return parsed.schema === 'roadmap.v1' ? parsed : undefined;
   }, [artifact?.kind, structured, content]);
   const fieldDocument = useMemo(() => {
-    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan' && artifact?.kind !== 'report')) return;
+    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan' && artifact?.kind !== 'report' && artifact?.kind !== 'notes')) return;
     return typedFieldDocument(JSON.parse(content));
   }, [artifact?.kind, structured, content]);
   const project = (body: string) => {
@@ -521,6 +521,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           {artifact.kind === 'plan' && <button type="button" disabled={content === undefined} onClick={() => sendToAgent(
             `Prepare a mission proposal from this roadmap. Read the full pinned roadmap revision. Preserve milestone IDs, phases, dependencies, definitions of done, and open decisions in the task briefs. Carry forward existing verification evidence. Distinguish reported completion from owner acceptance. Leave execution for separate approval.\n\n${discussionReference()}`
           )}><Icon name="send"/><span>{conversationId || onDiscuss ? 'Draft mission proposal in chat…' : 'Copy mission proposal brief'}</span></button>}
+          <button type="button" disabled={content === undefined || !shown} onClick={() => sendToAgent(
+            `Read this exact revision and draft an executive summary (TL;DR) here in 2–4 sentences. Lead with the outcome or proposal, explain its impact and flag any decision, blocker or uncertainty. Use only this revision. Leave the artifact unchanged.\n\n${pinnedArtifactReference(artifact, shown)}`
+          )}><Icon name="sparkle"/><span>{conversationId || onDiscuss ? 'Draft TL;DR in chat…' : 'Copy TL;DR request'}</span></button>
           {onDiscuss && <button type="button" onClick={() => void copy(discussionReference(), 'Copied artifact reference.')}><Icon name="copy"/><span>Copy artifact reference</span></button>}
           <button type="button" onClick={() => { setView('document'); setRenaming(true); }}><Icon name="pencil"/><span>Rename</span></button>
           {!standalone && host.openArtifact && <button type="button" className="artifact-menu-window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(humanError(e)))}><Icon name="external"/><span>Open in its own window</span></button>}

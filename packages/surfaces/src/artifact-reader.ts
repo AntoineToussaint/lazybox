@@ -210,3 +210,7 @@ export function blockDiff(before: string, after: string): BlockChange[] {
   }
   return out;
 }
+
+export function isSummaryHeading(text: string): boolean {
+  return /^(?:executive summary|tl;?dr|summary)[:.]?$/i.test(text.trim().replace(/\s+/g,' '));
+}

@@ -6,7 +6,7 @@
  * no styles reads like a Markdown one; the author's styles apply on top.
  */
 import type { TocEntry } from './artifact-reader';
-import { repeatsTitle, slugger } from './artifact-reader';
+import { isSummaryHeading, repeatsTitle, slugger } from './artifact-reader';
 
 const allowedElements = new Set((
   'a abbr article aside b blockquote br caption code col colgroup dd details div dl dt em figcaption figure footer ' +
@@ -43,6 +43,9 @@ export function readableHtml(source: string, title = ''): DocumentFragment {
   const content = sanitizedHtml(source);
   const first = content.querySelector(HEADINGS);
   if (first?.localName === 'h1' && title && repeatsTitle(first.textContent || '', title) && !precededByText(content, first)) first.remove();
+  for (const heading of content.querySelectorAll(HEADINGS)) {
+    if (isSummaryHeading(heading.textContent || '')) heading.classList.add('lazybox-summary');
+  }
   return content;
 }
 function precededByText(root: DocumentFragment, heading: Element): boolean {
@@ -142,6 +145,8 @@ export function htmlDocument(markup: string, theme: ReaderTheme): string {
 :where(h2){margin:2em 0 .6em;font-size:1.4em;line-height:1.28;font-weight:640}
 :where(h3){margin:1.7em 0 .5em;font-size:1.15em;line-height:1.38;font-weight:630}
 :where(h4,h5,h6){margin:1.7em 0 .45em;font-size:1em;font-weight:640}
+:where(.lazybox-summary){color:${theme.accent}}
+:where(.lazybox-summary + :is(p,ul,ol)){border-inline-start:3px solid ${theme.accent};padding-inline-start:1.4em;color:${theme.heading}}
 :where(strong,b){font-weight:620;color:${theme.heading}}
 :where(a){color:${theme.accent}}
 :where(ul,ol){margin:0 0 1.15em;padding-left:1.45em}

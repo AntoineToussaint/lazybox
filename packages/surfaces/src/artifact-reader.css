@@ -317,3 +317,16 @@ html[data-motion=reduce] .doc-anchor,html[data-motion=reduce] .doc-toc li a{tran
   .doc-layout .field-findings .report-scan:is(:hover,[aria-pressed=true]){background:var(--accent-bg)}
   .doc-layout .field-findings[data-scan=true] .report-detail{display:none}
 }
+
+.doc-body>.typed-field.field-executiveSummary{
+  border-color:color-mix(in srgb,var(--accent) 30%,var(--line));
+  border-inline-start:3px solid var(--accent);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 9%,transparent),color-mix(in srgb,var(--accent) 3%,transparent));
+  color:var(--reader-heading);line-height:1.6;padding:1.15em 1.35em
+}
+.doc-body .field-executiveSummary>h2,.doc-body>.doc-heading[data-summary]{
+  font:650 .8em/1.4 var(--font-reading);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)
+}
+.doc-body>.doc-heading[data-summary]+:is(p,ol,ul){
+  border-inline-start:3px solid var(--accent);padding-inline-start:1.5em;color:var(--reader-heading)
+}

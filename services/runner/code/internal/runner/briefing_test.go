@@ -27,7 +27,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 	}{
 		"workspace":     {17, "50ecc5d5b4af2b0e"},
 		"run":           {11, "158851941c353ceb"},
-		"documents":     {10, "56e8b9e8ecccfbde"},
+		"documents":     {11, "8fb29029ebf1bf92"},
 		"conversations": {4, "f93fc4e50e8241c1"},
 	}
 	if len(pins) != len(builtinBriefings) {
@@ -349,7 +349,7 @@ func TestDefinitionOfDoneReachesNewAndExistingConversations(t *testing.T) {
 	versions["documents"] = "8"
 	fresh := e.Saved.Context
 	asIfStartedBefore(t, b, e, fresh, versions)
-	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing {
+	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing {
 		t.Fatalf("missing checklist guidance: %q", update.Text)
 	}
 }

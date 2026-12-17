@@ -68,6 +68,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 14, since: "or a local folder the person names", note: "Ask for a local folder the person names as a project to work on the same way as for a repository, by its absolute path, instead of reading it elsewhere on disk. One that is not a Git repository yet is offered too; adding it makes it one."},
 		{version: 15, since: "For file delivery", note: fileDeliveryBriefing},
 		{version: 16, since: "Highlight consequential changes", note: highlightBriefing},
+		{version: 17, since: "Before stopping, check every requested outcome", note: followThroughBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -92,6 +93,8 @@ var builtinBriefings = []builtinBriefing{
 		{version: 7, since: "Artifacts of the person's other workspaces are yours to read", note: "Artifacts of the person's other workspaces are yours to read: `lazybox artifact get ID` reads one by its ID wherever it is, and `lazybox artifact list --collection WORKSPACE` lists another workspace's. You publish and retire only in your own workspace."},
 		{version: 8, since: "Publish a set of requirements as records", note: "Publish a set of requirements as records, not prose: start with `lazybox artifact template requirements` (schema requirements.v1, kind spec). Each requirement has a stable id, a group, a level (must, should or may), a statement and verifiedBy; groups and requirements nest with \"parent\"."},
 		{version: 9, since: "Definition of done", note: doneBriefing},
+		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
+		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

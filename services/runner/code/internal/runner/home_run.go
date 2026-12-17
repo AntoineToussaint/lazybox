@@ -52,6 +52,7 @@ func (b *Bench) ReportHomeRun(ctx context.Context, e *Execution, run HomeRun) (s
 		return "", fmt.Errorf("%w: the command exceeds %d bytes", ErrInvalidHomeRun, homeRunCommandMax)
 	}
 	text, origin := homeRunMessage(command, run.ExitCode, oneLine(run.Place, homeRunPlaceMax), run.Output)
+	text += "\n" + followThroughBriefing
 	return b.deliverAgentMessage(ctx, e, "home-run-"+run.Operation, text, origin, work.PromptSource{Kind: work.SourceHomeRun})
 }
 

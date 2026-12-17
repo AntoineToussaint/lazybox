@@ -15,8 +15,22 @@ Open **Factory** or type `/factory`. The directory counts accepted task
 outputs on the approved revision. A proposed roadmap stays in **Plan**
 until approval. **Delivery pending** means the outputs are accepted and
 the combined result still needs acceptance. **Delivery accepted** is the
-finish line for the approved scope. For a pull request, check the merge
-state separately. Passing checks alone do not prove it merged.
+finish line for the approved scope. For a pull request, choose **Require merge**
+when delivery includes landing the change. Passing checks alone do not
+prove it merged.
+
+## Launch from a roadmap
+
+On a structured roadmap, open the version you want. Choose **Start Factory
+project**, select the milestones, then **Preview project**. The preview
+includes every unfinished prerequisite once. Accepted milestones stay out
+of the work list. Review the owners, dependencies, open decisions and
+definitions of done, then edit the goal and project settings.
+
+**Create project** starts the coordinator with the selected roadmap version,
+workspace, artifact ID and a snapshot of the selected work. Later edits to
+the source leave this brief unchanged. You still approve the coordinator’s
+execution plan before tasks start.
 
 ## Start a project
 
@@ -71,7 +85,10 @@ Retrying an upstream task makes the attempts that used its old output stale.
 
 Choose **Prepare handoff** on a task to draft a Board message addressed
 to its worker. Review the inputs, task brief and definition of done before
-choosing **Post**. An existing draft or reply takes priority. Workers can
+choosing **Post**. An existing draft or reply takes priority. Drafts are
+limited to 32 KiB of UTF-8. When the approved plan changes, copy any notes
+you need and prepare a fresh handoff. A task in a replacement plan cannot
+inherit the old handoff. Workers can
 read `lazybox mission board` and post blockers with
 `lazybox mission post --to coordinator 'message'`. For a threaded reply,
 add `--reply SEQUENCE` before the message. Report workers pin an artifact
@@ -80,6 +97,33 @@ version and code workers commit their output.
 The **Board** tab is the project's discussion: you, the coordinator and the
 workers post and reply there, with delivery receipts per recipient. The
 **Coordinator** tab opens the coordinator's conversation.
+
+## Verify delivery on GitHub
+
+Choose **Pull request per changed member**, select your repositories, then
+choose **Require merge** for each repository that must land. Optionally
+enter a release tag such as `v1.2.3` and a deployment environment such as
+`production`. Select only repositories that will change.
+
+The coordinator must preserve the requested checks in every proposed
+`mission-plan.v1` revision. For example, a plan can contain this field.
+
+```json
+{"requireMerged":[{"member":"api","releaseTag":"v1.2.3","environment":"production"}]}
+```
+
+**Accept delivery** automatically checks GitHub, using the PR number and
+the tested head. For each selected repository the PR must have merged into
+the default branch. A requested stable release must be published and its
+tag must resolve to the merge commit. The latest deployment to the requested
+environment must be for that same commit and its latest status must be
+successful. A missing permission or missing evidence blocks acceptance.
+Retry after the external work finishes. These checks perform read-only
+requests. They do not merge, release or deploy anything.
+
+The **Delivery** tab retains the evidence at acceptance. A later rollback
+does not automatically reopen an accepted project. Without **Require merge**,
+a passing open PR can satisfy pull request delivery.
 
 ## Deliver
 

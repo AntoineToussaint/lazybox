@@ -64,7 +64,7 @@ The page follows new versions by itself. Rename by double-clicking the title.
 
 ## Use it
 
-- **Agent companion** opens a chat beside the artifact, or below it in a narrow panel. The draft includes the displayed version and any selected excerpt. You choose when to send. The companion opens the artifact’s source conversation when available. You can choose another conversation in the artifact’s workspace or start a new one. This also works when browsing **All workspaces**. A retained artifact from a deleted workspace offers **Copy artifact reference**.
+- **Agent companion** opens a chat beside the artifact, or below it in a narrow panel. When you start a new companion, the Runner includes the displayed saved revision with your first question. For documents over 64 KiB, it sends a labeled excerpt and a command to read that exact revision in full. An existing conversation gets a draft with the version reference and any selected excerpt. You choose when to send. The companion opens the artifact’s source conversation when available. You can choose another conversation in the artifact’s workspace or start a new one. This also works when browsing **All workspaces**. A retained artifact from a deleted workspace offers **Copy artifact reference**.
 - **Review update** compares a new revision with the version you started discussing and keeps the companion beside the diff. **Read latest** returns to the updated document.
 - **Open in its own window** moves reading and discussion to a second screen. Use the same button again to bring that window forward.
 - That window lists every artifact of the workspace on its left: click one to read it there. **⌘B** (or the list's button) hides and shows the list; drag its edge to resize it. On a narrow window the list covers the page until you choose an artifact or press Esc.
@@ -140,3 +140,33 @@ The reader renders sections and ordered content, compares revisions and exports 
 | Notes | Topic, entries |
 | Other | Summary, sections |
 | TODO list | Ordered items with stable ID, text and status |
+
+### Executive summaries
+
+Start a substantial document with two to four sentences. Give the main result or proposal, why it matters and any decision, blocker or uncertainty. Update the summary with the rest of the revision.
+
+Standard reports, plans, specs and notes (`report.v1`, `plan.v1`, `spec.v1`, `notes.v1`) accept an optional `executiveSummary` string. The reader places it first regardless of field order. Short documents can omit it. Use the existing `summary` in `other.v1`. Specialized schemas such as delivery outcomes and roadmaps retain their own fields. In Markdown or HTML, put an **Executive summary** or **TL;DR** heading near the top. The reader highlights the heading and opening text.
+
+For an existing document, select a version and choose **Artifact actions → Draft TL;DR in chat…**. Review the prompt before sending it. If there is no connected chat, **Copy TL;DR request** copies a prompt with the same pinned revision. The prompt asks for a summary in chat and leaves the saved document unchanged.
+
+### Writing a report for review
+
+Use the report template for decisions or measurements. Lead with the most important result and why it matters. Give each finding a short opening sentence. Keep sample sizes, units and source revisions in evidence. Put outstanding limits in verification gaps. Scope describes what you examined.
+
+The reader opens a structured report with numbered findings. Select a count to jump to the findings, verification gaps or evidence. **Scan findings** keeps the opening sentences of supported findings on screen. It leaves gaps and evidence visible. **Show full findings** restores the details. These controls change only the view. Existing Markdown and HTML retain their original presentation and source.
+
+### Handing a revision to another person or agent
+
+Use **History** to choose the revision. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
+
+The local `artifact-handoff.v1` format supports Markdown, structured JSON and HTML. A future Hub receiver can use the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `origin` | Runner ID, collection ID, artifact ID and version identify the revision together. |
+| `parent` | Previous version number and SHA-256 digest, or null for version one. |
+| `revision` | Original format, media type, optional schema, author kind, creation time, byte count and SHA-256 digest. |
+| `content` | Exact source string. Hash its UTF-8 bytes before parsing or rendering. Treat HTML as untrusted. |
+| `currentMetadata` | Title and kind at export time. These can change after a revision is written. |
+
+For reconciliation, a receiver should verify the sender and workspace permissions separately. A matching origin and digest identifies a replay. A different digest for that origin is a conflict. A missing parent requires fetching history before accepting the child. A digest alone cannot authenticate the author. Exporting does not publish, upload, import or grant access. Hub transport, authorization and reconciliation remain separate work.

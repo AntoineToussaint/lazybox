@@ -116,6 +116,10 @@ try {
   await page.keyboard.press('Enter');
   await expect(startPicker).toHaveCount(0);
   await expect(chooser.locator('[data-start-from="local:backend"]')).toHaveText(/from\s*release\/1\.4/);
+  await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('pull-requests');
+  await page.getByLabel('Require merge for backend').check();
+  await page.getByLabel('Release tag for backend').fill('v1.4');
+  await page.getByLabel('Deployment environment for backend').fill('production');
   assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
   await click('Create project');
   await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
@@ -123,6 +127,8 @@ try {
   assert.deepEqual(sent.members, [{ key: 'backend', identity: 'local:backend', branch: 'release/1.4' }], 'the mission starts from the chosen repository and branch');
   assert.equal(sent.supervised, true, 'a new mission is supervised unless unticked');
   assert.equal(sent.sourceCollectionId, undefined);
+  assert.deepEqual(sent.requireMerged, [{member: 'backend', releaseTag: 'v1.4', environment: 'production'}]);
+  await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('local');
   await page.getByLabel('Baseline workspace').selectOption('alpha');
   await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
   // The policy picker lists the built-in policy and the installed files; an
@@ -143,6 +149,10 @@ try {
   await click('Tasks');
   await expect(page.getByRole('button', { name: 'Prepare handoff' })).toBeDisabled();
   await click('Board');
+  const draft = await page.getByLabel('Board message').inputValue();
+  await page.getByLabel('Board message').fill('🙂'.repeat(8193));
+  await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeDisabled();
+  await page.getByLabel('Board message').fill(draft);
   await click('Post');
   await expect(page.getByLabel('Board message')).toHaveValue('');
   await click('Tasks');

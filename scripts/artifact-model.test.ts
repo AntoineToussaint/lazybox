@@ -200,12 +200,12 @@ test('a structured spec reads as sections, with named criteria by ID and require
 });
 
 test('spec.v2 keeps named criteria in the specialized acceptance section', async () => {
-  const { specOrPlanDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
+  const { typedFieldDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
   const spec = { schema: 'spec.v2', problem: 'Reconnect', requirements: ['Persist the item'], acceptanceCriteria: [
     { id: 'retain-item', required: true, expected: 'One item after reconnect' },
     { id: 'usage-guide', required: false, expected: 'Publish the guide' },
   ] };
-  const doc = specOrPlanDocument(spec);
+  const doc = typedFieldDocument(spec);
   assert.ok(doc);
   assert.equal(doc.markdown, structuredMarkdown(spec));
   assert.deepEqual(doc.sections.map(s => [s.field, doc.markdown.split('\n')[s.line - 1]]), [
@@ -277,10 +277,67 @@ test('Factory keeps proposed work separate and uses the latest attempt for each 
   const approved = { ...project, proposedPlan: undefined };
   approved.attempts.push({ taskId: 'api', status: 'done' });
   assert.equal(factoryProgress(approved as never).status, 'Next · CLIENT');
+  approved.attempts.push({ taskId: 'client', status: 'retaining' });
+  assert.equal(factoryProgress(approved as never).status, 'In progress · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'reported' });
   assert.equal(factoryProgress(approved as never).status, 'Review output · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'done' });
   assert.equal(factoryProgress(approved as never).status, 'Delivery pending');
   assert.equal(factoryProgress({ ...approved, held: true } as never).status, 'On hold');
   assert.equal(factoryProgress({ ...approved, status: 'accepted' } as never).status, 'Delivery accepted');
+});
+
+test('project scope includes transitive prerequisites once and omits accepted and unrelated work', async () => {
+  const { newMilestone, projectScope } = await import('../packages/surfaces/src/roadmap.ts');
+  const milestones = ['accepted', 'api', 'client', 'ship', 'extra'].map(id => newMilestone(id, id));
+  milestones[0].status = 'accepted';
+  milestones[1].dependsOn = ['accepted'];
+  milestones[2].dependsOn = ['api'];
+  milestones[3].dependsOn = ['client', 'api'];
+  assert.deepEqual(projectScope({ schema: 'roadmap.v1', milestones }, ['ship']).map(m => m.id), ['api', 'client', 'ship']);
+});
+
+test('a report leads with findings, keeps every detail and anchors its actual fields', async () => {
+  const { typedFieldDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
+  const doc = typedFieldDocument({schema:'report.v1',scope:'Lab only',findings:['Replay finished. No duplicates.'],evidence:['363 tasks'],verificationGaps:['Cloud']});
+  assert.deepEqual(doc?.sections.map(s=>s.field), ['findings','verificationGaps','evidence','scope']);
+  assert.ok(doc);
+  for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
+  assert.match(doc.markdown,/Replay finished. No duplicates./);
+});
+
+test('handoffs pin the requested source, omit machine metadata and detect mismatches', async () => {
+  const {artifactHandoff} = await import('../packages/surfaces/src/artifact-handoff.ts');
+  const {createHash} = await import('node:crypto');
+  for (const [format,body] of [['html','<b>Résumé</b>'],['markdown','# Résumé'],['json','{ "schema": "report.v1" }\n']]) {
+    const versions = ['first',body,'first'].map((text,i) => ({number:i+1,size:BigInt(Buffer.byteLength(text)),
+      digest:createHash('sha256').update(text).digest('hex'),createdAtUnixMillis:10n,author:{kind:'agent',name:'PRIVATE'},
+      source:{path:'/PRIVATE'},schema:format==='json'?'report.v1':''}));
+    const doc = made('a','w',1,{format,versions,trackedPath:'/PRIVATE'});
+    const snapshot = await artifactHandoff('runner',doc,2,body);
+    assert.equal(snapshot.content,body);
+    assert.deepEqual(snapshot.origin,{runnerId:'runner',collectionId:'w',artifactId:'a',version:2});
+    assert.deepEqual(snapshot.parent,{version:1,sha256:versions[0].digest});
+    assert.equal(snapshot.revision.sha256,versions[1].digest);
+    assert.ok(!JSON.stringify(snapshot).includes('PRIVATE'));
+    await assert.rejects(artifactHandoff('runner',doc,2,body+'!'));
+    await assert.rejects(artifactHandoff('',doc,2,body));
+    await assert.rejects(artifactHandoff('runner',doc,4,body));
+  }
+});
+
+test('executive summaries lead standard documents without changing old revisions', async () => {
+  const {typedFieldDocument} = await import('../packages/surfaces/src/artifact-sections.ts');
+  for (const fields of [
+    {schema:'report.v1',scope:'Lab',findings:['Stable'],evidence:['Build'],verificationGaps:[]},
+    {schema:'plan.v1',goal:'Ship',steps:['Build'],completionChecks:['Test']},
+    {schema:'notes.v1',topic:'Release',entries:['Friday']},
+    {schema:'spec.v1',problem:'Latency',requirements:['Fast'],acceptanceCriteria:['100ms']},
+  ]) {
+    const original = typedFieldDocument(fields)?.markdown ?? structuredMarkdown(fields);
+    const doc = typedFieldDocument({...fields, executiveSummary:'Release is blocked.\n\n**Owner** needs a decision.'});
+    assert.ok(doc);
+    assert.equal(doc.markdown,'## Executive summary\n\nRelease is blocked.\n\n**Owner** needs a decision.\n\n'+original);
+    for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
+  }
 });

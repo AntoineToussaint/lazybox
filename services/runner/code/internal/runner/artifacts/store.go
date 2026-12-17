@@ -81,20 +81,21 @@ type Version struct {
 }
 
 type Artifact struct {
-	CreationDigest       string    `json:"creationDigest,omitempty"`
-	ID                   string    `json:"id"`
-	Workspace            string    `json:"workspace"`
-	Title                string    `json:"title"`
-	Kind                 string    `json:"kind"`
-	Format               string    `json:"format"`
-	CreatedAt            int64     `json:"createdAt"`
-	UpdatedAt            int64     `json:"updatedAt"`
-	Versions             []Version `json:"versions"`
-	OriginSessionID      string    `json:"originSessionId,omitempty"`
-	OriginConversationID string    `json:"originConversationId,omitempty"`
-	TrackedPath          string    `json:"trackedPath,omitempty"`
-	TrackingProblem      string    `json:"trackingProblem,omitempty"`
-	Links                []Link    `json:"links,omitempty"`
+	openSteps, manualSteps uint32
+	CreationDigest         string    `json:"creationDigest,omitempty"`
+	ID                     string    `json:"id"`
+	Workspace              string    `json:"workspace"`
+	Title                  string    `json:"title"`
+	Kind                   string    `json:"kind"`
+	Format                 string    `json:"format"`
+	CreatedAt              int64     `json:"createdAt"`
+	UpdatedAt              int64     `json:"updatedAt"`
+	Versions               []Version `json:"versions"`
+	OriginSessionID        string    `json:"originSessionId,omitempty"`
+	OriginConversationID   string    `json:"originConversationId,omitempty"`
+	TrackedPath            string    `json:"trackedPath,omitempty"`
+	TrackingProblem        string    `json:"trackingProblem,omitempty"`
+	Links                  []Link    `json:"links,omitempty"`
 	// Retired is set while the artifact is retired: kept with every version,
 	// left out of the default list, restorable.
 	Retired *Retirement `json:"retired,omitempty"`
@@ -154,10 +155,11 @@ type Put struct {
 }
 
 type Store struct {
-	mu    sync.Mutex
-	root  string
-	items map[string]map[string]*Artifact
-	now   func() time.Time
+	checklists map[string]map[string]*Artifact
+	mu         sync.Mutex
+	root       string
+	items      map[string]map[string]*Artifact
+	now        func() time.Time
 	// pending is the watcher's last sighting of changed file content, per artifact.
 	pending map[string]sighting
 	// stamps is each tracked file's stamp when the watcher last read it
@@ -210,6 +212,11 @@ func Open(root string) (*Store, error) {
 			}
 			if a.ID != e.Name() || a.Workspace != w.Name() || len(a.Versions) == 0 {
 				return nil, fmt.Errorf("artifact %s/%s is inconsistent", w.Name(), e.Name())
+			}
+			if a.Kind == "todo-list" {
+				if doc, err := s.document(a, 0); err == nil {
+					a.openSteps, a.manualSteps = checklistCounts(doc.Content)
+				}
 			}
 			s.workspace(w.Name())[a.ID] = a
 		}
@@ -602,6 +609,9 @@ func (s *Store) append(a *Artifact, content string, author Author, source Source
 	if err := atomicfile.WriteFile(s.versionPath(a, v.Number), []byte(content)); err != nil {
 		return err
 	}
+	if a.Kind == "todo-list" {
+		a.openSteps, a.manualSteps = checklistCounts(content)
+	}
 	a.Versions = append(a.Versions, v)
 	a.UpdatedAt = now
 	if err := s.save(a); err != nil {
@@ -612,6 +622,7 @@ func (s *Store) append(a *Artifact, content string, author Author, source Source
 }
 
 func (s *Store) save(a *Artifact) error {
+	delete(s.checklists, a.Workspace)
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return err
@@ -740,6 +751,7 @@ func (s *Store) Delete(ws, id string) error {
 	if err := os.RemoveAll(s.dir(ws, id)); err != nil {
 		return err
 	}
+	delete(s.checklists, ws)
 	delete(s.items[ws], id)
 	delete(s.pending, ws+"/"+id)
 	return nil
@@ -777,6 +789,7 @@ func (s *Store) DeleteWorkspace(ws string) error {
 	for id := range s.items[ws] {
 		delete(s.pending, ws+"/"+id)
 	}
+	delete(s.checklists, ws)
 	delete(s.items, ws)
 	return nil
 }

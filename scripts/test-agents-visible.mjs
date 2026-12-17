@@ -134,6 +134,16 @@ try {
   await page.keyboard.press('Escape');
   await expect(catchUp).toHaveCount(0);
   await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible();
+  session('review-session').checklistProgress = {artifactId:'steps',version:1,open:3,manual:1};
+  const unfinished = agents.locator('.agents-unfinished');
+  await expect(unfinished).toContainText('1 unfinished',{timeout:10000});
+  await unfinished.click();
+  await expect(agents.locator('.agent-row')).toHaveCount(1);
+  await expect(agents.locator('.agent-meta')).toContainText('3 open · 1 for you');
+  await shot(page,'unfinished-filter');
+  await unfinished.press('Escape');
+  delete session('review-session').checklistProgress;
+  await expect(unfinished).toHaveCount(0,{timeout:10000});
   const highlights = agents.locator('.agents-highlights');
   await expect(highlights).toContainText('1 highlight');
   await highlights.click();

@@ -31,6 +31,9 @@ func TestPlannedMissionAcceptsOnlyCheckedCandidate(t *testing.T) { plannedDelive
 func TestPlannedPullRequestRequiresCurrentPassingHead(t *testing.T) {
 	plannedDeliveryScenario(t, "pull-requests")
 }
+func TestPlannedMergeNeedsExactMergedRevision(t *testing.T) {
+	plannedDeliveryScenario(t, "merged")
+}
 func TestPlannedFailedCandidateRequiresRepairAndNewEvidence(t *testing.T) {
 	plannedDeliveryScenario(t, "repair")
 }
@@ -45,7 +48,7 @@ func TestPlannedVerifierChangeNeedsOwnerAndFreshRun(t *testing.T) {
 	plannedDeliveryScenario(t, "verifier")
 }
 func plannedDeliveryScenario(t *testing.T, kind string) {
-	publish := kind == "pull-requests"
+	publish := kind == "pull-requests" || kind == "merged"
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	if publish {
@@ -70,6 +73,9 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	}
 	if publish {
 		req.Deliverable = "pull-requests"
+		if kind == "merged" {
+			req.RequireMerged = []*pb.PlannedDeliveryGate{{Member: "api"}}
+		}
 		req.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: "github", Key: "fixture-team/api#812"}, Kind: "issue", Title: "Fix search", ClosingReference: "Fixes #812"}
 	}
 	m, err := f.client.CreatePlannedMission(ctx, req)
@@ -81,6 +87,9 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		t.Fatalf("creation retry: %v %v", retry, err)
 	}
 	plan := plannedSearchFixture
+	if kind == "merged" {
+		plan = strings.Replace(plan, "{", `{"requireMerged":[{"member":"api"}],`, 1)
+	}
 	if kind == "repair" {
 		plan = strings.Replace(plan, `"search.txt"`, `"repair.txt"`, 1)
 	}
@@ -114,6 +123,15 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		}
 	}
 	m = get()
+	if kind == "merged" {
+		weak, err := f.bench.Artifacts.Put(m.CoordinatorWorkspace, artifacts.Put{Title: "Missing gate", Kind: "plan", Format: "json", Content: plannedSearchFixture})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "weak", ArtifactId: weak.ID, Version: 1}); err == nil || !strings.Contains(err.Error(), "preserve") {
+			t.Fatalf("plan silently weakened delivery: %v", err)
+		}
+	}
 	m, err = f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "attach", ArtifactId: doc.ID, Version: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +171,18 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	taskID := "search"
+	if kind == "local" {
+		if _, err := f.client.MissionBoardPost(ctx, &pb.MissionBoardPostRequest{MissionId: m.Id, OperationId: "old-handoff", ApprovedPlanDigest: "superseded", Recipient: taskID, Text: "Old scope"}); status.Code(err) != codes.Aborted {
+			t.Fatalf("expected stale handoff conflict, got %v", err)
+		}
+		if _, err := f.client.MissionBoardPost(ctx, &pb.MissionBoardPostRequest{MissionId: m.Id, OperationId: "new-handoff", ApprovedPlanDigest: m.ApprovedPlan.Digest, Recipient: taskID, Text: "Current scope"}); err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := f.bench.Planned.Get(m.Id)
+		if err != nil || len(snapshot.Board) == 0 || snapshot.Board[len(snapshot.Board)-1].PlanDigest != m.ApprovedPlan.Digest {
+			t.Fatalf("handoff lost its pin: %v", err)
+		}
+	}
 	act := func(action, subject, digest string) (*pb.PlannedMission, error) {
 		t.Helper()
 		for i := 0; i < 6; i++ {
@@ -400,6 +430,15 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 			t.Fatal("accepted a moved PR head")
 		}
 		fake.Update(func(s *githubtest.Server) { s.Pulls[p.Repository][0].HeadSHA = p.Head })
+		if kind == "merged" {
+			if _, err = act("accept", c.Id, c.ManifestDigest); err == nil || !strings.Contains(err.Error(), "to merge") {
+				t.Fatalf("green open PR did not require a merge: %v", err)
+			}
+			fake.Update(func(s *githubtest.Server) {
+				pr := s.Pulls[p.Repository][0]
+				pr.Merged, pr.State, pr.MergeCommit = true, "closed", "merged-commit"
+			})
+		}
 	}
 	hookOut := filepath.Join(t.TempDir(), "accepted.log")
 	if kind == "local" {
@@ -418,6 +457,9 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	wait(func(m *pb.PlannedMission) bool { return m.Status == "accepted" })
+	if kind == "merged" && !strings.Contains(m.Pulls[0].DeliveryEvidence, "merged-commit") {
+		t.Fatal("missing merge evidence", m.Pulls)
+	}
 	if kind == "local" {
 		f.bench.ObserveHookEvents()
 		f.bench.ObserveHookEvents()

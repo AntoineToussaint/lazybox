@@ -150,6 +150,11 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
   if (!session.closed && !awaitingFirstMessage(session) && (session.busy || session.queued > 0 || session.agents.some(runningChild) || ['running', 'starting', 'switching_profile'].includes(session.status))) {
     return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
   }
+  const progress = session.checklistProgress;
+  if (!session.closed && progress?.open && ended > 0 && !session.agents.some(a => !a.parentId && a.lastTurnStatus === 'interrupted')) {
+    const reason = progress.open + ' open' + (progress.manual ? ' · ' + progress.manual + ' for you' : '');
+    return { ...base, state: 'review', unread: ended > seenAt, reason, line: message };
+  }
   if (ended > seenAt && ended > 0) {
     const interrupted = session.agents.find(agent => agent.id === 'root')?.lastTurnStatus === 'interrupted';
     return { ...base, state: 'review', unread: true, reason: interrupted ? 'Turn interrupted' : 'Turn ended', line: message };

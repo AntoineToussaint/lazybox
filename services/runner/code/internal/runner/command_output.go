@@ -25,9 +25,11 @@ const fileDeliveryBriefing = "For file delivery (e.g. copy a report to Desktop),
 
 const highlightBriefing = "Highlight consequential changes only. End the final reply with one separate line like **API added** GET /orders lists open orders. Use the most important applicable label from **API added**, **API changed**, **Breaking change**, **Migration required**, **Risk**, **Decision needed**. Name the impact. Skip routine work and hypothetical changes. Never replace an approval with a label."
 
+const followThroughBriefing = "Before stopping, check every requested outcome. Continue independent authorized work through verification. Defer optional scope changes. Pause only the steps that need a decision or permission. When nothing else can proceed, ask once using a blocking question tool if available. Do not repeat a pending question after a command finishes. Silence is not authorization."
+
 const workspaceBriefing = `## Your Lazybox workspace
 You work inside a Lazybox workspace: your working directory holds one or more repositories, each a git worktree on this workspace's branch. Read and change code there; ` + "`lazybox workspace repos`" + ` lists them with their paths.
-- When progress requires the person's decision, ask once using a blocking question tool if available, then wait for their answer. If a goal hook continues the turn while the same decision is pending, leave the action pending and work only on independent steps. Silence is not authorization.
+- ` + followThroughBriefing + `
 - When the person asks to rename this workspace, run ` + "`lazybox workspace rename \"DISPLAY NAME\"`" + `. This updates the sidebar name.
 - When the person tells you something lasting about themselves (their background, how well they know an area, what they are learning, how they want to be answered), you may propose it for their profile: ` + "`lazybox profile propose --field background|expertise|strengths|growing|communication --text \"…\" [--level new|working|expert] --quote \"their own words\"`" + `. The quote must be from a message they sent in this conversation. They add or dismiss it on a card in this conversation: you never write their profile, and a proposal is not part of it. You are not waiting on their answer.
 - ` + fileDeliveryBriefing + `
@@ -58,6 +60,10 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 const documentStyle = `- Prefer Mermaid for workflows, state transitions, and service interactions. Show the entry point, important decisions, and any failure or retry paths that change the outcome.
 - Use tables for comparisons and checklists for procedures. Link to the code or docs that own the behavior, and record important decisions, assumptions, and what remains unverified.`
 
+const summaryBriefing = "Lead substantial documents with a short executive summary (TL;DR). In 2–4 sentences give the outcome or proposal, why it matters, and any blocker or decision. Keep it current on revision. Use executiveSummary in report.v1, plan.v1, spec.v1 and notes.v1, summary in other.v1, or a heading in Markdown or HTML. Preserve specialized schemas. Omit template prompts."
+
+const reportBriefing = "In report.v1, put the most important result and its consequence first in findings. Give each finding one short lead sentence, then a concise explanation. Put measurements with units, sample size and revision in evidence. Put only unresolved questions or limits in verificationGaps. Keep scope short."
+
 const doneBriefing = "For every work request maintain one todo-list artifact per conversation titled exactly Definition of done. Start with 2–5 outcomes. Update with --id as work changes and before stopping. Keep unverified steps open, including releases. Prefix manual steps with You: and use exact rows Merge owner/repo#N or Checks pass on owner/repo#N only when requested. Never infer permission to merge."
 
 const documentsBriefing = `## Documents you write for the person
@@ -69,6 +75,8 @@ Plans, design docs, specs, reports, reviews and notes you write for the person a
 - When the document also belongs in the repository (for example docs/PLAN.md), write the file there too and publish it with the same ID after each change.
 - Publish typed work records by default. Start with lazybox artifact template KIND, fill its fields, and publish with --kind KIND --format json. Use the native review workflow for selectable findings. For an existing Markdown or HTML document, specify its source format explicitly. Plans, specs, reports, notes, other documents and TODO lists each have a versioned schema.
 - ` + doneBriefing + `
+- ` + reportBriefing + `
+- ` + summaryBriefing + `
 - Publish actionable checklists with --kind todo-list. Supply JSON with schema "todo-list.v1" and an ordered items array. Each item has a unique stable id, text, and status "todo" or "done". Preserve item ids across updates.
 - Publish a set of requirements as records, not prose: start with lazybox artifact template requirements (schema "requirements.v1", kind spec). Each requirement has a stable id, a group, a level "must", "should" or "may", a statement, and verifiedBy listing the acceptance criteria that verify it. Nest a group or a requirement under another with "parent". Preserve requirement ids across updates.
 - Write GitHub-flavoured Markdown: headings, tables, task lists, fenced code with a language, ` + "```mermaid" + ` diagrams, and callouts as ` + "`> **Note**`" + `, ` + "`> **Warning**`" + ` or ` + "`> **Decision**`" + ` blockquotes.

@@ -67,7 +67,7 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 	}
 	if c := st.Candidate; c != nil {
 		for _, p := range c.Pulls {
-			out.Pulls = append(out.Pulls, &pb.PlannedPull{Member: p.Member, Head: p.Head, Repository: p.Repository, Branch: p.Branch, Url: p.URL, Number: p.Number, Checks: p.Checks})
+			out.Pulls = append(out.Pulls, &pb.PlannedPull{Member: p.Member, Head: p.Head, Repository: p.Repository, Branch: p.Branch, Url: p.URL, Number: p.Number, Checks: p.Checks, DeliveryEvidence: p.DeliveryEvidence})
 		}
 	}
 	out.PolicyDigest = st.PolicyPin.Digest
@@ -181,7 +181,11 @@ func (s *Service) CreatePlannedMission(ctx context.Context, r *pb.CreatePlannedM
 			origin = ws.Origin
 		}
 	}
-	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised == nil || *r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel, PolicyDigest: r.PolicyDigest})
+	var gates []missionv2.DeliveryGate
+	for _, g := range r.RequireMerged {
+		gates = append(gates, missionv2.DeliveryGate{Member: g.GetMember(), ReleaseTag: g.GetReleaseTag(), Environment: g.GetEnvironment()})
+	}
+	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{RequireMerged: gates, Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised == nil || *r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel, PolicyDigest: r.PolicyDigest})
 	if err != nil {
 		return nil, pilotError(err)
 	}
@@ -239,6 +243,11 @@ func (s *Service) AttachMissionPlan(ctx context.Context, r *pb.AttachMissionPlan
 		}
 		if err = p.ActivateDelivery(members, st.DeliveryReview, st.Deliverable); err != nil {
 			return missionv2.Event{}, err
+		}
+		for _, gate := range st.RequireMerged {
+			if !slices.Contains(p.RequireMerged, gate) {
+				return missionv2.Event{}, fmt.Errorf("plan must preserve the requested merge and delivery checks for %s", gate.Member)
+			}
 		}
 		pin := &missionv2.Pin{Workspace: st.Workspace, Artifact: doc.ID, Version: r.Version, Content: doc.Content, Digest: missionv2.Digest(doc.Content)}
 		e := missionv2.Event{Type: "plan.proposed", Plan: pin}
@@ -341,6 +350,9 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 		if st.Status == "accepted" || st.Status == "cancelled" || actor != "owner" && st.ActiveRole(actor) != "worker" && st.ActiveRole(actor) != "head" {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
+		if r.ApprovedPlanDigest != "" && (st.Approved == nil || st.Approved.Digest != r.ApprovedPlanDigest) {
+			return missionv2.Event{}, missionv2.ErrConflict
+		}
 		if strings.TrimSpace(r.Text) == "" || len(r.Text) > 32<<10 {
 			return missionv2.Event{}, errors.New("board post needs text of at most 32 KiB")
 		}
@@ -360,7 +372,7 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 				return missionv2.Event{}, errors.New("unknown task recipient")
 			}
 		}
-		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
+		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, PlanDigest: r.ApprovedPlanDigest, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
 	})
 	if err != nil {
 		return nil, pilotError(err)

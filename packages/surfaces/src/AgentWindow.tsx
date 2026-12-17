@@ -102,6 +102,7 @@ const HANDOVER_NOTICE = 'Added the compact view of a terminal run. Review it, ad
 export type AgentWindowProps = {
   connection: RunnerConnection;
   purpose?: 'coding' | 'artifact' | 'help' | 'planning' | 'summary';
+  artifactPin?: { artifactId: string; artifactVersion: number };
   assistantContext?: string;
   /** Initial choices. Starting a session always requires an explicit click. */
   agent?: 'claude' | 'codex';
@@ -157,7 +158,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -306,7 +307,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     onSuccessor: next => { setSessionID(next.id); onSessionChange?.(next.id); },
   });
   const launcher = useSessionLauncher({
-    api, info, viewState, agent, copy, workingDirectory, purpose, assistantContext, collectionId, emptyWorkspace, allowStart, autoStart, sessionID, lifetime,
+    api, info, viewState, agent, copy, workingDirectory, purpose, assistantContext, artifactPin, collectionId, emptyWorkspace, allowStart, autoStart, sessionID, lifetime,
     onError: setError,
     onStarted: (id, workspace) => { setSessionID(id); setCommand(''); onSessionChange?.(id, workspace); },
   });
@@ -916,6 +917,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const completion = purpose === 'coding' && session && session.id === sessionID && <CompletionBar key={sessionID} session={session} messages={conversation} reveal={scroll.revealMessage}
+    onContinue={canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length
+      ? () => { void send(undefined, 'Continue the remaining work already authorized by my latest instructions. Leave pending decisions and approvals untouched. Verify each outcome and update the Definition of done. Stop only when complete or when nothing else can proceed.'); }
+      : undefined}
     running={workingTurn || sending} commands={activeCommands} delivery={delivery} disconnected={disconnected || !!refreshError}
     requestedAt={conversation.findLast(m => m.type === 'operation_accepted' && !m.origin)?.at || 0}/>;
   const stats: HeaderStats = { background: <BackgroundWorkButton/>, usage: <TelemetryPanel messages={transcript.messages} executionId={sessionID} conversationId={session?.conversationId} compact/>, tools: <ToolActivity sessionId={sessionID} events={transcript.activity} truncated={transcript.activityTruncated}/>,

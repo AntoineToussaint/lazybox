@@ -157,3 +157,8 @@
 .workspace-shell .agents-highlights{display:flex;align-items:center;gap:6px;width:100%;padding:5px 8px;border:0;border-radius:6px;background:var(--accent-bg);color:var(--text);font-size:calc(11px * var(--text-scale));font-weight:600}
 .agents-highlights span{margin-inline-start:auto;color:var(--text-soft);font-weight:450}
 .workspace-shell .agents-highlights:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 1px var(--accent)}
+
+.workspace-shell .agents-unfinished{flex:1;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 8px;border:0;border-radius:6px;color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:calc(11px * var(--text-scale));font-weight:600}
+.agents-unfinished span{margin-inline-start:auto;color:var(--text-soft);font-weight:450}
+.workspace-shell .agents-unfinished:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 1px var(--warn)}
+.agent-meta[data-unfinished]{color:var(--warn);font-variant-numeric:tabular-nums}

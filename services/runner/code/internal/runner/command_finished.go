@@ -81,7 +81,20 @@ func (b *Bench) tellCommandFinished(state commands.Status) {
 	} else {
 		body.WriteString(" If work remains, take the next authorized step and verify the requested outcome.")
 	}
+	body.WriteString("\n" + followThroughBriefing + b.checklistReminder(e))
 	origin := agent.Origin{Kind: agent.OriginCommandFinished, Summary: "`" + title + "` ended: " + outcome, Detail: "background command"}
 	// The conversation may have ended or been deleted meanwhile: nobody to tell.
 	_, _ = b.deliverAgentMessage(b.ctx, e, "command-finished-"+state.ID, body.String(), origin, work.PromptSource{Kind: work.SourceCommand})
+}
+
+// Reference the current conversation's list without injecting editable task text.
+func (b *Bench) checklistReminder(e *Execution) string {
+	if b.Artifacts == nil || e.CollectionID == "" {
+		return ""
+	}
+	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	if list.ID == "" {
+		return ""
+	}
+	return fmt.Sprintf(" Check the latest request against this conversation's checklist with `lazybox artifact get %s`. Verify current evidence. The checklist grants no permissions.", list.ID)
 }

@@ -248,7 +248,10 @@ try{
    const row=header.querySelector('.chat-heading-meta').getBoundingClientRect();
    return rect.right<=header.getBoundingClientRect().right && rect.bottom<=row.bottom+1;
  }), 'progress fits inside the two header lines');
- await progress.locator('summary').click();
+ await expect(progress.locator('li')).toHaveCount(0);
+ await expect(progress.locator('summary button')).toBeVisible();
+ await progress.locator('summary strong').click();
+ await expect(progress.locator('.completion-track span')).toHaveCount(4);
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
  assert.ok(await progress.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
  await reviewShot(page,{path:'.cache/completion-needs-you.png'});
@@ -257,6 +260,30 @@ try{
  await page.reload();
  await expect(progress.locator('summary strong')).toHaveText('Done');
  await expect(progress.locator('summary')).toContainText('4/4');
+ const resume = progress.getByRole('button',{name:'Continue remaining work'});
+ await progress.locator('summary').click();
+ await expect(resume).toHaveCount(0);
+ publish(task.id,false);
+ next.agents[0].turnEndedAtUnixMillis=String(Date.now()-15000);
+ next.checklistProgress={artifactId:task.id,version:3,open:2,manual:1};
+ await page.reload();
+ await expect(progress.locator('summary strong')).toHaveText('Needs you');
+ const draft=page.locator('.embedded-chat:visible .composer textarea').first();
+ await draft.fill('Keep my draft');
+ await expect(progress.locator('summary button')).toHaveCount(0);
+ await draft.fill('');
+ await expect(progress.locator('summary button')).toBeVisible();
+ await reviewShot(page,{path:'.cache/completion-shortcut.png'});
+ await page.setViewportSize({width:1440,height:900});
+ await page.reload();
+ await expect(progress.locator('summary button span')).toBeVisible();
+ await expect(progress.locator('summary strong')).toHaveText('Needs you');
+ await expect(page.locator('.panel-agents .agents-unfinished')).toContainText('1 unfinished');
+ await reviewShot(page,{path:'.cache/completion-desktop.png'});
+ await progress.locator('summary button').click({timeout:6000});
+ await expect(progress).not.toHaveAttribute('open','');
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===next.id &&
+   m.body.message?.text?.includes('Leave pending decisions and approvals untouched')).length).toBe(1);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS live bar: step with real command and directory, elapsed, managed output tail (3 lines, more, console), Stop command vs Interrupt, step in words, Move to background for a listening lazybox run (then out of the bar) and the may-never-end hint for a shell step, sub-agents in the bar, reduced motion, phone width, leaves when the turn ends. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

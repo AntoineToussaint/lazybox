@@ -198,3 +198,15 @@ test('only an explicit final change paragraph is a highlight', () => {
     assert.equal(agentHighlight(text), undefined, text);
   }
 });
+
+test('reading a finished turn leaves its open checklist visible without another unread alert', () => {
+  const s = session('unfinished',{agents:[{ended:2000,lastTurnStatus:'completed'}]});
+  s.checklistProgress = create(SessionSchema,{checklistProgress:{open:3,manual:1,version:1,artifactId:'todo'}}).checklistProgress;
+  const row = deriveAttention(s,3000);
+  assert.equal(row.state,'review');
+  assert.equal(row.unread,false);
+  assert.equal(row.reason,'3 open · 1 for you');
+  assert.equal(deriveAttention({...s,busy:true}).state,'working');
+  assert.equal(deriveAttention({...s,status:'waiting_input'}).state,'needs-input');
+  assert.equal(deriveAttention({...s,closed:true},3000).state,'idle');
+});

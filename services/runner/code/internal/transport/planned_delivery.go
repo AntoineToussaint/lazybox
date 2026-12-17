@@ -73,6 +73,20 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 	if actor == "" {
 		actor = "owner"
 	}
+	// Do network reads outside the event stream lock. Change checks the
+	// decision generation and candidate again, and replays prior operation IDs.
+	var verified []missionv2.Pull
+	var verificationErr error
+	if c := st.Candidate; actor == "owner" && r.Action == "accept" && st.Deliverable == "pull-requests" &&
+		st.Current(r.ExpectedGeneration) && st.Status == "approved" && !st.Held && c != nil && c.Status == "ready" && c.ID == r.SubjectId && c.Digest == r.ManifestDigest {
+		plan, planErr := st.ActivePlan()
+		verificationErr = planErr
+		if planErr == nil {
+			snapshot := c.Copy()
+			verificationErr = s.Bench.ConfirmMissionPulls(ctx, &snapshot, plan.RequireMerged)
+			verified = snapshot.Pulls
+		}
+	}
 	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
 		var e missionv2.Event
 		if st.Current(r.ExpectedGeneration) && st.Status == "accepted" && actor == "owner" && r.Action == "reopen" {
@@ -305,9 +319,19 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 				return missionv2.Event{Type: "candidate.publication", Candidate: c, Exceptions: r.Exceptions, Note: r.Note}, nil
 			}
 			if st.Deliverable == "pull-requests" {
-				if err = s.Bench.ConfirmMissionPulls(ctx, *c); err != nil {
-					return e, err
+				if verificationErr != nil {
+					return e, verificationErr
 				}
+				if len(verified) == 0 || len(verified) != len(c.Pulls) {
+					return e, missionv2.ErrConflict
+				}
+				for i, pull := range c.Pulls {
+					v := verified[i]
+					if v.Number != pull.Number || v.Head != pull.Head || v.Repository != pull.Repository || v.Member != pull.Member {
+						return e, missionv2.ErrConflict
+					}
+				}
+				c.Pulls = verified
 			}
 			c.Status = "accepted"
 			return missionv2.Event{Type: "candidate.accepted", Candidate: c, Note: r.Note, Exceptions: r.Exceptions}, nil

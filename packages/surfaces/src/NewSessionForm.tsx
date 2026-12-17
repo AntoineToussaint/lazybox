@@ -27,7 +27,7 @@ type Purpose = 'coding' | 'artifact' | 'help' | 'planning' | 'summary';
  * choices are reused only for the same agent. Starting always takes an
  * explicit click, except an explicit Quick start (`autoStart`).
  */
-export function useSessionLauncher({ api, info, viewState, agent, copy, workingDirectory, purpose, assistantContext, collectionId, emptyWorkspace, allowStart, autoStart, sessionID, lifetime, onError, onStarted }: {
+export function useSessionLauncher({ api, info, viewState, agent, copy, workingDirectory, purpose, assistantContext, artifactPin, collectionId, emptyWorkspace, allowStart, autoStart, sessionID, lifetime, onError, onStarted }: {
   api: RunnerClient;
   info?: InfoResponse;
   viewState?: ViewStateStore;
@@ -35,6 +35,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   copy?: ConversationCopy;
   workingDirectory: string;
   purpose: Purpose;
+  artifactPin?: { artifactId: string; artifactVersion: number };
   assistantContext: string;
   collectionId: string;
   emptyWorkspace: boolean;
@@ -89,7 +90,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
     };
     try {
       const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, behaviorProfile: assistant ? '' : behaviorProfile };
-      const result = assistant || purpose === 'artifact' ? await api.openAssistant({ profileId: selectedProfile, purpose, context: assistantContext, collectionId, options }, { signal }) : await api.openSession({ profileId: selectedProfile, cwd: collectionId || emptyWorkspace ? '' : cwd, collectionId, emptyWorkspace, options }, { signal });
+      const result = assistant || purpose === 'artifact' ? await api.openAssistant({ profileId: selectedProfile, purpose, context: assistantContext, ...artifactPin, collectionId, options }, { signal }) : await api.openSession({ profileId: selectedProfile, cwd: collectionId || emptyWorkspace ? '' : cwd, collectionId, emptyWorkspace, options }, { signal });
       if (!result.session) throw new Error('Runner did not return a session');
       if (signal.aborted) return;
       if (!assistant && !background) {

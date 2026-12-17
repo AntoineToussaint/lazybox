@@ -81,6 +81,49 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
+  const replaySource = JSON.stringify({schema:'report.v1',
+    executiveSummary:'Live requests stayed responsive during the replay. **Production capacity remains unverified.**',
+    scope:'Local synthetic traffic on the main branch. No customer data or external services.',
+    findings:['Live traffic stayed responsive. The replay shared four slots with new arrivals, with a measured p95 of 154.87 ms across 31 arrivals.',
+      'Duplicate requests returned the original task. Changing intent under an existing key was rejected. See [the test run](https://example.org/run).'],
+    evidence:['90 replay windows · 363 unique admissions · 18 retries','362 completions and one permanent refusal.'],
+    verificationGaps:['Production traffic and cloud storage remain untested.']});
+  const replay = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,title:'Historical replay alongside live work',kind:'report',format:'json',content:replaySource});
+  await page.goto(standalone.replace(doc.id,replay.id));
+  const index = page.getByRole('navigation',{name:'Report overview'});
+  await expect(index.getByRole('button')).toHaveCount(3);
+  await expect(page.locator('.field-findings .report-lead').first()).toHaveText('Live traffic stayed responsive.');
+  await expect(page.locator('.field-findings a[href="https://example.org/run"]')).toBeVisible();
+  const summary = page.locator('.doc-body > .field-executiveSummary:first-child');
+  await expect(summary.locator('strong')).toHaveText('Production capacity remains unverified.');
+  await reviewShot(page,{path:'.cache/report-overview.png'});
+  await page.getByRole('button',{name:'Scan findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeHidden();
+  await expect(page.locator('.field-verificationGaps')).toBeVisible();
+  await page.getByRole('button',{name:'Show full findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeVisible();
+  await index.getByRole('button',{name:/Verification gap/}).click();
+  await expect(page.locator('.field-verificationGaps h2')).toBeFocused();
+  await page.setViewportSize({width:390,height:844});
+  await expect(index).toBeVisible();
+  await expect.poll(()=>index.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByLabel('Export',{exact:true}).click();
+  const handoffFile = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download handoff · v1'}).click();
+  const snapshot = JSON.parse(await readFile(await (await handoffFile).path(),'utf8'));
+  assert.equal(snapshot.content,replaySource);
+  assert.equal(snapshot.origin.artifactId,replay.id);
+  assert.equal(snapshot.parent,null);
+  await page.getByLabel('Artifact actions', {exact:true}).click();
+  await page.getByRole('button',{name:'Draft TL;DR in chat…'}).click();
+  const summaryChat = page.getByRole('complementary',{name:'Agent companion'});
+  await summaryChat.getByRole('combobox',{name:'Conversation',exact:true}).selectOption(session.id);
+  const summaryDraft = summaryChat.getByRole('textbox',{name:'Message',exact:true});
+  await expect(summaryDraft).toHaveValue(/executive summary.*Leave the artifact unchanged/);
+  await expect(summaryDraft).toHaveValue(new RegExp(replay.id + ' --version 1'));
+  await summaryDraft.fill('');
+  await summaryChat.getByRole('button',{name:'Close agent companion'}).click();
   await page.goto(standalone);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await page.getByLabel('Artifact actions', { exact: true }).click();
@@ -99,6 +142,27 @@ try {
   const savedMission = JSON.parse(await readFile(await (await missionDownload).path(), 'utf8'));
   assert.equal(savedMission.tasks[0].key, 'M1');
   assert.match(savedMission.tasks[0].brief, /Verify the original regression/);
+  await page.getByRole('button', { name: 'Start Factory project' }).click();
+  const factoryLaunch = page.getByRole('dialog', { name: 'Start Factory project' });
+  await factoryLaunch.getByRole('button', { name: 'Preview project (1)' }).click();
+  await expect(factoryLaunch.getByText('Pinned roadmap brief')).toBeVisible();
+  await expect(factoryLaunch.locator('pre')).toContainText('v1 · workspace alpha');
+  await expect(factoryLaunch.locator('pre')).toContainText('Verify the original regression.');
+  const creation = /RunnerService\/CreatePlannedMission$/;
+  let requested;
+  await page.route(creation, async route => {
+    requested = route.request().postDataJSON();
+    await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'Fixture received roadmap' }) });
+  });
+  await factoryLaunch.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('report');
+  await factoryLaunch.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  assert.equal(requested, undefined);
+  await factoryLaunch.getByRole('button', { name: 'Create project' }).click();
+  await expect(factoryLaunch.getByText('Fixture received roadmap')).toBeVisible();
+  assert.match(requested.goal, /Source roadmap .+ v1 · workspace alpha/);
+  assert.match(requested.goal, /Verify the original regression/);
+  await page.unroute(creation);
+  await factoryLaunch.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByLabel('Artifact actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Edit roadmap milestones…' }).click();
   const editMilestones = page.getByRole('dialog', { name: 'Edit roadmap milestones' });
@@ -345,6 +409,8 @@ try {
   await expect(draft).toHaveValue('');
   const started = fixture.mutations.find(call => call.method === 'OpenAssistant' && call.body.purpose === 'artifact');
   assert.match(started?.body.context, /Workspace note/);
+  assert.equal(started.body.artifactId, standaloneNote.id);
+  assert.equal(started.body.artifactVersion, 1);
   assert.equal(started?.body.collectionId, 'alpha');
   assert.equal(fixture.mutations.filter(call => call.method === 'Apply').length, sendsBefore, 'starting the selected conversation must not send a user message');
 

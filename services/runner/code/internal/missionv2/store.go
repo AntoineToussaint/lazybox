@@ -27,6 +27,7 @@ var ErrConflict = errors.New("mission changed")
 type Member struct{ Key, Repository, Commit string }
 type Start struct{ Key, Repository, Branch string }
 type Creation struct {
+	RequireMerged                                   []DeliveryGate `json:",omitempty"`
 	Deliverable                                     string
 	Origin                                          *sources.Origin
 	Members                                         []Start
@@ -54,6 +55,7 @@ type Pin struct {
 	Version                              uint32
 }
 type Post struct {
+	PlanDigest             string `json:",omitempty"`
 	Sequence, ReplyTo      uint64
 	Actor, Recipient, Text string
 }
@@ -851,6 +853,14 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 		members, err := baseline()
 		if err != nil {
 			return Event{}, err
+		}
+		if err := validateDeliveryGates(req.RequireMerged); err != nil {
+			return Event{}, err
+		}
+		for _, gate := range req.RequireMerged {
+			if req.Deliverable != "pull-requests" || !slices.ContainsFunc(members, func(m Member) bool { return m.Key == gate.Member }) {
+				return Event{}, fmt.Errorf("verification requires a pull request for selected member %s", gate.Member)
+			}
 		}
 		if err := beforeWrite(); err != nil {
 			return Event{}, err

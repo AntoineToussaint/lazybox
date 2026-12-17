@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { Collection } from '@lazybox/protocol';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
@@ -30,7 +31,7 @@ export function RoadmapLaunch({ source, collection, close }: {
         '\nPlan the following milestones in dependency order. Preserve the owners, acceptance criteria and unresolved decisions. Submit the plan for approval.\n' +
         tasks.map(t => [t.key + ' · ' + t.title, t.after.length ? 'After ' + t.after.join(', ') : '', t.brief]
           .filter(Boolean).join('\n')).join('\n\n'));
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(humanError(e)); }
   }
 
   return <DraggableDialog ref={dialog} className="artifact-dialog is-wide factory-launch" aria-label="Start Factory project"

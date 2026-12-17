@@ -277,6 +277,8 @@ test('Factory keeps proposed work separate and uses the latest attempt for each 
   const approved = { ...project, proposedPlan: undefined };
   approved.attempts.push({ taskId: 'api', status: 'done' });
   assert.equal(factoryProgress(approved as never).status, 'Next · CLIENT');
+  approved.attempts.push({ taskId: 'client', status: 'retaining' });
+  assert.equal(factoryProgress(approved as never).status, 'In progress · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'reported' });
   assert.equal(factoryProgress(approved as never).status, 'Review output · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'done' });

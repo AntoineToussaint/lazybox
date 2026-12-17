@@ -37,7 +37,7 @@ export function factoryProgress(m: PlannedMission) {
   });
   const count = rows.filter(t => t.attempt?.status === 'done').length;
   const review = rows.find(t => t.attempt?.status === 'reported');
-  const active = rows.find(t => ['starting', 'running'].includes(t.attempt?.status || ''));
+  const active = rows.find(t => ['starting', 'running', 'retaining'].includes(t.attempt?.status || ''));
   const next = rows.find(t => !t.waiting.length && t.attempt?.status !== 'done');
   const status = m.status === 'accepted' ? 'Delivery accepted'
     : m.status === 'cancelled' ? 'Cancelled'
@@ -47,8 +47,8 @@ export function factoryProgress(m: PlannedMission) {
     : !approved ? 'Planning'
     : review ? 'Review output · ' + review.title
     : active ? 'In progress · ' + active.title
-    : next ? 'Next · ' + next.title
     : m.candidate?.status === 'repair-required' ? 'Repair required'
+    : next ? 'Next · ' + next.title
     : rows.length && count === rows.length ? 'Delivery pending'
     : 'Waiting for inputs';
   return { approved, proposed, rows, count, status };

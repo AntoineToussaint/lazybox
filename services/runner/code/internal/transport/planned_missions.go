@@ -355,7 +355,7 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 			if st.Approved == nil {
 				return missionv2.Event{}, errors.New("unknown recipient")
 			}
-			p, err := missionv2.ParsePlan(st.Approved.Content)
+			p, err := st.ActivePlan()
 			if err != nil || !slices.ContainsFunc(p.Tasks, func(t missionv2.Task) bool { return t.ID == target }) {
 				return missionv2.Event{}, errors.New("unknown task recipient")
 			}

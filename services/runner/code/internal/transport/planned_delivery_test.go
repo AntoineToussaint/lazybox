@@ -273,6 +273,9 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 			t.Fatal("failed candidate accepted")
 		}
 		taskID = m.Repairs[0].Id
+		if _, err = f.client.MissionBoardPost(ctx, &pb.MissionBoardPostRequest{MissionId: m.Id, OperationId: "repair-handoff", Recipient: taskID, Text: "Verify the repair before reporting"}); err != nil {
+			t.Fatal(err)
+		}
 		if _, err = act("start", "", ""); err != nil {
 			t.Fatal(err)
 		}

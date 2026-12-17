@@ -4972,7 +4972,13 @@ message PullCommentMark { bool read = 1; }
 message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
 message PullReply { string url = 1; }
 
+message PlannedDeliveryGate {
+  string member = 1;
+  string release_tag = 2;
+  string environment = 3;
+}
 message CreatePlannedMissionRequest {
+  repeated PlannedDeliveryGate require_merged = 18;
   string request_key = 1;
   string title = 2;
   string goal = 3;
@@ -5021,7 +5027,7 @@ message MissionPolicyFolder {
 // when that is empty, a repository catalog identity (as PrepareWorkspace
 // takes): the Runner adds or clones it first. An empty branch is origin's default.
 message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; string identity = 4; }
-message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7;}
+message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7; string delivery_evidence = 8;}
 message GetPlannedMissionRequest { string mission_id = 1; }
 message ListPlannedMissionsRequest {}
 message ListPlannedMissionsResponse { repeated PlannedMission missions = 1; }
@@ -5103,6 +5109,7 @@ message MissionBoardReadRequest {
   uint64 after_sequence = 2;
 }
 message MissionBoardPostRequest {
+  string approved_plan_digest = 6;
   string mission_id = 1;
   string operation_id = 2;
   string text = 3;

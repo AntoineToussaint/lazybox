@@ -9,7 +9,7 @@
 .completion-next{overflow:hidden;text-overflow:ellipsis;color:var(--text-soft)}
 .completion-toggle{margin-inline-start:auto}
 .completion[open] .completion-toggle{transform:rotate(180deg)}
-.completion-body{max-height:min(24dvh,200px);overflow:auto;padding:6px 15px 12px;overflow-wrap:anywhere}
+.completion-body{max-height:min(32dvh,280px);overflow:auto;padding:6px 15px 12px;overflow-wrap:anywhere}
 .completion-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px}
 .completion-title button{color:var(--text-soft);background:transparent;border:1px solid var(--line);border-radius:7px;padding:3px 7px;font:inherit;cursor:pointer}
 .completion-title button:hover,.completion-title button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}

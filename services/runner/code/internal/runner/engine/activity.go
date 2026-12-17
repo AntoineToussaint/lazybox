@@ -158,18 +158,26 @@ func (e *Engine) observe(ev agent.Event) {
 			phase("responding", "")
 		}
 	case "agent_status":
-		switch agent.Status(ev.Status) {
+		switch status := agent.Status(ev.Status); status {
 		case "":
 			// Metadata can arrive independently of the lifecycle.
 			if !exists {
 				a.Status = agent.Starting
 			}
-		case agent.Starting, agent.Ready, agent.Running, agent.WaitingInput, agent.WaitingApproval, agent.Done, agent.Interrupted, agent.Failed, agent.Stopped, agent.Unknown:
-			if ev.Status != "ready" || (a.Status != agent.Done && a.Status != agent.Interrupted) {
-				a.Status = agent.Status(ev.Status)
+		case agent.Ready:
+			// Idle once its turn ended: the turn's end still says how it went.
+			if a.Status != agent.Done && a.Status != agent.Interrupted {
+				a.Status = status
 			}
+		case agent.Starting, agent.Running, agent.WaitingInput, agent.WaitingApproval, agent.Done, agent.Interrupted, agent.Failed, agent.Stopped:
+			a.Status = status
 		default:
-			a.Status = agent.Unknown
+			// Unknown, or a status this Runner does not know: its reporter
+			// lost track of the agent. One that ended has said how, and keeps
+			// it (Codex unloads the thread of a sub-agent that finished).
+			if !stoppedStatus(a.Status) {
+				a.Status = agent.Unknown
+			}
 		}
 		foldReported(&a, ev)
 	case "profile_switching":

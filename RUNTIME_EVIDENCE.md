@@ -1202,6 +1202,13 @@ supporting evidence only, and marked below where a statement rests on it.
   of the other notifications that the adapter does not read are dropped.
   `TestRecordedSubAgentsAreNamedAndStayFinished` replays it through the
   fixture app-server, the adapter's read loop and the engine.
+- **Live, through the adapter and the engine:** a temporary test (not kept)
+  opened the real `codex` with this adapter and an engine, read-only, and
+  asked for six sub-agents one after another. The engine's activity named
+  them `worker_1` to `worker_6` under the main agent; Codex reported three
+  of them `notLoaded` (the adapter's `unknown`) after they finished, and all
+  six read `done` when the main agent's turn ended. The person's own Codex
+  home again, and no rotation layer, client or panel.
 - **Not verified:**
   - 0.177.4 stays outside `codex.TestedVersions` (0.164.0 to 0.171): only
     the items above were checked, not everything the adapter sends and reads.
@@ -1214,5 +1221,6 @@ supporting evidence only, and marked below where a statement rests on it.
   - An announcement that arrives after the child's turn ended (Codex's own
     client allows for it; the source only). The rotation layer ignores one;
     tested with written events.
-  - A Codex started by Lazybox with its managed home, and the conversation
-    whose screen recording prompted this (its journal was not read).
+  - A Codex started by Lazybox with its managed home, a running Lazybox
+    showing these sub-agents in Agent Theater, and the conversation whose
+    screen recording prompted this (its journal was not read).

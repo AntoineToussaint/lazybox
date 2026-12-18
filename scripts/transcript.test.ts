@@ -364,6 +364,13 @@ test('the Queued strip: at once from the transcript, never also in the conversat
  assert.deepEqual(ids([notice], waiting), ids([], waiting));
  const journalOnly = foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,{type:'operation_accepted',operationId:'completion',text:'exit 0',providerDataJson:Buffer.from(JSON.stringify({origin:finished})).toString('base64')}]);
  assert.deepEqual(ids([], journalOnly), []);
+ const addition = {...origin, kind:'repository_added', summary:'Added api'};
+ const update = {operationId:'repository-note-1',text:'Added api',origin:addition};
+ assert.deepEqual(ids([update],waiting),ids([],waiting));
+ const repoOnly = foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,
+   {type:'operation_accepted',operationId:update.operationId,text:update.text,providerDataJson:Buffer.from(JSON.stringify({origin:addition})).toString('base64')}]);
+ assert.deepEqual(ids([],repoOnly),[]);
+ assert.deepEqual(ids([{operationId:update.operationId,text:update.text}],repoOnly),[]);
  const fromLazybox=foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,{type:'operation_accepted',operationId:'findings',text:'Findings…',providerDataJson:Buffer.from(JSON.stringify({origin})).toString('base64')}]);
  assert.equal((queuedMessages([],fromLazybox)[0].origin as any)?.kind,'review_findings');
  // A home run's result waits in the queue as Lazybox's event (the person may Steer, Send now or Delete it), unlike a background command's.

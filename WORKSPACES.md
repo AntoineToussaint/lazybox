@@ -202,9 +202,15 @@ also answers a request for it.
 The command waits up to 90 seconds (`--timeout`; `--no-wait` returns at once)
 and prints the outcome: the new worktree's path and branch (exit 0), the
 person's refusal and reason (exit 4), or that there is no answer yet (exit 5).
-The request stays open for 24 hours; an answer the agent is no longer waiting
-for is sent into its conversation as a short message, queued behind a running
-turn. A request outlives a Runner restart, and so does an agent waiting on one.
+The request stays open for 24 hours. If the agent stopped waiting, Lazybox
+groups nearby additions for that conversation into one update. It shows
+the confirmation in the transcript and keeps it out of the editable prompt
+queue. During a turn, additions wait to accompany the next available prompt.
+Without a prompt they start one follow-up turn together. Project agents with
+per-turn spending reservations keep separate deliveries so each reservation
+can settle. If a prompt is refused, its repository updates wait for the next
+prompt. Lazybox never groups additions across a decline.
+A request outlives a Runner restart, and so does an agent waiting on one.
 
 Agents can only ask, and only for their own workspace (`RequestRepository`
 names the asking execution, from which the Runner takes the conversation and

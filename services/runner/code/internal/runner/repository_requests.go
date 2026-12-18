@@ -610,6 +610,41 @@ func (b *Bench) resolveRepositoryRequest(id string, answer func(*RepositoryReque
 	return out, nil
 }
 
+func (s *repositoryRequests) noteGroupLocked(r *RepositoryRequest) []*RepositoryRequest {
+	group := []*RepositoryRequest{r}
+	if r.State != RequestAdded {
+		return group
+	}
+	// Freeze the window so new arrivals cannot keep postponing delivery.
+	// Keep declines as boundaries even after their own timer has fired.
+	for _, other := range s.items {
+		if other == r || other.Workspace != r.Workspace || other.Conversation != r.Conversation ||
+			other.Session != r.Session || other.ResolvedAt.Sub(r.ResolvedAt).Abs() > s.grace {
+			continue
+		}
+		if other.State == RequestDeclined || (other.State == RequestAdded && !other.Told && s.waiting[other.ID] == 0) {
+			group = append(group, other)
+		}
+	}
+	slices.SortFunc(group, func(a, b *RepositoryRequest) int {
+		if c := a.ResolvedAt.Compare(b.ResolvedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	// Only wait for additions on the same side of every decline as r.
+	lo, at := 0, slices.Index(group, r)
+	for i, item := range group {
+		if item.State == RequestDeclined {
+			if i > at {
+				return group[lo:i]
+			}
+			lo = i + 1
+		}
+	}
+	return group[lo:]
+}
+
 // noteLater sends a resolved request's answer into its conversation unless a
 // waiting agent collects it first.
 func (b *Bench) noteLater(id string) {
@@ -630,11 +665,44 @@ func (b *Bench) noteLater(id string) {
 			s.mu.Unlock()
 			return
 		}
-		r.Told = true
+		group := s.noteGroupLocked(r)
+		if len(group) > 1 {
+			if delay := group[len(group)-1].ResolvedAt.Add(s.grace).Sub(s.now()); delay > 0 {
+				s.mu.Unlock()
+				timer.Reset(delay)
+				select {
+				case <-timer.C:
+				case <-b.ctx.Done():
+					return
+				}
+				s.mu.Lock()
+			}
+		}
+		var answer RepositoryRequest
+		for _, item := range group {
+			if item.Told || s.items[item.ID] != item || s.waiting[item.ID] > 0 {
+				continue
+			}
+			item.Told = true
+			if answer.ID == "" {
+				answer = *item
+				answer.Added = slices.Clone(item.Added)
+				continue
+			}
+			for _, member := range item.Added {
+				if !slices.ContainsFunc(answer.Added, func(m WorkspaceRepository) bool { return m.Path == member.Path }) {
+					answer.Added = append(answer.Added, member)
+				}
+			}
+		}
+		if answer.ID == "" {
+			s.mu.Unlock()
+			return
+		}
 		_ = s.saveLocked()
-		note, origin := repositoryNote(*r)
 		s.mu.Unlock()
-		b.deliverNote(*r, note, origin)
+		note, origin := repositoryNote(answer)
+		b.deliverNote(answer, note, origin)
 	}()
 }
 
@@ -660,6 +728,9 @@ func repositoryNote(r RepositoryRequest) (string, *agent.Origin) {
 			names = []string{asked}
 		}
 		origin := &agent.Origin{Kind: agent.OriginRepositoryAdded, Summary: fmt.Sprintf("Added %s to this workspace", strings.Join(names, ", ")), Detail: strings.Join(branches, ", "), Copy: strings.Join(paths, "\n")}
+		if len(names) > 1 {
+			return "[Lazybox] The person added these repositories to this workspace:\n" + strings.Join(lines, "\n") + "\nContinue with what you needed them for.", origin
+		}
 		return fmt.Sprintf("[Lazybox] You asked to add %s to this workspace. The person added it:\n%s\nContinue with what you needed it for.", asked, strings.Join(lines, "\n")), origin
 	case RequestDeclined:
 		why := ""

@@ -99,6 +99,9 @@ export function hasAcceptedMessage(transcript: Pick<Transcript, 'messages' | 'pe
  * The Runner's order wins; the transcript's newer ones follow it.
  */
 export function queuedMessages(polled: readonly QueuedEntry[] | undefined, transcript: Pick<Transcript, 'pending' | 'messages' | 'canceled'>): QueuedEntry[] {
+  // These confirmations belong in the transcript. Their durable delivery
+  // receipts still place them there, but they are never editable prompts.
+  const background = (kind?: string) => kind === 'command_finished' || kind === 'repository_added' || kind === 'repository_note';
   const pending = transcript.pending ?? {};
   const out: QueuedEntry[] = [];
   let placed: Set<string> | undefined;
@@ -110,11 +113,11 @@ export function queuedMessages(polled: readonly QueuedEntry[] | undefined, trans
       placed ??= new Set(transcript.messages.flatMap(m => m.operationId ? [m.operationId] : []));
       if (placed.has(message.operationId)) continue;
     }
-    if (messageOrigin(message.origin)?.kind === 'command_finished' || waiting?.origin?.kind === 'command_finished') continue;
+    if (background(messageOrigin(message.origin)?.kind ?? waiting?.origin?.kind ?? legacyOrigin(message.operationId)?.kind)) continue;
     out.push(message);
   }
   const listed = new Set(out.map(message => message.operationId));
-  for (const [operationId, message] of Object.entries(pending)) if (!listed.has(operationId) && message.origin?.kind !== 'command_finished') out.push({ operationId, text: message.text, ...(message.origin ? { origin: message.origin } : {}) });
+  for (const [operationId, message] of Object.entries(pending)) if (!listed.has(operationId) && !background(message.origin?.kind ?? legacyOrigin(operationId)?.kind)) out.push({ operationId, text: message.text, ...(message.origin ? { origin: message.origin } : {}) });
   return out;
 }
 

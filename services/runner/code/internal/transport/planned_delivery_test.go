@@ -63,6 +63,10 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	}
 	ws := f.createWorkspace(t, "Planned source").Collection
 	req := &pb.CreatePlannedMissionRequest{RequestKey: "pilot", Title: "Ship search", Goal: "Deliver a working search file", ProfileId: "claude-default", Permission: "ask", SourceCollectionId: ws.Id, SpendCapMicrousd: 10000000}
+	if kind == "local" {
+		// The title fits, but the delivery workspace adds a prefix.
+		req.Title = "Ship search" + strings.Repeat("🔍", 29)
+	}
 	if kind == "report" {
 		req.Deliverable = "report"
 		req.SourceCollectionId = ""

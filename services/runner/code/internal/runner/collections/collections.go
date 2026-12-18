@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	petname "github.com/dustinkirkland/golang-petname"
 
@@ -451,6 +452,28 @@ func (m *Manager) CreateReserved(ctx context.Context, id string, spec Spec) (Col
 	return m.create(ctx, "reserved/"+id, spec, id)
 }
 
+const maxNameBytes = 128
+
+// GeneratedName fits an automatically derived title into the workspace name
+// limit, including any prefix the caller added. User-entered names still
+// go through strict validation.
+func GeneratedName(title string) string {
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.TrimSpace(title))
+	if len(name) > maxNameBytes {
+		end := maxNameBytes
+		for !utf8.RuneStart(name[end]) {
+			end--
+		}
+		name = name[:end]
+	}
+	return strings.TrimSpace(name)
+}
+
 func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) (Collection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -458,7 +481,7 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 	if m.closed {
 		return Collection{}, errors.New("collection manager closed")
 	}
-	if strings.TrimSpace(key) == "" || len(key) > 128 || strings.TrimSpace(spec.Name) == "" || len(spec.Name) > 128 || strings.IndexFunc(spec.Name, unicode.IsControl) >= 0 || len(spec.WorkID) > 512 || len(spec.Members) > 64 {
+	if strings.TrimSpace(key) == "" || len(key) > 128 || strings.TrimSpace(spec.Name) == "" || len(spec.Name) > maxNameBytes || strings.IndexFunc(spec.Name, unicode.IsControl) >= 0 || len(spec.WorkID) > 512 || len(spec.Members) > 64 {
 		return Collection{}, errors.New("request key, collection name and at most 64 worktrees required")
 	}
 	for i := range spec.Members {
@@ -1326,7 +1349,7 @@ func (m *Manager) Rename(id, name string) (Collection, error) {
 		return Collection{}, os.ErrNotExist
 	}
 	name = strings.TrimSpace(name)
-	if m.closed || name == "" || len(name) > 128 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+	if m.closed || name == "" || len(name) > maxNameBytes || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return Collection{}, errors.New("valid workspace name required")
 	}
 	c = clone(c)

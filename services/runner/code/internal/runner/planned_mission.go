@@ -258,7 +258,7 @@ func (b *Bench) startPlannedActor(ctx context.Context, s missionv2.State, id, wo
 	if _, err = b.Planned.Reserve(s.ID, id, op, brief, spent); err != nil {
 		return err
 	}
-	spec := collections.Spec{Name: truncateRunes(title, 120)}
+	spec := collections.Spec{Name: collections.GeneratedName(title)}
 	if role == "head" {
 		spec.Origin = s.Origin
 	}

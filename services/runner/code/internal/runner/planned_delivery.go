@@ -162,7 +162,7 @@ func (b *Bench) reconcilePlannedDelivery(ctx context.Context, st missionv2.State
 		}
 	}
 	if c := st.Candidate; c != nil && c.Status == "preparing" {
-		spec := collections.Spec{Name: truncateRunes("Delivery · "+st.Title, 120)}
+		spec := collections.Spec{Name: collections.GeneratedName("Delivery · " + st.Title)}
 		for _, m := range c.Members {
 			spec.Members = append(spec.Members, collections.MemberSpec{Name: m.Key, RepositoryID: m.Repository, BaseRef: m.Commit})
 		}

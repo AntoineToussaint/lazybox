@@ -1860,6 +1860,8 @@ message Session {
   // Latest live Definition of done. Only ordinary rows count here. Tracked
   // pull requests need live provider evidence in the conversation.
   ChecklistProgress checklist_progress = 54;
+  // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
+  string mission_permission_ceiling = 55;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of

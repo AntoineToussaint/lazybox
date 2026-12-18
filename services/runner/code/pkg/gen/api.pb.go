@@ -10715,8 +10715,10 @@ type Session struct {
 	// Latest live Definition of done. Only ordinary rows count here. Tracked
 	// pull requests need live provider evidence in the conversation.
 	ChecklistProgress *ChecklistProgress `protobuf:"bytes,54,opt,name=checklist_progress,json=checklistProgress,proto3" json:"checklist_progress,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
+	MissionPermissionCeiling string `protobuf:"bytes,55,opt,name=mission_permission_ceiling,json=missionPermissionCeiling,proto3" json:"mission_permission_ceiling,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -11125,6 +11127,13 @@ func (x *Session) GetChecklistProgress() *ChecklistProgress {
 		return x.ChecklistProgress
 	}
 	return nil
+}
+
+func (x *Session) GetMissionPermissionCeiling() string {
+	if x != nil {
+		return x.MissionPermissionCeiling
+	}
+	return ""
 }
 
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
@@ -45568,7 +45577,7 @@ const file_api_proto_rawDesc = "" +
 	"agent_kind\x18\f \x01(\tR\tagentKind\x12\x1b\n" +
 	"\tnative_id\x18\r \x01(\tR\bnativeId\x12>\n" +
 	"\aaccount\x18\x0e \x01(\v2$.lazybox.bench.v1.AccountObservationR\aaccount\x120\n" +
-	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\"\xe1\x12\n" +
+	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\"\x9f\x13\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -45632,7 +45641,8 @@ const file_api_proto_rawDesc = "" +
 	"cut_cursor\x183 \x01(\x04R\tcutCursor\x12C\n" +
 	"\rlesson_review\x184 \x01(\v2\x1e.lazybox.bench.v1.LessonReviewR\flessonReview\x12E\n" +
 	"\x0eremember_chips\x185 \x03(\v2\x1e.lazybox.bench.v1.RememberChipR\rrememberChips\x12R\n" +
-	"\x12checklist_progress\x186 \x01(\v2#.lazybox.bench.v1.ChecklistProgressR\x11checklistProgress\"\xf0\x01\n" +
+	"\x12checklist_progress\x186 \x01(\v2#.lazybox.bench.v1.ChecklistProgressR\x11checklistProgress\x12<\n" +
+	"\x1amission_permission_ceiling\x187 \x01(\tR\x18missionPermissionCeiling\"\xf0\x01\n" +
 	"\tAgentType\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x16\n" +

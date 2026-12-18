@@ -51,7 +51,7 @@ export type ActivityChoice = Pick<ActivityDetailState, 'detail' | 'fallback' | '
 const takesPermissions = (session?: Session): session is Session => !!session && !session.closed && !['help', 'planning', 'summary'].includes(session.purpose);
 /** Choose a permission mode: the current one changes nothing, a blocked one says why, else live or with a restart. */
 function choosePermission(session: Session, mode: string, live: (mode: string) => void, restart: (mode: string) => void) {
-  const blocked = permissionBlocked(session.workflow, mode);
+  const blocked = permissionBlocked(session.workflow, mode, session.missionPermissionCeiling);
   if (blocked) { showMenuNotice(blocked); return; }
   if (session.permission === mode) return;
   if (session.capabilities?.livePermission) live(mode); else restart(mode);
@@ -65,7 +65,7 @@ export function sessionMenuItems({ session, allowStart, onChangePermission, onRe
     ] },
     // The current choice is checked, never disabled: disabled is for a choice that cannot be taken (YOLO in plan mode).
     takesPermissions(session) && { label: 'Permissions', icon: 'sliders', submenu: PERMISSION_CHOICES.map(([mode, label]) => ({
-      label, checked: session.permission === mode, disabled: permissionBlocked(session.workflow, mode) || undefined,
+      label, checked: session.permission === mode, disabled: permissionBlocked(session.workflow, mode, session.missionPermissionCeiling) || undefined,
       run: () => choosePermission(session, mode, onChangePermission, onRestartWithPermission),
     })) },
     models && session && !session.closed && { label: 'Model', icon: 'sparkle', disabled: models.disabled, submenu: [
@@ -136,7 +136,7 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
       <strong>Permissions{session.permission ? '' : ' · CLI settings'}{session.capabilities?.livePermission ? '' : ' · restart needed'}</strong>
       {/* The current mode is selected (pressed), like Quiet below: never greyed. Greyed is only a mode it cannot take, with why. */}
       {PERMISSION_CHOICES.map(([mode, label]) => {
-        const current = session.permission === mode, blocked = permissionBlocked(session.workflow, mode);
+        const current = session.permission === mode, blocked = permissionBlocked(session.workflow, mode, session.missionPermissionCeiling);
         return <button key={mode} aria-pressed={current} aria-disabled={blocked ? true : undefined} data-blocked={blocked ? true : undefined}
           title={blocked || (current ? 'The current mode' : session.capabilities?.livePermission ? undefined : 'This agent started before live permission changes: it restarts in this mode and the conversation continues')}
           onClick={() => choosePermission(session, mode, onChangePermission, onRestartWithPermission)}>{label}</button>;

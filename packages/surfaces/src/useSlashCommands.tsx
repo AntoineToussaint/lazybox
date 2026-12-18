@@ -138,6 +138,7 @@ export function useSlashCommands(o: Options) {
     costDashboard: o.costDashboard,
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
     permission: session?.permission || '', planWorkflow: session?.workflow === 'plan', livePermission: !!session?.capabilities?.livePermission,
+    missionPermissionCeiling: session?.missionPermissionCeiling,
     model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models,
     agentMessage: !!lastAgentMessage, shellBlock: o.shellBlock, compact: provider === 'claude' || provider === 'codex', detail: o.detail, subscriptions: o.subscriptions,
     reviewers: workspaceId && !reviewLauncher.unavailable ? reviewLauncher.choices : [],

@@ -82,6 +82,10 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	head, err := f.client.GetSession(ctx, &pb.SessionRequest{SessionId: m.CoordinatorSession})
+	if err != nil || head.Session.MissionPermissionCeiling != "ask" {
+		t.Fatalf("coordinator permission ceiling: %v %v", head, err)
+	}
 	retry, err := f.client.CreatePlannedMission(ctx, req)
 	if err != nil || retry.CoordinatorSession != m.CoordinatorSession {
 		t.Fatalf("creation retry: %v %v", retry, err)

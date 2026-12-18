@@ -1397,6 +1397,7 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 		return nil, rpcError(err)
 	}
 	view := wireSession(e)
+	view.MissionPermissionCeiling = s.Bench.MissionPermissionCeiling(e.ID)
 	if store := s.Bench.Artifacts; store != nil && !view.Closed {
 		if list := store.ChecklistFor(e.CollectionID, e.ID, firstNonEmpty(record.ConversationID, e.ID)); list.ID != "" {
 			view.ChecklistProgress = &pb.ChecklistProgress{ArtifactId: list.ID, Version: list.Version, Open: list.Open, Manual: list.Manual}

@@ -1,3 +1,6 @@
+import { NoteInbox } from './WorkspaceNote';
+import { useNoteInbox } from './workspace-notes';
+import { useTrackedItems } from './useTrackedPulls';
 import { PlannedMissionDecisions } from './PlannedMissionDecisions';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { peekProps } from './peek-model';
@@ -54,11 +57,12 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   const keymap = useKeymap(viewState);
   const show = () => { if (conversationOpeners()?.showAgents()) requestAgentsFocus(); else setOpen(true); };
   useKeyboardAction('inbox.open', show);
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github;
+  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github + reminders.length;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);
-  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
+  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : '', reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
       <Icon name="inbox"/><span>Inbox</span>
@@ -105,8 +109,9 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
     }
   };
   const waiting = inbox.counts['needs-input'];
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = waiting ? `${waiting} waiting for you` : unseen.length ? `${unseen.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'All caught up' : '';
+  const summary = waiting ? `${waiting} waiting for you` : unseen.length ? `${unseen.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'All caught up' : '';
   return <dialog ref={dialog} className="inbox-dialog" aria-labelledby="inbox-title" onCancel={onClose} onKeyDown={keyDown}>
     <header>
       <h2 id="inbox-title">Inbox</h2>
@@ -116,10 +121,11 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
     </header>
     <div className="inbox-body">
       <PlannedMissionDecisions/>
+      <NoteInbox rows={reminders} open={collectionId => onOpen({ collectionId, sessionId: '', commandId: '' })}/>
       <PullRequestInboxSection collections={collections} onOpen={onOpen}/>
       <GitHubInboxSections collections={collections} onOpen={onOpen}/>
       {!inbox.rows.length && <div className="inbox-empty"><Icon name="inbox" size={28}/><strong>No conversations yet</strong><p>Agents that need you will show up here, from every workspace.</p></div>}
-      {inbox.rows.length > 0 && !waiting && !pulls && !github && !inbox.counts.failed && !inbox.counts.review && <p className="inbox-caught-up"><Icon name="check" size={14}/>Nothing needs you right now.</p>}
+      {inbox.rows.length > 0 && !waiting && !pulls && !github && !reminders.length && !inbox.counts.failed && !inbox.counts.review && <p className="inbox-caught-up"><Icon name="check" size={14}/>Nothing needs you right now.</p>}
       {inbox.groups.map(group => {
         const visible = group.state === 'idle' && !allDone ? group.rows.slice(0, doneLimit) : group.rows;
         return <section key={group.state} className={`inbox-group group-${group.state}`} aria-labelledby={`inbox-group-${group.state}`}>

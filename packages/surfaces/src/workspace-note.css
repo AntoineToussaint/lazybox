@@ -1,0 +1,56 @@
+:is(.note-line,.note-marks button){--ink:var(--info)}
+:is(.note-line,.note-marks button)[data-mark=waiting]{--ink:var(--warn)}
+:is(.note-line,.note-marks button)[data-mark=blocked]{--ink:var(--danger)}
+:is(.note-line,.note-marks button)[data-mark=follow]{--ink:var(--accent)}
+:is(.note-line,.note-marks button)[data-mark=important]{--ink:var(--danger-strong)}
+.note-line[data-mark=unblocked]{--ink:var(--ok)}
+.workspace-row>.note-add{position:absolute;right:6px;bottom:4px;width:22px;height:22px;opacity:0;pointer-events:none}
+.workspace-row:is(:hover,:focus-within)>.note-add{opacity:1;pointer-events:auto}
+@media(hover:none){.workspace-row>.note-add{opacity:1;pointer-events:auto}}
+.collection-list .workspace-row>.note-line{
+  display:flex;align-items:center;gap:7px;width:calc(100% - 18px);margin:0 9px 6px;padding:4px 7px;
+  border:0;border-left:2px solid var(--ink);border-radius:2px 6px 6px 2px;
+  background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--text-soft);
+  font-size:calc(11px * var(--text-scale));text-align:left;line-height:1.5;white-space:nowrap
+}
+.collection-list .workspace-row>.note-line:hover{background:color-mix(in srgb,var(--ink) 15%,transparent)}
+.note-line b,.note-line em,.note-filter button,.note-filter span{display:inline-flex;align-items:center;gap:4px}
+.note-line b{color:var(--ink);font-weight:600}
+.note-line span{overflow:hidden;text-overflow:ellipsis;flex:1}
+.note-line em{font-style:normal;color:var(--text-muted)}
+.note-line em[data-due=true],.note-filter span button:not([data-ready]){color:var(--warn)}
+.note-filter{display:flex;align-items:center;gap:4px;padding:4px 8px;flex-wrap:wrap;font-size:calc(11px * var(--text-scale))}
+.note-filter select,.note-filter button{font:inherit;border-radius:5px;padding:4px;border:0;background:transparent;color:var(--text-muted)}
+.note-filter select{flex:1;min-width:72px}
+.note-filter span button{color:var(--ok)}
+.note-filter :is(select,button):hover{background:var(--surface-hover)}
+dialog.workspace-note-editor{width:min(438px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;padding:0;border:1px solid var(--line-strong);border-radius:16px;background:var(--surface-raised);color:var(--text);font-size:calc(13px * var(--text-scale));box-shadow:0 20px 65px color-mix(in srgb,var(--shadow) calc(30% * var(--shadow-strength)),transparent)}
+.workspace-note-editor header,.workspace-note-editor footer,.note-marks,.note-setting,.note-setting label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workspace-note-editor header{padding:13px 16px 0;color:var(--accent)}
+.workspace-note-editor header strong{color:var(--text);min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-note-editor form{padding:12px 16px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.workspace-note-editor textarea{font:inherit;font-size:calc(15px * var(--text-scale));line-height:1.5;resize:vertical;min-height:70px;padding:12px;border-radius:10px;background:var(--surface-sunken);color:var(--text);border:1px solid var(--line)}
+.workspace-note-editor button:not(.icon-button),.workspace-note-editor select,.workspace-note-editor input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px;color:var(--text-soft);background:var(--surface);min-width:0;max-width:100%}
+.workspace-note-editor button:not(:disabled):hover{background:var(--surface-hover)}
+.workspace-note-editor .note-marks{gap:5px;font-size:calc(12px * var(--text-scale))}
+.workspace-note-editor .note-marks button{padding:5px 7px;border-radius:20px}
+.note-marks button::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;background:var(--ink);vertical-align:middle}
+.workspace-note-editor .note-marks button[aria-pressed=true]{color:var(--ink);border-color:var(--ink);background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.note-setting{color:var(--text-soft);font-size:calc(12px * var(--text-scale))}
+.note-setting label,.note-setting select,.note-setting input{flex:1;min-width:0}
+.workspace-note-editor small,.workspace-note-editor details{color:var(--text-muted);font-size:calc(11px * var(--text-scale));overflow-wrap:anywhere}
+.workspace-note-editor footer{justify-content:flex-end;padding-top:12px;border-top:1px solid var(--line)}
+.workspace-note-editor footer .note-remove,.workspace-note-editor [role=alert]{margin-right:auto;color:var(--danger)}
+.workspace-note-editor footer button.primary{background:var(--accent-solid);color:var(--on-accent-solid)}
+.workspace-note-editor footer button.primary:disabled{opacity:.5}
+.workspace-note-editor .note-setting,.workspace-note-editor .note-setting label{display:flex;flex-direction:row;align-items:center;justify-content:flex-start}
+.workspace-note-editor .note-setting input,.workspace-note-editor .note-setting select{width:auto;flex:1 1 140px}
+.workspace-note-editor .note-setting label{flex:1 1 235px}
+.note-inbox{display:grid;gap:4px;margin:6px;min-width:0}
+.note-inbox button{display:flex;align-items:center;text-align:left;gap:8px;padding:8px;border-radius:7px;color:var(--warn);background:var(--surface-hover);min-width:0}
+.note-inbox button[data-ready=true]{color:var(--ok)}
+.note-inbox button:hover{background:var(--surface-selected)}
+.note-inbox button>span{min-width:0;font-size:calc(12px * var(--text-scale))}
+.note-inbox button>svg{flex:none}
+.note-inbox button>span>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-inbox button>span>span{color:var(--text-soft);margin-top:3px}

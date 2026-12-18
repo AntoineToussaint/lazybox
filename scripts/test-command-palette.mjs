@@ -115,6 +115,18 @@ try {
   await expect(workspace).toHaveValue('beta');
   await expect(conversation).toHaveValue('deps-session');
 
+  // Workspace notes are searchable locally, independently of agent status.
+  const noted = page.locator('.workspace-row').filter({hasText:'Beta release'}).first();
+  await noted.hover();
+  await noted.getByRole('button',{name:'Add note to Beta release'}).click();
+  const note = page.getByRole('textbox',{name:'Workspace note text'});
+  await note.fill('Waiting for Zephyr signoff');
+  await note.press('Enter');
+  await page.keyboard.press(`${mod}+k`);
+  await search.fill('#zephyr');
+  await expect(options).toHaveText([/Beta release.*Zephyr/]);
+  await page.keyboard.press('Escape');
+
   // # workspaces, with their ⌘N; Enter goes there.
   await page.keyboard.press(`${mod}+k`);
   await search.fill('#');

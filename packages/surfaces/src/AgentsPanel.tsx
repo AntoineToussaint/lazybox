@@ -1,3 +1,6 @@
+import { NoteInbox } from './WorkspaceNote';
+import { useNoteInbox } from './workspace-notes';
+import { useTrackedItems } from './useTrackedPulls';
 import { Conductor } from './Conductor';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
@@ -182,8 +185,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
 
   const waiting = inbox.counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
+  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'Nothing needs you' : '';
   return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
@@ -237,6 +241,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     {catchingUp && <AgentCatchUp rows={queue} now={now} offline={inbox.offline.length}
       location={row => inbox.multi ? workspace(row) + ' · ' + runnerName(row) : workspace(row)}
       close={() => catchUp(false)} open={open} mark={row => inbox.mark([{ key: row.key, at: seenMark(row) }])}/>}
+    {!scope && onShowSession && <NoteInbox rows={reminders} open={collectionId => onShowSession({ collectionId, sessionId: '', commandId: '' })}/>}
     {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}

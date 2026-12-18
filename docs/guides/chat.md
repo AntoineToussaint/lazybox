@@ -286,6 +286,29 @@ tokens*: Codex does not report the size after). A message that merely starts wit
 (`/usr/local/bin is missing`) is sent as written; an unknown `/word` asks
 "Not a command — send as text?" first, and `Enter` again sends it.
 
+### When two commands share a name
+
+Your team's skill can have the name of a Lazybox command: a `diff` skill and
+Lazybox's `/diff`. Both are in the menu. The name runs Lazybox's, and the
+other shows how to type it, such as `/agent:diff`; choosing it from the menu
+runs it too. Its arguments go to the agent as usual: `/agent:diff main` sends
+`/diff main`.
+
+To have the name run your skill instead, open **Settings → Shortcuts** and
+find it under **Slash commands**. Each contested name lists who claims it;
+pick one, and the page says what the name runs now. Lazybox's stays one
+qualifier away (`/lazybox:diff`), and **Reset to default** puts it back.
+**Show all names** lists every slash name and its owner.
+
+Two limits. Where your agent has a built-in command of the name (Claude's
+`/status`), the agent runs its built-in, and Lazybox cannot change that. And
+an agent's commands appear in Settings once a conversation with it has
+listed them.
+
+In the same section, a shortcut your operating system or browser takes (such
+as `Meta+q`, or `Meta+t` in a browser tab) is said under its field. You can
+still save it.
+
 ## Answer questions and approvals
 
 ![An agent's question as numbered option cards, with Other… and Send answer](../images/chat-decisions.webp)

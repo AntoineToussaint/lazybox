@@ -128,6 +128,7 @@ configuration are resolved explicitly and stay isolated during development.
 | [Agent browser](../../BROWSER.md) | The browser agents drive and people watch: tools, engine choice, site permissions, Take over, safety. |
 | [MCP servers](../../MCP.md) | One list of MCP servers for every agent: the registry, discovery of Claude Code's and Codex's own, how each provider is given them, what is not carried. |
 | [Skill sources](../../SKILLS.md) | Skills chosen from a folder someone else maintains: discovery, the link per skill in the shared store, whose name wins, removal, limits. |
+| [Slash command names](../../COMMANDS.md) | Which command a contested slash name runs: Lazybox's by default, the person's choice per name, qualified names, and the shortcuts the system takes. |
 | [ACP agents](../../ACP.md) | Any Agent Client Protocol agent as a conversation: the adapter, the protocol mapping, files and terminals served by Lazybox, restarts, gaps. |
 | [Computer control](../../COMPUTER_CONTROL.md) | Design only: agents driving other Mac apps, its permissions, risks and smallest safe first step. |
 | [Power users](../../POWER.md) | CLI parity, `actions.yaml` actions and hooks, hook credentials, `lazybox open` / `shot`. |

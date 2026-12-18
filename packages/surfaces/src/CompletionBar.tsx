@@ -78,7 +78,8 @@ export function CompletionBar({ onContinue, onChecklist, messages, reveal, sessi
   const ask = missing && request && onChecklist && !running && !background && commands === 0 && delivery === null &&
     !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
     !['failed','waiting_input','waiting_approval'].includes(session.status);
-  const hint = request && result.hint === 'No checklist yet' && running ? request.text : result.hint;
+  const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
+  const hint = requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
     <summary title={hint}>
@@ -104,7 +105,7 @@ export function CompletionBar({ onContinue, onChecklist, messages, reveal, sessi
           const details = event.currentTarget.closest('details');
           if (details) details.open = false;
           reveal(request.id);
-        }}>Your request · {request.text.slice(0, 240)} ↗</button>}
+        }}>{requestPreview} ↗</button>}
         <span>{plan.length ? 'Plan progress only. No outcome checklist yet.' : 'No outcome checklist yet.'}</span>
         {ask && <button type="button" className="completion-ask" onClick={onChecklist}>Ask agent for checklist</button>}
       </div>}

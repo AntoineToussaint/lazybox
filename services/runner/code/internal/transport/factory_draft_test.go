@@ -10,6 +10,8 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestFactoryDraftSurvivesClientLossAndConfirmsOnce(t *testing.T) {
@@ -43,8 +45,27 @@ func TestFactoryDraftSurvivesClientLossAndConfirmsOnce(t *testing.T) {
 			t.Fatal(again, err)
 		}
 	}
-	if _, err = f.client.SaveFactoryDraft(ctx, &pb.SaveFactoryDraftRequest{Slot: "direct", ExpectedRevision: d.Revision}); err != nil {
-		t.Fatal(err)
+	// A second window read this revision before confirmation and now tries to start.
+	got.Request.RequestKey = "other-window"
+	stale := &pb.SaveFactoryDraftRequest{Slot: "direct", ExpectedRevision: got.Revision, Request: got.Request}
+	if _, err = f.client.SaveFactoryDraft(ctx, stale); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("stale save after confirmation: %v", err)
+	}
+	if _, err = f.client.SaveFactoryDraft(ctx, &pb.SaveFactoryDraftRequest{Slot: "direct", ExpectedRevision: d.Revision}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("cleared confirmed draft: %v", err)
+	}
+	again, err := f.client.ConfirmFactoryDraft(ctx, start)
+	if err != nil || again.Id != first.Id || len(f.bench.Planned.List()) != 1 {
+		t.Fatal(again, err)
+	}
+	stale.NewProject = true
+	next, err := f.client.SaveFactoryDraft(ctx, stale)
+	if err != nil || next.Revision == d.Revision || next.Confirmed {
+		t.Fatal(next, err)
+	}
+	replay, err := f.client.SaveFactoryDraft(ctx, stale)
+	if err != nil || replay.Revision != next.Revision {
+		t.Fatal(replay, err)
 	}
 	if _, err = f.client.ConfirmFactoryDraft(ctx, start); err == nil {
 		t.Fatal("confirmed discarded draft")

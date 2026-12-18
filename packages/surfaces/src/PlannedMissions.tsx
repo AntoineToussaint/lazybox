@@ -135,7 +135,9 @@ export function PlannedMissions({
   const { catalog: repositoryCatalog } = useRepositoryCatalog(api);
   const [startInfo, setStartInfo] = useRepositoryStarts(api, draft.repositories);
   const [startPicker, setStartPicker] = useState<string>();
-  const [saved, setSaved] = useState<{ slot: string; revision: string }>();
+  const [saved, setSaved] = useState<{ slot: string; revision: string; newProject: boolean }>();
+  const [dismissedGoal, setDismissedGoal] = useState<string>();
+  const picker = useRef<HTMLFieldSetElement>(null);
   const [choosing, setChoosing] = useState(false);
   const [guided, setGuided] = useState(false);
   const saveKey = useRef('');
@@ -148,7 +150,7 @@ export function PlannedMissions({
         new TextEncoder().encode(launch.brief)))).join('-') : 'direct';
       const { revision, request, confirmed } = await api.getFactoryDraft({ slot }, { signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
-      setSaved({ slot, revision });
+      setSaved({ slot, revision, newProject: confirmed });
       if (!request || confirmed) return;
       const { members, spendCapMicrousd, supervised, goal, requestKey, title, $typeName, $unknown, ...rest } = request;
       setDraft({ ...emptyDraft, ...rest, goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
@@ -190,7 +192,10 @@ export function PlannedMissions({
     ?? preferred.find(p => p.managed) ?? preferred[0] ?? profiles.find(p => p.managed) ?? profiles[0];
   const needsRepository = draft.deliverable !== 'report' && !draft.sourceCollectionId && !starts.length;
   const audit = draft.deliverable === 'report' && !!(starts.length || draft.sourceCollectionId);
-  const suggestions = scopeSuggestions(goal, repositoryCatalog?.entries ?? []);
+  const suggestions = guided && !draft.sourceCollectionId && dismissedGoal !== draft.goal
+    ? scopeSuggestions(draft.goal, repositoryCatalog?.entries ?? [], collections)
+      .filter(r => !draft.repositories.includes(r.identity)).slice(0, 6)
+    : [];
   const create = (e: FormEvent) => {
     e.preventDefault();
     if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && (!coordinator || missingConsultant))) return;
@@ -208,14 +213,14 @@ export function PlannedMissions({
       if (!revision) {
         saveKey.current ||= crypto.randomUUID();
         const result = await api.saveFactoryDraft({
-          slot, expectedRevision: saved.revision,
+          slot, expectedRevision: saved.revision, newProject: saved.newProject,
           request: { ...fields, requestKey: saveKey.current, title, goal, profileId: coordinator?.id || draft.profileId,
             permission: audit ? 'read-only' : draft.permission, members: starts,
             spendCapMicrousd: BigInt(Math.round(Number(cap) * 1000000)) },
         });
         saveKey.current = '';
         revision = result.revision;
-        setSaved({ slot, revision });
+        setSaved({ slot, revision, newProject: false });
       }
       if (needsRepository) {
         setGuided(true);
@@ -267,10 +272,14 @@ export function PlannedMissions({
               {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
                 <strong>Which repositories should I use?</strong>
                 <p>Your goal is saved. Choose the sources below or start a report without repositories. No agent has started.</p>
-                {suggestions.filter(r => !draft.repositories.includes(r.identity)).slice(0, 6).map(r =>
+                {suggestions.map(r =>
                   <button type="button" key={r.identity} onClick={() => update({ repositories: [...draft.repositories, r.identity] })}>
                     Add {r.name} · {r.identity}
                   </button>)}
+                {suggestions.length > 0 && <button type="button" onClick={() => {
+                  setDismissedGoal(draft.goal);
+                  picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+                }}>None of these</button>}
                 {draft.deliverable !== 'report' && <button type="button" onClick={() => update({ deliverable: 'report', requireMerged: [] })}>
                   {starts.length ? 'Audit these repositories' : 'Research without repositories'}
                 </button>}
@@ -278,7 +287,7 @@ export function PlannedMissions({
               {!draft.sourceCollectionId && !choosing && <button type="button" onClick={() => setChoosing(true)}>Choose repositories</button>}
               {!draft.sourceCollectionId && choosing && (
                 <fieldset
-                  className="mission-repositories"
+                  ref={picker} className="mission-repositories"
                   onKeyDownCapture={(e) => {
                     // ⌥B: where the focused (else the first) repository starts, as in New workspace.
                     startFromKey(e, draft.repositories, setStartPicker);

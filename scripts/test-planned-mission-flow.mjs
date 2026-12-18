@@ -87,6 +87,10 @@ try {
       });
       if (!response.ok()) console.error(req.url().split('/').at(-1), response.status(), await response.text());
       if (req.url().endsWith('/SaveFactoryDraft') && !body.request.sourceCollectionId && response.ok()) {
+        if (body.newProject) {
+          assert.equal(body.expectedRevision, lostRevision);
+          return route.fulfill({ response });
+        }
         if (!lostSave) {
           lostSave = body.request.requestKey;
           assert.ok(lostSave);
@@ -135,13 +139,18 @@ try {
   await click('Back to Factory');
   await page.unroute('**/GetFactoryDraft', missingAccount);
   await click('New project');
-  const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt';
+  const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt in backend';
   await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();
   await page.getByLabel('What do you want to achieve?').fill(goal);
   await click('Continue');
   await expect(page.getByRole('alert')).toContainText('fixture: lost save');
   await click('Continue');
   await expect(page.getByText('Which repositories should I use?')).toBeVisible();
+  const suggestion = page.getByRole('button', { name: /^Add backend ·/ });
+  await expect(suggestion).toBeVisible();
+  await click('None of these');
+  await expect(suggestion).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: 'Find repositories' })).toBeFocused();
   await click('Back to Factory');
   await click('New project');
   await expect(page.getByLabel('What do you want to achieve?')).toHaveValue(goal);
@@ -252,6 +261,12 @@ try {
   await click('Back to Factory');
   await expect(page.locator('.mission-directory-row')).toContainText('1/1 outputs accepted');
   await expect(page.locator('.mission-directory-row')).toContainText('Delivery accepted');
+  await click('New project');
+  await expect(page.getByLabel('What do you want to achieve?')).toBeEditable();
+  await expect(page.getByLabel('What do you want to achieve?')).toHaveValue('');
+  await page.getByLabel('What do you want to achieve?').fill('Another project');
+  await click('Continue');
+  await expect(page.getByText('Which repositories should I use?')).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
   await drainPageErrors(errors);
   assert.deepEqual(errors, []);

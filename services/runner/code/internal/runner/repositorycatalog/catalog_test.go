@@ -73,8 +73,8 @@ func TestPersistentCatalogScopeFailureAndRemoval(t *testing.T) {
 	}
 }
 func TestMergeAndConfiguration(t *testing.T) {
-	rows := Merge([]Entry{{Identity: "github:org/repo", Name: "org/repo", GitHubID: 42}}, []Entry{{Identity: "github:org/repo", Name: "repo", RepositoryID: "saved", LocalPath: "/source"}})
-	if len(rows) != 1 || rows[0].GitHubID != 42 || rows[0].RepositoryID != "saved" || rows[0].LocalPath != "/source" {
+	rows := Merge([]Entry{{Identity: "github:org/repo", Name: "repo", RepositoryID: "saved", LocalPath: "/source"}}, []Entry{{Identity: "github:org/repo", Name: "org/repo", GitHubID: 42, Description: "Factory", Topics: []string{"workflow"}}})
+	if len(rows) != 1 || rows[0].GitHubID != 42 || rows[0].RepositoryID != "saved" || rows[0].LocalPath != "/source" || rows[0].Description != "Factory" || len(rows[0].Topics) != 1 || rows[0].Topics[0] != "workflow" {
 		t.Fatal(rows)
 	}
 	off := false

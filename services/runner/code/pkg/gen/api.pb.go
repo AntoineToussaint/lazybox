@@ -21755,6 +21755,8 @@ type RepositoryCatalogEntry struct {
 	Identity      string                 `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	RepositoryId  string                 `protobuf:"bytes,3,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Topics        []string               `protobuf:"bytes,5,rep,name=topics,proto3" json:"topics,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -21808,6 +21810,20 @@ func (x *RepositoryCatalogEntry) GetRepositoryId() string {
 		return x.RepositoryId
 	}
 	return ""
+}
+
+func (x *RepositoryCatalogEntry) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *RepositoryCatalogEntry) GetTopics() []string {
+	if x != nil {
+		return x.Topics
+	}
+	return nil
 }
 
 type RepositoryCatalogSource struct {
@@ -40068,8 +40084,10 @@ type SaveFactoryDraftRequest struct {
 	Slot             string                       `protobuf:"bytes,1,opt,name=slot,proto3" json:"slot,omitempty"`
 	ExpectedRevision string                       `protobuf:"bytes,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	Request          *CreatePlannedMissionRequest `protobuf:"bytes,3,opt,name=request,proto3" json:"request,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Only set when opening a fresh form after observing a confirmed revision.
+	NewProject    bool `protobuf:"varint,4,opt,name=new_project,json=newProject,proto3" json:"new_project,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveFactoryDraftRequest) Reset() {
@@ -40121,6 +40139,13 @@ func (x *SaveFactoryDraftRequest) GetRequest() *CreatePlannedMissionRequest {
 		return x.Request
 	}
 	return nil
+}
+
+func (x *SaveFactoryDraftRequest) GetNewProject() bool {
+	if x != nil {
+		return x.NewProject
+	}
+	return false
 }
 
 type ConfirmFactoryDraftRequest struct {
@@ -46993,11 +47018,13 @@ const file_api_proto_rawDesc = "" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12!\n" +
 	"\fgit_identity\x18\x02 \x01(\tR\vgitIdentity\"7\n" +
 	"\x1bGetRepositoryCatalogRequest\x12\x18\n" +
-	"\arefresh\x18\x01 \x01(\bR\arefresh\"m\n" +
+	"\arefresh\x18\x01 \x01(\bR\arefresh\"\xa7\x01\n" +
 	"\x16RepositoryCatalogEntry\x12\x1a\n" +
 	"\bidentity\x18\x01 \x01(\tR\bidentity\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
-	"\rrepository_id\x18\x03 \x01(\tR\frepositoryId\"v\n" +
+	"\rrepository_id\x18\x03 \x01(\tR\frepositoryId\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x16\n" +
+	"\x06topics\x18\x05 \x03(\tR\x06topics\"v\n" +
 	"\x17RepositoryCatalogSource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
@@ -48599,11 +48626,13 @@ const file_api_proto_rawDesc = "" +
 	"releaseTag\x12 \n" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\",\n" +
 	"\x16GetFactoryDraftRequest\x12\x12\n" +
-	"\x04slot\x18\x01 \x01(\tR\x04slot\"\xa3\x01\n" +
+	"\x04slot\x18\x01 \x01(\tR\x04slot\"\xc4\x01\n" +
 	"\x17SaveFactoryDraftRequest\x12\x12\n" +
 	"\x04slot\x18\x01 \x01(\tR\x04slot\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\tR\x10expectedRevision\x12G\n" +
-	"\arequest\x18\x03 \x01(\v2-.lazybox.bench.v1.CreatePlannedMissionRequestR\arequest\"L\n" +
+	"\arequest\x18\x03 \x01(\v2-.lazybox.bench.v1.CreatePlannedMissionRequestR\arequest\x12\x1f\n" +
+	"\vnew_project\x18\x04 \x01(\bR\n" +
+	"newProject\"L\n" +
 	"\x1aConfirmFactoryDraftRequest\x12\x12\n" +
 	"\x04slot\x18\x01 \x01(\tR\x04slot\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\tR\brevision\"\x91\x01\n" +

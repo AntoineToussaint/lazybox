@@ -2979,7 +2979,13 @@ message DeleteConversationResponse {}
 message RemoveRepositoryRequest { string repository_id = 1; string git_identity = 2; }
 
 message GetRepositoryCatalogRequest { bool refresh = 1; }
-message RepositoryCatalogEntry { string identity = 1; string name = 2; string repository_id = 3; }
+message RepositoryCatalogEntry {
+  string identity = 1;
+  string name = 2;
+  string repository_id = 3;
+  string description = 4;
+  repeated string topics = 5;
+}
 message RepositoryCatalogSource { string id = 1; string state = 2; string detail = 3; int64 updated_at = 4; }
 message RepositoryCatalog { repeated RepositoryCatalogEntry entries = 1; repeated RepositoryCatalogSource sources = 2; uint32 refresh_seconds = 3; }
 message PrepareWorkspaceRequest {
@@ -5039,6 +5045,8 @@ message SaveFactoryDraftRequest {
   string slot = 1;
   string expected_revision = 2;
   CreatePlannedMissionRequest request = 3;
+  // Only set when opening a fresh form after observing a confirmed revision.
+  bool new_project = 4;
 }
 message ConfirmFactoryDraftRequest { string slot = 1; string revision = 2; }
 message FactoryDraft {

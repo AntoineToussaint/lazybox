@@ -99,6 +99,14 @@ func (s *Service) SaveFactoryDraft(ctx context.Context, r *pb.SaveFactoryDraftRe
 	if d.Revision != r.ExpectedRevision {
 		return nil, status.Error(codes.Aborted, "project draft changed in another window. Reopen New project to review it")
 	}
+	// Confirmation changes the journal, not the revision. A window that
+	// loaded the unconfirmed draft must not turn it into a second project.
+	if d.Confirmed && !r.NewProject {
+		return nil, status.Errorf(codes.FailedPrecondition, "this draft already started project %s. Open it in Factory or reopen New project to start a separate project", missionv2.CreationID(d.Revision))
+	}
+	if r.NewProject && (!d.Confirmed || r.Request == nil) {
+		return nil, status.Error(codes.FailedPrecondition, "a new project requires a fresh goal and a confirmed previous draft")
+	}
 	if r.Request != nil && (strings.TrimSpace(r.Request.Goal) == "" || len(r.Request.Goal) > 65536 || proto.Size(r.Request) > 256<<10) {
 		return nil, status.Error(codes.InvalidArgument, "enter a goal up to 64 KiB")
 	}

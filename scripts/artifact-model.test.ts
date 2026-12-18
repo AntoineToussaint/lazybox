@@ -346,6 +346,19 @@ test('executive summaries lead standard documents without changing old revisions
   }
 });
 
+test('Factory ranks local hints without selecting unrelated repositories', () => {
+  const description = { identity: 'a', name: 'org/lazybox', description: 'Make Factory simpler' };
+  const topic = { identity: 'b', name: 'org/platform', topics: ['factory-tools'] };
+  const recent = { identity: 'c', name: 'org/frontend', repositoryId: 'web' };
+  const partial = { identity: 'd', name: 'org/my-api' };
+  const entries = [description, topic, recent, partial];
+  const workspace = { name: 'Factory launch', state: 'ready', createdAtUnixMillis: 1n, members: [{ spec: { repositoryId: 'web' } }] };
+  assert.deepEqual(scopeSuggestions('Make the Factory launch simpler', entries, [workspace]), [topic, recent, description]);
+  assert.deepEqual(scopeSuggestions('Make my API work', entries), [partial]);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [{ ...workspace, state: 'failed' }]), []);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [workspace, ...Array(10).fill({ ...workspace, name: 'Other', createdAtUnixMillis: 2n })]), []);
+});
+
 test('Factory suggests only matching catalog entries and preserves owner ambiguity', () => {
   const names = ['api', 'client', 'design-kit', 'mobile', 'workers', 'docs', 'orders', 'payments', 'search', 'web'];
   const entries = names.map(name => ({ identity: 'github:org/' + name, name: 'org/' + name }));

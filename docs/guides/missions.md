@@ -23,6 +23,18 @@ When tasks are waiting for inputs, the project shows which prerequisite
 has the most direct dependents. Select it to open **Tasks** and focus that
 prerequisite. The count excludes accepted work and counts each waiting task once.
 
+## Start with a goal
+
+Choose **New project**, describe the outcome and select **Continue**. Factory
+saves the draft and suggests repositories locally using names, available
+GitHub descriptions and topics, and matching names of recent workspaces.
+Suggestions never select a repository for you. Choose **None of these** to
+search the full catalog, or choose **Research without repositories** for a report.
+
+Coordinator chat starts only after you confirm the scope with **Start planning**.
+If another window already started that project, open it in Factory. Reopen
+**New project** only if you want a separate project.
+
 ## Launch from a roadmap
 
 On a structured roadmap, open the version you want. Choose **Start Factory

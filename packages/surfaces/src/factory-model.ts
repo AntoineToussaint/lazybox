@@ -80,15 +80,31 @@ export function handoffDraft(task: ReturnType<typeof factoryProgress>['rows'][nu
   ].join('\n');
 }
 
-// Only suggest names present in the local catalog. Ambiguous names stay
-// separate so the person can choose the intended owner and repository.
-export function scopeSuggestions(goal: string, entries: readonly { identity: string; name: string }[]) {
+type ScopeEntry = {
+  identity: string; name: string; repositoryId?: string; description?: string; topics?: readonly string[];
+};
+type ScopeWorkspace = {
+  state: string; name: string; createdAtUnixMillis: bigint;
+  members: readonly { spec?: { repositoryId: string } }[];
+};
+
+// Rank local hints only. Keep ties in catalog order, including different owners.
+export function scopeSuggestions<T extends ScopeEntry>(goal: string, entries: readonly T[], workspaces: readonly ScopeWorkspace[] = []) {
   const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const tokens = new Set(words(goal));
-  return entries.filter(entry => {
+  const common = new Set('the and for with from into this that make fix add improve review audit test update change our new project repository repo'.split(' '));
+  const matches = (terms: string[]) => terms.some(t => t.length >= 3 && !common.has(t) && tokens.has(t));
+  const recent = new Set(workspaces.filter(w => w.state === 'ready' && w.createdAtUnixMillis > 0n)
+    .sort((a, b) => Number(b.createdAtUnixMillis - a.createdAtUnixMillis)).slice(0, 10)
+    .filter(w => matches(words(w.name))).flatMap(w => w.members.map(m => m.spec?.repositoryId)));
+  return entries.map(entry => {
     const name = words(entry.name.split('/').at(-1) || '');
-    return name.length > 0 && name.every(word => tokens.has(word));
-  });
+    const score = name.length && name.every(t => tokens.has(t)) ? 4
+      : matches(name) ? 3
+      : matches(words(entry.topics?.join(' ') ?? '')) || (entry.repositoryId && recent.has(entry.repositoryId)) ? 2
+      : matches(words(entry.description ?? '')) ? 1 : 0;
+    return { entry, score };
+  }).filter(r => r.score > 0).sort((a, b) => b.score - a.score).map(r => r.entry);
 }
 
 export function planChanges(before: MissionPlanDocument, after: MissionPlanDocument) {

@@ -18,7 +18,9 @@ by registered repository ID. A matching name alone never joins two repos.
    reason to compare plans. It doesn't prove a merge conflict.
    **Pin revision** adds the exact document reference and a compatibility
    question to the outgoing message. Refresh or reopen the request to check
-   whether the document has changed. Verify the revision each reply cites.
+   whether the document has changed. Conductor flags missing, different
+   or multiple revision citations and carries these checks into your draft.
+   A citation alone cannot establish compatibility.
 2. Select up to eight conversations and review the question. **Ask selected**
    sends that exact message as you. Each agent uses its existing permissions
    and subscription. Busy conversations may queue it. The default question

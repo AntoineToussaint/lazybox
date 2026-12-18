@@ -66,3 +66,16 @@ export function answerFor(events: JournalEvent[], operation: string): Answer | u
     text = '';
   }
 }
+
+// A citation identifies evidence, never agreement. Compare whole artifact
+// IDs and versions so e.g. v10 cannot satisfy a request about v1.
+export function citation(ref: Reference | undefined, answer: Answer | undefined) {
+  if (!ref || answer?.state !== 'Replied') return;
+  const versions = new Set<string>();
+  for (const match of (answer.text || '').matchAll(/([a-zA-Z0-9_-]+)@([0-9]+)(?![a-zA-Z0-9_-]|\.[0-9])/g)) {
+    if (match[1] === ref.id) versions.add(match[2]);
+  }
+  if (!versions.size) return 'Missing revision citation';
+  if (!versions.has(String(ref.version))) return 'Different revision cited';
+  return versions.size === 1 ? 'Pinned revision cited' : 'Multiple revisions cited';
+}

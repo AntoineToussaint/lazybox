@@ -85,8 +85,11 @@ try{
  await conductor.getByRole('button',{name:/1 chat/}).click();
  await expect(conductor).toContainText('Ship next Tuesday');
  await expect(conductor).toContainText('Now v2');
+ await expect(conductor).toContainText('Missing revision citation');
  await conductor.getByRole('button',{name:'Draft shared plan'}).click();
  await expect(message).toHaveValue(/Ship next Tuesday/);
+ await expect(message).toHaveValue(/Now v2/);
+ await expect(message).toHaveValue(/Missing revision citation/);
  assert.ok(!(await message.inputValue()).includes('Unrelated'));
  assert.equal(applies().length,beforeAsk+1);
  await message.fill('');

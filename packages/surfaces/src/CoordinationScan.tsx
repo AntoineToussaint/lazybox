@@ -71,12 +71,13 @@ export function CoordinationScan({repo, workspaces, close, pin}: {pin(ref:Refere
   </div>;
 }
 
-export function RevisionCheck({reference,refresh}: {reference:Reference; refresh:number}) {
+export function useRevisionCheck(reference:Reference | undefined, refresh:string) {
   const { api } = useRunner();
-  const [status, setStatus] = useState('Checking revision…');
+  const [check, save] = useState<{reference:Reference; refresh:string; status:string}>();
   useEffect(() => {
+    if (!reference) return;
     const controller = new AbortController();
-    setStatus('Checking revision…');
+    const setStatus = (status:string) => save({reference,refresh,status});
     void api.listArtifacts({collectionId:reference.workspace},{signal:controller.signal,timeoutMs:8000}).then(r => {
       if (controller.signal.aborted) return;
       const doc = r.artifacts.find(a => a.id === reference.id);
@@ -86,5 +87,6 @@ export function RevisionCheck({reference,refresh}: {reference:Reference; refresh
     }, () => { if (!controller.signal.aborted) setStatus('Revision unverified'); });
     return () => controller.abort();
   },[api,reference,refresh]);
-  return <p role="status">{status}</p>;
+  if (!reference) return;
+  return check?.reference === reference && check.refresh === refresh ? check.status : 'Checking revision…';
 }

@@ -1,6 +1,6 @@
 import { useKeyboardAction, useKeymap } from "./keyboard";
 import { useConversationIndex } from "./useConversationIndex";
-import { isListed, reviewParent } from "./attention";
+import { isListed } from "./attention";
 import { useDeleteConversation } from "./useDeleteConversation";
 import { repositoryLabel } from "./repository-model";
 import { WorkspaceRepositories } from "./WorkspaceRepositories";
@@ -24,7 +24,7 @@ import { Icon } from "./Icons";
 import { useListReorder } from "./useListReorder";
 import { showToast } from "./toasts";
 import { useGitSummaries } from "./useGitSummaries";
-import { featuredConversation, rowGit } from "./workspace-row-model";
+import { featuredConversation, rowGit, workspaceConversations } from "./workspace-row-model";
 import { useTrackedItems } from "./useTrackedPulls";
 import { rowPull } from "./pull-requests-model";
 import { isArchivedAway } from "./agents-model";
@@ -300,7 +300,7 @@ function WorkspaceList({
     onError: (body) => showToast({ tone: "failed", title: "Workspaces not reordered", body }),
   });
   const choose = (collection: Collection) => {
-    const rows = index.sessions.filter((s) => s.collectionId === collection.id && isListed(s) && !reviewParent(s) && !isArchivedAway(s));
+    const { rows } = workspaceConversations(collection.id, index.sessions, tracked.links);
     // A multi-conversation workspace row leaves the saved tab selection to the layout.
     const sessionId =
       index.complete && rows.length === 1
@@ -387,14 +387,7 @@ function WorkspaceList({
       <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...reorder.listProps}>
         <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>
         {reorder.items.map((collection) => {
-          const rows = index.sessions.filter(
-            (s) => s.collectionId === collection.id && isListed(s) && !reviewParent(s) && !isArchivedAway(s),
-          );
-          const reviews = index.sessions.filter(s => s.collectionId === collection.id && reviewParent(s) && !isArchivedAway(s));
-          const reviewsOf = (author: typeof rows[number]) => reviews.filter(s => {
-            const parent = reviewParent(s);
-            return parent && (parent === author.id || parent === author.conversationId);
-          });
+          const { rows, reviewsOf } = workspaceConversations(collection.id, index.sessions, tracked.links);
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.

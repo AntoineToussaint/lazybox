@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {keyboardPreset,validateKeymap,migrateKeymap,chordBindings,leaderKeys,imeKey} from '../packages/surfaces/src/keyboard';import {bindings,actionDefinition,displayBinding} from '../packages/surfaces/src/actions';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {freeMenuKey,validateMenu,keyboardPreset,validateKeymap,migrateKeymap,chordBindings,leaderKeys,imeKey} from '../packages/surfaces/src/keyboard';import {bindings,actionDefinition,displayBinding} from '../packages/surfaces/src/actions';
 test('Vim, tmux and arrow presets remain valid and hierarchical',()=>{for(const preset of ['vim','tmux','arrows'])for(const mac of [true,false])assert.equal(validateKeymap(keyboardPreset(preset,mac)),'',`${preset} mac=${mac}`);assert.equal(keyboardPreset('tmux')['snippets.open'],'Ctrl+b s');assert.equal(keyboardPreset()['navigation.exit'],'] ]');assert.equal(keyboardPreset('tmux',true)['palette.open'],'Meta+k or Meta+Shift+p or Ctrl+b p');});
 test('shortcut configuration rejects conflicts and unrecognized keys; only required actions need a key',()=>{const map=keyboardPreset();assert.match(validateKeymap({...map,'workspace.new':map['chat.send']}),/conflicts/);assert.match(validateKeymap({...map,'workspace.new':'nonsense'}),/Invalid key/);assert.match(validateKeymap({...map,'navigation.exit':''}),/Set a shortcut/);assert.equal(validateKeymap({...map,'workspace.new':''}),'');
  // An alternative conflicts as much as a whole value, whatever the modifier order.
@@ -80,3 +80,18 @@ test('a version 11 keymap that already uses ⌘B keeps every saved key: the arti
  assert.equal(taken['console.toggle'],'Meta+b');assert.equal(taken['inbox.open'],'] ] i or Ctrl+Alt+F9');
  assert.equal(bindings(taken['artifacts.sidebar']).includes('Meta+b'),false);
  assert.equal(migrateKeymap({...saved,__version:11},[],true)['artifacts.sidebar'],'Meta+b');});
+
+test('a ]] menu entry holds a snippet or a slash command, never both or neither; a new entry is offered a free key',()=>{
+ const map=keyboardPreset('vim',true);
+ const entry=(over:object)=>({key:'8',label:'',snippet:'',mode:'send' as const,...over});
+ assert.equal(validateMenu([entry({command:'diff'}),entry({key:'9',snippet:'fix'}),entry({key:'7',command:'agent:review-pr'})],map),'');
+ assert.match(validateMenu([entry({command:'not a command'})],map),/is not a slash command/);
+ assert.match(validateMenu([entry({command:''})],map),/is not a slash command/);
+ assert.match(validateMenu([entry({command:'diff',snippet:'fix'})],map),/keep one/);
+ assert.match(validateMenu([entry({})],map),/Choose a snippet or a command/);
+ assert.match(validateMenu([entry({command:'diff'}),entry({command:'cr'})],map),/already used/);
+ // A letter of the name first, skipping what the built-in keys and the menu have.
+ const first=freeMenuKey('diff',map,[]);assert.match(first,/^[a-z0-9]$/);
+ assert.equal(validateMenu([entry({key:first,command:'diff'})],map),'','the offered key is free');
+ const second=freeMenuKey('diff',map,[entry({key:first,command:'diff'})]);assert.notEqual(second,first);
+ assert.equal(freeMenuKey('',map,[...'abcdefghijklmnopqrstuvwxyz0123456789'].map(key=>entry({key,command:'x'}))),'');});

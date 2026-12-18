@@ -3,6 +3,7 @@ package power
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -438,5 +439,91 @@ func TestDoStepAndSchema(t *testing.T) {
 	enum := schema["$defs"].(map[string]any)["appAction"].(map[string]any)["enum"].([]any)
 	if len(enum) != len(Registry().Actions) {
 		t.Fatalf("schema names %d actions", len(enum))
+	}
+}
+
+// keys.yaml says whose command a contested slash name runs, and binds a key
+// under the leader to a slash command as it is typed (COMMANDS.md). A choice
+// or an entry with a problem is left out, with its line.
+func TestKeysFileGivesSlashNamesAndBindsKeysToCommands(t *testing.T) {
+	file := `version: 1
+commands:
+  Diff: agent
+  /new: snippet
+  rename: lazybox
+  diff: snippet
+  status: claude
+  "bad name": agent
+  cr: [agent]
+leader-menu:
+  - {key: 8, label: Diff for review, command: agent:diff}
+  - {key: 9, command: /cr, mode: insert}
+  - {key: x, command: "not a command"}
+  - {key: y, snippet: fix, command: cr}
+  - {key: z, label: Nothing}
+`
+	keys, issues, err := ParseKeys([]byte(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range keys.Commands {
+		got = append(got, fmt.Sprintf("%s=%s@%d", c.Name, c.Owner, c.Line))
+	}
+	if strings.Join(got, " ") != "diff=agent@3 new=snippet@4 rename=lazybox@5" {
+		t.Fatalf("commands: %v", got)
+	}
+	for _, want := range []struct {
+		line int
+		text string
+	}{
+		{6, "/diff is already set on line 3"},
+		{7, `"claude"`},
+		{8, `"bad name" is not a slash command's name`},
+		{9, "must be text"},
+		{13, `"not a command" is not a slash command`},
+		{14, "a snippet or a command, not both"},
+		{15, "needs a snippet or a command"},
+	} {
+		if !issueAt(issues, want.line, want.text) {
+			t.Errorf("line %d: no issue with %q in %+v", want.line, want.text, issues)
+		}
+	}
+	if len(keys.Menu) != 2 || keys.Menu[0].Command != "agent:diff" || keys.Menu[0].Snippet != "" || keys.Menu[0].Mode != "send" || keys.Menu[1].Command != "cr" || keys.Menu[1].Mode != "insert" {
+		t.Fatalf("menu: %+v", keys.Menu)
+	}
+	// A file without the section has none, and so has an empty one.
+	for _, empty := range []string{"version: 1\n", "commands:\n", ""} {
+		if keys, issues, err := ParseKeys([]byte(empty)); err != nil || len(issues) != 0 || keys.Commands == nil || len(keys.Commands) != 0 {
+			t.Fatalf("%q: %+v %+v %v", empty, keys.Commands, issues, err)
+		}
+	}
+	// What Settings writes (config-files.ts keysEdits) is what the file then
+	// declares, and removing the section removes the choices.
+	path := filepath.Join(t.TempDir(), "keys.yaml")
+	if err := EditFile(KindKeys, path, []Edit{
+		{Path: []string{"commands"}, JSON: `{"diff":"agent","new":"snippet"}`},
+		{Path: []string{"leader-menu"}, JSON: `[{"key":"8","label":"/diff","command":"diff","mode":"send"}]`},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	written, _ := os.ReadFile(path)
+	keys, issues, err = ParseKeys(written)
+	if err != nil || len(issues) != 0 || len(keys.Commands) != 2 || keys.Commands[0].Name != "diff" || keys.Commands[0].Owner != "agent" || len(keys.Menu) != 1 || keys.Menu[0].Command != "diff" {
+		t.Fatalf("written:\n%s\n%+v %+v %v", written, keys, issues, err)
+	}
+	if err := EditFile(KindKeys, path, []Edit{{Path: []string{"commands"}}}); err != nil {
+		t.Fatal(err)
+	}
+	written, _ = os.ReadFile(path)
+	if keys, _, _ = ParseKeys(written); len(keys.Commands) != 0 || len(keys.Menu) != 1 {
+		t.Fatalf("after removal:\n%s", written)
+	}
+	// The schema an editor checks the file with knows both.
+	schema := SchemaFor(KindKeys)
+	for _, want := range []string{`"commands"`, `"command"`, `"agent"`} {
+		if !strings.Contains(schema, want) {
+			t.Errorf("the schema lacks %s", want)
+		}
 	}
 }

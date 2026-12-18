@@ -15,6 +15,7 @@ import type { ConfigFile } from '@lazybox/protocol';
 export type ConfigEdit = { path: string[]; json: string };
 import { actionDefinition, actionDefinitions, bindings, canonicalBinding, isMac, joinBindings, resolveMod, type ActionDefinition } from './actions';
 import { keyboardPreset, validateKeymap, withFixedKeys, type Keymap, type MenuEntry, type VimPreferences } from './keyboard';
+import type { NameChoices, SlashGroup } from './slash-commands';
 import { builtinPresets, restoreTemplate, type LayoutPreset, type TemplateNode } from './layout-presets';
 import { defaultNotificationPreferences, type NotificationPreferences } from './attention';
 import { DEFAULT_PREFERENCES, parsePreferences, type AppearancePreferences, type Typography } from './appearance/preferences';
@@ -25,6 +26,8 @@ export type KeysValue = {
   bindings: { action: string; keys: string[]; section: string; line: number }[];
   menu: (MenuEntry & { line: number })[];
   vim: { messageBox: boolean; fileEditor: boolean };
+  /** Whose command a slash name runs, for the names the person changed (COMMANDS.md). */
+  commands?: { name: string; owner: string; line: number }[];
 };
 export type SettingsValue = { notifications: Partial<NotificationPreferences>; appearance?: AppearanceFile };
 export type LayoutValue = { name: string; description: string; layout: TemplateNode };
@@ -71,19 +74,24 @@ export function keymapFromFile(keys: KeysValue, mac = isMac): Keymap {
   }
   return withFixedKeys(map, mac);
 }
-export const menuFromFile = (keys: KeysValue): MenuEntry[] => keys.menu.map(({ key, label, snippet, mode }) => ({ key, label, snippet, mode: mode === 'insert' ? 'insert' : 'send' }));
+export const menuFromFile = (keys: KeysValue): MenuEntry[] => keys.menu.map(({ key, label, snippet, mode, command }) => ({ key, label, snippet: snippet || '', mode: mode === 'insert' ? 'insert' : 'send', ...(command ? { command } : {}) }));
+/** The file's owner of a name is who the person reads (`agent`); the app's group is the menu's (`provider`). */
+const OWNER_GROUP: Record<string, SlashGroup> = { lazybox: 'lazybox', agent: 'provider', snippet: 'snippet' };
+const GROUP_OWNER: Record<SlashGroup, string> = { lazybox: 'lazybox', provider: 'agent', snippet: 'snippet' };
+export const namesFromFile = (keys: KeysValue): NameChoices => Object.fromEntries((keys.commands || []).flatMap(({ name, owner }) => OWNER_GROUP[owner] ? [[name, OWNER_GROUP[owner]]] : []));
 export const vimFromFile = (keys: KeysValue): VimPreferences => ({ composer: !!keys.vim?.messageBox, editor: !!keys.vim?.fileEditor });
 
 /** What keys.yaml means for the app, or why it cannot apply (a keymap the app refuses). */
-export function keysFromFile(keys: KeysValue, mac = isMac): { map: Keymap; menu: MenuEntry[]; vim: VimPreferences; problem: string } {
+export function keysFromFile(keys: KeysValue, mac = isMac): { map: Keymap; menu: MenuEntry[]; vim: VimPreferences; names: NameChoices; problem: string } {
   const map = keymapFromFile(keys, mac);
-  return { map, menu: menuFromFile(keys), vim: vimFromFile(keys), problem: validateKeymap(map) };
+  return { map, menu: menuFromFile(keys), vim: vimFromFile(keys), names: namesFromFile(keys), problem: validateKeymap(map) };
 }
 
 const sameKeys = (a: string, b: string) => bindings(a).map(canonicalBinding).join(' or ') === bindings(b).map(canonicalBinding).join(' or ');
 /** A binding as the file keeps it: ⌘ written Mod+ on a Mac, so the file reads the same on Linux. */
 function portable(binding: string, mac: boolean): string { return mac ? binding.replace(/(^|\s|\+)Meta\+/g, '$1Mod+') : binding; }
-const sameMenu = (a: MenuEntry[], b: MenuEntry[]) => JSON.stringify(a.map(e => [e.key, e.label, e.snippet, e.mode])) === JSON.stringify(b.map(e => [e.key, e.label, e.snippet, e.mode]));
+const sameMenu = (a: MenuEntry[], b: MenuEntry[]) => JSON.stringify(a.map(e => [e.key, e.label, e.snippet, e.mode, e.command || ''])) === JSON.stringify(b.map(e => [e.key, e.label, e.snippet, e.mode, e.command || '']));
+const sortedNames = (names: NameChoices) => Object.keys(names).sort().map(name => [name, GROUP_OWNER[names[name]]] as const);
 
 /**
  * The edits that make keys.yaml say this keymap, ]] menu and Vim choice: an
@@ -91,7 +99,7 @@ const sameMenu = (a: MenuEntry[], b: MenuEntry[]) => JSON.stringify(a.map(e => [
  * any other gets its keys. `preset` changes the file's preset (Settings'
  * "Start from a preset").
  */
-export function keysEdits(next: { map: Keymap; menu: MenuEntry[]; vim: VimPreferences; preset?: string }, file: KeysValue | undefined, mac = isMac): ConfigEdit[] {
+export function keysEdits(next: { map: Keymap; menu: MenuEntry[]; vim: VimPreferences; preset?: string; names?: NameChoices }, file: KeysValue | undefined, mac = isMac): ConfigEdit[] {
   const edits: ConfigEdit[] = [];
   const edit = (path: string[], value?: unknown) => edits.push({ path, json: value === undefined ? '' : JSON.stringify(value) });
   const preset = next.preset || file?.preset || 'vim';
@@ -109,7 +117,13 @@ export function keysEdits(next: { map: Keymap; menu: MenuEntry[]; vim: VimPrefer
     const values = bindings(want).map(value => portable(value, mac));
     edit(path, values.length === 1 ? values[0] : values);
   }
-  if (!sameMenu(next.menu, file ? menuFromFile(file) : [])) edit(['leader-menu'], next.menu.length ? next.menu.map(({ key, label, snippet, mode }) => ({ key, label, snippet, mode })) : undefined);
+  // An entry holds a snippet or a command, never an empty one of the other.
+  if (!sameMenu(next.menu, file ? menuFromFile(file) : [])) edit(['leader-menu'], next.menu.length ? next.menu.map(({ key, label, snippet, mode, command }) => command ? { key, label, command, mode } : { key, label, snippet, mode }) : undefined);
+  // The names the person gave away, by name; a caller that knows none leaves the section alone.
+  if (next.names) {
+    const want = sortedNames(next.names), had = sortedNames(file ? namesFromFile(file) : {});
+    if (JSON.stringify(want) !== JSON.stringify(had)) edit(['commands'], want.length ? Object.fromEntries(want) : undefined);
+  }
   const vim = file ? vimFromFile(file) : { composer: false, editor: false };
   if (next.vim.composer !== vim.composer) edit(['vim', 'message-box'], next.vim.composer);
   if (next.vim.editor !== vim.editor) edit(['vim', 'file-editor'], next.vim.editor);
@@ -117,9 +131,9 @@ export function keysEdits(next: { map: Keymap; menu: MenuEntry[]; vim: VimPrefer
 }
 
 /** Whether the app's keys are all their defaults (nothing worth a file). */
-export function defaultKeys(state: { map: Keymap; menu: MenuEntry[]; vim: VimPreferences }, mac = isMac): boolean {
+export function defaultKeys(state: { map: Keymap; menu: MenuEntry[]; vim: VimPreferences; names?: NameChoices }, mac = isMac): boolean {
   const base = keyboardPreset('vim', mac);
-  return actionDefinitions.every(d => sameKeys(state.map[d.id] ?? '', base[d.id])) && !state.menu.length && !state.vim.composer && !state.vim.editor;
+  return actionDefinitions.every(d => sameKeys(state.map[d.id] ?? '', base[d.id])) && !state.menu.length && !state.vim.composer && !state.vim.editor && !Object.keys(state.names || {}).length;
 }
 
 // ---- settings.yaml --------------------------------------------------------

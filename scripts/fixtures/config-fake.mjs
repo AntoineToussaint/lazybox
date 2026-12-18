@@ -82,7 +82,7 @@ export function createConfigFake({ mutations }) {
   const wire = () => ({ directory: DIR, revision: String(revision), files: [...docs.values()].sort((a, b) => (a.kind === 'layout') - (b.kind === 'layout') || a.name.localeCompare(b.name)).map(d => ({
     name: d.name, kind: d.kind, path: d.path, exists: d.exists, error: d.error, stale: d.stale, issues: d.issues, json: d.value === undefined ? '' : JSON.stringify(d.value), revision: String(d.revision), loadedAtUnixMillis: d.loadedAt, schemaPath: d.schemaPath,
   })) });
-  const keysValue = d => d.value || { preset: 'vim', bindings: [], menu: [], vim: { messageBox: false, fileEditor: false } };
+  const keysValue = d => d.value || { preset: 'vim', bindings: [], menu: [], vim: { messageBox: false, fileEditor: false }, commands: [] };
   const fake = {
     docs, dir: DIR,
     /** What the Runner would load after a save in an editor: `change` replaces fields of the file (value, issues, error, stale, exists). */
@@ -122,6 +122,7 @@ export function createConfigFake({ mutations }) {
             keys.bindings = keys.bindings.filter(b => b.action !== path[2]);
             if (value !== undefined) keys.bindings.push({ action: path[2], keys: Array.isArray(value) ? value : [value].filter(Boolean), section: path[1], line: 20 + keys.bindings.length });
           } else if (path[0] === 'leader-menu') keys.menu = (value || []).map((e, i) => ({ mode: 'send', ...e, line: 40 + i }));
+          else if (path[0] === 'commands') keys.commands = Object.entries(value || {}).map(([name, owner], i) => ({ name, owner, line: 60 + i }));
           else if (path[0] === 'vim') keys.vim = { ...keys.vim, [path[1] === 'message-box' ? 'messageBox' : 'fileEditor']: !!value };
         } else if (kind === 'settings') {
           const settings = doc.value = { notifications: {}, appearance: {}, ...doc.value };

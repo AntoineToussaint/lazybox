@@ -731,7 +731,13 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // so an older client never clears them.
   SkillSources skill_sources = 21;
 }
-message SkillSources { repeated SkillSource sources = 1; }
+message SkillSources {
+  repeated SkillSource sources = 1;
+  // Read only: the skills of the person's own configuration, for either
+  // provider (~/.claude/skills, ~/.codex/skills), each name once. Settings
+  // says which slash names they share with a command (COMMANDS.md).
+  repeated SourceSkill personal = 2;
+}
 message SkillSource {
   // The directory's full path on the Runner's computer; a save may give it
   // from the person's home directory, as ~/….

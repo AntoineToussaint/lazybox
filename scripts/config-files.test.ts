@@ -130,3 +130,22 @@ test('keys.yaml keeps a chosen key that a later default would take', () => {
   // Any other default keeps its key: the conflict is said.
   assert.match(keysFromFile(file([{ action: 'layout.float', keys: ['Mod+k'], section: 'global', line: 3 }]), true).problem, /conflicts/);
 });
+
+test('keys.yaml holds whose command a slash name runs, and the keys bound to slash commands', () => {
+  const keys = file([], { commands: [{ name: 'diff', owner: 'agent', line: 3 }, { name: 'new', owner: 'snippet', line: 4 }, { name: 'x', owner: 'nobody', line: 5 }],
+    menu: [{ key: 'd', label: '/diff', snippet: '', command: 'diff', mode: 'send', line: 7 }, { key: 'f', label: 'Fix', snippet: 'fix', mode: 'insert', line: 8 }] });
+  const read = keysFromFile(keys, true);
+  assert.deepEqual(read.names, { diff: 'provider', new: 'snippet' }, 'the file says agent; an owner it does not know is left out');
+  assert.deepEqual(read.menu, [{ key: 'd', label: '/diff', snippet: '', command: 'diff', mode: 'send' }, { key: 'f', label: 'Fix', snippet: 'fix', mode: 'insert' }]);
+  const state = { map: read.map, menu: read.menu, vim: read.vim };
+  assert.deepEqual(keysEdits({ ...state, names: read.names }, keys, true), [], 'nothing to write when the file already says it');
+  assert.deepEqual(keysEdits(state, keys, true), [], 'a caller that knows no names leaves the section alone');
+  // A choice made in Settings is written by name, in a stable order; the last one given back removes the section.
+  assert.deepEqual(keysEdits({ ...state, names: { rename: 'snippet', diff: 'lazybox' } }, keys, true), [{ path: ['commands'], json: '{"diff":"lazybox","rename":"snippet"}' }]);
+  assert.deepEqual(keysEdits({ ...state, names: {} }, keys, true), [{ path: ['commands'], json: '' }]);
+  assert.deepEqual(keysEdits({ ...state, names: {} }, file([]), true).filter(e => e.path[0] === 'commands'), []);
+  // A command entry is written with its command and no empty snippet.
+  const menu = [{ key: 'c', label: '/cr', snippet: '', command: 'agent:cr', mode: 'insert' as const }, { key: 'f', label: 'Fix', snippet: 'fix', mode: 'send' as const }];
+  assert.deepEqual(keysEdits({ ...state, menu }, keys, true), [{ path: ['leader-menu'], json: '[{"key":"c","label":"/cr","command":"agent:cr","mode":"insert"},{"key":"f","label":"Fix","snippet":"fix","mode":"send"}]' }]);
+  assert.equal(defaultKeys({ map: keyboardPreset('vim', true), menu: [], vim: { composer: false, editor: false }, names: { diff: 'provider' } }, true), false, 'a name given away is worth a file');
+});

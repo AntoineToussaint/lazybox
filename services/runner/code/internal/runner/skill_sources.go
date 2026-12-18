@@ -47,6 +47,28 @@ func (b *Bench) SkillSources() []SkillSourceView {
 	return out
 }
 
+// PersonalSkills are the skills of the person's own configuration, for either
+// provider, each name once (Claude Code's first). A directory that cannot be
+// read has none.
+func (b *Bench) PersonalSkills() []accounts.SourceSkill {
+	personal := accounts.PersonalDirs(b.Config.MCPEnvironment)
+	var out []accounts.SourceSkill
+	seen := map[string]bool{}
+	for _, own := range []string{personal.Claude, personal.Codex} {
+		if own == "" {
+			continue
+		}
+		skills, _ := accounts.SkillsIn(filepath.Join(own, "skills"))
+		for _, skill := range skills {
+			if !seen[skill.Name] {
+				seen[skill.Name] = true
+				out = append(out, skill)
+			}
+		}
+	}
+	return out
+}
+
 // ResolveSkillSources is what a save of sources stores: each path made
 // absolute (~/ is the person's home directory), a source added by this save
 // refused unless it is a directory with skills, and each choice kept only

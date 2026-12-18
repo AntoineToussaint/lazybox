@@ -110,7 +110,7 @@ revision you had open.
 
 New CLI records created with an explicit kind default to its validated JSON schema. To import an existing document, specify `--format markdown` or `--format html`. Updates preserve the original format.
 
-The task list shows how many items are complete. On the current version, use the remaining-tasks action to prepare a chat draft or copy a brief referencing that revision. You can review the draft before sending.
+The progress ring shows the share of tasks checked in the displayed revision. **Remaining only** hides completed items without changing their numbering or the saved list. Open tasks starting with `You:` are highlighted. When every box is checked, the full list returns. For live pull request verification, check the conversation status. On the current version, use the remaining-tasks action to prepare a chat draft or copy a brief referencing that revision. You can review the draft before sending.
 
 Publish a JSON file with `lazybox artifact put tasks.json --title "Release tasks" --kind todo-list`.
 Each entry has a unique stable ID, text, and a status of `todo` or `done`. Array order is display order.
@@ -157,7 +157,7 @@ The reader opens a structured report with numbered findings. Select a count to j
 
 ### Handing a revision to another person or agent
 
-Use **History** to choose the revision. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
+Use **History** to choose the revision. **Copy reference** beside the version picker copies a command for the displayed revision, even after a newer one is published. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
 
 The local `artifact-handoff.v1` format supports Markdown, structured JSON and HTML. A future Hub receiver can use the following fields.
 

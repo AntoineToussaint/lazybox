@@ -13189,8 +13189,11 @@ func (x *RemoveCollectionRepositoryRequest) GetMemberName() string {
 }
 
 type CollectionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CollectionId  string                 `protobuf:"bytes,1,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	CollectionId string                 `protobuf:"bytes,1,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
+	// ArchiveCollection only. Explicit consent to end these sessions and their
+	// commands before archiving. An empty list never stops anything.
+	EndSessionIds []string `protobuf:"bytes,2,rep,name=end_session_ids,json=endSessionIds,proto3" json:"end_session_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13232,11 +13235,20 @@ func (x *CollectionRequest) GetCollectionId() string {
 	return ""
 }
 
+func (x *CollectionRequest) GetEndSessionIds() []string {
+	if x != nil {
+		return x.EndSessionIds
+	}
+	return nil
+}
+
 type CollectionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Collection    *Collection            `protobuf:"bytes,1,opt,name=collection,proto3" json:"collection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Collection *Collection            `protobuf:"bytes,1,opt,name=collection,proto3" json:"collection,omitempty"`
+	// GetCollection only. Active owners that would block archiving.
+	ArchiveSessionIds []string `protobuf:"bytes,2,rep,name=archive_session_ids,json=archiveSessionIds,proto3" json:"archive_session_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CollectionResponse) Reset() {
@@ -13272,6 +13284,13 @@ func (*CollectionResponse) Descriptor() ([]byte, []int) {
 func (x *CollectionResponse) GetCollection() *Collection {
 	if x != nil {
 		return x.Collection
+	}
+	return nil
+}
+
+func (x *CollectionResponse) GetArchiveSessionIds() []string {
+	if x != nil {
+		return x.ArchiveSessionIds
 	}
 	return nil
 }
@@ -45781,13 +45800,15 @@ const file_api_proto_rawDesc = "" +
 	"!RemoveCollectionRepositoryRequest\x12#\n" +
 	"\rcollection_id\x18\x01 \x01(\tR\fcollectionId\x12\x1f\n" +
 	"\vmember_name\x18\x02 \x01(\tR\n" +
-	"memberName\"8\n" +
+	"memberName\"`\n" +
 	"\x11CollectionRequest\x12#\n" +
-	"\rcollection_id\x18\x01 \x01(\tR\fcollectionId\"R\n" +
+	"\rcollection_id\x18\x01 \x01(\tR\fcollectionId\x12&\n" +
+	"\x0fend_session_ids\x18\x02 \x03(\tR\rendSessionIds\"\x82\x01\n" +
 	"\x12CollectionResponse\x12<\n" +
 	"\n" +
 	"collection\x18\x01 \x01(\v2\x1c.lazybox.bench.v1.CollectionR\n" +
-	"collection\"i\n" +
+	"collection\x12.\n" +
+	"\x13archive_session_ids\x18\x02 \x03(\tR\x11archiveSessionIds\"i\n" +
 	"\x16ListCollectionsRequest\x12O\n" +
 	"$include_retained_artifact_workspaces\x18\x01 \x01(\bR!includeRetainedArtifactWorkspaces\"Y\n" +
 	"\x17ListCollectionsResponse\x12>\n" +

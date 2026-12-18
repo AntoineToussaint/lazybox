@@ -30,7 +30,7 @@ const itemsWaitUsage = `Usage:
     <pull request>: 310, #310, owner/name#310 or its URL; the default is the
     workspace's only open pull request. --head defaults to this checkout's
     HEAD when it is on the pull request's branch, else the head Lazybox last read.
-    A head observed and then superseded ends the wait with exit 1.`
+    A superseded head or a merge without a matching head ends the wait with exit 1.`
 
 // waitOutcome is what a wait ended on, for --json and the message.
 type waitOutcome struct {
@@ -108,7 +108,7 @@ func (c *cli) itemsWait(args []string) error {
 		}
 		// A merge on a replacement head must not authorize a follow-up for
 		// the observed target, even on the first read of that merge.
-		if pr != nil && (progress.superseded(pr.HeadSha, target) || (progress.replacement != "" && item.GetState().GetCategory() == "merged")) {
+		if pr != nil && progress.superseded(pr.HeadSha, target) {
 			return true, c.waitResult(waitOutcome{PullRequest: name, URL: printable(item.GetUrl()), Head: target, CurrentHead: progress.replacement, State: "superseded"})
 		}
 		if line := waitingLine(name, target, pr, links.TrackingError); line != said && pr != nil {
@@ -256,6 +256,15 @@ func settled(item *pb.Item, target string) (waitOutcome, bool) {
 	}
 	switch out.State {
 	case "merged":
+		// A wait can begin after the PR merged, before any prior observation.
+		if !sameCommit(pr.HeadSha, target) {
+			out.State, out.CurrentHead = "superseded", pr.HeadSha
+			if pr.HeadSha == "" {
+				out.State = "unconfirmed"
+			}
+			out.Checks, out.Total, out.Failing = "", 0, nil
+			return out, true
+		}
 		out.Reached = true
 		return out, true
 	case "closed":
@@ -279,6 +288,8 @@ func (c *cli) waitResult(o waitOutcome) error {
 	switch {
 	case o.State == "superseded":
 		message += "superseded by " + short(o.CurrentHead) + ". This wait has ended."
+	case o.State == "unconfirmed":
+		message += "pull request merged but its head could not be verified"
 	case o.State == "merged":
 		message += "merged"
 	case o.State == "closed":

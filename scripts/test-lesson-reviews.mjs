@@ -2,7 +2,7 @@
 // against the fake Runner, in WebKit (TEST_CHROMIUM=1 for Chromium): while the
 // extension is off, the Archive workspace, Delete workspace and Archive
 // conversation dialogs and the menus are as before; once it is on, each
-// dialog offers "Start a Compound Engineering Session first", which opens the review
+// dialog offers an unchecked Compound Engineering option, which opens the review
 // conversation and leaves the work as it is; the review's bar reopens the
 // close's dialog, without offering the review again; "Compound Engineering Session" in
 // the workspace and conversation menus starts a review at any time; and a
@@ -32,7 +32,14 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const workspaces = page.locator('.panel-collections');
   const menu = page.locator('.context-menu[data-depth="0"]');
-  const offer = dialog => dialog.getByRole('button', {name: 'Start a Compound Engineering Session first', exact: true});
+  const offer = dialog => dialog.getByRole('checkbox', {name: /Compound Engineering/});
+  const chooseReview = async dialog => {
+    await expect(offer(dialog)).not.toBeChecked();
+    const before = started().length;
+    await offer(dialog).check();
+    assert.equal(started().length, before);
+    await dialog.getByRole('button', {name: 'Start review', exact:true}).click();
+  };
   const archiveWorkspace = page.getByRole('dialog', {name: 'Archive workspace?', exact: true});
   const deleteWorkspace = page.getByRole('dialog', {name: 'Delete workspace', exact: true});
   const archiveConversation = page.getByRole('dialog', {name: 'Archive conversation', exact: true});
@@ -75,10 +82,13 @@ try {
   await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from'}).first()).toBeVisible();
   await workspaceAction('Beta release', 'Delete workspace…');
   await expect(offer(deleteWorkspace)).toBeVisible();
-  await expect(deleteWorkspace).toContainText('Nothing is deleted now: when you are done, the bar above that conversation finishes it.');
+  await deleteWorkspace.getByRole('button', {name:'Check all'}).click();
+  await expect(offer(deleteWorkspace)).not.toBeChecked();
+  await deleteWorkspace.getByLabel(/Stop .* active session/).uncheck();
+  await expect(deleteWorkspace.getByRole('button', {name:'Delete workspace', exact:true})).toBeDisabled();
   await mkdir('.cache', {recursive: true});
   await reviewShot(page, {path: '.cache/lesson-review-offer.png'});
-  await offer(deleteWorkspace).click();
+  await chooseReview(deleteWorkspace);
   await expect(deleteWorkspace).toHaveCount(0);
   assert.deepEqual(started().at(-1), {collectionId: 'beta', sessionId: '', close: 'delete_workspace'});
   const bar = page.getByRole('region', {name: 'Finish closing the reviewed work'}).filter({visible: true});
@@ -96,7 +106,7 @@ try {
   // ---- Archive conversation: the review of that conversation, and its bar archives it.
   await parserMenu();
   await menu.getByRole('menuitem', {name: /^Archive…/}).click();
-  await offer(archiveConversation).click();
+  await chooseReview(archiveConversation);
   await expect(archiveConversation).toHaveCount(0);
   assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: 'parser-session', close: 'archive_conversation'});
   assert.equal(f.pins.some(p => p.method === 'ArchiveConversation'), false, 'the conversation waits for the review');
@@ -110,12 +120,12 @@ try {
 
   // ---- Archive workspace offers it too; its bar reopens the archive, which ends the review first.
   await workspaceAction('Alpha feature', 'Archive workspace…');
-  await offer(archiveWorkspace).click();
+  await chooseReview(archiveWorkspace);
   await expect(archiveWorkspace).toHaveCount(0);
   assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: '', close: 'archive_workspace'});
   assert.equal(f.collections.find(c => c.id === 'alpha').state, 'ready', 'the workspace waits for the review');
   await bar.getByRole('button', {name: 'Archive workspace…', exact: true}).click();
-  await expect(archiveWorkspace).toContainText('This Compound Engineering Session ends first');
+  await expect(archiveWorkspace).toContainText('including this review');
   await expect(offer(archiveWorkspace)).toHaveCount(0);
   await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 

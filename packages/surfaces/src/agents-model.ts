@@ -130,3 +130,10 @@ export function catchUpRows<T extends Attention>(rows: readonly T[]): T[] {
   }
   return [...waiting.sort((a, b) => a.at - b.at), ...failures, ...impact, ...reviews];
 }
+
+// Use local midnight, including on days with a clock change. Never age out
+// unresolved decisions or unread failures from the catch-up queue.
+export function dailyBrief<T extends Attention>(queue: readonly T[], now: number): T[] {
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  return queue.filter(row => row.state === 'needs-input' || row.state === 'failed' || row.at >= midnight);
+}

@@ -31,8 +31,12 @@ const doc = seedDesignDoc(fixture, { sessionId: session.id });
 const shellDoc = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Shell instructions',
   content: ['```sh', 'printf workspace', '```', '', 'For browser sign-in, run this in your home folder:', '',
     '`example-tool login --profile dev`', '', 'Use `/mcp` in the agent.', '', '```sh', 'printf first', 'printf second', '```', '', '```json', '{}', '```'].join('\n') });
-const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Tasks', kind: 'todo-list',
-  content: JSON.stringify({ schema: 'todo-list.v1', items: [{ id: 'verify', text: 'Verify phone', status: 'todo' }] }) });
+const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Definition of done', kind: 'todo-list',
+  content: JSON.stringify({ schema: 'todo-list.v1', items: [
+    { id: 'build', text: 'Build the desktop and mobile clients', status: 'done' },
+    { id: 'test', text: 'Pass all integration checks', status: 'done' },
+    { id: 'verify', text: 'You: Verify phone', status: 'todo' },
+  ] }) });
 const road = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Release map', kind: 'plan', format: 'json',
   content: JSON.stringify({ schema: 'roadmap.v1', milestones: [
     { id: 'alpha', title: 'Prototype', phase: 'Build', owner: 'Ada', status: 'accepted', deliverable: 'Prototype', dependsOn: [], definitionOfDone: ['Build passes'], evidence: ['Build 42'], openDecisions: [] },
@@ -243,8 +247,12 @@ try {
   await page.getByRole('button', { name: 'Edit source' }).click();
   await specSource.fill(JSON.stringify({ ...editedSpec, problem: 'My unsaved revision' }));
   fixture.artifacts.agentPut({ collectionId: 'alpha', artifactId: structuredSpec.id, content: JSON.stringify({ ...editedSpec, problem: 'A concurrent revision' }) });
-  await page.getByRole('button', { name: 'Save version' }).click();
+  // The update may already have disabled Save. A native click then does
+  // nothing, just as it would for a person. Both orders must keep the draft.
+  const saveDraft = page.getByRole('button', { name: 'Save version' });
+  await saveDraft.evaluate(button => button.click());
   await expect(page.getByRole('button', { name: 'View v3' })).toBeVisible();
+  await expect(saveDraft).toBeDisabled();
   await expect(specSource).toHaveValue(/My unsaved revision/);
   await page.reload();
   await page.getByRole('tab', { name: 'Source' }).click();
@@ -255,8 +263,20 @@ try {
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(page.getByRole('button', { name: 'Edit source' })).toHaveCount(0);
   await page.goto(standalone.replace(doc.id, todo.id));
-  const checkbox = page.getByRole('checkbox', { name: 'Verify phone' });
-  await expect(page.getByText('0 of 1 complete', { exact: true })).toBeVisible();
+  const checkbox = page.getByRole('checkbox', { name: 'You: Verify phone' });
+  await expect(page.getByText('2 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 task left', {exact:true})).toBeVisible();
+  const remaining = page.getByRole('button', {name:'Remaining only', exact:true});
+  await expect(page.locator('.artifact-checklist .task-text').first()).toHaveCSS('font-size', '15px');
+  await reviewShot(page,{path:'.cache/checklist-reader.png'});
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await expect(checkbox).toBeVisible();
+  await page.setViewportSize({ width:390, height:844 });
+  await expect.poll(() => page.locator('.artifact-task-progress').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.setViewportSize({ width:1440, height:900 });
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('button', { name: 'Draft remaining tasks in chat' }).click();
   const taskChat = page.getByRole('complementary', { name: 'Agent companion' });
   await taskChat.getByRole('combobox', { name: 'Conversation' }).selectOption(session.id);
@@ -268,7 +288,9 @@ try {
   await checkbox.click();
   await expect(page.getByLabel('Version', { exact: true })).toHaveValue('2');
   await expect(checkbox).toBeChecked();
-  await expect(page.getByText('1 of 1 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('3 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('All tasks checked', {exact:true})).toBeVisible();
+  await expect(remaining).toHaveCount(0);
   await expect(page.getByRole('button', { name: /remaining tasks/i })).toHaveCount(0);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(checkbox).toBeDisabled();
@@ -612,6 +634,12 @@ try {
   // An older version from the picker, with a way back.
   await article.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(article.locator('.artifact-old-version')).toContainText('You are viewing v1 of 2.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async text => { window.copiedPin = text; }}}));
+  const copyRevision = async version => {
+    await article.getByRole('button', {name: `Copy v${version} reference`}).click();
+    await expect.poll(() => page.evaluate(() => window.copiedPin)).toContain(`lazybox artifact get ${doc.id} --version ${version}`);
+  };
+  await copyRevision(1);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(2);
   await article.getByLabel('Export', { exact: true }).click();
   const [documentDownload] = await Promise.all([
@@ -644,6 +672,7 @@ try {
   await expect.poll(() => exported.locator('.mermaid-block img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await exported.close();
   await article.getByRole('button', { name: 'Back to latest' }).click();
+  await copyRevision(2);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(3);
 
   // Changes, rendered side by side: replaced blocks paired, changed rows marked.

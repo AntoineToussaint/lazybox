@@ -669,7 +669,12 @@ waits for the old launcher to release its lock or exit. Shutdown wakes the
 supervisor so cleanup can enforce the 20-second Runner deadline even if the
 child never exits. After 60 seconds the updater warns every ten seconds with
 the old launcher’s PID. Keep the update open so it can restart Dev when the
-launcher exits. The temporary window stays open through the Runner restart
+launcher exits. If an older launcher stalls, use the warning’s `lsof` command
+to identify the process holding Dev’s Runner lock. In Activity Monitor, force
+quit only the confirmed Dev Runner. If nothing holds the lock, verify the
+reported PID still belongs to the stuck Dev launcher before ending it.
+Agents keep running in their session hosts.
+The temporary window stays open through the Runner restart
 and replacement desktop startup. Runner
 requests can briefly be unavailable while ownership of the existing state changes.
 After validation, the action launches the same compiled artifacts with
@@ -723,6 +728,8 @@ requests. It does not measure total WebKit memory.
 On macOS, if WebKit terminates the renderer, Lazybox discards outstanding
 HTTP requests and unread streams owned by that view and reloads the affected
 window. If the app has not bootstrapped within ten seconds it retries once.
-Repeated terminations within a minute stop automatic recovery. Use **Surfaces →
+Repeated terminations within a minute stop automatic recovery for that
+window. Closing it clears the limit, even if the next window reuses the same
+label. Use **Surfaces →
 Reconnect This Window** for a manual retry. Neither path restarts the Runner
 or resends an agent message.

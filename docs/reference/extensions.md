@@ -129,8 +129,10 @@ typed report (below), and **Settings → Learning** gathers every proposal.
 
 **With the person, when closing work.** While it is on, the **Archive
 workspace**, **Delete workspace** and **Archive conversation** dialogs offer
-**Start a Compound Engineering Session first**. Choosing it archives and
-deletes nothing: it opens a review conversation, **Lessons from <workspace or
+**Review lessons first (Compound Engineering)**. This checkbox starts off
+every time. **Check all** leaves it off. Selecting it changes the main action
+to **Start review**. Starting a review leaves the original work open and
+opens a review conversation, **Lessons from <workspace or
 conversation>**, and the work stays as it is until the person finishes the
 close from that conversation. The review is a normal agent conversation in the
 same workspace, so it can read the repositories. It runs on the reviewed work's

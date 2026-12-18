@@ -253,6 +253,12 @@ try{
  await progress.locator('summary strong').click();
  await expect(progress.locator('.completion-track span')).toHaveCount(4);
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
+ const remainingOnly=progress.getByRole('button',{name:'Remaining only'});
+ await remainingOnly.click();
+ await expect(progress.locator('li')).toHaveCount(3);
+ await expect(progress.locator('li').first()).toContainText('Ready to merge');
+ await remainingOnly.click();
+ await expect(progress.locator('li')).toHaveCount(4);
  assert.ok(await progress.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
  await reviewShot(page,{path:'.cache/completion-needs-you.png'});
  links[1].item.state.category='merged';

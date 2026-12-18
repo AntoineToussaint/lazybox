@@ -24,6 +24,10 @@ impl Attempts {
         self.0.get(label) == Some(&(started, true))
     }
 
+    fn forget(&mut self, label: &str) {
+        self.0.remove(label);
+    }
+
     fn ready(&mut self, label: &str) {
         if let Some((_, pending)) = self.0.get_mut(label) {
             *pending = false;
@@ -41,6 +45,10 @@ fn attempts() -> std::sync::MutexGuard<'static, Attempts> {
 
 pub fn bootstrapped(label: &str) {
     attempts().ready(label);
+}
+
+pub fn forget(label: &str) {
+    attempts().forget(label);
 }
 
 pub fn terminated(view: &Webview) {
@@ -90,6 +98,15 @@ mod tests {
         assert!(attempts.pending("main", now));
         assert!(!attempts.pending("chat-1", now));
         assert!(!attempts.start("chat-1", now + Duration::from_secs(5)));
+        // Closing and reopening a chat reuses its label, not its retry budget.
+        attempts.forget("chat-1");
+        let reopened = now + Duration::from_secs(6);
+        assert!(attempts.start("chat-1", reopened));
+        assert!(!attempts.pending("chat-1", now));
+        assert!(attempts.pending("chat-1", reopened));
+        attempts.forget("chat-1");
+        assert!(!attempts.pending("chat-1", reopened));
+        assert!(attempts.pending("main", now));
         assert!(attempts.start("main", now + Duration::from_secs(61)));
         assert!(!attempts.pending("main", now));
     }

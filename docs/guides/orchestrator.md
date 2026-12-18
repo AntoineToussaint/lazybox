@@ -116,7 +116,8 @@ and verified results as versioned notes in **Artifacts**.
   names the next action. Cite the other note’s ID@version when relying on it.
   Notes are visible to the person and readable by agents with artifact access.
 - Notes do not start a turn. Agents check them before dependent work and at
-  handoff. If the other conversation has stopped, prompt it to check the note
+  handoff. If the note changed, recheck affected work. Missing evidence leaves
+  the dependency unverified while independent work continues. If the other conversation has stopped, prompt it to check the note
   when you want it to continue. A note cannot approve an action.
 
 Direct `lazybox send` between agents is disabled. `lazybox ask` is for an

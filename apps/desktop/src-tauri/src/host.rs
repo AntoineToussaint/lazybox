@@ -1401,7 +1401,7 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
     crate::title_bar::window_event(window, event);
     if matches!(event, WindowEvent::Destroyed) {
         #[cfg(target_os = "macos")]
-        crate::recovery::bootstrapped(window.label());
+        crate::recovery::forget(window.label());
         if let Some(requests) = window.try_state::<crate::runner_http::Requests>() {
             requests.discard(window.label());
         }

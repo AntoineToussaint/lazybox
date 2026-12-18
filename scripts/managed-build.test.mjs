@@ -538,5 +538,7 @@ test('an older unresponsive launcher warns after 60 s and still hands off its re
   });
   assert.deepEqual(previous, control);
   assert.match(warnings[0], new RegExp('launcher pid ' + process.pid + '.*60 s.*restart Dev'));
+  assert.ok(warnings[0].includes(join(f.root, 'state', 'runner.lock')));
+  assert.match(warnings[0], /Force Quit.*Runner.*Agents keep running in session hosts/);
   assert.match(warnings[1], /70 s/);
 });

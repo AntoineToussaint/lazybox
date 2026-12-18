@@ -1,6 +1,6 @@
 import { factoryProgress, handoffDraft } from './factory-model';
 import { missionOperation } from './mission-operation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
 import type { Collection, MissionBoardEntry, PlannedMission, PlannedActionRequest } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -507,7 +507,20 @@ function PlannedDetail({
       );
     });
   const pin = m.proposedPlan || m.approvedPlan;
-  const { approved, proposed, rows: tasks, count, status } = factoryProgress(m);
+  const { approved, proposed, rows: tasks, count, status, blocker } = factoryProgress(m);
+  const blockerHeading = useRef<HTMLHeadingElement>(null);
+  const jumpToBlocker = () => {
+    const heading = blockerHeading.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  };
+  const pendingJump = useRef(false);
+  useEffect(() => {
+    if (tab === 'Tasks' && pendingJump.current) {
+      pendingJump.current = false;
+      jumpToBlocker();
+    }
+  }, [tab]);
   const plan = m.proposedPlan ? proposed : approved;
   const [draftDigest, setDraftDigest] = useState('');
   const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
@@ -565,6 +578,12 @@ function PlannedDetail({
           {count}/{tasks.length} outputs accepted · approved v{m.approvedPlan?.version}
         </>}
       </div>
+      {!terminal && blocker && <button type="button" className="factory-blocker" onClick={() => {
+        if (tab === 'Tasks') jumpToBlocker();
+        else { pendingJump.current = true; setTab('Tasks'); }
+      }}>
+        {blocker.count} {blocker.count === 1 ? 'task waits' : 'tasks wait'} on {blocker.title} <span aria-hidden="true">→</span>
+      </button>}
       {m.lastTick && (
         <p>
           Supervisor · {m.lastTick.action} · {m.lastTick.outcome} · idle{' '}
@@ -883,7 +902,7 @@ function PlannedDetail({
           const a = t.attempt;
           return (
             <section key={t.id}>
-              <h3>{t.title}</h3>
+              <h3 className="factory-task-title" tabIndex={-1} ref={blocker?.id === t.id ? blockerHeading : undefined}>{t.title}</h3>
               <p>{t.brief}</p>
               <p>
                 {t.members.join(', ')} · {t.state}

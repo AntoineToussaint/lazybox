@@ -36,3 +36,8 @@
 .confirm-dialog footer:has(.confirm-alternative){flex-wrap:wrap;row-gap:10px}
 .confirm-dialog footer .confirm-alternative{order:-1;flex:1 0 100%;border:1px solid var(--line-strong);background:var(--surface-raised, transparent)}
 .confirm-alternative-hint{margin:14px 0 0;font-size:calc(12px * var(--text-scale));color:var(--text-muted)}
+
+.confirm-dialog .confirm-option{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
+.confirm-dialog .confirm-option:has(input:checked){background:var(--accent-bg);border-color:var(--accent)}
+.confirm-dialog .confirm-option input{accent-color:var(--accent)}
+.confirm-dialog .archive-sessions{max-height:22vh;overflow:auto;overflow-wrap:anywhere;margin:4px 0;padding-left:20px}

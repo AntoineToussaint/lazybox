@@ -21,7 +21,7 @@ in the notification. Your current view stays in place until you open it.
 
 ## Are we done?
 
-The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+The coding chat header shows the status and completed step count. When some steps are complete, expand the checklist and select **Remaining only** to focus on open steps. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
 In **Agents**, choose **Unfinished** to find conversations where a turn ended with open checklist steps. Reading a reply clears its unread dot and keeps the open count visible. **3 open · 1 for you** means one of those three is yours. The Runner counts ordinary steps across conversation resumes. Open the chat for tracked pull requests, which require current GitHub evidence. An older Runner omits this filter.
 
@@ -350,7 +350,7 @@ the agent goes on.
 
 ## Spot important changes
 
-In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. **Daily brief** shows today’s unread updates in local time, plus outstanding requests and unread failures from earlier days. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 

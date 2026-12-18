@@ -217,7 +217,7 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 			}
 			starter, worker := "From starter "+id, "From peer "+id
 			for _, side := range []struct{ text, own, other, workspace string }{{brief, worker, starter, a}, {reply.String(), starter, worker, b}} {
-				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get --collection " + side.workspace + " --title \"" + side.other + "\"", "Depends on", "Outcome", "do not wake"} {
+				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get --collection " + side.workspace + " --title \"" + side.other + "\"", "Depends on", "Outcome", "do not wake", "recheck affected work", "unverified"} {
 					if !strings.Contains(side.text, want) {
 						t.Fatalf("missing %q in %s", want, side.text)
 					}

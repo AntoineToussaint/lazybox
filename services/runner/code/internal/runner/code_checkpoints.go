@@ -71,6 +71,7 @@ func (b *Bench) watchTurns(e *Execution) {
 	code := !agent.IsAssistant(e.Purpose) && (b.Checkpoints != nil || b.Reviews != nil)
 	conversation := conversationOf(e)
 	hooks := engine.TurnHooks{
+		CanBatch:     func() bool { return b.Planned == nil || b.Planned.ActorMission(e.ID) == "" },
 		AdmitMessage: func(op agent.Operation) (func(), bool) { return b.admitPlannedTurn(e, op) },
 		After: func(operation string, ended time.Time) {
 			b.returnPeerResult(e, operation)

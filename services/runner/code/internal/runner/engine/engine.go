@@ -163,6 +163,9 @@ type TurnHooks struct {
 	CanStart func() bool
 	// AdmitMessage verifies a durable paid reservation for the exact queued operation.
 	AdmitMessage func(agent.Operation) (release func(), allowed bool)
+	// CanBatch permits sharing one admission across queued messages. Called
+	// under mu, so it must be nonblocking. Paid reservations default to separate.
+	CanBatch func() bool
 	// Before runs before a message is delivered, once its turn is marked
 	// busy. The delivery waits for it, so it must be bounded.
 	Before func(op agent.Operation)
@@ -1094,6 +1097,11 @@ func (e *Engine) dispatch() {
 		return
 	}
 	op, count := nextDelivery(e.queue)
+	// A previous dispatch may have reserved funds for any queued ID. Each
+	// reservation must keep its own turn for settlement, even after a retry.
+	if count > 1 && e.hooks.AdmitMessage != nil && (e.hooks.CanBatch == nil || !e.hooks.CanBatch()) {
+		op, count = e.queue[0], 1
+	}
 	var release func()
 	defer func() {
 		if release != nil {
@@ -1199,6 +1207,20 @@ func (e *Engine) dispatch() {
 		e.persistDurableLocked()
 		e.mu.Unlock()
 		return
+	}
+	if err != nil && len(batch) > 1 {
+		// Only the primary message failed. Preserve the original context
+		// updates for the next prompt, behind the normal reconciliation
+		// guard if the transport cannot confirm delivery.
+		pending := make([]agent.Operation, 0, len(batch)-1+len(e.queue))
+		for _, item := range batch {
+			if item.ID != op.ID {
+				pending = append(pending, item)
+			}
+		}
+		e.queue = append(pending, e.queue...)
+		e.persistDurableLocked()
+		batch = []agent.Operation{op}
 	}
 	// Complete each accepted ID, including updates delivered as context.
 	for _, item := range batch {

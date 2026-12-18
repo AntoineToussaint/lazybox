@@ -323,6 +323,11 @@ try {
   const modelField = conversation.getByRole('combobox', {name:'Model', exact:true});
   await modelField.click();
   await expect(conversation.getByRole('option', {name:'GPT-6.2-Sol', exact:true})).toHaveCount(1);
+  await reviewShot(page, {path:'.cache/model-options.png'});
+  await modelField.press('Escape');
+  await expect(conversation).toBeVisible();
+  await modelField.fill('custom-id');
+  await expect(modelField).toHaveValue('custom-id');
   await modelField.fill('sol');
   await modelField.press('ArrowDown');
   await modelField.press('Enter');

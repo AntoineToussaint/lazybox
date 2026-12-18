@@ -78,3 +78,6 @@
 .factory-guidance { padding: 12px; border-inline-start: 3px solid var(--accent); background: var(--surface); overflow-wrap:anywhere; }
 .factory-guidance button { margin: 4px; white-space:normal; }
 .mission-form label.factory-audit { display:flex; gap:8px; align-items:center; color:var(--text); }
+.factory-criterion { display:grid; gap:5px; margin-block:8px; padding:10px; background:var(--surface-sunken); border-radius:6px; }
+.factory-criterion code { overflow-wrap:anywhere; white-space:pre-wrap; }
+.factory-criterion small { color:var(--text-secondary); }

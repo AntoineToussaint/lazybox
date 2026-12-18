@@ -60,7 +60,35 @@ func wireMembers(members []missionv2.Member) []*pb.PlannedMember {
 }
 func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, CoordinatorWorkspace: st.Workspace, CoordinatorSession: st.Head, Status: st.Status, RequestKey: st.Key, ProposedPlan: wirePin(st.Proposed), ApprovedPlan: wirePin(st.Approved), SpendCapMicrousd: st.SpendCap, Baseline: wireMembers(st.Baseline)}
-	out.Detail = st.RecoveryDetail
+	out.BlockedActions = st.StartBlocks()
+	if st.Held && st.Tick != nil && st.Tick.Action == "escalate" {
+		out.Detail = st.Tick.Text
+	}
+	if st.RecoveryDetail != "" {
+		out.Detail = st.RecoveryDetail
+	}
+	if st.Status == "approved" && !st.Held && st.Approved != nil {
+		if plan, err := st.ActivePlan(); err == nil {
+			for _, task := range plan.Tasks {
+				attempt := st.CurrentAttempt(task.ID)
+				if attempt == nil || attempt.Status != "done" {
+					out.BlockedActions["candidate"] = "Accept the output of " + task.Title + " first"
+				}
+				if attempt != nil && attempt.Status == "reported" {
+					if err := criteriaPassed(st, attempt.ID, attempt.OutputDigest(), task.DoneWhen, true, "sign-off"); err != nil {
+						out.BlockedActions["finish/"+task.ID] = err.Error()
+					}
+				}
+			}
+			if c := st.Candidate; c != nil && c.Status == "ready" {
+				if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, "sign-off"); err != nil {
+					out.BlockedActions["delivery"] = err.Error()
+				} else if st.DeliveryReview && st.CouncilOpen() {
+					out.BlockedActions["delivery"] = "Wait for delivery review"
+				}
+			}
+		}
+	}
 	out.AuditSources = wireMembers(st.AuditSources)
 	out.Deliverable = st.Deliverable
 	if o := st.Origin; o != nil {
@@ -209,7 +237,13 @@ func (s *Service) ListPlannedMissions(context.Context, *pb.ListPlannedMissionsRe
 	out := &pb.ListPlannedMissionsResponse{}
 	if s.Bench.Planned != nil {
 		for _, st := range s.Bench.Planned.List() {
-			out.Missions = append(out.Missions, wirePlannedMission(st))
+			view := wirePlannedMission(st)
+			if !st.Held && st.Status != "accepted" && st.Status != "cancelled" {
+				if reason := s.Bench.MissionAttention(st); reason != "" {
+					view.BlockedActions["attention"] = reason
+				}
+			}
+			out.Missions = append(out.Missions, view)
 		}
 	}
 	return out, nil

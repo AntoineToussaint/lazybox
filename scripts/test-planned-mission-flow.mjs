@@ -69,6 +69,7 @@ try {
   );
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
+  let preparing = false;
   await page.route(
     /RunnerService\/(GetSession|GetFactoryDraft|SaveFactoryDraft|ConfirmFactoryDraft|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
@@ -85,6 +86,15 @@ try {
         headers: { ...req.headers(), authorization: 'Bearer ' + native.token },
       });
       if (!response.ok()) console.error(req.url().split('/').at(-1), response.status(), await response.text());
+      if (req.url().endsWith('/ConfirmFactoryDraft')) preparing = true;
+      if (preparing && req.url().endsWith('/ListPlannedMissions')) {
+        // A poll may first see the project while the coordinator is provisioning.
+        preparing = false;
+        const list = await response.json();
+        list.missions[0].status = 'preparing';
+        await route.fulfill({ response, json: list });
+        return;
+      }
       await route.fulfill({ response });
     },
   );
@@ -160,11 +170,16 @@ try {
   await expect(page.getByRole('button', { name: 'Coordinator', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.missions-body .embedded-chat .composer')).toBeVisible();
   await click('Plan');
+  await page.getByText('Attach a plan manually').click();
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));
   await click('Attach revision');
   await expect(page.getByText('Plan awaiting approval', { exact: true })).toBeVisible();
   await expect(page.getByText('search file exists', { exact: true })).toBeVisible();
+  await expect(page.locator('.factory-criterion:visible')).toContainText('/bin/test');
   await click('Approve revision');
+  await click('Delivery');
+  await expect(page.getByRole('button', { name: 'Prepare delivery candidate' })).toBeDisabled();
+  await expect(page.getByText('Accept the output of Search first')).toBeVisible();
   await click('Tasks');
   await click('Prepare handoff');
   await expect(page.getByLabel('Board message')).toHaveValue(/Create search.txt.*search implemented/s);
@@ -187,6 +202,7 @@ try {
   await expect(page.getByText('Delivery pending', { exact: true })).toBeVisible();
   await click('Delivery');
   await click('Prepare delivery candidate');
+  await expect(page.getByRole('button', { name: 'Accept delivery' })).toBeDisabled();
   await click('Check delivered');
   await expect(page.getByText('passed', { exact: true })).toBeVisible();
   await click('Accept delivery');

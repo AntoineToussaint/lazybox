@@ -1,6 +1,7 @@
 import type { ViewStateStore } from '@lazybox/platform';
 import { conversationDefaults } from './view-state';
-import { factoryProgress, handoffDraft, scopeSuggestions } from './factory-model';
+import { showConversation } from './review-client';
+import { factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -501,6 +502,18 @@ export function PlannedMissions({
   );
 }
 
+function AcceptanceCriterion({ criterion }: { criterion: MissionPlanDocument['doneWhen'][number] }) {
+  const { text, check, signoff } = criterion;
+  return <div className="factory-criterion">
+    <span>{text}</span>
+    {signoff && <small>Sign-off · {signoff}</small>}
+    {check && <>
+      <code>{JSON.stringify(check.argv)}</code>
+      <small>{check.member} · {check.timeout} · Inputs {check.inputs.join(', ')}</small>
+    </>}
+  </div>;
+}
+
 function PlannedDetail({
   mission: m,
   run,
@@ -513,7 +526,7 @@ function PlannedDetail({
   const { api } = useRunner();
   const [recipient, setRecipient] = useState('all'),
     [reply, setReply] = useState(0n);
-  const [tab, setTab] = useState(m.status === 'planning' && !m.proposedPlan && !m.held ? 'Coordinator' : 'Plan');
+  const [tab, setTab] = useState((m.status === 'preparing' || m.status === 'planning') && !m.proposedPlan && !m.approvedPlan && !m.held ? 'Coordinator' : 'Plan');
   const [note, setNote] = useState(''),
     [message, setMessage] = useState('');
   const [report, setReport] = useState(''),
@@ -579,6 +592,10 @@ function PlannedDetail({
     }
   }, [tab]);
   const plan = m.proposedPlan ? proposed : approved;
+  const blocked = m.blockedActions ?? {};
+  const [filter, setFilter] = useState('');
+  const changes = proposed && approved ? planChanges(approved, proposed) : [];
+  const deliveryBlock = blocked.delivery || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
   const [draftDigest, setDraftDigest] = useState('');
   const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
   const outdated = (draftDigest && draftDigest !== m.approvedPlan?.digest) || !recipients.includes(recipient);
@@ -627,6 +644,9 @@ function PlannedDetail({
     ));
   return (
     <>
+      {!terminal && (m.detail || blocked.attention || m.held) && <div role="status" className="missions-notice tone-warn">
+        {m.detail || blocked.attention || 'On hold. New paid turns are paused. Work already running may continue.'}
+      </div>}
       {tab !== 'Coordinator' && <p>{m.goal}</p>}
       {!!m.auditSources?.length && <details>
         <summary>Read-only audit · {m.auditSources.length} sources</summary>
@@ -657,7 +677,7 @@ function PlannedDetail({
 
       {tab !== 'Coordinator' && m.metrics && (
         <p>
-          Charged ${(Number(m.metrics.chargedMicrousd) / 1e6).toFixed(2)} · reserved $
+          Admission cap ${(Number(m.spendCapMicrousd) / 1e6).toFixed(2)} · charged ${(Number(m.metrics.chargedMicrousd) / 1e6).toFixed(2)} · reserved $
           {(Number(m.metrics.reservedMicrousd) / 1e6).toFixed(2)} · {m.metrics.acceptedTasks} accepted tasks
           {m.metrics.acceptedTasks > 0 && (
             <>
@@ -767,19 +787,29 @@ function PlannedDetail({
           {plan && (
             <section className="factory-roadmap">
               <h3>{m.proposedPlan ? 'Proposed roadmap' : 'Approved roadmap'} · v{pin?.version}</h3>
+              <p>{plan.tasks.length} tasks · up to {m.maxRunningTasks} workers · {m.deliverable === 'report' ? 'Report' : m.deliverable === 'local' ? 'Local changes' : 'Pull requests'}</p>
+              {changes.length > 0 && <section><h4>Changes since approval</h4>
+                <ul>{changes.map((change, i) => <li key={i}>{change}</li>)}</ul></section>}
+              {plan.tasks.length > 10 && <input type="search" aria-label="Filter roadmap tasks" placeholder="Find a task or repository"
+                value={filter} onChange={e => setFilter(e.target.value)}/>}
               <ol>
-                {(m.proposedPlan ? plan.tasks : tasks).map(t => (
+                {(m.proposedPlan ? plan.tasks : tasks).filter(t => plan.tasks.length <= 10 ||
+                  [t.title, t.id, ...t.members].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map(t => (
                   <li key={t.id}>
                     <strong>{t.title}</strong>
                     {'state' in t && <small>{String(t.state)}</small>}
+                    <p>{t.members.length ? 'Writes · ' + t.members.join(', ') : 'Research · no repository writes'}</p>
                     {!!t.dependsOn?.length && <p>After {t.dependsOn.map(id => plan.tasks.find(dep => dep.id === id)?.title || id).join(', ')}</p>}
-                    {t.doneWhen.map(c => <div key={c.id}>{c.text}</div>)}
+                    <details><summary>Brief and {t.doneWhen.length} acceptance criteria</summary>
+                      <p>{t.brief}</p>
+                      {t.doneWhen.map(c => <AcceptanceCriterion key={c.id} criterion={c}/>)}
+                    </details>
                   </li>
                 ))}
               </ol>
               <h4>Definition of done</h4>
               {plan.requireMerged?.map(g => <p key={g.member}>{deliveryRequirement(g)}</p>)}
-              {plan.doneWhen.map(c => <p key={c.id}>{c.text}</p>)}
+              {plan.doneWhen.map(c => <AcceptanceCriterion key={c.id} criterion={c}/>)}
             </section>
           )}
           {m.proposedPlan && m.approvedPlan && (
@@ -808,6 +838,7 @@ function PlannedDetail({
             </>
           )}
           {!terminal && (
+            <details><summary>Attach a plan manually</summary>
             <form
               className="mission-form"
               onSubmit={(e) => {
@@ -838,6 +869,7 @@ function PlannedDetail({
               </label>
               <button disabled={busy || m.held}>Attach revision</button>
             </form>
+            </details>
           )}
           {m.council && (
             <p>
@@ -864,7 +896,7 @@ function PlannedDetail({
           {m.affectedTasks.length > 0 && (
             <p>Approval makes these task outputs stale: {m.affectedTasks.join(', ')}</p>
           )}
-          {m.detail && <p role="status">{m.detail}</p>}
+
           {(m.proposedPlan || m.council?.phase === 'delivery') && (
             <>
               {m.requiredExceptions.map((k) => (
@@ -972,6 +1004,7 @@ function PlannedDetail({
             <section key={t.id}>
               <h3 className="factory-task-title" tabIndex={-1} ref={blocker?.id === t.id ? blockerHeading : undefined}>{t.title}</h3>
               <p>{t.brief}</p>
+              {a?.sessionId && <button type="button" onClick={() => showConversation({sessionId:a.sessionId, collectionId:a.workspaceId})}>Open worker</button>}
               <p>
                 {t.members.join(', ')} · {t.state}
               </p>
@@ -987,9 +1020,11 @@ function PlannedDetail({
                   }}>Prepare handoff</button>
               )}
               {!terminal && m.approvedPlan && (!a || ['stale', 'done', 'stopped'].includes(a.status)) && (
-                <button disabled={busy || m.held || !!t.waiting.length || !!m.proposedPlan} onClick={() => act('start', { taskId: t.id })}>
+                <>
+                {blocked['start/' + t.id] && <p>{blocked['start/' + t.id]}</p>}
+                <button disabled={busy || m.held || !!blocked['start/' + t.id] || !!t.waiting.length || !!m.proposedPlan} onClick={() => act('start', { taskId: t.id })}>
                   {a ? 'Retry task' : 'Start task'}
-                </button>
+                </button></>
               )}
               {a?.status === 'running' && m.deliverable === 'report' && (
                 <>
@@ -1010,7 +1045,7 @@ function PlannedDetail({
               )}
               {a?.status === 'running' && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || (m.deliverable === 'report' && (!report.trim() || Number(reportVersion) < 1))}
                   onClick={() =>
                     act('report', {
                       taskId: t.id,
@@ -1020,14 +1055,15 @@ function PlannedDetail({
                     })
                   }
                 >
-                  Capture clean output
+                  {m.deliverable === 'report' ? 'Capture report' : 'Capture clean output'}
                 </button>
               )}
               {a?.status === 'reported' && (
                 <>
                   {controls(t.doneWhen, a.id, a.manifestDigest)}
+                  {blocked['finish/' + t.id] && <p>{blocked['finish/' + t.id]}</p>}
                   <button
-                    disabled={busy || m.held}
+                    disabled={busy || m.held || !!blocked['finish/' + t.id]}
                     onClick={() =>
                       act('finish', { taskId: t.id, subjectId: a.id, manifestDigest: a.manifestDigest })
                     }
@@ -1080,9 +1116,10 @@ function PlannedDetail({
                   {p.deliveryEvidence && <strong> · {p.deliveryEvidence}</strong>}
                 </p>
               ))}
+              {deliveryBlock && <p role="status">{deliveryBlock}</p>}
               {m.deliverable === 'pull-requests' && !m.pulls.length && m.candidate.status === 'ready' && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || !!deliveryBlock || terminal}
                   onClick={() =>
                     act('publish', { subjectId: m.candidate!.id, manifestDigest: m.candidate!.manifestDigest })
                   }
@@ -1092,7 +1129,7 @@ function PlannedDetail({
               )}
               {m.candidate.status === 'ready' && (m.deliverable !== 'pull-requests' || m.pulls.length > 0) && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || !!deliveryBlock || terminal}
                   onClick={() =>
                     act('accept', { subjectId: m.candidate!.id, manifestDigest: m.candidate!.manifestDigest })
                   }
@@ -1102,9 +1139,11 @@ function PlannedDetail({
               )}
             </>
           ) : (
-            <button disabled={busy || !m.approvedPlan || m.held || terminal} onClick={() => act('candidate')}>
+            <>
+            {blocked.candidate && <p>{blocked.candidate}</p>}
+            <button disabled={busy || !m.approvedPlan || m.held || terminal || !!blocked.candidate || !!m.proposedPlan} onClick={() => act('candidate')}>
               Prepare delivery candidate
-            </button>
+            </button></>
           )}
         </>
       )}

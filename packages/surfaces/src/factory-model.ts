@@ -42,12 +42,15 @@ export function factoryProgress(m: PlannedMission) {
   const status = m.status === 'accepted' ? 'Delivery accepted'
     : m.status === 'cancelled' ? 'Cancelled'
     : m.held ? 'On hold'
+    : m.blockedActions?.attention ? 'Needs attention'
     : (m.approvedPlan && !approved) || (m.proposedPlan && !proposed) ? 'Plan unavailable'
     : m.proposedPlan ? 'Plan awaiting approval'
     : !approved ? 'Planning'
     : review ? 'Review output · ' + review.title
     : active ? 'In progress · ' + active.title
     : m.candidate?.status === 'repair-required' ? 'Repair required'
+    : m.candidate?.status === 'preparing' ? 'Preparing delivery'
+    : m.candidate?.status === 'ready' ? 'Review delivery'
     : next ? 'Next · ' + next.title
     : rows.length && count === rows.length ? 'Delivery pending'
     : 'Waiting for inputs';
@@ -86,4 +89,23 @@ export function scopeSuggestions(goal: string, entries: readonly { identity: str
     const name = words(entry.name.split('/').at(-1) || '');
     return name.length > 0 && name.every(word => tokens.has(word));
   });
+}
+
+export function planChanges(before: MissionPlanDocument, after: MissionPlanDocument) {
+  const prior = new Map(before.tasks.map(task => [task.id, task]));
+  const changes: string[] = [];
+  for (const task of after.tasks) {
+    const old = prior.get(task.id);
+    prior.delete(task.id);
+    if (!old) changes.push('Added · ' + task.title);
+    else {
+      const fields = (['title', 'brief', 'members', 'kind', 'dependsOn', 'doneWhen'] as const)
+        .filter(field => JSON.stringify(old[field]) !== JSON.stringify(task[field]));
+      if (fields.length) changes.push(task.title + ' · changed ' + fields.join(', '));
+    }
+  }
+  for (const old of prior.values()) changes.push('Removed · ' + old.title);
+  if (JSON.stringify(before.doneWhen) !== JSON.stringify(after.doneWhen)) changes.push('Delivery criteria or checks changed');
+  if (JSON.stringify(before.requireMerged) !== JSON.stringify(after.requireMerged)) changes.push('GitHub delivery requirements changed');
+  return changes;
 }

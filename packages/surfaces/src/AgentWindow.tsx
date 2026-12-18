@@ -740,7 +740,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
   const [rewindSession, setRewindSession] = useState('');
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
   const extensions = useExtensions();
-  const askOpinion = allowStart && !assistant && sessionID ? (text:string) => setOpinion({id:sessionID,text}) : undefined;
+  // Keep the transcript menu callback stable while typing in the composer.
+  const openOpinion = useCallback((text: string) => setOpinion({ id: sessionID, text }), [sessionID]);
+  const askOpinion = allowStart && !assistant && sessionID ? openOpinion : undefined;
   const opinionFromDraft = () => {
     const selection = document.getSelection();
     const chat = composer.current?.closest('.agent-window');

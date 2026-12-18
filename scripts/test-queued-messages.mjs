@@ -52,6 +52,12 @@ try{
  // ── Sent during a busy turn, the message waits, and the strip says why.
  await expect(chat.getByRole('region',{name:'What the agent is doing'})).toBeVisible();
  await expect(strip).toHaveCount(0);
+ // A repository answer behind a busy turn is context, never an editable prompt.
+ channels[claude.id].push({type:'operation_accepted',operationId:'repository-note-api',text:'Repository update',providerDataJson:b64({origin:{kind:'repository_added',summary:'Added api to this workspace'}})});
+ await agentSays(chat,claude,'Still working through the requests.');
+ await expect(strip).toHaveCount(0);
+ channels[claude.id].push({type:'receipt',receipt:{operationId:'repository-note-api',delivery:'acknowledged'}});
+ await expect(chat.locator('.system-event[data-kind=repository_added]')).toContainText('Added api to this workspace');
  // While the agent works, the message box says what ↵ and Send now's key do.
  await expect(hint).toHaveText(`↵ queues for later · Send now (${nowKey}) prioritizes in send order`);
  // The session poll lags the stream (frozen here): the strip shows the message from the stream, at once.

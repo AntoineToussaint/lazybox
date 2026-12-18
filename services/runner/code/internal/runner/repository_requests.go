@@ -630,11 +630,61 @@ func (b *Bench) noteLater(id string) {
 			s.mu.Unlock()
 			return
 		}
-		r.Told = true
+		group := []*RepositoryRequest{r}
+		if r.State == RequestAdded {
+			// Freeze the window now so a stream of new requests cannot postpone
+			// this answer indefinitely. Give each waiter its full grace period.
+			for _, other := range s.items {
+				if other != r && other.State == RequestAdded && !other.Told && s.waiting[other.ID] == 0 &&
+					other.Workspace == r.Workspace && other.Conversation == r.Conversation && other.Session == r.Session &&
+					other.ResolvedAt.Sub(r.ResolvedAt).Abs() <= s.grace {
+					group = append(group, other)
+				}
+			}
+		}
+		if len(group) > 1 {
+			slices.SortFunc(group, func(a, b *RepositoryRequest) int {
+				if c := a.ResolvedAt.Compare(b.ResolvedAt); c != 0 {
+					return c
+				}
+				return strings.Compare(a.ID, b.ID)
+			})
+			if delay := group[len(group)-1].ResolvedAt.Add(s.grace).Sub(s.now()); delay > 0 {
+				s.mu.Unlock()
+				timer.Reset(delay)
+				select {
+				case <-timer.C:
+				case <-b.ctx.Done():
+					return
+				}
+				s.mu.Lock()
+			}
+		}
+		var answer RepositoryRequest
+		for _, item := range group {
+			if item.Told || s.items[item.ID] != item || s.waiting[item.ID] > 0 {
+				continue
+			}
+			item.Told = true
+			if answer.ID == "" {
+				answer = *item
+				answer.Added = slices.Clone(item.Added)
+				continue
+			}
+			for _, member := range item.Added {
+				if !slices.ContainsFunc(answer.Added, func(m WorkspaceRepository) bool { return m.Path == member.Path }) {
+					answer.Added = append(answer.Added, member)
+				}
+			}
+		}
+		if answer.ID == "" {
+			s.mu.Unlock()
+			return
+		}
 		_ = s.saveLocked()
-		note, origin := repositoryNote(*r)
 		s.mu.Unlock()
-		b.deliverNote(*r, note, origin)
+		note, origin := repositoryNote(answer)
+		b.deliverNote(answer, note, origin)
 	}()
 }
 
@@ -660,6 +710,9 @@ func repositoryNote(r RepositoryRequest) (string, *agent.Origin) {
 			names = []string{asked}
 		}
 		origin := &agent.Origin{Kind: agent.OriginRepositoryAdded, Summary: fmt.Sprintf("Added %s to this workspace", strings.Join(names, ", ")), Detail: strings.Join(branches, ", "), Copy: strings.Join(paths, "\n")}
+		if len(names) > 1 {
+			return "[Lazybox] The person added these repositories to this workspace:\n" + strings.Join(lines, "\n") + "\nContinue with what you needed them for.", origin
+		}
 		return fmt.Sprintf("[Lazybox] You asked to add %s to this workspace. The person added it:\n%s\nContinue with what you needed it for.", asked, strings.Join(lines, "\n")), origin
 	case RequestDeclined:
 		why := ""

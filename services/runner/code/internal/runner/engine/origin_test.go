@@ -63,3 +63,58 @@ func TestLazyboxMessagesCarryTheirOriginAndTheAgentGetsTheTextUnchanged(t *testi
 		t.Fatalf("summary is not one bounded line: %q", got.Summary)
 	}
 }
+
+func TestRepositoryUpdatesShareNextTurn(t *testing.T) {
+	for _, typed := range []bool{false, true} {
+		e, s := bench(t, false)
+		send := func(id string, origin *agent.Origin) {
+			t.Helper()
+			if _, err := e.Apply(contextFor(t), agent.Operation{ID: id, Kind: agent.Message, Text: id, Origin: origin}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		send("start", nil)
+		applied(t, s)
+		added := &agent.Origin{Kind: agent.OriginRepositoryAdded, Summary: "Repository added"}
+		send("added-one", added)
+		if typed {
+			send("my question", nil)
+		}
+		send("added-two", added)
+		s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+		got := applied(t, s)
+		if typed && (got.Text != "my question" || got.Origin != nil || got.ID != "my question") {
+			t.Fatalf("user prompt lost: %+v", got)
+		}
+		for _, id := range []string{"added-one", "added-two"} {
+			if strings.Count(got.Text+" "+got.Context, id) != 1 {
+				t.Fatalf("expected one copy of %s in %+v", id, got)
+			}
+		}
+		if e.Snapshot().Queued != 0 {
+			t.Fatal("another turn is waiting")
+		}
+	}
+}
+
+func TestRepositoryUpdatesRespectDeliveryBoundaries(t *testing.T) {
+	added := agent.Operation{Kind: agent.Message, Text: "added", Origin: &agent.Origin{Kind: agent.OriginRepositoryAdded}}
+	prompt := agent.Operation{Kind: agent.Message, Text: "question", Context: "briefing"}
+	for _, barrier := range []agent.Operation{
+		prompt,
+		{Kind: agent.Message, QueueEditID: "editing"},
+		{Kind: agent.Message, HeldSteer: "turn"},
+		{Kind: agent.Message, Origin: &agent.Origin{Kind: agent.OriginRepositoryDeclined}},
+		{Kind: agent.Interrupt},
+	} {
+		got, n := nextDelivery([]agent.Operation{prompt, added, barrier, added})
+		if n != 2 || got.Text != prompt.Text || got.Context != "briefing\n\nadded" {
+			t.Fatalf("crossed %+v or lost context: %+v (%d)", barrier, got, n)
+		}
+		if barrier.QueueEditID != "" || barrier.HeldSteer != "" {
+			if _, n := nextDelivery([]agent.Operation{added, barrier, added}); n != 1 {
+				t.Fatalf("crossed held prompt %+v", barrier)
+			}
+		}
+	}
+}

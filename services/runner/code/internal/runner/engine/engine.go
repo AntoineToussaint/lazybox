@@ -1093,22 +1093,22 @@ func (e *Engine) dispatch() {
 		e.mu.Unlock()
 		return
 	}
+	op, count := nextDelivery(e.queue)
 	var release func()
 	defer func() {
 		if release != nil {
 			release()
 		}
 	}()
-	if guard, admit := e.hooks.CanStart, e.hooks.AdmitMessage; (guard != nil || admit != nil) && e.queue[0].Kind == agent.Message {
-		message := e.queue[0]
-		id := message.ID
+	if guard, admit := e.hooks.CanStart, e.hooks.AdmitMessage; (guard != nil || admit != nil) && op.Kind == agent.Message {
+		id := e.queue[0].ID
 		e.mu.Unlock()
 		if guard != nil && !guard() {
 			return
 		}
 		if admit != nil {
 			var allowed bool
-			release, allowed = admit(message)
+			release, allowed = admit(op)
 			if !allowed {
 				return
 			}
@@ -1117,10 +1117,16 @@ func (e *Engine) dispatch() {
 			return
 		}
 		e.mu.Lock()
-		if e.state.Busy || e.state.Closed || len(e.queue) == 0 || e.queue[0].ID != id || e.queue[0].QueueEditID != "" {
+		if e.state.Busy || e.state.Closed || len(e.queue) < count || e.queue[0].ID != id || e.queue[0].QueueEditID != "" {
 			e.mu.Unlock()
 			return
 		}
+		current, n := nextDelivery(e.queue[:count])
+		if n != count || current.ID != op.ID {
+			e.mu.Unlock()
+			return
+		}
+		op = current
 	}
 	// A provider error ended the last turn: a queued message continues the
 	// conversation and clears it, as a message sent now would (Apply). A
@@ -1139,12 +1145,11 @@ func (e *Engine) dispatch() {
 		e.mu.Unlock()
 		return
 	}
-	op := e.queue[0]
+	batch := e.queue[:count:count]
 	// A steer held for a turn that ended first: it is the next message.
 	op.HeldSteer = ""
-	e.queue = e.queue[1:]
-	queuedAt := e.queuedAt[op.ID]
-	delete(e.queuedAt, op.ID)
+	batch[0].HeldSteer = ""
+	e.queue = e.queue[count:]
 	e.persistDurableLocked()
 	e.state.Busy = true
 	e.state.PriorityTurn = op.Priority
@@ -1187,13 +1192,7 @@ func (e *Engine) dispatch() {
 		// message keeps its place, first in line, and goes when that turn
 		// ends (its turn_ended dispatches); the conversation is busy until
 		// then, so Stop can end that turn. Nothing is lost or failed.
-		e.queue = append([]agent.Operation{op}, e.queue...)
-		if !queuedAt.IsZero() {
-			if e.queuedAt == nil {
-				e.queuedAt = map[string]time.Time{}
-			}
-			e.queuedAt[op.ID] = queuedAt
-		}
+		e.queue = append(batch, e.queue...)
 		e.turnOp = ""
 		e.state.PriorityTurn = false
 		e.turnInput = agent.Operation{}
@@ -1201,8 +1200,14 @@ func (e *Engine) dispatch() {
 		e.mu.Unlock()
 		return
 	}
-	e.setReceiptLocked(op.ID, r)
-	e.appendLocked(map[string]any{"type": "receipt", "receipt": r})
+	// Complete each accepted ID, including updates delivered as context.
+	for _, item := range batch {
+		delete(e.queuedAt, item.ID)
+		receipt := r
+		receipt.ID = item.ID
+		e.setReceiptLocked(item.ID, receipt)
+		e.appendLocked(map[string]any{"type": "receipt", "receipt": receipt})
+	}
 	if err != nil {
 		e.state.Busy = false
 		e.state.PriorityTurn = false

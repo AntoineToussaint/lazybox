@@ -25,6 +25,7 @@
 // ACP_FAKE_LOG=<file> appends every line it receives, for assertions;
 // ACP_FAKE_LOG_ENV=<names> also appends, at start, `env NAME=value` for each
 // comma-separated name (the agent's environment, for launch assertions).
+import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -123,6 +124,26 @@ async function prompt(id, params) {
     else if (/^refuse\b/i.test(last)) return finish({ stopReason: 'refusal' });
     else if (/^limit\b/i.test(last)) return finish({ stopReason: 'max_turn_requests' });
     else if (/^read:/i.test(last)) { const r = await call('fs/read_text_file', { sessionId, path: last.slice(5) }); say(r.error ? `error ${r.error.code}: ${r.error.message}` : `content=${r.result.content}`); }
+    else if (last === 'read-burst') {
+      const path = join(cwd, 'README.md');
+      const results = await Promise.all([
+        call('fs/read_text_file', { sessionId, path, line: 2, limit: 1 }),
+        call('fs/read_text_file', { sessionId, path, line: 1, limit: 1 }),
+        call('fs/read_text_file', { sessionId, path: join(cwd, 'missing') }),
+        call('fs/write_text_file', { sessionId, path, content: 'after' }),
+        call('fs/read_text_file', { sessionId, path }),
+      ]);
+      say([0, 1, 2, 4].map(i => results[i].result?.content.trim() ?? results[i].error?.code).join('|'));
+    }
+    else if (last === 'receipt') {
+      const content = 'approved text';
+      const toolCallId = 'write-1';
+      const write = { sessionId, effectId: 'write', path: join(cwd, 'receipt.txt'), expectedRevision: 'absent', contentSha256: createHash('sha256').update(content).digest('hex') };
+      await permission({ toolCallId, title: 'Create receipt.txt', kind: 'edit', rawInput: { path: 'receipt.txt', content } });
+      const out = await call('_lazybox/write_text_file', { ...write, toolCallId, content });
+      const lookup = await call('_lazybox/lookup_write', write);
+      say([out.result?.status ?? out.error?.code, lookup.result?.status ?? lookup.error?.code].join(' '));
+    }
     else if (/^write:/i.test(last)) { const r = await call('fs/write_text_file', { sessionId, path: last.slice(6), content: 'written by the fake agent\n' }); say(r.error ? `error ${r.error.code}: ${r.error.message}` : 'wrote'); }
     else if (/^run:/i.test(last)) {
       const r = await call('terminal/create', { sessionId, command: last.slice(4) });

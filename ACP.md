@@ -158,6 +158,12 @@ and once it ends its output tail and exit code.
   conversation's workspace only: absolute paths, every symlink of the existing
   part resolved, nothing outside the workspace root and nothing written inside
   `.git`. Files the person attached may be read where the Runner keeps them.
+  The Runner handles up to eight independent file reads at once per session.
+  Further requests wait for a slot. Replies can arrive in any order, keyed
+  by JSON-RPC request ID. Earlier reads finish before a permission request,
+  a file write, a write receipt lookup or the end of a turn. On interrupt,
+  file reads check for cancellation between reads from disk. Managed commands
+  and external editors can still change files while a read runs.
   Writes are atomic and keep the file's mode. A read-only or plan conversation
   writes nothing.
 - **Terminals.** `terminal/create` starts a managed command of the
@@ -171,6 +177,43 @@ and once it ends its output tail and exit code.
 - Nothing else is offered: no `elicitation`, no `session.notices`, no
   compaction updates, no `authenticate` (below); other client methods get
   `-32601`.
+
+## Optional write receipts
+
+A Runner with private state and a conversation profile advertises
+`clientCapabilities._meta["lazybox.dev/writeReceipts"] = 1`. Existing
+`fs/write_text_file` calls keep their original behavior. Agents requiring
+recovery must use the extension throughout the operation.
+
+- `_lazybox/write_text_file` takes `sessionId`, a stable `effectId`,
+  `toolCallId`, absolute `path`, `expectedRevision`, `content` and
+  `contentSha256`. Both digests are lowercase hex SHA-256 over the file bytes.
+  For a creation use `absent` as the expected revision.
+- First request permission through `session/request_permission` in the same
+  turn, using kind `edit` and the same tool call ID. Selecting `allow_once`
+  or `allow_always` grants one attempt at that exact edit. Each subsequent
+  receipted edit needs its own permission request. The request's
+  `rawInput` must describe the exact creation (`path`, `content`) or unique
+  replacement (`path`, `old`, `new`). The approval path may be relative to the
+  workspace. The normal mode rules apply. Unused grants expire on disconnect,
+  turn end or cancellation.
+- `_lazybox/lookup_write` takes the same fields except `toolCallId` and
+  `content`. The result's `status` is `committed` for the original recorded
+  write, `unknown` for an unsettled reservation or `absent` for no receipt.
+  A confirmed refusal before replacement (including a stale revision or
+  a competing creation) clears the reservation. Lookup then returns
+  `absent` and retry requires fresh approval. A crash or ambiguous
+  replacement keeps the reservation. Lookups never write files. Missing or
+  uncertain evidence requires inspection before new work. Changed intent
+  under the same key is refused.
+
+The Runner scopes these local receipts to its conversation, profile,
+workspace directory and ACP session. It stores digests and completion state
+under `acp-write-receipts` in Runner state, with no automatic expiry. They
+carry no delegated identity outside the Runner. ACP file writes are serialized
+within a Runner. File creation is exclusive and edits recheck the preimage
+before replacement. Other processes can still race edits. A crash between
+the rename and recording completion leaves an uncertain outcome.
 
 ## Permissions
 

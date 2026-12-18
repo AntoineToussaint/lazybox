@@ -75,7 +75,7 @@ func (b *Bench) adapter(provider string) agent.Adapter {
 	}
 	for _, a := range b.ACPAgents() {
 		if a.ID == id {
-			return acp.Adapter{Agent: a, Binary: b.acpProgram(a)}
+			return acp.Adapter{Agent: a, Binary: b.acpProgram(a), State: b.Config.State}
 		}
 	}
 	return nil

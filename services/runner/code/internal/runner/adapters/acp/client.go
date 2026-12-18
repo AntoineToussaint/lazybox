@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -93,7 +94,33 @@ func (s *session) workspacePath(path string, write bool) (string, error) {
 	return "", clientError{invalidParams, "outside this conversation's workspace: " + path}
 }
 
+func (s *session) readContextLocked() context.Context {
+	if s.readCtx == nil {
+		s.readCtx, s.stopReads = context.WithCancel(s.ctx)
+	}
+	return s.readCtx
+}
+
+// Check between reads, including when skipping lines before a requested range.
+type fileReader struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (r fileReader) Read(buf []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.file.Read(buf)
+}
+
 func (s *session) readFile(raw json.RawMessage) (any, error) {
+	s.mu.Lock()
+	ctx := s.readContextLocked()
+	s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var p struct {
 		Path  string `json:"path"`
 		Line  *int   `json:"line"`
@@ -106,6 +133,10 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Opening a FIFO can block indefinitely, preventing every later barrier.
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, clientError{invalidParams, "not a file: " + p.Path}
+	}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, clientError{resourceNotFound, "no such file: " + p.Path}
@@ -114,7 +145,7 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err != nil || info.IsDir() {
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
 		return nil, clientError{invalidParams, "not a file: " + p.Path}
 	}
 	head := make([]byte, 8<<10)
@@ -125,8 +156,9 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
+	reader := fileReader{ctx: ctx, file: f}
 	if p.Line == nil && p.Limit == nil {
-		data, err := io.ReadAll(io.LimitReader(f, fileLimit+1))
+		data, err := io.ReadAll(io.LimitReader(reader, fileLimit+1))
 		if err != nil {
 			return nil, err
 		}
@@ -143,21 +175,31 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 		limit = *p.Limit
 	}
 	var out strings.Builder
-	r := bufio.NewReader(f)
-	for line := 1; limit != 0; line++ {
-		text, err := r.ReadString('\n')
-		if line >= first && text != "" {
-			if out.Len()+len(text) > fileLimit {
+	r := bufio.NewReader(reader)
+	// Read fragments so that skipping or rejecting one huge line never
+	// buffers the entire line in each concurrent reader.
+	for line := 1; limit != 0; {
+		part, err := r.ReadSlice('\n')
+		if line >= first {
+			if out.Len()+len(part) > fileLimit {
 				return nil, clientError{invalidParams, "the lines asked for are larger than 16 MiB"}
 			}
-			out.WriteString(text)
-			if limit > 0 {
+			out.Write(part)
+		}
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+			if line >= first && limit > 0 {
 				limit--
 			}
+			line++
+			continue
+		case io.EOF:
+		default:
+			return nil, err
 		}
-		if err != nil {
-			break
-		}
+		break
 	}
 	return map[string]string{"content": out.String()}, nil
 }
@@ -180,34 +222,78 @@ func (s *session) writeFile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	workspaceWrites.Lock()
+	defer workspaceWrites.Unlock()
+	if _, err := s.replaceFile(path, *p.Content, nil); err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
+}
+
+func (s *session) replaceFile(path, content string, check *writeRequest) (mayHaveWritten bool, err error) {
+	// Bind the temporary file and its rename to the same directory even if
+	// another process changes a symlink during a write.
+	cwd, err := filepath.EvalSymlinks(s.cwd)
+	if err != nil {
+		return false, err
+	}
+	rel, err := filepath.Rel(cwd, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false, clientError{invalidParams, "workspace changed"}
+	}
+	root, err := os.OpenRoot(cwd)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	if err = root.MkdirAll(filepath.Dir(rel), 0755); err != nil {
+		return false, err
+	}
+	dir, err := root.OpenRoot(filepath.Dir(rel))
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	base := filepath.Base(path)
+
 	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
+	if info, err := dir.Stat(base); err == nil {
 		if info.IsDir() {
-			return nil, clientError{invalidParams, "a directory: " + p.Path}
+			return false, clientError{invalidParams, "a directory: " + path}
 		}
 		mode = info.Mode().Perm()
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".lazybox-write-*")
+	name := ".lazybox-write-" + rand.Text()
+	tmp, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.WriteString(*p.Content); err == nil {
+	defer dir.Remove(name)
+	if _, err = tmp.WriteString(content); err == nil {
 		err = tmp.Chmod(mode)
+	}
+	if err == nil && check != nil {
+		err = tmp.Sync()
 	}
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
-		return nil, err
+	if check != nil {
+		if _, err = check.current(dir, base); err != nil {
+			return false, err
+		}
 	}
-	return map[string]any{}, nil
+	if check != nil && check.ExpectedRevision == "absent" {
+		// Do not overwrite a path created after our check.
+		err = dir.Link(name, base)
+		// EEXIST definitively leaves the competing creator's file intact.
+		return !errors.Is(err, os.ErrExist), err
+	}
+	// Once dispatched, an I/O failure can leave the rename outcome uncertain.
+	return true, dir.Rename(name, base)
 }
 
 // command calls the Runner's managed command tool for this conversation.

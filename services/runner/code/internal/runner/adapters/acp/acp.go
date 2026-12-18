@@ -25,6 +25,7 @@ var dialect = jsonl.Options{Version: "2.0", Unmatched: true}
 type Adapter struct {
 	Agent  Agent
 	Binary string
+	State  string // Private Runner state for the optional write receipt extension.
 }
 
 // durable is what a later Runner needs to supervise a live agent again.
@@ -123,13 +124,14 @@ type pending struct {
 }
 
 type session struct {
-	mu      sync.Mutex
-	p       *jsonl.Process
-	ref     string
-	title   string
-	cwd     string
-	purpose string
-	state   durable
+	receipts writeReceipts
+	mu       sync.Mutex
+	p        *jsonl.Process
+	ref      string
+	title    string
+	cwd      string
+	purpose  string
+	state    durable
 	// requests are the permission requests waiting on the person.
 	requests map[string]pending
 	// calls is every tool call of the session as reported so far, merged.
@@ -145,10 +147,14 @@ type session struct {
 	// ended is closed when read returns (the agent exited, the Runner
 	// detached or closed): Receive then ends with why instead of waiting for
 	// events nothing will send.
-	ended     chan struct{}
-	why       error
-	ctx       context.Context
-	cancel    context.CancelFunc
+	ended  chan struct{}
+	why    error
+	ctx    context.Context
+	cancel context.CancelFunc
+	// File reads share the turn's cancellation signal under mu. The session
+	// lifetime continues after a prompt is interrupted.
+	readCtx   context.Context
+	stopReads context.CancelFunc
 	tools     func(context.Context, string, json.RawMessage) (string, error)
 	responded map[string]agent.Operation
 	// terminals are the output limits terminal/create asked for, by command.
@@ -160,7 +166,7 @@ type session struct {
 
 func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) {
 	if o.Host != nil && o.Host.Attach != nil {
-		return attach(ctx, o)
+		return a.attach(ctx, o)
 	}
 	binary := a.Binary
 	if binary == "" {
@@ -190,6 +196,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		return nil, err
 	}
 	s := newSession(p, life, cancel, o)
+	s.receipts = a.receiptsFor(o)
 	s.title = title
 	s.state.Agent.Title = title
 	s.state.Permission, s.state.Workflow = o.Permission, o.Workflow
@@ -197,13 +204,17 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	fail := func(err error) (agent.Session, error) { cancel(); p.Close(); return nil, err }
 	setup, done := context.WithTimeout(life, 60*time.Second)
 	defer done()
+	capabilities := map[string]any{
+		"fs":       map[string]bool{"readTextFile": true, "writeTextFile": true},
+		"terminal": o.Tools != nil,
+	}
+	if s.receipts.dir != "" {
+		capabilities["_meta"] = map[string]int{"lazybox.dev/writeReceipts": 1}
+	}
 	result, err := p.Call(setup, "initialize", map[string]any{
-		"protocolVersion": ProtocolVersion,
-		"clientCapabilities": map[string]any{
-			"fs":       map[string]bool{"readTextFile": true, "writeTextFile": true},
-			"terminal": o.Tools != nil,
-		},
-		"clientInfo": map[string]string{"name": "lazybox", "title": "Lazybox", "version": version.Version},
+		"protocolVersion":    ProtocolVersion,
+		"clientCapabilities": capabilities,
+		"clientInfo":         map[string]string{"name": "lazybox", "title": "Lazybox", "version": version.Version},
 	})
 	if err != nil {
 		return fail(startupError(title, "initialize", err))
@@ -331,7 +342,7 @@ func newSession(p *jsonl.Process, life context.Context, cancel context.CancelFun
 	return &session{p: p, cwd: o.Cwd, purpose: o.Purpose, openContext: o.Context, ctx: life, cancel: cancel, tools: o.Tools, requests: map[string]pending{}, calls: map[string]*toolCall{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), terminals: map[string]int{}}
 }
 
-func attach(ctx context.Context, o agent.Open) (agent.Session, error) {
+func (a Adapter) attach(ctx context.Context, o agent.Open) (agent.Session, error) {
 	var state durable
 	if err := json.Unmarshal(o.Host.Attach.State, &state); err != nil || state.Host == "" {
 		return nil, errors.New("ACP session has no re-attachable host")
@@ -343,6 +354,7 @@ func attach(ctx context.Context, o agent.Open) (agent.Session, error) {
 		return nil, err
 	}
 	s := newSession(p, life, cancel, o)
+	s.receipts = a.receiptsFor(o)
 	s.ref = o.Host.Attach.Reference
 	s.state = state
 	if s.state.Prompt == nil && s.state.Next != nil {
@@ -593,7 +605,12 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 		return r, nil
 	case agent.Interrupt:
 		s.mu.Lock()
+		if s.state.Prompt != nil {
+			s.readContextLocked()
+			s.stopReads()
+		}
 		ref := s.ref
+		s.receipts.grants = nil
 		waiting := s.requests
 		s.requests = map[string]pending{}
 		s.mu.Unlock()

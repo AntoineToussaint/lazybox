@@ -1,3 +1,5 @@
+import { NoteEditor, NoteFilter } from './WorkspaceNote';
+import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
 import { useKeyboardAction, useKeymap } from "./keyboard";
 import { useConversationIndex } from "./useConversationIndex";
 import { isListed } from "./attention";
@@ -238,6 +240,17 @@ function WorkspaceList({
   const git = useGitSummaries(index.sessions.map(s => `${s.id}:${s.busy ? 1 : 0}:${s.status}`).join(","));
   // The tracked pull requests: each row's one badge is its most urgent (pull-requests-model.ts).
   const tracked = useTrackedItems();
+  const { root, notes, pulls } = useWorkspaceNotes(collections, tracked.links);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [editor, setEditor] = useState<{ workspace: Collection; note?: WorkspaceNote; root: string }>();
+  const matches = (workspace: Collection) => {
+    const view = notes.get(workspace.id);
+    if (filter === 'all') return true;
+    if (!view) return false;
+    if (filter === 'noted') return true;
+    if (filter === 'due' || filter === 'unblocked') return view[filter];
+    return !view.unblocked && view.note.mark === filter;
+  };
   const deletion = useDeleteConversation();
   // Each workspace lists every conversation under it; a fold keeps one quiet.
   const [folded, setFolded] = useState<string[]>(() => { try { const value: unknown = JSON.parse(readPreference(viewState, "workspaces.folded") || "[]"); return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 256) : []; } catch { return []; } });
@@ -384,9 +397,12 @@ function WorkspaceList({
           }}
         />
       )}
-      <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...reorder.listProps}>
+      {editor && editor.root === root && <NoteEditor {...editor} pulls={pulls} close={() => setEditor(undefined)}/>}
+      <NoteFilter notes={notes} value={filter} set={setFilter}/>
+      {filter !== 'all' && !collections.some(matches) && <p className="collection-status">No matching workspaces</p>}
+      <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...(filter === "all" ? reorder.listProps : {})}>
         <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>
-        {reorder.items.map((collection) => {
+        {reorder.items.filter(matches).map((collection) => {
           const { rows, reviewsOf } = workspaceConversations(collection.id, index.sessions, tracked.links);
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
@@ -394,8 +410,10 @@ function WorkspaceList({
           const single =
             index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (
-            <div key={collection.id} className="collection-group" {...reorder.itemProps(collection.id)}>
+            <div key={collection.id} className="collection-group" {...(filter === "all" ? reorder.itemProps(collection.id) : {})}>
               <WorkspaceRow
+                note={notes.get(collection.id)}
+                onNote={() => setEditor({ workspace: collection, root, note: notes.get(collection.id)?.note })}
                 conversation={single}
                 featured={single || (index.complete ? featuredConversation(rows) : undefined)}
                 git={rowGit(git.byWorkspace.get(collection.id), rowPull(tracked.links, collection.id, Date.now()))}

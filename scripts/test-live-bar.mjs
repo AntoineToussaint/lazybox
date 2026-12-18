@@ -295,6 +295,26 @@ try{
  await expect(progress).not.toHaveAttribute('open','');
  await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===next.id &&
    m.body.message?.text?.includes('Leave pending decisions and approvals untouched')).length).toBe(1);
+ // No checklist: a person can ask for outcomes without sending a continuation.
+ const unplanned={...next,id:'no-plan',conversationId:'no-plan',title:'Verify the rollout',checklistProgress:undefined};
+ f.sessions.push(unplanned);
+ const events=f.openEvents(unplanned.id);
+ events.push({type:'operation_accepted',text:'Verify the rollout.'},at(-20000));
+ events.push({type:'turn_ended',status:'completed'},at(-15000));
+ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=chat&panel=unplanned-test&collection=${unplanned.collectionId}&session=${unplanned.id}#token=${f.token}`);
+ const missingProgress=page.locator('.completion:visible').first();
+ const missingDraft=page.locator('.composer textarea:visible').first();
+ await expect(missingProgress.locator('summary strong')).toHaveText('Unconfirmed');
+ await missingProgress.locator('summary').click();
+ await expect(progress).toContainText('Your request · Verify the rollout.');
+ const ask=missingProgress.getByRole('button',{name:'Ask agent for checklist'});
+ await expect(ask).toBeVisible();
+ await missingDraft.fill('Keep this draft');
+ await expect(ask).toHaveCount(0);
+ await missingDraft.fill('');
+ await ask.click();
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===unplanned.id &&
+   m.body.message?.text?.includes('Only update the checklist')).length).toBe(1);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS live bar: step with real command and directory, elapsed, managed output tail (3 lines, more, console), Stop command vs Interrupt, step in words, Move to background for a listening lazybox run (then out of the bar) and the may-never-end hint for a shell step, sub-agents in the bar, reduced motion, phone width, leaves when the turn ends. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

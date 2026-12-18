@@ -165,6 +165,8 @@ try{
  await expect(message).toHaveValue(/^> Let me look at the test and the CI logs\./,{timeout:8000});
  await expect(message).not.toHaveAttribute('aria-disabled','true');
  await expect(chat.locator('.outgoing-message').filter({hasText:'And the timeout.'})).toHaveCount(0);
+ // The status preview is explicitly labelled and distinct from the sent message.
+ await expect(chat.locator('.completion-next')).toHaveText('Your request · And the timeout.');
  await expect(chat.getByText('And the timeout.',{exact:true})).toHaveCount(1);
  f.runner.journalMessages=false;
  f.sessions[0].applyDelayMs=0;

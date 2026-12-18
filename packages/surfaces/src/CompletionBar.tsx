@@ -1,3 +1,4 @@
+import { currentPlan } from './tool-lines';
 import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryOutcome, Session } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -12,12 +13,13 @@ import './completion.css';
 type Props = {
   messages: readonly TranscriptMessage[];
   onContinue?(): void;
+  onChecklist?(): void;
   reveal(id: string): void;
   session: Session; running: boolean; commands?: number; requestedAt: number;
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ onContinue, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
+export function CompletionBar({ onContinue, onChecklist, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
   const { api } = useRunner();
   const [expanded, setExpanded] = useState(false);
   // Index only the loaded transcript, and only while the checklist is open.
@@ -64,17 +66,27 @@ export function CompletionBar({ onContinue, messages, reveal, session, running, 
   }, [api, id, version, session.collectionId]);
   const [filteredSession, setFilteredSession] = useState<string>();
   const tasks = record && record.id === id && record.version === version ? record.items : undefined;
-  const result = completion({session, tasks, commands, background, running, delivery, links: tracked.links,
+  const missing = loaded && !error && !behind && !list && !disconnected && !delivery;
+  const plan = useMemo(() => missing ? currentPlan(messages) : [], [missing, messages]);
+  const request = missing && messages.findLast(m => m.type === 'operation_accepted' && !m.origin && m.text.trim());
+  const result = completion({session, tasks, plan, commands, background, running, delivery, links: tracked.links,
     trackingError: !!tracked.trackingError || !tracked.loaded, stale: !!list && requestedAt > Number(list.updatedAtUnixMillis),
     unavailable: behind || disconnected || !!error || !loaded || (!!list && !tasks)});
-  const mixed = result.count > 0 && result.count < result.steps.length;
+  const progress: typeof result.steps = tasks || delivery ? result.steps : plan;
+  const count = tasks || delivery ? result.count : plan.filter(step => step.done).length;
+  const mixed = count > 0 && count < progress.length;
+  const ask = missing && request && onChecklist && !running && !background && commands === 0 && delivery === null &&
+    !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
+    !['failed','waiting_input','waiting_approval'].includes(session.status);
+  const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
+  const hint = requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
-    <summary title={result.hint}>
-      <span className="completion-meter" aria-hidden="true" style={{background: `conic-gradient(currentColor ${result.count / result.steps.length}turn, var(--line) 0)`}}/>
+    <summary title={hint}>
+      {progress.length > 0 && <span className="completion-meter" aria-hidden="true" style={{background: `conic-gradient(currentColor ${count / progress.length}turn, var(--line) 0)`}}/>}
       <strong role="status">{result.label}</strong>
-      <span className="completion-count">{result.count}/{result.steps.length}</span>
-      <span className="completion-next">{result.hint}</span>
+      {progress.length > 0 && <span className="completion-count">{plan.length > 0 && 'Plan '}{count}/{progress.length}</span>}
+      <span className="completion-next">{hint}</span>
       <span className="completion-toggle" aria-hidden="true">⌄</span>
       {!expanded && result.canContinue && onContinue && <button type="button" className="completion-resume"
         aria-label="Continue remaining work" title="Continue authorized work without answering pending questions"
@@ -85,16 +97,25 @@ export function CompletionBar({ onContinue, messages, reveal, session, running, 
     </summary>
     {expanded && <div className="completion-body">
       <div className="completion-title">
-        <strong>Definition of done{version ? ' · v' + version : ''}</strong>
+        <strong>{missing ? plan.length ? 'Agent plan' : 'Work status' : 'Definition of done'}{version ? ' · v' + version : ''}</strong>
         {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
       </div>
-      {result.steps.length <= 12 && <div className="completion-track" aria-hidden="true">
-        {result.steps.map((step,index) => <span key={index} data-step={step.done ? 'done' : step.blocked || step.person ? 'attention' : 'open'}/>)}
+      {missing && <div className="completion-missing">
+        {request && <button type="button" title="Jump to your request" onClick={event => {
+          const details = event.currentTarget.closest('details');
+          if (details) details.open = false;
+          reveal(request.id);
+        }}>{requestPreview} ↗</button>}
+        <span>{plan.length ? 'Plan progress only. No outcome checklist yet.' : 'No outcome checklist yet.'}</span>
+        {ask && <button type="button" className="completion-ask" onClick={onChecklist}>Ask agent for checklist</button>}
       </div>}
-      <ol>{result.steps.map((step, index) => remainingOnly && step.done ? null : <li key={index} data-done={step.done} data-attention={step.blocked || (step.person && !step.done)}>
+      {progress.length > 0 && progress.length <= 12 && <div className="completion-track" aria-hidden="true">
+        {progress.map((step,index) => <span key={index} data-step={step.done ? 'done' : step.blocked || step.person ? 'attention' : 'open'}/>)}
+      </div>}
+      {result.steps.length > 0 && <ol>{result.steps.map((step, index) => remainingOnly && step.done ? null : <li key={index} data-done={step.done} data-attention={step.blocked || (step.person && !step.done)}>
         <span aria-label={step.done ? 'Complete' : 'Open'}>{step.done ? '✓' : '○'}</span>
         <span>{step.text}</span>{step.detail && <small>{step.detail}</small>}
-      </li>)}</ol>
+      </li>)}</ol>}
       {result.canContinue && onContinue && <div className="completion-continue">
         <button type="button" onClick={event => {
           const details = event.currentTarget.closest('details');

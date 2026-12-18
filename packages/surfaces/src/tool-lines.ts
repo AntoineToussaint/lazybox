@@ -473,6 +473,25 @@ export function describeGroup(item: Exclude<ToolItem, { kind: 'call' }>, root = 
   return { text: text.charAt(0).toUpperCase() + text.slice(1), meta: [], running };
 }
 
+/** Show only a successfully published plan for the latest human request.
+ * A cleared plan must not bring an older one back. */
+export function currentPlan(messages: readonly { type: string; origin?: unknown; tools?: ToolEntry[] }[]) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.type === 'operation_accepted' && !message.origin) break;
+    const plan = message.tools?.findLast(tool => tool.status === 'completed' && kindOf(tool) === 'plan');
+    if (!plan) continue;
+    const input = object(plan.input);
+    const items: unknown[] = Array.isArray(input.todos) ? input.todos : Array.isArray(input.plan) ? input.plan : [];
+    return items.flatMap(item => {
+      const {content, step, text, status} = object(item);
+      const label = content ?? step ?? text;
+      return typeof label === 'string' && label.trim() ? [{text: label.trim(), done: status === 'completed'}] : [];
+    });
+  }
+  return [];
+}
+
 /** The id of the conversation's latest plan update (TodoWrite, update_plan), or ''. */
 export function latestPlanId(messages: readonly { tools?: ToolEntry[] }[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {

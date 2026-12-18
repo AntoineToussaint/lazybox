@@ -11,6 +11,32 @@ GitHub App installation and the GitHub CLI are **not prerequisites** for local
 repository setup. Git itself supplies branches and worktrees. The optional
 GitHub API connection supplies repository discovery/import and issue/PR lists.
 
+## Workspace notes
+
+Hover over a workspace and click the note icon, use its menu, or press
+**Shift+F2** on the focused row. Write a short note, choose a status, or
+do both. Enter saves, Shift+Enter adds a line and Escape cancels. Click
+the note below the workspace to edit it. Your mark is independent of what
+the agent is doing.
+
+Use the filter above the workspace list to find notes by status. Search
+workspace notes in the command palette with `#` followed by a phrase.
+A reminder resurfaces in the active Runner’s workspace list and Inbox
+when due. Clear or change its time to dismiss it. If Lazybox is closed,
+you will see it when you return.
+
+**Wait for merge** lets you choose a tracked pull request on this Runner,
+including one delivered by another workspace. Typing `owner/repo#123`
+or its URL offers a matching link. After you link it, a reported merge
+shows **Unblocked** and resurfaces the workspace in the Inbox. This uses
+the latest tracked state. A missing or closed PR cannot confirm a merge.
+Remove the link to return to the manual status.
+
+Notes and their last five revisions live in this app or browser profile
+on this device, scoped to the Runner and workspace. They are not sent to
+agents, shared with teammates or synced to other devices. Deleting a note
+also removes its history. Clearing site data removes local notes.
+
 ## Create or extend a workspace
 
 1. Open **New workspace** and search by repository name. Include a slash to search by owner and repository, such as `acme/api`. The

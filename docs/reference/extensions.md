@@ -139,6 +139,11 @@ same workspace, so it can read the repositories. It runs on the reviewed work's
 subscription, model, gateway and permission, so it can write its report
 without asking at every step; a read-only work's review gets the Runner's
 default permission instead, since a review that cannot write cannot publish.
+For a workspace review, Lessons uses the newest coding conversation in the
+evidence, skipping earlier Lessons sessions. Reviewers and artifact companions
+still contribute evidence. If there is no coding conversation, the first
+conversation in the evidence supplies the settings. A newer coding conversation
+set to Ask takes precedence over an older one with Full access.
 Its first message, from Lazybox, carries the evidence the silent review reads:
 recent conversation excerpts, and each repository's `AGENTS.md` and the nested
 ones the work names. It asks the agent to summarise what happened, propose

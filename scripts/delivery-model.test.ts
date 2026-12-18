@@ -171,3 +171,35 @@ test('a manual decision leaves independent work resumable without granting appro
     assert.equal(completion({...work,...change}).canContinue, false);
   }
 });
+
+test('without a checklist the bar never invents outcomes or treats a merge as completion', () => {
+  const missing = {...finished, tasks:undefined};
+  const idle = completion(missing);
+  assert.deepEqual(idle.steps, []);
+  assert.equal(idle.label, 'Unconfirmed');
+  assert.equal(idle.canContinue, false);
+  assert.equal(completion({...missing,running:true}).hint, 'No checklist yet');
+  const merged = {collectionId:'w',sessionId:'s',role:'delivers',item:{ref:{key:'org/cli#8',provider:'github'},state:{category:'merged'},pullRequest:{checks:'success'}}} as unknown as ItemLink;
+  const pr = completion({...missing,links:[merged]});
+  assert.equal(pr.steps.length,1);
+  assert.equal(pr.label,'Unconfirmed');
+  assert.match(pr.hint,/merged/i);
+  assert.equal(completion({...missing,links:[{...merged,role:'mentions'}]}).steps.length,0);
+});
+
+import { currentPlan, type ToolEntry } from '../packages/surfaces/src/tool-lines.ts';
+test('plan fallback is request-scoped, tracks both providers and never certifies delivery', () => {
+  const request = {type:'operation_accepted'};
+  const plan = (input:ToolEntry['input'],name='update_plan') => ({type:'tools',tools:[{id:'plan',name,status:'completed' as const,input}]});
+  const codex = plan({plan:[{step:'Add API',status:'completed'}, {step:'Check consumers',status:'in_progress'}]});
+  const claude = plan({todos:[{content:'Check consumers',status:'completed'}]}, 'TodoWrite');
+  const steps = currentPlan([request,codex,{...request,origin:{kind:'command_finished'}}]);
+  assert.deepEqual(steps,[{text:'Add API',done:true},{text:'Check consumers',done:false}]);
+  assert.deepEqual(currentPlan([request,codex,request]),[]);
+  assert.deepEqual(currentPlan([request,codex,plan({plan:[]})]),[]);
+  const done = currentPlan([request,codex,claude]);
+  assert.deepEqual(done,[{text:'Check consumers',done:true}]);
+  assert.equal(completion({...finished,tasks:undefined,plan:done}).label,'Unconfirmed');
+  assert.equal(completion({...finished,tasks:undefined,plan:steps,running:true}).hint,'Check consumers');
+  assert.deepEqual(completion({...finished,plan:steps}).steps.map(s=>s.text),['Publish release']);
+});

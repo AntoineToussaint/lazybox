@@ -1,3 +1,5 @@
+import { NoteLine } from './WorkspaceNote';
+import type { NoteView } from './workspace-notes';
 import { humanError } from './human-error';
 import { ArchiveWorkspaceDialog } from './CloseDialogs';
 import { REVIEW_FOR_LESSONS, useLessonReviews } from './useLessonReviews';
@@ -59,6 +61,7 @@ export function WorkspaceRow({
   onDeleteConversation,
   fold,
   listedBelow = false,
+  note, onNote,
   hover,
 }: {
   /** What its hover card shows beyond the row (WorkspaceHover.tsx); without it, no card. */
@@ -73,6 +76,8 @@ export function WorkspaceRow({
   featured?: Session;
   /** The git line; undefined until the Runner answered. */
   git?: RowGit;
+  note?: NoteView;
+  onNote?(): void;
   conversationCount: number;
   onNewConversation(): void;
   onDeleteConversation(): void;
@@ -133,6 +138,7 @@ export function WorkspaceRow({
     { label: "Add repositories…", icon: "repository", run: onAdd },
     { label: "Manage repositories…", icon: "sliders", run: onManage },
     !!onClone && { label: "Clone workspace…", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: onClone },
+    !!onNote && { label: note ? "Edit workspace note…" : "Add workspace note…", icon: "notes", shortcut: "Shift+F2", run: () => onNote?.() },
     { label: "Rename workspace", icon: "pencil", shortcut: "F2", run: rename },
     workspaceTerminalItem(api, workspace.id),
     // Compound Engineering, while it is on: a conversation that reviews this workspace's work with the person.
@@ -144,6 +150,7 @@ export function WorkspaceRow({
   ];
   return (
     <div ref={card.row} className="workspace-row" data-unread={marker || undefined} data-folded={fold?.folded || undefined} onContextMenu={editing ? undefined : contextMenu("workspace", () => items, { workspaceId: workspace.id })} onKeyDown={event => {
+      if (event.key === 'F2' && event.shiftKey && !editing && onNote) { event.preventDefault(); onNote(); return; }
       if (event.key === 'F2' && !editing) { event.preventDefault(); setName(workspace.name); setError(''); setEditing(true); }
     }}>
       {editing ? (
@@ -252,6 +259,7 @@ export function WorkspaceRow({
           )}
         </button>
       )}
+      {!editing && onNote && <NoteLine view={note} open={onNote} name={workspace.name}/>}
       {!editing && fold && (
         <button
           className="workspace-fold"

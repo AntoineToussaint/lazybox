@@ -526,7 +526,21 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 }
 
 func (b *Bench) conversationEvidence(ctx context.Context, workspace *string, session string) (*Execution, string, error) {
-	source, evidence, _, err := b.conversationEvidenceWords(ctx, workspace, session)
+	source, evidence, parts, err := b.conversationEvidenceParts(ctx, workspace, session)
+	// Workspace excerpts include reviewers and companions. They contribute
+	// evidence, but the newest coding conversation should supply the account
+	// and permissions. Never search for the most permissive conversation.
+	if session == "" {
+		for _, part := range parts {
+			if !agent.TypeOf(part.e.Purpose).Listed {
+				continue
+			}
+			if _, lessons := b.LessonReviewOf(part.e); !lessons {
+				source = part.e
+				break
+			}
+		}
+	}
 	return source, evidence, err
 }
 

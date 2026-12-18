@@ -15,13 +15,14 @@ export function readChecklist(content: string): Task[] {
 type Work = {
   session: Session; tasks?: Task[]; delivery?: DeliveryOutcome | null;
   links: readonly ItemLink[]; trackingError: boolean; running: boolean;
+  plan?: readonly Step[];
   commands?: number; background?: number; stale: boolean; unavailable: boolean;
 };
 
 // Only explicit merge goals require a merge. Opening a PR alone never expands
 // the person's request. An unrelated workspace or a matching number in a
 // different repository cannot satisfy a step.
-export function completion({ session, tasks, links, trackingError, delivery, running, commands, background, stale, unavailable }: Work) {
+export function completion({ session, tasks, plan, links, trackingError, delivery, running, commands, background, stale, unavailable }: Work) {
   const pulls = links.filter(link => link.collectionId === session.collectionId && link.item?.pullRequest && link.item.ref?.provider === 'github');
   const steps: Step[] = (tasks || []).map(({text, status}) => {
     const match = /^(Merge|Checks pass on) ([\w.-]+\/[\w.-]+#\d+)$/i.exec(text.trim());
@@ -45,14 +46,14 @@ export function completion({ session, tasks, links, trackingError, delivery, run
       blocked: !done && ['closed', 'conflicts', 'checks-failed', 'changes-requested'].includes(state) };
   });
   if (!tasks) {
+    if (plan) steps.push(...plan);
     for (const link of pulls) {
+      if (link.role === 'mentions' || link.role === 'origin') continue;
       if (link.sessionId !== session.id && !(session.conversationId && link.conversationId === session.conversationId)) continue;
       const state = pullStatus(link);
       steps.push({ text: link.item?.ref?.key || 'Pull request', detail: trackingError ? 'Status unavailable' : statusLabel[state],
         done: !trackingError && state === 'merged', blocked: !trackingError && ['checks-failed','changes-requested','conflicts','closed'].includes(state) });
     }
-    if (!steps.length && !delivery) steps.push({text: 'Finish the agent turn', done: !running && session.agents.some(a => !a.parentId && a.lastTurnStatus === 'completed')});
-    if (!delivery) steps.push({text: 'Confirm the requested outcome', done: false, detail: 'No checklist yet'});
   }
   if (delivery) {
     const c = headline(delivery);
@@ -77,15 +78,18 @@ export function completion({ session, tasks, links, trackingError, delivery, run
   if (failed || blocker) return state('Blocked', blocker ? blocker.detail + ' · ' + blocker.text : 'Agent stopped unexpectedly', 'attention');
   if (person) return state('Needs you', person.text.replace(/^You:\s*/i, ''), 'attention');
   if (background && !running) return state('Waiting', 'Background work still running');
-  if (running || session.queuedMessages.length) return state('Working', next?.text || 'Finishing the current request');
+  if (running || session.queuedMessages.length) return state('Working', next?.text || (tasks || delivery ? 'Finishing the current request' : 'No checklist yet'));
   if (commands) return state('Waiting', commands + (commands === 1 ? ' command running' : ' commands running'));
   if (next?.unknown || next?.pending) return state(next.unknown ? 'Unconfirmed' : 'Waiting', next.detail + ' · ' + next.text);
-  if (next) {
+  // A provider plan describes activity. Neither that plan nor a tracked
+  // PR establishes the outcomes the person actually requested.
+  if (!tasks && !delivery) {
     const merged = steps.filter(s => s.detail === 'Merged').length;
-    if (!tasks && !delivery && merged && remaining.length === 1)
-      return state('Unconfirmed', merged + ' merged · confirm remaining work');
-    return state(!tasks && !delivery && remaining.length === 1 ? 'Unconfirmed' : 'Not done', next.detail ? next.detail + ' · ' + next.text : next.text);
+    if (next) return state('Unconfirmed', next.detail ? next.detail + ' · ' + next.text : next.text);
+    if (merged) return state('Unconfirmed', merged + ' merged · No checklist yet');
+    return state('Unconfirmed', plan?.length ? 'Plan finished · Outcome unverified' : 'No checklist yet');
   }
+  if (next) return state('Not done', next.detail ? next.detail + ' · ' + next.text : next.text);
   if (commands === undefined || delivery === undefined) return state('Unconfirmed', 'Checking background work and delivery');
   return state('Done', steps.find(s => s.detail === 'Merged')?.text.replace(/^Merge /i, 'Merged ') || 'All steps complete', 'done');
 }

@@ -78,3 +78,8 @@
   html:not([data-motion=reduce]) .completion-resume svg{transition:transform 140ms ease}
 }
 @keyframes completion-enter{from{opacity:0;transform:translateY(-4px)}}
+.completion-missing{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:6px 0;color:var(--text-muted)}
+.completion-missing button{font:inherit;color:var(--text-soft);background:transparent;border:0;padding:0;text-align:left}
+.completion-missing button[title]{flex-basis:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.completion-missing button:hover{color:var(--accent)}
+.completion-missing .completion-ask{border:1px solid var(--accent-line);border-radius:6px;padding:4px 8px;color:var(--accent);background:var(--accent-bg)}

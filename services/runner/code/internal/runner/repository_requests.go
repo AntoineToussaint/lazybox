@@ -610,6 +610,41 @@ func (b *Bench) resolveRepositoryRequest(id string, answer func(*RepositoryReque
 	return out, nil
 }
 
+func (s *repositoryRequests) noteGroupLocked(r *RepositoryRequest) []*RepositoryRequest {
+	group := []*RepositoryRequest{r}
+	if r.State != RequestAdded {
+		return group
+	}
+	// Freeze the window so new arrivals cannot keep postponing delivery.
+	// Keep declines as boundaries even after their own timer has fired.
+	for _, other := range s.items {
+		if other == r || other.Workspace != r.Workspace || other.Conversation != r.Conversation ||
+			other.Session != r.Session || other.ResolvedAt.Sub(r.ResolvedAt).Abs() > s.grace {
+			continue
+		}
+		if other.State == RequestDeclined || (other.State == RequestAdded && !other.Told && s.waiting[other.ID] == 0) {
+			group = append(group, other)
+		}
+	}
+	slices.SortFunc(group, func(a, b *RepositoryRequest) int {
+		if c := a.ResolvedAt.Compare(b.ResolvedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	// Only wait for additions on the same side of every decline as r.
+	lo, at := 0, slices.Index(group, r)
+	for i, item := range group {
+		if item.State == RequestDeclined {
+			if i > at {
+				return group[lo:i]
+			}
+			lo = i + 1
+		}
+	}
+	return group[lo:]
+}
+
 // noteLater sends a resolved request's answer into its conversation unless a
 // waiting agent collects it first.
 func (b *Bench) noteLater(id string) {
@@ -630,25 +665,8 @@ func (b *Bench) noteLater(id string) {
 			s.mu.Unlock()
 			return
 		}
-		group := []*RepositoryRequest{r}
-		if r.State == RequestAdded {
-			// Freeze the window now so a stream of new requests cannot postpone
-			// this answer indefinitely. Give each waiter its full grace period.
-			for _, other := range s.items {
-				if other != r && other.State == RequestAdded && !other.Told && s.waiting[other.ID] == 0 &&
-					other.Workspace == r.Workspace && other.Conversation == r.Conversation && other.Session == r.Session &&
-					other.ResolvedAt.Sub(r.ResolvedAt).Abs() <= s.grace {
-					group = append(group, other)
-				}
-			}
-		}
+		group := s.noteGroupLocked(r)
 		if len(group) > 1 {
-			slices.SortFunc(group, func(a, b *RepositoryRequest) int {
-				if c := a.ResolvedAt.Compare(b.ResolvedAt); c != 0 {
-					return c
-				}
-				return strings.Compare(a.ID, b.ID)
-			})
 			if delay := group[len(group)-1].ResolvedAt.Add(s.grace).Sub(s.now()); delay > 0 {
 				s.mu.Unlock()
 				timer.Reset(delay)

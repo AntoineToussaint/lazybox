@@ -473,3 +473,24 @@ func TestRepositoryAdditionsWakeIdleAgentOnce(t *testing.T) {
 	f.fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 	f.noMessage(t)
 }
+
+func TestRepositoryNoteGroupStopsAtDecline(t *testing.T) {
+	s := &repositoryRequests{items: map[string]*RepositoryRequest{}, grace: time.Second}
+	at := time.Now()
+	for i, id := range []string{"first", "second", "declined", "last"} {
+		r := &RepositoryRequest{ID: id, State: RequestAdded, Session: "agent", ResolvedAt: at.Add(time.Duration(i) * time.Millisecond)}
+		if id == "declined" {
+			r.State = RequestDeclined
+		}
+		s.items[id] = r
+	}
+	for _, id := range []string{"first", "second"} {
+		if group := s.noteGroupLocked(s.items[id]); len(group) != 2 || group[0].ID != "first" || group[1].ID != "second" {
+			t.Fatalf("%s grouped across decline: %d items", id, len(group))
+		}
+	}
+	s.items["declined"].Told = true
+	if group := s.noteGroupLocked(s.items["last"]); len(group) != 1 || group[0].ID != "last" {
+		t.Fatal("later request absorbed earlier additions")
+	}
+}

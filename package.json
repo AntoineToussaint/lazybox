@@ -57,6 +57,7 @@
     "test:agent-settings": "node scripts/test-agent-settings.mjs",
     "test:acp": "node scripts/test-acp.mjs",
     "test:mcp": "node scripts/test-mcp.mjs",
+    "test:skill-sources": "node scripts/test-skill-sources.mjs",
     "test:activity-review": "node --import tsx scripts/test-activity-review.mjs",
     "test:rich-activity": "node scripts/test-rich-activity.mjs",
     "test:workspace-actions": "node scripts/test-workspace-actions.mjs",

@@ -201,11 +201,12 @@ func (s *Session) Apply(ctx context.Context, o agent.Operation) (agent.Receipt, 
 			return agent.Receipt{}, h.refuse
 		}
 	}
-	s.Applied <- o
 	if o.Kind == agent.Message && s.reportsTurns {
-		// As every provider: the message's turn begins, and says so.
+		// A test can send turn_ended immediately after receiving Applied.
+		// Queue the start first so those events stay in order.
 		s.Events <- agent.Event{Type: "turn_started", TurnID: "native-turn"}
 	}
+	s.Applied <- o
 	return agent.Receipt{ID: o.ID, Delivery: "acknowledged", ProviderID: "native-turn"}, nil
 }
 

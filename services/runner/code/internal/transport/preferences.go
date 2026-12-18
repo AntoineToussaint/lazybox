@@ -46,7 +46,7 @@ func (s *Service) GetRunnerSettings(context.Context, *pb.InfoRequest) (*pb.Runne
 	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, IgnoreLocalMcpServers: d.IgnoreLocalMCP, SuggestedName: petname.Generate(3, "-"),
 		ClaudeSubscriptionSignIn: d.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: d.ClaudeSignInCarriedOver, Notices: d.Notices, AutomaticSwitchingProviders: s.Bench.AutomaticSwitchingProviders(),
 		Review:   &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel},
-		AboutYou: wireAbout(d.About)}
+		AboutYou: wireAbout(d.About), SkillSources: wireSkillSources(s.Bench.SkillSources())}
 	// A proposal store that cannot be read costs the suggestions, not the settings.
 	if proposals, err := s.Bench.AboutProposals(); err == nil {
 		for _, p := range proposals {
@@ -94,6 +94,18 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 	if r.AboutYou != nil {
 		about = aboutOf(r.AboutYou)
 	}
+	// A client that does not know the skill sources keeps them.
+	sources := s.Bench.Preferences.Snapshot().SkillSources
+	if r.SkillSources != nil {
+		asked := make([]preferences.SkillSource, 0, len(r.SkillSources.Sources))
+		for _, source := range r.SkillSources.Sources {
+			asked = append(asked, preferences.SkillSource{Path: source.Path, Skills: source.Skills})
+		}
+		var err error
+		if sources, err = s.Bench.ResolveSkillSources(asked); err != nil {
+			return nil, grpcError(codes.InvalidArgument, err)
+		}
+	}
 	// A save dismisses notices it leaves out and never adds one; the
 	// migration that raised them is the Runner's, not the client's.
 	current := s.Bench.Preferences.Snapshot()
@@ -104,7 +116,7 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 		}
 	}
 	err := s.Bench.Preferences.Save(preferences.Data{Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles, IgnoreLocalMCP: r.IgnoreLocalMcpServers,
-		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review, About: about})
+		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review, About: about, SkillSources: sources})
 	if err != nil {
 		return nil, settingsError(err)
 	}
@@ -120,6 +132,20 @@ func (s *Service) SetModelPrice(ctx context.Context, r *pb.SetModelPriceRequest)
 		return nil, settingsError(err)
 	}
 	return s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+}
+
+// wireSkillSources always answers the message, empty included: a client
+// that knows skill sources sends it back, and one that does not never does.
+func wireSkillSources(views []runner.SkillSourceView) *pb.SkillSources {
+	w := &pb.SkillSources{}
+	for _, view := range views {
+		source := &pb.SkillSource{Path: view.Path, Skills: view.Skills, Problem: view.Problem}
+		for _, skill := range view.Available {
+			source.Available = append(source.Available, &pb.SourceSkill{Name: skill.Name, Description: skill.Description, Own: slices.Contains(view.Own, skill.Name)})
+		}
+		w.Sources = append(w.Sources, source)
+	}
+	return w
 }
 
 func firstNonEmptyString(values ...string) string {

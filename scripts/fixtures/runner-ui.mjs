@@ -349,6 +349,10 @@ export async function startRunnerFixture(nowMs = Date.now) {
   const themeFolder={directory:'/fixture/state/themes',files:[]};
   const themeReply=()=>({directory:themeFolder.directory,files:themeFolder.files,revision:createHash('sha256').update(JSON.stringify(themeFolder.files)).digest('hex').slice(0,16)});
   let runnerSettings={revision:'1',naming:'repositories',permission:'',context:'You are running inside Lazybox.',claudeContext:'',codexContext:'',suggestedName:'gentle-copper-otter',prices:[],processBackend:'',rotationExcludedProfileIds:[],claudeSubscriptionSignIn:false,claudeSignInCarriedOver:false,notices:[]};
+  // Skill sources (SKILLS.md): the folders of the Runner's computer, each with the skills it offers ({name,description,own}),
+  // or a sentence saying why it cannot be read. A suite fills it; a folder not listed does not exist.
+  const skillFolders={},skillHome='/Users/fixture';
+  const skillSourceViews=sources=>({sources:(sources||[]).map(s=>{const offered=skillFolders[s.path];return Array.isArray(offered)?{path:s.path,skills:(s.skills||[]).filter(n=>offered.some(o=>o.name===n)),available:offered}:{path:s.path,skills:s.skills||[],available:[],problem:offered||'no such directory'};})});
   // How Claude agents sign in (GetClaudeAuth), explicitly fake: a key is kept in memory and only its last four characters are answered.
   const claudeAuth={key:'',cloudProvider:''};
   const claudeAuthReply=()=>({apiKeySet:!!claudeAuth.key,apiKeyHint:claudeAuth.key.slice(-4),cloudProvider:claudeAuth.cloudProvider});
@@ -611,7 +615,7 @@ actions:
         if(!/^sk-ant-[\w-]{8,}$/.test(key))return error('invalid_argument','that is not an Anthropic API key (it starts with sk-ant-)');
         claudeAuth.key=key;return json(claudeAuthReply());
       }
-      case 'GetRunnerSettings': return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching(),review:{reviewer:'',template:'',autoStart:false,...runnerSettings.review,defaultTemplate:'You are an independent reviewer ({{reviewer}}) of work {{author}} did.\n\n{{goal}}\n\n## What to review: {{scope}}\n\n{{diff}}\n\n{{report}}'}});
+      case 'GetRunnerSettings': return json({...runnerSettings,skillSources:skillSourceViews(runnerSettings.skillSources?.sources),automaticSwitchingProviders:await extensions.switching(),review:{reviewer:'',template:'',autoStart:false,...runnerSettings.review,defaultTemplate:'You are an independent reviewer ({{reviewer}}) of work {{author}} did.\n\n{{goal}}\n\n## What to review: {{scope}}\n\n{{diff}}\n\n{{report}}'}});
       case 'UpdateReviewRun': {
         mutations.push({method,body});const run=reviewOf(body.collectionId).runs.find(r=>r.id===body.reviewId);if(!run)return error('not_found','review not found');
         const ended=()=>error('failed_precondition','this review\'s loop has ended');
@@ -709,6 +713,11 @@ actions:
         // A save never adds a notice; it dismisses the ones it leaves out. The switching providers are the Runner's own.
         // Read-only on the wire: the proposals waiting are the Runner's, and one the saved profile now says is answered, like a confirmed review.
         const {automaticSwitchingProviders:__,aboutSuggestions:___,...saved}=body;
+        // A save without the sources keeps them; one with them gives each path in full (~/ is the person's home), and a folder
+        // added by this save is refused unless it holds skills.
+        if(saved.skillSources){const known=(runnerSettings.skillSources?.sources||[]).map(x=>x.path),sources=(saved.skillSources.sources||[]).map(x=>({path:x.path.startsWith('~/')?skillHome+x.path.slice(1):x.path,skills:x.skills||[]}));
+          for(const x of sources)if(!known.includes(x.path)){const offered=skillFolders[x.path];if(!x.path.startsWith('/'))return error('invalid_argument',`${x.path}: give the full path of the directory`);if(!Array.isArray(offered))return error('invalid_argument',`${x.path}: ${offered||'no such directory'}`);if(!offered.length)return error('invalid_argument',`${x.path}: no skills found: a skill is a directory holding a SKILL.md, in the source or in its skills directory`);}
+          saved.skillSources=skillSourceViews(sources);}else saved.skillSources=runnerSettings.skillSources;
         if(saved.aboutYou){const has=s=>s.field==='expertise'?(saved.aboutYou.expertise||[]).some(e=>e.area.toLowerCase()===s.text.toLowerCase()&&e.level===s.level):(saved.aboutYou[s.field]||'').toLowerCase().includes(s.text.toLowerCase());
           runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!has(s));
           if(saved.aboutYou.confirm){const {confirm:____,...kept}=saved.aboutYou;saved.aboutYou={...kept,stale:false,reviewedAt:String(Math.floor(nowMs()/1000))};}}
@@ -1717,7 +1726,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, skillFolders, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

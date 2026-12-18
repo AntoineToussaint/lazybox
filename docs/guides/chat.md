@@ -300,12 +300,16 @@ To have the name run your skill instead, open **Settings → Shortcuts** and
 find it under **Slash commands**. Each contested name lists who claims it;
 pick one, and the page says what the name runs now. Lazybox's stays one
 qualifier away (`/lazybox:diff`), and **Reset to default** puts it back.
-**Show all names** lists every slash name and its owner.
+**Show all names** lists every slash name and its owner. **Assign a key**
+beside a name gives it a key after `]]`; the key runs whatever the name runs.
+Your choices are kept in `keys.yaml`, under `commands:`.
 
-Two limits. Where your agent has a built-in command of the name (Claude's
-`/status`), the agent runs its built-in, and Lazybox cannot change that. And
-an agent's commands appear in Settings once a conversation with it has
-listed them.
+Where your agent has a built-in command of the name (Claude's `/status`), the
+agent runs its built-in, and Lazybox cannot change that: the page lists such
+skills under **Names your agent keeps for its own commands**, and you ask for
+the skill in words ("use the status skill"). Your own skills and the ones
+chosen in Settings → Skills are listed at once; an agent's other commands
+appear once a conversation with it has listed them.
 
 In the same section, a shortcut your operating system or browser takes (such
 as `Meta+q`, or `Meta+t` in a browser tab) is said under its field. You can

@@ -141,6 +141,7 @@ Act on the conversation you last clicked or focused.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
+| Get a second opinion | `]] ⇧o` | `]] Shift+o` |
 | Open snippets | `]] s` | `]] s` |
 | Focus the message box | — | — |
 | Cycle activity detail | `]] v` | `]] v` |

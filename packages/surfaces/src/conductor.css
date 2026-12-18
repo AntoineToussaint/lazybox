@@ -1,0 +1,29 @@
+dialog.conductor{width:min(640px,94vw);box-sizing:border-box;max-height:88dvh;overflow:auto;color:var(--text);border:1px solid var(--line);border-radius:18px;background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--accent) 13%,transparent),transparent 45%),var(--surface);padding:20px;box-shadow:0 24px 88px color-mix(in srgb,var(--shadow) 30%,transparent);font-size:calc(14px * var(--text-scale));white-space:normal;overflow-wrap:anywhere}
+.conductor::backdrop{background:color-mix(in srgb,var(--shadow) 40%,transparent);backdrop-filter:blur(6px)}
+.conductor :is(header,footer,label,.conductor-list>button){display:flex;align-items:center;gap:10px}
+.conductor header{color:var(--accent);font-size:1.12em}
+.conductor header small,.conductor label span{flex:1}
+.conductor h2{font-size:1.35em;letter-spacing:-.025em;margin:14px 0 4px}
+.conductor fieldset{display:grid;gap:12px;border:0;padding:0;margin:0;min-width:0;grid-template-columns:minmax(0,1fr)}
+.conductor :is(input[type=search],textarea){width:100%;box-sizing:border-box;background:var(--surface);color:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;line-height:1.5;resize:vertical}
+.conductor button{font:inherit;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;padding:7px 10px;cursor:pointer;white-space:normal}
+.conductor button:disabled,.conductor label:has(:disabled){opacity:.6;cursor:default}
+.conductor button:enabled:hover,.conductor label:has(:checked){background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.conductor small{color:var(--text-muted);font-size:.86em;line-height:1.5}
+.conductor .conductor-list{max-height:32dvh;overflow:auto}
+.conductor-list>button{width:100%;justify-content:space-between;margin-bottom:4px}
+.conductor section{border-top:1px solid var(--line);padding:10px 0}
+.conductor section>small{margin-left:6px}
+.conductor label{padding:7px;border-radius:8px;cursor:pointer}
+.conductor label small{display:block}
+.conductor input,.conductor progress{accent-color:var(--accent)}
+.conductor .conduct-primary{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:600;padding:10px;border-color:color-mix(in srgb,var(--accent) 36%,transparent)}
+.conductor progress{width:100%;height:8px;margin:8px 0 14px}
+.conductor p{white-space:pre-wrap;line-height:1.55;max-height:28dvh;overflow:auto}
+.conductor footer{justify-content:space-between;margin-top:12px}
+.conductor summary{cursor:pointer;padding-block:8px}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=reduce]) dialog.conductor[open]{animation:conductor-show .16s ease-out}@keyframes conductor-show{from{opacity:0;transform:translateY(7px)}}}
+
+.conductor .coordination-scan>div{margin-top:8px;border-left:2px solid var(--accent);padding:4px 12px;max-height:25dvh;overflow:auto}
+.coordination-scan small{display:block;margin-top:5px}
+.coordination-scan code{color:var(--warn)}

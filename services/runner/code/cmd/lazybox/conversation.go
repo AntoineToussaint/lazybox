@@ -14,7 +14,7 @@ import (
 
 // `lazybox conversation new` is how an agent starts another conversation
 // when the person asks it to (docs/guides/orchestrator.md, "Ask an agent to
-// start another conversation"): it asks, and the person approves it in one
+// start another conversation"): Full access starts peers here. Other starts need one
 // click in the agent's chat, the Inbox or on their phone.
 
 const conversationUsage = `Usage:
@@ -22,7 +22,7 @@ const conversationUsage = `Usage:
                            [--workspace same|new [--repo OWNER/NAME] [--start-from BRANCH]] [--provider claude|codex|…]
                            [--profile ID] [--model M] [--reason "why"] [--timeout 90s] [--no-wait]
 
-Asks the person to start a conversation with this brief; they start it in one
+Full access starts a peer in this workspace directly. Other starts need one
 click (Start, Edit… or Deny, in this conversation, the Inbox or on their
 phone). It is a conversation of its own, in this workspace (or, with
 --workspace new, one with new branches from this one's, or from origin's
@@ -159,7 +159,7 @@ func (c *cli) startOutcome(r *pb.ConversationStartRequest) error {
 		if r.Workspace == "new" {
 			where = "in a new workspace"
 		}
-		c.out("Started %s (conversation %s), %s. The person approved it; it works on its own and answers to them, so do not do its work here.%s\n", r.StartedTitle, r.StartedConversationId, where, artifacts.PeerHandoff(r.Id, r.StartedCollectionId, true))
+		c.out("Started %s (conversation %s), %s. It works on its own and answers to the person, so do not do its work here.%s\n", r.StartedTitle, r.StartedConversationId, where, artifacts.PeerHandoff(r.Id, r.StartedCollectionId, true))
 		return nil
 	case "declined":
 		why := ""

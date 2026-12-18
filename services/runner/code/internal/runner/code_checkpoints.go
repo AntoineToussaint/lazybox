@@ -73,6 +73,7 @@ func (b *Bench) watchTurns(e *Execution) {
 	hooks := engine.TurnHooks{
 		AdmitMessage: func(op agent.Operation) (func(), bool) { return b.admitPlannedTurn(e, op) },
 		After: func(operation string, ended time.Time) {
+			b.returnPeerResult(e, operation)
 			if id, _ := b.PlannedPrincipal(e.ID); id != "" {
 				// A provider without attributable pricing consumes its reservation.
 				if state, err := b.Planned.Get(id); err == nil {

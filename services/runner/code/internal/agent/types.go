@@ -457,6 +457,7 @@ const (
 	// A conversation another one asked the person to start: its brief; and,
 	// to the asking agent, the person's answer (runner/conversation_starts.go).
 	OriginConversationBrief    = "conversation_brief"
+	OriginConversationResult   = "conversation_result"
 	OriginConversationStarted  = "conversation_started"
 	OriginConversationDeclined = "conversation_declined"
 	// Lessons' (Compound Engineering) brief to a conversation that reviews a piece of

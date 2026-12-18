@@ -1,3 +1,4 @@
+import { Conductor } from './Conductor';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
@@ -48,6 +49,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [catchingUp, catchUp] = useState(false);
   const queue = useMemo(() => catchUpRows(inbox.rows), [inbox.rows]);
+  const [conducting, conduct] = useState(false);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
   const [scope, setScope] = useState<AttentionState | 'highlights' | 'unfinished'>();
@@ -189,6 +191,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <input ref={filterInput} type="search" aria-label="Filter agents" placeholder="Filter agents" autoComplete="off" spellCheck={false} value={filter} onChange={event => setFilter(event.target.value)}/>
         {filter && <button type="button" className="icon-button agents-filter-clear" aria-label="Clear filter" title="Clear (Esc)" onClick={() => { setFilter(''); filterInput.current?.focus(); }}><Icon name="close" size={11}/></button>}
       </label>
+      <button className="icon-button" aria-label="Conductor" title="Conductor · Coordinate by repository" onClick={() => conduct(true)}><Icon name="subagent" size={15}/></button>
+      {conducting && <Conductor store={viewState} close={() => conduct(false)}/>}
       <button className="agents-compare" title="Compare implementations" aria-label="Compare implementations" onClick={() => compare(true)}><Icon name="columns" size={14}/>Compare</button>
       {comparing && <ImplementationComparison collections={collections} close={() => compare(false)}
         open={s => onShowSession?.({ collectionId: s.collectionId, sessionId: s.id, commandId: '' })}/>}

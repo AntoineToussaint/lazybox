@@ -24,23 +24,14 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
-// An agent asks the person to start a conversation (docs/guides/orchestrator.md,
-// "Ask an agent to start another conversation"): the person asked it, in its
-// chat, to start one, and starting agents is theirs to allow. `lazybox
-// conversation new` records the request on the asking conversation, where it
-// waits like an approval (in the chat, the Inbox and a paired phone's
-// notifications); the person starts it in one click (as asked, or edited) or
-// declines. The conversation it starts is a peer in the same workspace (or a
-// new one), not a supervised child: it shows in the Agents list and as a tab,
-// and its first message is the brief with who asked for it.
-// Nothing an agent sends ever answers a request; there is no auto-approval.
-
+// Full access starts a peer directly in the current workspace. Other
+// requests wait for a person to start, edit or decline them.
 // conversationBriefing is every coding agent's section on starting another
 // conversation, a versioned section of its own (briefing.go). It names
 // providers: an agent asked to hand work to Codex must know it can, and that
 // neither its own sub-agent tool nor a subscription switch does that.
 const conversationBriefing = `## Starting another conversation
-To start another conversation (e.g. the person asks you to), run ` + "`lazybox conversation new --title \"…\" --brief \"…\"`" + ` (` + "`--brief -`" + ` reads it from stdin, ` + "`--brief-artifact ID`" + ` hands over an artifact, ` + "`--workspace new`" + ` inherits this workspace’s repositories; pass --repo OWNER/NAME when the person names a specific repository); the person approves it in one click.
+To start another conversation (e.g. the person asks you to), run ` + "`lazybox conversation new --title \"…\" --brief \"…\"`" + ` (` + "`--brief -`" + ` reads it from stdin, ` + "`--brief-artifact ID`" + ` hands over an artifact, ` + "`--workspace new`" + ` inherits this workspace’s repositories; pass --repo OWNER/NAME when the person names a specific repository). Full access starts a peer directly in this workspace. Otherwise the person approves it in one click. Check the result before reporting that approval is needed.
 - To hand work to another agent, including one of a different provider (e.g. Codex), use ` + "`lazybox conversation new --provider codex …`" + ` (` + "`--provider`" + ` takes claude, codex or an ACP agent; ` + "`--model`" + ` and ` + "`--profile`" + ` choose its model and subscription). Your own sub-agent tool only starts copies of yourself.
 - Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.` + "\n- " + peerBriefing
 
@@ -48,6 +39,7 @@ const peerBriefing = "Give peers scope, file ownership and done criteria. Use th
 
 // Conversation start request states.
 const (
+	startOpening  = "opening" // internal reservation, never an approval card
 	StartPending  = "pending"
 	StartStarted  = "started"
 	StartDeclined = "declined"
@@ -118,6 +110,7 @@ type ConversationStart struct {
 	Profile    string `json:"profile"`
 	Model      string `json:"model,omitempty"`
 	// Permission and Gateway are the asking conversation's: the new one gets no more.
+	Direct          bool   `json:"direct,omitempty"`
 	Permission      string `json:"permission,omitempty"`
 	Gateway         string `json:"gateway,omitempty"`
 	Artifact        string `json:"artifact,omitempty"`
@@ -138,6 +131,9 @@ type ConversationStart struct {
 	ResolvedAt            time.Time `json:"resolvedAt,omitzero"`
 	// Told: the agent has the outcome, from its wait or a note.
 	Told bool `json:"told,omitempty"`
+	// Only new starts opt into returning a reply. Old conversations stay quiet.
+	ReturnPending bool `json:"returnPending,omitempty"`
+	returning     bool
 }
 
 // conversationStarts keeps every request, persisted so a request (and an
@@ -180,6 +176,9 @@ func (s *conversationStarts) saveLocked() error {
 	cutoff := s.now().Add(-conversationStartRetention)
 	list := make([]*ConversationStart, 0, len(s.items))
 	for id, r := range s.items {
+		if r.State == startOpening {
+			continue
+		}
 		if r.State != StartPending && !r.ResolvedAt.IsZero() && r.ResolvedAt.Before(cutoff) {
 			delete(s.items, id)
 			continue
@@ -350,10 +349,7 @@ func (b *Bench) GetConversationStart(id string) (ConversationStart, error) {
 	return r, err
 }
 
-// RequestConversationStart records an agent's request that the person start
-// a conversation, on the asking conversation. It starts nothing until the
-// person answers. A request with the same title that still waits is returned
-// rather than repeated.
+// RequestConversationStart validates both direct and person-confirmed starts.
 func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationStartAsk) (ConversationStart, error) {
 	e, err := b.Get(ask.Session)
 	if err != nil {
@@ -365,8 +361,11 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if t := agent.TypeOf(e.Purpose); !t.Delegates {
 		return ConversationStart{}, fmt.Errorf("%w: a conversation of type %s cannot start conversations", ErrInvalidConversationStart, t.Label)
 	}
+	e.activity.Lock()
+	options, gateway := e.Options, e.Saved.GatewayID
+	e.activity.Unlock()
 	r := ConversationStart{Session: e.ID, Conversation: conversationOf(e), Workspace: e.CollectionID, Cwd: e.Cwd, From: b.agentTitle(ctx, e), State: StartPending,
-		Permission: e.Options.Permission, Gateway: e.Saved.GatewayID}
+		Permission: options.Permission, Gateway: gateway}
 	if r.Title, err = startText(ask.Title, maxStartTitle, "title", true); err != nil {
 		return ConversationStart{}, err
 	}
@@ -406,7 +405,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Model != "" {
 		r.Model, err = availability.ResolveModel(b.Models.Get(), r.Provider, r.Model)
 	} else if profile.Provider == e.Profile.Provider {
-		r.Model, err = availability.LiteralModel(e.Options.Model)
+		r.Model, err = availability.LiteralModel(options.Model)
 	}
 	if err != nil {
 		return ConversationStart{}, err
@@ -424,8 +423,41 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Brief == "" && r.Artifact == "" {
 		return ConversationStart{}, fmt.Errorf("%w: give a --brief (what to do, done when, boundaries) or a --brief-artifact", ErrInvalidConversationStart)
 	}
-	shared := b.liveConversations(r.Workspace)
+	if r.Mode == "same" && r.Workspace != "" && r.Permission == "yolo" && options.Workflow != "plan" && e.ID == ask.Session {
+		if mission, _ := b.PlannedPrincipal(e.ID); mission == "" {
+			r.Direct, r.State = true, startOpening
+		}
+	}
 	s := b.conversationStarts
+	r, err = s.reserve(r, b.liveConversations(r.Workspace))
+	if err != nil || r.State != startOpening {
+		return r, err
+	}
+	// Opening a peer can itself read pending requests. Never hold the store
+	// lock across it, and never expose an actionable card for this start.
+	started, err := b.startPeer(ctx, r)
+	s.mu.Lock()
+	if err != nil {
+		delete(s.items, r.ID)
+		s.mu.Unlock()
+		return ConversationStart{}, err
+	}
+	r.markStarted(started)
+	r.Told, r.ResolvedAt = true, s.now()
+	saved := r
+	s.items[r.ID] = &saved
+	err = s.saveLocked()
+	s.broadcastLocked()
+	s.mu.Unlock()
+	b.recordStartLine(r)
+	b.checkFastReply(started, r.ID)
+	if err != nil {
+		return r, fmt.Errorf("conversation %s started but its receipt could not be saved: %w", r.StartedConversation, err)
+	}
+	return r, nil
+}
+
+func (s *conversationStarts) reserve(r ConversationStart, shared int) (ConversationStart, error) {
 	now := s.now()
 	r.CreatedAt, r.ExpiresAt = now, now.Add(conversationStartTTL)
 	s.mu.Lock()
@@ -436,8 +468,11 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 		if other.Conversation != r.Conversation {
 			continue
 		}
-		if other.State == StartPending {
+		if other.State == StartPending || other.State == startOpening {
 			if strings.EqualFold(other.Title, r.Title) && other.Mode == r.Mode && other.Repository == r.Repository && other.StartFrom == r.StartFrom {
+				if other.State == startOpening {
+					return ConversationStart{}, errors.New("this conversation is being started")
+				}
 				out := *other
 				out.SharedWith = shared
 				return out, nil
@@ -456,6 +491,9 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	}
 	r.ID = "start-" + strings.ToLower(commands.ID())
 	s.items[r.ID] = &r
+	if r.Direct {
+		return r, nil
+	}
 	if err := s.saveLocked(); err != nil {
 		delete(s.items, r.ID)
 		return ConversationStart{}, err
@@ -582,11 +620,20 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 	if err != nil {
 		return ConversationStart{}, err
 	}
-	return b.resolveConversationStart(id, func(current *ConversationStart) {
+	out, err := b.resolveConversationStart(id, func(current *ConversationStart) {
 		current.Repository = r.Repository
 		current.Title, current.Brief, current.Mode, current.StartFrom, current.Profile, current.Provider, current.Model = r.Title, r.Brief, r.Mode, r.StartFrom, r.Profile, r.Provider, r.Model
-		current.State, current.StartedSession, current.StartedConversation, current.StartedWorkspace, current.StartedTitle = StartStarted, started.ID, conversationOf(started), started.CollectionID, r.Title
+		current.markStarted(started)
 	})
+	if err == nil {
+		b.checkFastReply(started, id)
+	}
+	return out, err
+}
+
+func (r *ConversationStart) markStarted(started *Execution) {
+	r.ReturnPending = true
+	r.State, r.StartedSession, r.StartedConversation, r.StartedWorkspace, r.StartedTitle = StartStarted, started.ID, conversationOf(started), started.CollectionID, r.Title
 }
 
 // editConversationStart applies the person's edits to a request.
@@ -713,8 +760,14 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 		why = ": " + r.Reason
 	}
 	text := r.Title + "\n\n" + brief + fmt.Sprintf("\n\n(The conversation “%s” asked to start this one, at the person's request%s. The person approved this brief: it is your task, and you answer to them here. You are a separate conversation, not its sub-agent.)", r.From, why)
+	if r.Direct {
+		text = r.Title + "\n\n" + brief + fmt.Sprintf("\n\n(The conversation “%s” started this peer with Full access%s. This brief is your task. Answer the person here.)", r.From, why)
+	}
 	text += artifacts.PeerHandoff(r.ID, r.Workspace, false)
 	origin := agent.Origin{Kind: agent.OriginConversationBrief, Summary: "Started from “" + r.From + "” at your request: " + r.Title, Detail: r.Reason, From: r.From, Conversation: r.Conversation, Session: r.Session}
+	if r.Direct {
+		origin.Summary = "Started from “" + r.From + "” with Full access: " + r.Title
+	}
 	if _, err := b.deliverAgentMessage(ctx, e, "conversation-start-"+r.ID, text, origin, work.PromptSource{Kind: work.SourceAgent}); err != nil {
 		// The conversation stands; the person sees it has no brief and can paste one.
 		b.recordLineageEvent(e, "conversation_started", "Its brief was not delivered: "+err.Error(), map[string]any{"conversation": r.Conversation, "session": r.Session})
@@ -799,6 +852,9 @@ func (b *Bench) startNoteLater(id string) {
 func startOutcome(r ConversationStart) (kind, line, note string) {
 	switch r.State {
 	case StartStarted:
+		if r.Direct {
+			return agent.OriginConversationStarted, fmt.Sprintf("Started “%s” · in this workspace · Full access", r.StartedTitle), ""
+		}
 		where := "in this workspace"
 		if r.Mode == "new" {
 			where = "in a new workspace"

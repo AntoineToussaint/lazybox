@@ -2,15 +2,54 @@
 
 An agent can ask you to start a second conversation: to review every module,
 keep a TODO artifact up to date, or take a piece of work to its own
-workspace. It writes the brief and asks; you start it or say no. To have a
+workspace. It writes the brief and uses the current permission setting. To have a
 coordinator plan and run several agents toward one goal, use a
 [planned mission](missions.md) instead ([design](../../MISSIONS.md)).
+
+## Coordinate conversations already in progress
+
+Type `/coordinate authority` in a chat, or open **Conductor** in Agents and
+search for a repository. The dialog groups workspaces on the current Runner
+by registered repository ID. A matching name alone never joins two repos.
+
+1. Choose a repository. **Check file overlap and existing plans** compares
+   committed and uncommitted paths, including old names of renamed files.
+   The scan links planning documents for each workspace. A shared path is a
+   reason to compare plans. It doesn't prove a merge conflict.
+   **Pin revision** adds the exact document reference and a compatibility
+   question to the outgoing message. Refresh or reopen the request to check
+   whether the document has changed. Conductor flags missing, different
+   or multiple revision citations and carries these checks into your draft.
+   A citation alone cannot establish compatibility.
+2. Select up to eight conversations and review the question. **Ask selected**
+   sends that exact message as you. Each agent uses its existing permissions
+   and subscription. Busy conversations may queue it. The default question
+   requests a read-only answer, but cannot enforce a sandbox.
+3. Open a conversation to inspect its evidence. From chat, **Draft shared
+   plan** adds the responses to your composer for review before sending.
+   Only send the draft if the destination may see the included information.
+   Each report contributes up to 4,000 characters. A reply can still describe
+   a blocker.
+4. Reopen **Recent requests** to check answers or **Ask group again** to
+   revisit membership. Review the recipients before sending again. New
+   workspaces don't automatically receive previous questions.
+
+The last twelve sets of request IDs are saved in local view preferences per
+Runner. Replies are read from each conversation's recent history while
+Conductor is open. If the matching turn is outside the last 256 KiB or the
+Runner cannot confirm delivery, open the conversation before asking again.
+Closing Conductor leaves the agents running.
 
 ## Ask an agent to start another conversation
 
 Tell an agent in its chat, for example *"Start a new conversation in this
-workspace to review every module"*. It writes the brief and asks you. The
-request appears in the chat as a card, like an approval:
+workspace to review every module"*. With **Full access**, a coding agent can start a peer in the
+same workspace immediately, including with another provider or model.
+The peer inherits Full access. The chat shows **Started** with an **Open**
+link and the command returns the handoff details.
+
+New workspaces, narrower permissions, planning mode and managed project
+assignments still require your approval. In those cases a card appears in chat:
 
 > **Claude wants to start a conversation: Review all modules**
 > the brief's first lines (or the artifact that holds it, with **Open**) ·
@@ -41,6 +80,13 @@ saying which conversation asked for it and why. The asking conversation
 shows one line, **Started “Review all modules”**, with **Open**, or
 **You declined starting “…”**.
 
+The first successful peer reply wakes the requesting agent once, or queues
+behind its current work. A failed or interrupted attempt leaves the return
+open for a retry during the seven-day request retention period. The starter
+gets a short excerpt and a link to the peer. Include the report ID and
+version in the reply for longer reviews. A reply conveys no approval and
+doesn't certify completion. Closing the starter stops delivery.
+
 ## For the agent: `lazybox conversation new`
 
 Every agent is told about this command in its briefing:
@@ -63,7 +109,7 @@ this workspace, it can run:
 lazybox conversation new --title TODO --brief "Maintain the Workspace TODO artifact." --no-wait
 ```
 
-Choose **Start in this workspace** on the request card to open the conversation. This is the
+If a card appears, choose **Start in this workspace** to open the conversation. This is the
 agent command for creating a conversation. `lazybox do conversation.new`
 opens the owner's New conversation dialog.
 
@@ -79,7 +125,7 @@ request editor and retry with the original brief.
 publish it as an artifact (`lazybox artifact put … --kind spec`) and pass
 `--brief-artifact ID`. The new conversation's first message names that
 artifact, so the brief stays versioned. A new workspace gets its own copy
-of the artifact. The command waits for your answer and exits with one of
+of the artifact. When approval is required the command waits for your answer. It exits with one of
 these codes:
 
 | Exit code | Meaning |
@@ -100,7 +146,7 @@ when handing changes back. A copied brief does not sync later edits.
 
 For work that depends on the other conversation, the starter gets instructions
 in the command result or the later approval note. The new agent gets matching
-instructions with the approved brief. Both can exchange questions, blockers,
+instructions with the brief. Both can exchange questions, blockers,
 and verified results as versioned notes in **Artifacts**.
 
 - Each agent writes in its own workspace. The titles `From starter REQUEST_ID`

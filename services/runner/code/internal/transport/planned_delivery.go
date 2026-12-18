@@ -226,6 +226,11 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 					if doc.Workspace != a.Workspace || doc.Kind != "report" || len(doc.Content) > 1<<20 {
 						return e, errors.New("select a report from the assigned workspace of at most 1 MiB")
 					}
+					if len(st.AuditSources) > 0 {
+						if err := s.verifyAudit(ctx, st, a.Task, doc.Content); err != nil {
+							return e, err
+						}
+					}
 					a.Report = &missionv2.ReportPin{Task: a.Task, Pin: missionv2.Pin{Workspace: a.Workspace, Artifact: doc.ID, Version: doc.ContentVersion, Digest: missionv2.Digest(doc.Content), Content: doc.Content}}
 				}
 				a.Outputs, err = s.Bench.PlannedOutputs(ctx, *a)
@@ -467,4 +472,44 @@ func (s *Service) MissionMaintenance(ctx context.Context, r *pb.MissionMaintenan
 		return nil, pilotError(err)
 	}
 	return &pb.MissionMaintenanceStatus{ActivePlanned: m.ActivePlanned, LegacyRetired: m.LegacyRetired, Quiesced: m.Quiesced, UnreadablePlanned: m.UnreadablePlanned}, nil
+}
+
+// Verify explicit evidence references, not the conclusions drawn from them.
+// Intermediate tasks may cover only a subset. The terminal task covers all.
+func (s *Service) verifyAudit(ctx context.Context, st missionv2.State, task, content string) error {
+	plan, err := st.ActivePlan()
+	if err != nil {
+		return err
+	}
+	final := !slices.ContainsFunc(plan.Tasks, func(t missionv2.Task) bool { return slices.Contains(t.DependsOn, task) })
+	seen := make(map[string]bool)
+	for i := 0; ; i++ {
+		_, tail, ok := strings.Cut(content, "[source:")
+		if !ok {
+			break
+		}
+		ref, rest, closed := strings.Cut(tail, "]")
+		pin, path, split := strings.Cut(ref, ":")
+		if i >= 64 || !closed || !split || path == "" || len(path) > 4096 {
+			return errors.New("use up to 64 citations of the form [source:MEMBER@COMMIT:path]")
+		}
+		index := slices.IndexFunc(st.AuditSources, func(m missionv2.Member) bool { return pin == m.Key+"@"+m.Commit })
+		if index < 0 {
+			return errors.New("cite the selected member and exact pinned commit")
+		}
+		src := st.AuditSources[index]
+		if _, err := s.Bench.Collections.ReadAuditObject(ctx, src.Repository, src.Commit, path, false); err != nil {
+			return fmt.Errorf("cannot verify citation for %s: %w", src.Key, err)
+		}
+		seen[src.Key] = true
+		content = rest
+	}
+	if final {
+		for _, src := range st.AuditSources {
+			if !seen[src.Key] {
+				return fmt.Errorf("final audit must cite a file using [source:%s@%s:path]", src.Key, src.Commit)
+			}
+		}
+	}
+	return nil
 }

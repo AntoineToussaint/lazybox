@@ -121,6 +121,9 @@ func (b *Bench) observePlannedWorker(s missionv2.State, a missionv2.Attempt) err
 		key = "idle/" + a.ID
 		target = a.Task
 		text = fmt.Sprintf("Attempt %s ended its turn without a report. Commit the output and report any concerns.", a.ID)
+		if s.Deliverable == "report" {
+			text = fmt.Sprintf("Attempt %s ended its turn without a report. Submit the pinned report artifact and any concerns.", a.ID)
+		}
 		for _, p := range s.Board {
 			if p.Actor == "policy" && p.Recipient == target && p.Text == text {
 				if s.BoardDelivery(p.Sequence, a.Execution) != "acknowledged" {

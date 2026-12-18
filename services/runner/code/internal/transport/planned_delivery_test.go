@@ -262,7 +262,23 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		if len(workspace.Members) != 0 {
 			t.Fatal("report worker received worktree")
 		}
-		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: "Evidence collected for the mission"})
+		content := "Evidence collected for the mission"
+		if kind == "audit" {
+			src := m.AuditSources[0]
+			for i, invalid := range []string{"", "[source:" + src.Key + "@wrong:design.md]", "[source:" + src.Key + "@" + src.Commit + ":missing]", "[source:" + src.Key + "@" + src.Commit + ":design.md]"} {
+				bad, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Incomplete", Content: content + invalid})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: fmt.Sprintf("invalid-%d", i), Action: "report", TaskId: "search", SubjectId: a.Id, ArtifactId: bad.ID, ArtifactVersion: 1}); err == nil {
+					t.Fatal("accepted unsupported report", invalid)
+				}
+			}
+			for _, source := range m.AuditSources {
+				content += " [source:" + source.Key + "@" + source.Commit + ":design.md]"
+			}
+		}
+		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: content})
 		if err != nil {
 			t.Fatal(err)
 		}

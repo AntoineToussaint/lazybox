@@ -30,9 +30,11 @@ func TestFactoryDraftSurvivesClientLossAndConfirmsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := reopened.ConfirmFactoryDraft(ctx, start)
-	if err != nil || again.Id != first.Id || again.CoordinatorSession != first.CoordinatorSession || len(f.bench.Planned.List()) != 1 {
-		t.Fatal(again, err)
+	for range 200 {
+		again, err := reopened.ConfirmFactoryDraft(ctx, start)
+		if err != nil || again.Id != first.Id || again.CoordinatorSession != first.CoordinatorSession || len(f.bench.Planned.List()) != 1 {
+			t.Fatal(again, err)
+		}
 	}
 	if _, err = f.client.SaveFactoryDraft(ctx, &pb.SaveFactoryDraftRequest{Slot: "direct", ExpectedRevision: d.Revision}); err != nil {
 		t.Fatal(err)

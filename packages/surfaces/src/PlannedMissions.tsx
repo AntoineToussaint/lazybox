@@ -1,3 +1,5 @@
+import type { ViewStateStore } from '@lazybox/platform';
+import { conversationDefaults } from './view-state';
 import { factoryProgress, handoffDraft } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -16,7 +18,6 @@ import { CouncilSeats, MissionPolicyPicker } from './MissionPolicyPicker';
 
 type Draft = {
   requireMerged: NonNullable<MissionPlanDocument['requireMerged']>;
-  title: string;
   goal: string;
   sourceCollectionId: string;
   profileId: string;
@@ -36,7 +37,6 @@ type Draft = {
 };
 const emptyDraft: Draft = {
   requireMerged: [],
-  title: '',
   goal: '',
   sourceCollectionId: '',
   profileId: '',
@@ -104,12 +104,14 @@ export function usePlannedCatalog() {
 
 export function PlannedMissions({
   collections,
+  viewState,
   onBack,
   initialMission = '',
   launch,
   catalog,
 }: {
   collections: Collection[];
+  viewState?: ViewStateStore;
   onBack?(): void;
   initialMission?: string;
   launch?: { title: string; brief: string; sourceCollectionId: string; onBusy(value: boolean): void };
@@ -121,7 +123,7 @@ export function PlannedMissions({
   const [selected, setSelected] = useState(initialMission);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(() => launch ? { ...emptyDraft, title: launch.title.slice(0, 128), goal: launch.title,
+  const [draft, setDraft] = useState(() => launch ? { ...emptyDraft, goal: launch.title,
     sourceCollectionId: launch.sourceCollectionId } : emptyDraft);
   const [pickIssue, setPickIssue] = useState(false);
   // The repositories and where each starts: New workspace's chooser.
@@ -161,15 +163,31 @@ export function PlannedMissions({
     : starts.map(m => m.key);
   const goal = launch ? draft.goal + '\n\n' + launch.brief : draft.goal;
   const tooLarge = new TextEncoder().encode(goal).length > 65536;
+  const profiles = info?.profiles || [];
+  const defaults = conversationDefaults(viewState, info);
+  const preferred = profiles.filter(p => p.provider === defaults.provider);
+  const coordinator = profiles.find(p => p.id === (draft.profileId || defaults.profile))
+    ?? preferred.find(p => p.managed) ?? preferred[0] ?? profiles.find(p => p.managed) ?? profiles[0];
+  const needsRepository = draft.deliverable !== 'report' && !draft.sourceCollectionId && !starts.length;
   const create = (e: FormEvent) => {
     e.preventDefault();
+    if (!coordinator || !draft.goal.trim() || needsRepository || tooLarge) return;
+    // The Runner limits titles to 128 UTF-8 bytes. Keep the complete goal in the brief.
+    const encoder = new TextEncoder();
+    let title = '';
+    for (const char of draft.goal.trim().split('\n', 1)[0]) {
+      if (encoder.encode(title + char).length > 128) break;
+      title += char;
+    }
+    const request = { ...draft, profileId: coordinator.id };
     void run(async () => {
       const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string; brief?: string } | null;
-      const key = saved && saved.brief === launch?.brief && JSON.stringify(saved.draft) === JSON.stringify(draft) ? saved.key : crypto.randomUUID();
-      sessionStorage.setItem(storage, JSON.stringify({ key, draft, brief: launch?.brief }));
-      const { repositories, starts: _starts, ...fields } = draft;
+      const key = saved && saved.brief === launch?.brief && JSON.stringify(saved.draft) === JSON.stringify(request) ? saved.key : crypto.randomUUID();
+      sessionStorage.setItem(storage, JSON.stringify({ key, draft: request, brief: launch?.brief }));
+      const { repositories, starts: _starts, ...fields } = request;
       const m = await api.createPlannedMission({
         ...fields,
+        title,
         goal,
         members: starts,
         requestKey: key,
@@ -184,7 +202,6 @@ export function PlannedMissions({
   };
   const update = (fields: Partial<Draft>) => setDraft((d) => ({ ...d, ...fields }));
   const current = missions.find((m) => m.id === selected);
-  const profiles = info?.profiles || [];
   return (
     <section className="missions-panel" aria-label="Factory project">
       <header className="missions-header">
@@ -202,85 +219,16 @@ export function PlannedMissions({
         ) : (
           <>
             <form className="mission-form" onSubmit={create}>
-              <h3>Project settings</h3>
+              <label className="factory-goal">
+                What do you want to achieve?
+                <textarea autoFocus required rows={4} value={draft.goal} disabled={busy}
+                  placeholder="Describe the result you want. The coordinator will break it into tasks for your approval."
+                  onChange={(e) => update({ goal: e.target.value })} />
+              </label>
               {launch && <details open><summary>Pinned roadmap brief</summary><pre>{launch.brief}</pre></details>}
-              <label>
-                Outcome
-                <input
-                  required
-                  maxLength={128}
-                  value={draft.title}
-                  onChange={(e) => update({ title: e.target.value })}
-                />
-              </label>
-              <label>
-                Goal
-                <textarea required value={draft.goal} onChange={(e) => update({ goal: e.target.value })} />
-              </label>
-              <label>
-                Delivery
-                <select
-                  value={draft.deliverable}
-                  onChange={(e) =>
-                    update({
-                      deliverable: e.target.value, requireMerged: [],
-                      ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
-                    })
-                  }
-                >
-                  <option value="local">Local manifest</option>
-                  <option value="report">Attested report</option>
-                  <option value="pull-requests">Pull request per changed member</option>
-                </select>
-              </label>
-              {draft.origin ? (
-                <p>
-                  {draft.origin.title}{' '}
-                  <button type="button" onClick={() => update({ origin: undefined })}>
-                    Remove issue
-                  </button>
-                </p>
-              ) : (
-                <button type="button" onClick={() => setPickIssue((v) => !v)}>
-                  From an issue…
-                </button>
-              )}
-              {pickIssue && (
-                <ItemPicker
-                  onClose={() => setPickIssue(false)}
-                  onPick={(item) => {
-                    update({
-                      origin: {
-                        ref: item.ref,
-                        title: item.title,
-                        kind: item.kind,
-                        url: item.url,
-                        closingReference: item.closingReference,
-                      },
-                    });
-                    setPickIssue(false);
-                  }}
-                />
-              )}
-              {draft.deliverable !== 'report' && (
-                <label>
-                  Baseline workspace
-                  <select
-                    required={!draft.repositories.length}
-                    value={draft.sourceCollectionId}
-                    onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {}, requireMerged: [] })}
-                  >
-                    <option value="">Choose workspace</option>
-                    {collections
-                      .filter((c) => c.state === 'ready' && c.members.length > 0)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
+              {draft.sourceCollectionId && <p>Workspace · {collections.find(c => c.id === draft.sourceCollectionId)?.name}
+                {' '}<button type="button" onClick={() => update({ sourceCollectionId: '', requireMerged: [] })}>Choose repositories</button>
+              </p>}
               {draft.deliverable !== 'report' && !draft.sourceCollectionId && (
                 <fieldset
                   className="mission-repositories"
@@ -316,126 +264,198 @@ export function PlannedMissions({
                   />
                 </fieldset>
               )}
-              {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
-                <fieldset className="factory-checks">
-                  <legend>Verify delivery on GitHub</legend>
-                  <p>Passing CI is required. Select changed repositories that must also merge. Optional release and deployment checks use the merge commit.</p>
-                  {memberNames.map(member => {
-                    const gate = draft.requireMerged.find(g => g.member === member);
-                    const others = draft.requireMerged.filter(g => g.member !== member);
-                    return <section key={member}>
-                      <label><input type="checkbox" checked={!!gate} onChange={e =>
-                        update({ requireMerged: e.target.checked ? [...others, { member }] : others })}/>
-                        Require merge for {member}</label>
-                      {gate && <>
-                        <label>Release tag for {member}<input placeholder="v1.2.3" value={gate.releaseTag || ''}
-                          onChange={e => update({ requireMerged: [...others, { ...gate, releaseTag: e.target.value }] })}/></label>
-                        <label>Deployment environment for {member}<input placeholder="production" value={gate.environment || ''}
-                          onChange={e => update({ requireMerged: [...others, { ...gate, environment: e.target.value }] })}/></label>
-                      </>}
-                    </section>;
-                  })}
-                </fieldset>}
-              <label>
-                Coordinator model
-                <input
-                  value={draft.model}
-                  placeholder="Provider default"
-                  onChange={(e) => update({ model: e.target.value })}
-                />
-              </label>
-              <label>
-                Coordinator
-                <select
-                  aria-label="Coordinator"
-                  required
-                  value={draft.profileId}
-                  onChange={(e) => update({ profileId: e.target.value })}
-                >
-                  <option value="">Choose profile</option>
-                  {profiles.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.label || p.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Consultant
-                <select
-                  value={draft.consultantProfileId}
-                  onChange={(e) =>
-                    update({
-                      consultantProfileId: e.target.value,
-                      deliveryReview: !!e.target.value && draft.deliveryReview,
-                    })
-                  }
-                >
-                  <option value="">No consultant</option>
-                  {profiles
-                    .filter((p) => ['claude', 'codex'].includes(p.provider))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label || p.id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {draft.consultantProfileId && (
-                <label>
-                  Consultant model
-                  <input
-                    value={draft.consultantModel}
-                    placeholder="Provider default"
-                    onChange={(e) => update({ consultantModel: e.target.value })}
+              <details className="factory-options">
+                <summary>Advanced settings</summary>
+                <div>
+                  <label>
+                    Delivery
+                    <select
+                      value={draft.deliverable}
+                      onChange={(e) =>
+                        update({
+                          deliverable: e.target.value, requireMerged: [],
+                          ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
+                        })
+                      }
+                    >
+                      <option value="local">Local manifest</option>
+                      <option value="report">Attested report</option>
+                      <option value="pull-requests">Pull request per changed member</option>
+                    </select>
+                  </label>
+                  {draft.origin ? (
+                    <p>
+                      {draft.origin.title}{' '}
+                      <button type="button" onClick={() => update({ origin: undefined })}>
+                        Remove issue
+                      </button>
+                    </p>
+                  ) : (
+                    <button type="button" onClick={() => setPickIssue((v) => !v)}>
+                      From an issue…
+                    </button>
+                  )}
+                  {pickIssue && (
+                    <ItemPicker
+                      onClose={() => setPickIssue(false)}
+                      onPick={(item) => {
+                        update({
+                          origin: {
+                            ref: item.ref,
+                            title: item.title,
+                            kind: item.kind,
+                            url: item.url,
+                            closingReference: item.closingReference,
+                          },
+                        });
+                        setPickIssue(false);
+                      }}
+                    />
+                  )}
+                  {draft.deliverable !== 'report' && (
+                    <label>
+                      Baseline workspace
+                      <select
+                        value={draft.sourceCollectionId}
+                        onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {}, requireMerged: [] })}
+                      >
+                        <option value="">Choose workspace</option>
+                        {collections
+                          .filter((c) => c.state === 'ready' && c.members.length > 0)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
+                  {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
+                    <fieldset className="factory-checks">
+                      <legend>Verify delivery on GitHub</legend>
+                      <p>Passing CI is required. Select changed repositories that must also merge. Optional release and deployment checks use the merge commit.</p>
+                      {memberNames.map(member => {
+                        const gate = draft.requireMerged.find(g => g.member === member);
+                        const others = draft.requireMerged.filter(g => g.member !== member);
+                        return <section key={member}>
+                          <label><input type="checkbox" checked={!!gate} onChange={e =>
+                            update({ requireMerged: e.target.checked ? [...others, { member }] : others })}/>
+                            Require merge for {member}</label>
+                          {gate && <>
+                            <label>Release tag for {member}<input placeholder="v1.2.3" value={gate.releaseTag || ''}
+                              onChange={e => update({ requireMerged: [...others, { ...gate, releaseTag: e.target.value }] })}/></label>
+                            <label>Deployment environment for {member}<input placeholder="production" value={gate.environment || ''}
+                              onChange={e => update({ requireMerged: [...others, { ...gate, environment: e.target.value }] })}/></label>
+                          </>}
+                        </section>;
+                      })}
+                    </fieldset>}
+                  <label>
+                    Coordinator model
+                    <input
+                      value={draft.model}
+                      placeholder="Provider default"
+                      onChange={(e) => update({ model: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Coordinator
+                    <select
+                      aria-label="Coordinator"
+                      required
+                      value={coordinator?.id || ''}
+                      onChange={(e) => update({ profileId: e.target.value })}
+                    >
+                      {!coordinator && <option value="">No profiles available</option>}
+                      {profiles.map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {p.label || p.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Consultant
+                    <select
+                      value={draft.consultantProfileId}
+                      onChange={(e) =>
+                        update({
+                          consultantProfileId: e.target.value,
+                          deliveryReview: !!e.target.value && draft.deliveryReview,
+                        })
+                      }
+                    >
+                      <option value="">No consultant</option>
+                      {profiles
+                        .filter((p) => ['claude', 'codex'].includes(p.provider))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label || p.id}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {draft.consultantProfileId && (
+                    <label>
+                      Consultant model
+                      <input
+                        value={draft.consultantModel}
+                        placeholder="Provider default"
+                        onChange={(e) => update({ consultantModel: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {draft.consultantProfileId && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={draft.deliveryReview}
+                        onChange={(e) => update({ deliveryReview: e.target.checked })}
+                      />
+                      Review the delivery candidate
+                    </label>
+                  )}
+                  <label>
+                    Permission ceiling
+                    <select value={draft.permission} onChange={(e) => update({ permission: e.target.value })}>
+                      <option value="read-only">Read only</option>
+                      <option value="ask">Ask before changes</option>
+                      <option value="yolo">Full access</option>
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.supervised}
+                      onChange={(e) => update({ supervised: e.target.checked })}
+                    />
+                    Supervise idle work and allow two disjoint workers
+                  </label>
+                  <label>
+                    Spend cap (USD)
+                    <input
+                      type="number"
+                      required
+                      min="0.01"
+                      step="0.01"
+                      value={draft.cap}
+                      onChange={(e) => update({ cap: e.target.value })}
+                    />
+                  </label>
+                  <MissionPolicyPicker
+                    value={draft.policyDigest}
+                    onChange={(policyDigest) => update({ policyDigest })}
                   />
-                </label>
-              )}
-              {draft.consultantProfileId && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.deliveryReview}
-                    onChange={(e) => update({ deliveryReview: e.target.checked })}
-                  />
-                  Review the delivery candidate
-                </label>
-              )}
-              <label>
-                Permission ceiling
-                <select value={draft.permission} onChange={(e) => update({ permission: e.target.value })}>
-                  <option value="read-only">Read only</option>
-                  <option value="ask">Ask before changes</option>
-                  <option value="yolo">Full access</option>
-                </select>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={draft.supervised}
-                  onChange={(e) => update({ supervised: e.target.checked })}
-                />
-                Supervise idle work and allow two disjoint workers
-              </label>
-              <label>
-                Spend cap (USD)
-                <input
-                  type="number"
-                  required
-                  min="0.01"
-                  step="0.01"
-                  value={draft.cap}
-                  onChange={(e) => update({ cap: e.target.value })}
-                />
-              </label>
-              <MissionPolicyPicker
-                value={draft.policyDigest}
-                onChange={(policyDigest) => update({ policyDigest })}
-              />
+                </div>
+              </details>
+              {!coordinator && info && <p role="alert">Connect an agent account to start planning.</p>}
               {tooLarge && <p role="alert">The goal and roadmap exceed 64 KiB. Shorten the goal or select fewer milestones.</p>}
-              <button className="primary" disabled={busy || !runner || tooLarge}>
-                Create project
-              </button>
+              <div className="mission-form-actions">
+                <small>{coordinator?.label || coordinator?.id} · {draft.deliverable === 'local' ? 'Local changes' : draft.deliverable === 'report' ? 'Report' : 'Pull requests'} · ${draft.cap} cap</small>
+                <button className="primary" disabled={busy || !runner || !coordinator || tooLarge || needsRepository || !draft.goal.trim()}>
+                  {busy ? 'Starting…' : 'Start planning'}
+                </button>
+              </div>
             </form>
           </>
         )}
@@ -456,7 +476,7 @@ function PlannedDetail({
   const { api } = useRunner();
   const [recipient, setRecipient] = useState('all'),
     [reply, setReply] = useState(0n);
-  const [tab, setTab] = useState('Plan');
+  const [tab, setTab] = useState(m.status === 'planning' && !m.proposedPlan && !m.held ? 'Coordinator' : 'Plan');
   const [note, setNote] = useState(''),
     [message, setMessage] = useState('');
   const [report, setReport] = useState(''),
@@ -570,7 +590,10 @@ function PlannedDetail({
     ));
   return (
     <>
-      <p>{m.goal}</p>
+      {tab !== 'Coordinator' && <p>{m.goal}</p>}
+      {tab === 'Coordinator' && m.proposedPlan && (
+        <button className="primary" onClick={() => setTab('Plan')}>Review proposed plan</button>
+      )}
       <div className="factory-progress" role="status" data-accepted={m.status === 'accepted'}>
         <b>{status}</b>
         {!!tasks.length && <>
@@ -584,14 +607,14 @@ function PlannedDetail({
       }}>
         {blocker.count} {blocker.count === 1 ? 'task waits' : 'tasks wait'} on {blocker.title} <span aria-hidden="true">→</span>
       </button>}
-      {m.lastTick && (
+      {tab !== 'Coordinator' && m.lastTick && (
         <p>
           Supervisor · {m.lastTick.action} · {m.lastTick.outcome} · idle{' '}
           {Math.round(Number(m.lastTick.idleMillis) / 1000)}s · {m.lastTick.slotsElapsed.toString()} slots elapsed
         </p>
       )}
 
-      {m.metrics && (
+      {tab !== 'Coordinator' && m.metrics && (
         <p>
           Charged ${(Number(m.metrics.chargedMicrousd) / 1e6).toFixed(2)} · reserved $
           {(Number(m.metrics.reservedMicrousd) / 1e6).toFixed(2)} · {m.metrics.acceptedTasks} accepted tasks
@@ -618,6 +641,9 @@ function PlannedDetail({
       {!terminal && (
         <details>
           <summary>Project controls</summary>
+          {(tab === 'Coordinator' || tab === 'Board') && (
+            <label>Decision note<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          )}
           <details>
             <summary>Pinned policy</summary>
             <code>{m.policyDigest}</code>
@@ -679,14 +705,15 @@ function PlannedDetail({
           </button>
         ))}
       </nav>
-      {tab !== 'Board' && !terminal && (
+      {tab !== 'Board' && tab !== 'Coordinator' && !terminal && (
         <label>
           Decision note
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       )}
-      {tab === 'Coordinator' && (
-        <ChatPanel
+      {tab === 'Coordinator' && (m.status === 'preparing' || !m.coordinatorSession
+        ? <p role="status">Preparing the coordinator workspace…</p>
+        : <ChatPanel key={m.coordinatorSession}
           embedded
           showCommands={false}
           allowStart={false}

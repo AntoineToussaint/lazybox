@@ -158,10 +158,11 @@ try {
     requested = route.request().postDataJSON();
     await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'Fixture received roadmap' }) });
   });
+  await factoryLaunch.getByText('Advanced settings', { exact: true }).click();
   await factoryLaunch.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('report');
   await factoryLaunch.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
   assert.equal(requested, undefined);
-  await factoryLaunch.getByRole('button', { name: 'Create project' }).click();
+  await factoryLaunch.getByRole('button', { name: 'Start planning' }).click();
   await expect(factoryLaunch.getByText('Fixture received roadmap')).toBeVisible();
   assert.match(requested.goal, /Source roadmap .+ v1 · workspace alpha/);
   assert.match(requested.goal, /Verify the original regression/);

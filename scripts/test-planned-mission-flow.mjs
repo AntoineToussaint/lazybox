@@ -70,7 +70,7 @@ try {
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
   await page.route(
-    /RunnerService\/(CreatePlannedMission|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
+    /RunnerService\/(GetSession|CreatePlannedMission|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
@@ -90,13 +90,10 @@ try {
   );
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
   await click('New project');
-  await page.getByLabel('Outcome', { exact: true }).fill('Ship search');
-  await page.getByLabel('Goal', { exact: true }).fill('Deliver search.txt');
-  // Supervised (the per-minute nudge of an idle coordinator) is the default.
-  await expect(page.getByLabel('Supervise idle work and allow two disjoint workers')).toBeChecked();
-  // Repositories are chosen as New workspace chooses them: search, then the
-  // branch each starts from ("from main ▾"); the request names them by identity.
-  await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt';
+  await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();
+  await page.getByLabel('What do you want to achieve?').fill(goal);
+  await expect(page.getByRole('button', { name: 'Start planning' })).toBeDisabled();
   let sent;
   const refuse = async (route) => {
     sent = route.request().postDataJSON();
@@ -116,12 +113,24 @@ try {
   await page.keyboard.press('Enter');
   await expect(startPicker).toHaveCount(0);
   await expect(chooser.locator('[data-start-from="local:backend"]')).toHaveText(/from\s*release\/1\.4/);
+  assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
+  await click('Start planning');
+  await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
+  assert.equal(sent.goal, goal);
+  assert.equal(sent.title, 'Ship search' + '🔍'.repeat(29));
+  assert.ok(sent.profileId);
+  assert.equal(sent.permission, 'ask');
+  assert.equal(sent.deliverable, 'local');
+  assert.equal(sent.supervised, true);
+  assert.equal(sent.spendCapMicrousd, '5000000');
+  sent = undefined;
+  await page.getByText('Advanced settings', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('pull-requests');
   await page.getByLabel('Require merge for backend').check();
   await page.getByLabel('Release tag for backend').fill('v1.4');
   await page.getByLabel('Deployment environment for backend').fill('production');
   assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
-  await click('Create project');
+  await click('Start planning');
   await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
   await page.unroute(/RunnerService\/CreatePlannedMission$/, refuse);
   assert.deepEqual(sent.members, [{ key: 'backend', identity: 'local:backend', branch: 'release/1.4' }], 'the mission starts from the chosen repository and branch');
@@ -136,7 +145,10 @@ try {
   await expect(page.getByRole('list', { name: 'Invalid policy files' })).toContainText('broken.json');
   await page.getByLabel('Project policy').selectOption({ label: 'Fixture council · v2 · fixture.json' });
   await expect(page.getByText('Consultants: design, security')).toBeVisible();
-  await click('Create project');
+  await click('Start planning');
+  await expect(page.getByRole('button', { name: 'Coordinator', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.missions-body .embedded-chat .composer')).toBeVisible();
+  await click('Plan');
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));
   await click('Attach revision');
   await expect(page.getByText('Plan awaiting approval', { exact: true })).toBeVisible();

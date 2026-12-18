@@ -11,12 +11,12 @@
 .missions-notice .link-button,.missions-error .link-button{margin-left:auto;flex:none}
 .missions-error{display:flex;gap:8px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--danger-line);border-radius:6px;background:var(--danger-bg);color:var(--danger-strong);font-size:calc(11px * var(--text-scale));line-height:1.5}
 .missions-panel .link-button{background:none;border:0;padding:0;color:var(--accent,var(--accent));font-size:calc(11px * var(--text-scale));cursor:pointer;text-decoration:underline}
-.mission-form{display:grid;gap:10px;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-raised)}
+.mission-form{display:grid;max-width:46rem;margin:clamp(0px,4vh,48px) auto;gap:16px;padding:clamp(12px,3cqi,24px);border:1px solid var(--line);border-radius:8px;background:var(--surface-raised)}
 .mission-form label{display:grid;gap:5px;font-size:calc(11px * var(--text-scale));font-weight:500;color:var(--text-tertiary)}
 .mission-form small{font-weight:400;color:var(--text-faint)}
 .mission-form input,.mission-form textarea,.mission-form select{box-sizing:border-box;width:100%;padding:7px 9px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-sunken);color:var(--text,var(--text));font:calc(12px * var(--text-scale))/1.5 var(--font-ui)}
 .mission-form textarea{resize:vertical;min-height:56px}
-.mission-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.mission-form-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .mission-form-actions button{padding:5px 11px;font-size:calc(12px * var(--text-scale))}
 .mission-status{font-size:calc(10px * var(--text-scale));line-height:calc(16px * var(--text-scale));padding:0 6px;border-radius:8px;background:var(--surface-selected);color:var(--text-tertiary);white-space:nowrap}
 .mission-status.status-needs_you{background:var(--warn-bg-strong);color:var(--warn-soft)}
@@ -64,3 +64,14 @@
 .factory-checks section { display: grid; gap: 8px; padding-block: 6px; }
 .factory-checks label:has(input[type=checkbox]) { display: flex; align-items: center; }
 .factory-checks input[type=checkbox] { width: auto; }
+
+.mission-form .factory-goal { font-size: calc(18px * var(--text-scale)); color: var(--text); gap: 10px; }
+.mission-form .factory-goal textarea { font-size: calc(14px * var(--text-scale)); padding: 12px; }
+.mission-form fieldset { min-width: 0; }
+.mission-form input[type=checkbox] { width: auto; }
+.mission-repositories { padding: 0; border: 0; margin: 0; }
+.mission-repositories legend { padding: 0 0 8px; }
+.factory-options summary { cursor: pointer; color: var(--text-secondary); }
+.factory-options > div { display: grid; gap: 12px; padding-block: 16px; }
+.missions-body:has(> .embedded-chat) { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.missions-panel .missions-body > .embedded-chat { width: 100%; flex: 1; height: auto; min-height: 320px; }

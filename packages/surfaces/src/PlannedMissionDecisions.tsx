@@ -1,3 +1,4 @@
+import { decisionSubject, deliveryBlocker } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useEffect, useState } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -39,7 +40,7 @@ export function PlannedMissionDecisions() {
       {error && <p role="alert">{error}</p>}
       {missions.map((m) => (
         <Decision
-          key={m.id + '/' + (m.proposedPlan?.digest || m.candidate?.manifestDigest || 'held')}
+          key={decisionSubject(m)}
           mission={m}
         />
       ))}
@@ -53,8 +54,10 @@ function Decision({ mission: m }: { mission: PlannedMission }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [done, setDone] = useState(false);
+  const blocker = m.proposedPlan ? '' : deliveryBlocker(m, note) ||
+    (m.deliverable === 'pull-requests' && !m.pulls.length ? 'Publish pull requests in Factory first' : '');
   const decide = async (approve: boolean) => {
-    if (busy || done) return;
+    if (busy || done || blocker) return;
     setBusy(true);
     try {
       if (m.proposedPlan)
@@ -91,7 +94,7 @@ function Decision({ mission: m }: { mission: PlannedMission }) {
         {m.title} · {m.held ? 'On hold' : m.proposedPlan ? 'Plan approval' : 'Delivery acceptance'}
       </summary>
       <p>{m.goal}</p>
-      {m.held && <p>{m.lastTick?.detail || 'The owner placed this project on hold.'}</p>}
+      {m.held && <p>{m.detail || m.lastTick?.detail || 'The owner placed this project on hold.'}</p>}
       {m.proposedPlan && <pre>{m.proposedPlan.content}</pre>}
       {m.reviews.flatMap((r) =>
         r.findings.map((f) => (
@@ -110,8 +113,12 @@ function Decision({ mission: m }: { mission: PlannedMission }) {
               {v.key} · {v.commit}
             </p>
           ))}
+          {m.candidate.reports.map(r => <details key={r.task}>
+            <summary>{r.task} · report revision {r.version}</summary>
+            <pre>{r.content}</pre><code>{r.digest}</code>
+          </details>)}
           {m.checks
-            .filter((v) => v.subjectId === m.candidate?.id)
+            .filter((v) => v.subjectId === m.candidate?.id && v.manifestDigest === m.candidate.manifestDigest)
             .map((v) => (
               <p key={v.id}>
                 {v.criterion} · {v.status}
@@ -131,8 +138,9 @@ function Decision({ mission: m }: { mission: PlannedMission }) {
               <input value={rows[k] || ''} onChange={(e) => setRows({ ...rows, [k]: e.target.value })} />
             </label>
           ))}
+          {blocker && <p role="status">{blocker}</p>}
           <button
-            disabled={busy || m.council?.state === 'open' || m.requiredExceptions.some((k) => !rows[k]?.trim())}
+            disabled={busy || !!blocker || m.council?.state === 'open' || m.requiredExceptions.some((k) => !rows[k]?.trim())}
             onClick={() => void decide(true)}
           >
             {m.proposedPlan ? 'Approve plan' : 'Accept delivery'}

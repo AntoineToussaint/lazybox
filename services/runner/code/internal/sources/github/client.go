@@ -115,15 +115,17 @@ type Installation struct {
 	RepositorySelection string `json:"repository_selection"`
 }
 type Repository struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
-	FullName      string `json:"full_name"`
-	Private       bool   `json:"private"`
-	DefaultBranch string `json:"default_branch"`
-	HTMLURL       string `json:"html_url"`
-	CloneURL      string `json:"clone_url"`
-	Archived      bool   `json:"archived"`
-	Disabled      bool   `json:"disabled"`
+	ID            int64    `json:"id"`
+	Name          string   `json:"name"`
+	FullName      string   `json:"full_name"`
+	Description   string   `json:"description"`
+	Topics        []string `json:"topics"`
+	Private       bool     `json:"private"`
+	DefaultBranch string   `json:"default_branch"`
+	HTMLURL       string   `json:"html_url"`
+	CloneURL      string   `json:"clone_url"`
+	Archived      bool     `json:"archived"`
+	Disabled      bool     `json:"disabled"`
 }
 type Item struct {
 	ID          int64  `json:"id"`
@@ -340,7 +342,7 @@ func (c *Client) Installations(ctx context.Context, token string, page int) ([]I
 	return out, hasMore(response), nil
 }
 func mapRepository(repo *sdk.Repository) Repository {
-	return Repository{ID: repo.GetID(), Name: repo.GetName(), FullName: repo.GetFullName(), Private: repo.GetPrivate(), DefaultBranch: repo.GetDefaultBranch(), HTMLURL: repo.GetHTMLURL(), CloneURL: repo.GetCloneURL(), Archived: repo.GetArchived(), Disabled: repo.GetDisabled()}
+	return Repository{ID: repo.GetID(), Name: repo.GetName(), FullName: repo.GetFullName(), Description: repo.GetDescription(), Topics: repo.GetTopics(), Private: repo.GetPrivate(), DefaultBranch: repo.GetDefaultBranch(), HTMLURL: repo.GetHTMLURL(), CloneURL: repo.GetCloneURL(), Archived: repo.GetArchived(), Disabled: repo.GetDisabled()}
 }
 func mapRepositories(repos []*sdk.Repository) []Repository {
 	out := make([]Repository, 0, len(repos))

@@ -23,6 +23,18 @@ When tasks are waiting for inputs, the project shows which prerequisite
 has the most direct dependents. Select it to open **Tasks** and focus that
 prerequisite. The count excludes accepted work and counts each waiting task once.
 
+## Start with a goal
+
+Choose **New project**, describe the outcome and select **Continue**. Factory
+saves the draft and suggests repositories locally using names, available
+GitHub descriptions and topics, and matching names of recent workspaces.
+Suggestions never select a repository for you. Choose **None of these** to
+search the full catalog, or choose **Research without repositories** for a report.
+
+Coordinator chat starts only after you confirm the scope with **Start planning**.
+If another window already started that project, open it in Factory. Reopen
+**New project** only if you want a separate project.
+
 ## Launch from a roadmap
 
 On a structured roadmap, open the version you want. Choose **Start Factory
@@ -31,7 +43,7 @@ includes every unfinished prerequisite once. Accepted milestones stay out
 of the work list. Review the owners, dependencies, open decisions and
 definitions of done, then edit the goal and project settings.
 
-**Create project** starts the coordinator with the selected roadmap version,
+**Start planning** starts the coordinator with the selected roadmap version,
 workspace, artifact ID and a snapshot of the selected work. Later edits to
 the source leave this brief unchanged. You still approve the coordinator’s
 execution plan before tasks start.
@@ -40,27 +52,74 @@ execution plan before tasks start.
 
 1. Choose **Factory** in the main navigation, then **New project**.
    **Back to Factory** goes back to the list.
-2. Under **Project settings**, fill in:
+2. Describe what you want to achieve. The first line names the project.
+3. Choose **Continue** to save the goal on this Runner. Factory suggests
+   catalog names that appear in your goal. Select the repositories you want
+   or choose **Research without repositories**. If you already know the scope,
+   **Choose repositories** skips the suggestions. You can change each starting
+   branch in the picker.
+4. Choose **Start planning**. The **Coordinator** chat opens so you can
+   clarify the scope and review the proposed work. Open **Plan** to approve it.
 
-   | Field | What it means |
-   | --- | --- |
-   | **Outcome** | What should be true when the project is done. |
-   | **Goal** | The brief the coordinator works from. |
-   | **Delivery** | **Local manifest** (accepted commits on this machine), **Pull request per changed member**, or **Attested report** for research. |
-   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the project is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The project pins each member's commit when it is created. |
-   | **Coordinator** and **Coordinator model** | The agent that writes the plan and runs the tasks. |
-   | **Consultant** | Optional: a second agent that reviews the plan read-only before you approve it. |
-   | **Permission ceiling** | The most any agent of the project may get: **Read only**, **Ask before changes** or **Full access**. |
-   | **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the project is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
-   | **Spend cap (USD)** | The most the project may admit in new paid turns. |
-   | **Project policy** | The prompts, timings and consultant roster the project pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
+Continue saves a draft without starting a paid turn. Return to **New project**
+on this Runner to reopen it. Start planning saves the selected settings and
+confirms that revision. Retry a failed confirmation without changing the
+settings to reuse the same project. If a saved coordinator or consultant
+account disappears, choose a replacement in **Advanced settings**. Factory
+does not send the draft to a substitute account automatically. The roadmap launcher keeps a separate
+draft for each pinned brief. Changes since the last save can be lost on close.
 
-   **From an issue…** quotes an issue into the goal. From the issue sheet in
-   New task, **Run as a Factory project** fills the same form.
-3. **Create project**. The project opens on its **Plan** tab and the
-   coordinator starts.
+Factory uses your conversation profile when available, local delivery,
+approval before changes, supervision and a $5 spend cap by default.
+Open **Advanced settings** to change these or start from a workspace.
+
+| Field | What it means |
+| --- | --- |
+| **Delivery** | **Local manifest** (accepted commits on this machine), **Pull request per changed member**, or **Attested report** for research. |
+| **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the project is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The project pins each member's commit when it is created. |
+| **Coordinator** and **Coordinator model** | The agent that writes the plan and runs the tasks. |
+| **Consultant** | Optional: a second agent that reviews the plan read-only before you approve it. |
+| **Permission ceiling** | The most any agent of the project may get: **Read only**, **Ask before changes** or **Full access**. |
+| **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the project is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
+| **Spend cap (USD)** | The most the project may admit in new paid turns. |
+| **Project policy** | The prompts, timings and consultant roster the project pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
+
+Use **From an issue…** to link a project to an issue. From the issue sheet in
+New task, **Run as a Factory project** uses the issue context, selected
+repositories, agent and cap to start a pull request project. An identical
+issue launch reuses the project. Starting another workspace explicitly
+creates a separate request.
+
+## Audit repositories
+
+Select repositories and enable **Read-only audit** to receive a report.
+The Runner pins the chosen commits and gives agents an empty workspace.
+They can list and read files with `lazybox mission tree MEMBER [DIRECTORY]`
+and `lazybox mission file MEMBER PATH`. A report without repositories
+does not get this source access.
+
+> **Warning** Source content can reach your selected provider. Read-only
+> limits workspace writes. It does not provide network isolation or redact
+> secrets from tracked files. Only select repositories appropriate for that
+> provider.
+
+The final report must reference at least one file per selected repository
+with `[source:MEMBER@FULL_COMMIT:path]` (64 references maximum). The Runner
+checks the commit and file. Review each conclusion against its evidence
+before accepting it.
 
 ## Approve the plan
+
+Check the scope, dependencies, commands, timeouts, inputs and required
+signatures in **Plan**. On revisions, review changes since approval.
+Filter by milestone, or search by task or repository on plans over ten tasks.
+A milestone groups work. Dependencies enforce order and a person sign-off
+can gate a checkpoint.
+
+If planning stalls, open **Coordinator** to answer pending questions or
+resolve account access. A repeated delivery failure on the same criterion
+puts the project on hold. Inspect the check output, then resume or revise
+the plan. Work already in progress may continue during a hold.
 
 The coordinator publishes a structured plan (`mission-plan.v1`, starter:
 `lazybox artifact template mission-plan`) with `lazybox mission plan put`:
@@ -101,6 +160,24 @@ version and code workers commit their output.
 The **Board** tab is the project's discussion: you, the coordinator and the
 workers post and reply there, with delivery receipts per recipient. The
 **Coordinator** tab opens the coordinator's conversation.
+
+## Review the delivery candidate
+
+Open **Delivery** to inspect the commits or pinned reports. Expand **Check
+evidence** for the run, manifest, recipe and verifier. Wait for each running
+check to finish. Opening a second window cannot start a second copy of the
+same check on that candidate while it is running.
+
+If a delivery consultant misses review, requests changes, flags a blocker
+or cannot verify a criterion, review the findings in **Plan**. Request a new
+review cycle or record an explicit decision for each exception. An approval
+from planning cannot waive a delivery finding. If the plan requires a
+reviewer to sign off, every assigned reviewer must pass that criterion.
+An exception cannot replace that sign-off.
+
+A revised plan or replacement candidate can require a fresh review even if
+the files are identical. Check the active revision before signing. Decision
+notes reset when the review subject changes.
 
 ## Verify delivery on GitHub
 

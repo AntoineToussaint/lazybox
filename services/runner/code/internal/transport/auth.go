@@ -406,7 +406,7 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 				target, ok := req.(interface{ GetMissionId() string })
 				if ok && target.GetMissionId() == mission {
 					switch method {
-					case pb.RunnerService_MissionCheck_FullMethodName, pb.RunnerService_ActOnPlannedMission_FullMethodName, pb.RunnerService_GetPlannedMission_FullMethodName, pb.RunnerService_MissionBoardRead_FullMethodName, pb.RunnerService_MissionBoardPost_FullMethodName:
+					case pb.RunnerService_ReadMissionSource_FullMethodName, pb.RunnerService_MissionCheck_FullMethodName, pb.RunnerService_ActOnPlannedMission_FullMethodName, pb.RunnerService_GetPlannedMission_FullMethodName, pb.RunnerService_MissionBoardRead_FullMethodName, pb.RunnerService_MissionBoardPost_FullMethodName:
 						return who, nil
 					case pb.RunnerService_AttachMissionPlan_FullMethodName, pb.RunnerService_RespondMissionFinding_FullMethodName:
 						if role == "head" {

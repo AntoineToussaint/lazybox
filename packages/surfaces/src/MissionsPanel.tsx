@@ -6,7 +6,7 @@ import { useMissionSelection } from './navigate-requests';
 import './missions.css';
 
 /** The Missions panel: the directory of planned missions (PlannedMissions.tsx). */
-export function MissionsPanel({ collections, pinned }: Pick<ModuleProps, 'collections' | 'viewState' | 'onShowSession' | 'onShowPanel' | 'openMission'> & { pinned?: string; onReturn?(): void }) {
+export function MissionsPanel({ collections, pinned, viewState }: Pick<ModuleProps, 'collections' | 'viewState' | 'onShowSession' | 'onShowPanel' | 'openMission'> & { pinned?: string; onReturn?(): void }) {
   const catalog = usePlannedCatalog();
   const [planned, setPlanned] = useState(false);
   const [selected, setSelected] = useState('');
@@ -15,7 +15,7 @@ export function MissionsPanel({ collections, pinned }: Pick<ModuleProps, 'collec
   const id = pinned ?? selected;
   const selectedPlanned = id ? catalog.missions.find(m => m.id === id) : undefined;
   useEffect(() => { if (pinned && selectedPlanned?.title) document.title = selectedPlanned.title + ' · Factory'; }, [pinned, selectedPlanned?.title]);
-  if (planned || selectedPlanned) return <PlannedMissions key={selectedPlanned?.id || 'directory'} catalog={catalog} initialMission={selectedPlanned?.id} collections={collections} onBack={pinned ? undefined : () => { setPlanned(false); setSelected(''); }}/>;
+  if (planned || selectedPlanned) return <PlannedMissions viewState={viewState} key={selectedPlanned?.id || 'directory'} catalog={catalog} initialMission={selectedPlanned?.id} collections={collections} onBack={pinned ? undefined : () => { setPlanned(false); setSelected(''); }}/>;
   return <section className="missions-panel" aria-label="Factory">
     <header className="missions-header">
       <strong className="missions-heading">Factory</strong>

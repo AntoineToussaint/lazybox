@@ -255,7 +255,7 @@ test('the requirements starter the Runner validates renders in the reader', asyn
   assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
 });
 
-import { factoryProgress, handoffDraft } from '../packages/surfaces/src/factory-model.ts';
+import { factoryProgress, handoffDraft, scopeSuggestions, planChanges, issueLaunchKey, decisionSubject, deliveryBlocker } from '../packages/surfaces/src/factory-model.ts';
 
 test('Factory keeps proposed work separate and uses the latest attempt for each input', () => {
   const task = (id: string, dependsOn: string[] = []) => ({
@@ -344,4 +344,61 @@ test('executive summaries lead standard documents without changing old revisions
     assert.equal(doc.markdown,'## Executive summary\n\nRelease is blocked.\n\n**Owner** needs a decision.\n\n'+original);
     for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
   }
+});
+
+test('Factory ranks local hints without selecting unrelated repositories', () => {
+  const description = { identity: 'a', name: 'org/lazybox', description: 'Make Factory simpler' };
+  const topic = { identity: 'b', name: 'org/platform', topics: ['factory-tools'] };
+  const recent = { identity: 'c', name: 'org/frontend', repositoryId: 'web' };
+  const partial = { identity: 'd', name: 'org/my-api' };
+  const entries = [description, topic, recent, partial];
+  const workspace = { name: 'Factory launch', state: 'ready', createdAtUnixMillis: 1n, members: [{ spec: { repositoryId: 'web' } }] };
+  assert.deepEqual(scopeSuggestions('Make the Factory launch simpler', entries, [workspace]), [topic, recent, description]);
+  assert.deepEqual(scopeSuggestions('Make my API work', entries), [partial]);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [{ ...workspace, state: 'failed' }]), []);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [workspace, ...Array(10).fill({ ...workspace, name: 'Other', createdAtUnixMillis: 2n })]), []);
+});
+
+test('Factory suggests only matching catalog entries and preserves owner ambiguity', () => {
+  const names = ['api', 'client', 'design-kit', 'mobile', 'workers', 'docs', 'orders', 'payments', 'search', 'web'];
+  const entries = names.map(name => ({ identity: 'github:org/' + name, name: 'org/' + name }));
+  for (const entry of entries) {
+    const name = entry.name.split('/')[1]!;
+    for (const goal of ['Audit ' + name, 'Fix ' + name.toUpperCase() + '!', 'Improve org/' + name, 'Test ' + name.replace('-', ' ') + ' on Linux']) {
+      assert.deepEqual(scopeSuggestions(goal, entries), [entry], goal);
+    }
+  }
+  assert.deepEqual(scopeSuggestions('Review the website and apis', entries), []);
+  const both = [entries[0]!, { identity: 'other/api', name: 'other/api' }];
+  assert.deepEqual(scopeSuggestions('Audit api', both), both);
+  assert.deepEqual(scopeSuggestions('Audit payments and orders', entries), entries.slice(6, 8));
+});
+
+test('Factory highlights changed milestones and checks before approval', () => {
+  const before = { tasks: [{ id: 'a', title: 'Audit', milestone: 'Start', doneWhen: [] }] };
+  const after = { tasks: [{ id: 'a', title: 'Audit', milestone: 'Finish', doneWhen: [{ signoff: 'person' }] }] };
+  assert.deepEqual(planChanges(before as never, after as never), ['Audit · changed milestone, doneWhen']);
+});
+
+test('Factory issue retry keys survive a reload and distinguish scope changes', async () => {
+  const spec = JSON.stringify({ item: 'org/api#1', mode: 'ask' });
+  assert.equal(await issueLaunchKey(spec), await issueLaunchKey(spec));
+  assert.notEqual(await issueLaunchKey(spec), await issueLaunchKey(spec.replace('ask', 'full')));
+});
+
+test('Factory binds decision drafts to review subjects and blocks incomplete delivery', () => {
+  const m = { id: 'mission', status: 'approved', candidate: { id: 'one', manifestDigest: 'same', status: 'ready' },
+    requiredExceptions: [], attempts: [], pulls: [], blockedActions: { 'delivery-note': 'Sign first' } };
+  const subject = (fields: object) => decisionSubject({ ...m, ...fields } as never);
+  assert.equal(subject({ generation: 1n }), subject({ generation: 2n }));
+  assert.notEqual(subject({}), subject({ candidate: { ...m.candidate, id: 'two' } }));
+  assert.notEqual(subject({}), subject({ attempts: [{ id: 'a', status: 'reported', manifestDigest: 'd' }] }));
+  assert.notEqual(subject({}), subject({ council: { cycle: 2, round: 1 } }));
+  const reason = (fields: object, note = 'Signed') => deliveryBlocker({ ...m, ...fields } as never, note);
+  assert.equal(reason({}, '  '), 'Sign first');
+  assert.equal(reason({}), '');
+  assert.match(reason({ held: true }), /active/);
+  assert.match(reason({ council: { state: 'open' } }), /review/);
+  assert.match(reason({ pulls: [{ number: 0n }] }), /publication/);
+  assert.equal(reason({ blockedActions: { delivery: 'Check failed' } }), 'Check failed');
 });

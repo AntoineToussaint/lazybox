@@ -12,6 +12,7 @@ import (
 )
 
 type Round struct {
+	CandidateID                         string `json:",omitempty"`
 	Reports                             []ReportPin
 	Plan                                Pin
 	Members                             []Member
@@ -151,9 +152,16 @@ func (s *State) closeOpenSeats(outcome string, notified bool) {
 // appendCouncil adds the seats an event starts.
 func (s *State) appendCouncil(e Event) {
 	if e.Round != nil {
-		s.Rounds = append(s.Rounds, e.Round.Copy())
+		add := func(r Round) {
+			seat := r.Copy()
+			if seat.Phase == "delivery" && s.Candidate != nil {
+				seat.CandidateID = s.Candidate.ID
+			}
+			s.Rounds = append(s.Rounds, seat)
+		}
+		add(*e.Round)
 		for _, r := range e.Roster {
-			s.Rounds = append(s.Rounds, r.Copy())
+			add(r)
 		}
 	}
 }
@@ -276,12 +284,15 @@ func (s State) NewCycle(phase string) uint32 {
 	return 1
 }
 
-// ApprovalExceptions lists what the person must explicitly accept to approve
-// the proposed plan: every must-fix or blocker raised in any round of the
+// ApprovalExceptions lists decisions for the proposed plan or the current
+// delivery, never both. A plan requires decisions on every must-fix or blocker raised in any round of the
 // current plan cycle that the head did not accept, a missing or unresolved
 // last review, and an unreviewed revision. Rows of a roster seat are
 // prefixed with its role ("security/missing-review", "security/f1").
 func (s State) ApprovalExceptions() []string {
+	if s.Proposed == nil {
+		return s.deliveryExceptions()
+	}
 	r := s.lastRound("plan")
 	if r == nil {
 		return nil
@@ -371,4 +382,46 @@ func (s State) NewRound(phase, digest string, pin *Pin, members []Member, cycle,
 	m, _ := s.ManifestPolicy()
 	timeout, _ := time.ParseDuration(m.RoundTimeout)
 	return Round{Plan: *pin, Members: slices.Clone(members), Phase: phase, Digest: digest, Cycle: cycle, Number: number, Execution: rand.Text(), Workspace: rand.Text(), Deadline: time.Now().UTC().Add(timeout)}
+}
+
+// A coordinator response cannot change the contents of an immutable
+// candidate. Findings stand until a fresh review or an explicit owner
+// decision. Required reviewer sign-offs are independently enforced.
+func (s State) deliveryExceptions() []string {
+	if !s.DeliveryReview || s.Candidate == nil || s.Candidate.Status != "ready" {
+		return nil
+	}
+	var rows []string
+	for _, seat := range s.Council() {
+		if seat.Phase != "delivery" || seat.CandidateID != s.Candidate.ID || seat.Digest != s.Candidate.Digest || !seat.Closed {
+			continue
+		}
+		prefix := "delivery/"
+		if seat.Role != "" {
+			prefix += seat.Role + "/"
+		}
+		if seat.Concern != "" {
+			rows = append(rows, prefix+"unresolved-concern")
+		}
+		if seat.Review == nil {
+			rows = append(rows, prefix+"missing-review")
+			continue
+		}
+		start := len(rows)
+		for _, f := range seat.Review.Findings {
+			if f.Severity == "blocker" || f.Class == "must-fix" {
+				rows = append(rows, prefix+"finding/"+f.ID)
+			}
+		}
+		for id, result := range seat.Review.Criteria {
+			if result != "pass" {
+				rows = append(rows, prefix+"criterion/"+id+"/"+result)
+			}
+		}
+		if seat.Review.Verdict == "request-changes" && len(rows) == start {
+			rows = append(rows, prefix+"request-changes")
+		}
+	}
+	slices.Sort(rows)
+	return rows
 }

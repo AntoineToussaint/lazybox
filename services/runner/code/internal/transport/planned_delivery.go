@@ -226,6 +226,11 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 					if doc.Workspace != a.Workspace || doc.Kind != "report" || len(doc.Content) > 1<<20 {
 						return e, errors.New("select a report from the assigned workspace of at most 1 MiB")
 					}
+					if len(st.AuditSources) > 0 {
+						if err := s.verifyAudit(ctx, st, a.Task, doc.Content); err != nil {
+							return e, err
+						}
+					}
 					a.Report = &missionv2.ReportPin{Task: a.Task, Pin: missionv2.Pin{Workspace: a.Workspace, Artifact: doc.ID, Version: doc.ContentVersion, Digest: missionv2.Digest(doc.Content), Content: doc.Content}}
 				}
 				a.Outputs, err = s.Bench.PlannedOutputs(ctx, *a)
@@ -303,9 +308,8 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 						return e, fmt.Errorf("record an acceptance exception for %s", row)
 					}
 				}
-				cr := st.CurrentRound()
-				if cr == nil || cr.Phase != "delivery" || cr.Digest != c.Digest || st.CouncilOpen() {
-					return e, errors.New("delivery review is pending")
+				if err := deliveryReviewReady(st); err != nil {
+					return e, err
 				}
 			}
 			if r.Action == "publish" {
@@ -421,6 +425,13 @@ func (s *Service) MissionCheck(ctx context.Context, r *pb.MissionCheckRequest) (
 		} else if actor != "owner" && role != "head" {
 			return missionv2.Event{}, errors.New("check requires owner, coordinator or assigned delivery consultant")
 		}
+		// The operation log already handles a replay of the original request.
+		// A second window or consultant must not dispatch a concurrent copy.
+		for _, run := range st.Checks {
+			if run.Status == "requested" && run.Subject == r.SubjectId && run.Manifest == r.ManifestDigest && run.Criterion == r.Criterion {
+				return missionv2.Event{}, fmt.Errorf("check %s is already running (run %s)", r.Criterion, run.ID)
+			}
+		}
 		digest, files, err := s.Bench.PlannedMaterial(ctx, ws, members, *c.Check)
 		if err != nil {
 			return missionv2.Event{}, err
@@ -467,4 +478,60 @@ func (s *Service) MissionMaintenance(ctx context.Context, r *pb.MissionMaintenan
 		return nil, pilotError(err)
 	}
 	return &pb.MissionMaintenanceStatus{ActivePlanned: m.ActivePlanned, LegacyRetired: m.LegacyRetired, Quiesced: m.Quiesced, UnreadablePlanned: m.UnreadablePlanned}, nil
+}
+
+// Verify explicit evidence references, not the conclusions drawn from them.
+// Intermediate tasks may cover only a subset. The terminal task covers all.
+func (s *Service) verifyAudit(ctx context.Context, st missionv2.State, task, content string) error {
+	plan, err := st.ActivePlan()
+	if err != nil {
+		return err
+	}
+	final := !slices.ContainsFunc(plan.Tasks, func(t missionv2.Task) bool { return slices.Contains(t.DependsOn, task) })
+	seen := make(map[string]bool)
+	for i := 0; ; i++ {
+		_, tail, ok := strings.Cut(content, "[source:")
+		if !ok {
+			break
+		}
+		ref, rest, closed := strings.Cut(tail, "]")
+		pin, path, split := strings.Cut(ref, ":")
+		if i >= 64 || !closed || !split || path == "" || len(path) > 4096 {
+			return errors.New("use up to 64 citations of the form [source:MEMBER@COMMIT:path]")
+		}
+		index := slices.IndexFunc(st.AuditSources, func(m missionv2.Member) bool { return pin == m.Key+"@"+m.Commit })
+		if index < 0 {
+			return errors.New("cite the selected member and exact pinned commit")
+		}
+		src := st.AuditSources[index]
+		if _, err := s.Bench.Collections.ReadAuditObject(ctx, src.Repository, src.Commit, path, false); err != nil {
+			return fmt.Errorf("cannot verify citation for %s: %w", src.Key, err)
+		}
+		seen[src.Key] = true
+		content = rest
+	}
+	if final {
+		for _, src := range st.AuditSources {
+			if !seen[src.Key] {
+				return fmt.Errorf("final audit must cite a file using [source:%s@%s:path]", src.Key, src.Commit)
+			}
+		}
+	}
+	return nil
+}
+
+// A second candidate may have identical bytes after a retry. Approval still
+// belongs to one candidate and one plan, including after automatic rounds end.
+func deliveryReviewReady(st missionv2.State) error {
+	if !st.DeliveryReview {
+		return nil
+	}
+	r := st.CurrentRound()
+	if r == nil || r.Phase != "delivery" || st.Approved == nil || st.Candidate == nil || r.Plan.Digest != st.Approved.Digest || r.Digest != st.Candidate.Digest || r.CandidateID != st.Candidate.ID {
+		return errors.New("request a new delivery review cycle for this candidate in Plan")
+	}
+	if st.CouncilOpen() {
+		return errors.New("delivery review is pending")
+	}
+	return nil
 }

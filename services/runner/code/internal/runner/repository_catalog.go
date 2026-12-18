@@ -69,7 +69,7 @@ func (s githubCatalogSource) Discover(ctx context.Context) ([]repositorycatalog.
 				}
 				for _, item := range items {
 					if !item.Disabled {
-						rows = append(rows, repositorycatalog.Entry{Identity: "github:" + strings.ToLower(item.FullName), Name: item.FullName, GitHubID: item.ID})
+						rows = append(rows, repositorycatalog.Entry{Identity: "github:" + strings.ToLower(item.FullName), Name: item.FullName, GitHubID: item.ID, Description: item.Description, Topics: item.Topics})
 					}
 				}
 				if !more {

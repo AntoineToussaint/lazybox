@@ -17,7 +17,7 @@ func (s *Service) GetRepositoryCatalog(ctx context.Context, r *pb.GetRepositoryC
 	}
 	out := &pb.RepositoryCatalog{RefreshSeconds: uint32(s.Bench.Config.RepositoryCatalog.RefreshInterval())}
 	for _, row := range rows {
-		out.Entries = append(out.Entries, &pb.RepositoryCatalogEntry{Identity: row.Identity, Name: row.Name, RepositoryId: row.RepositoryID})
+		out.Entries = append(out.Entries, &pb.RepositoryCatalogEntry{Identity: row.Identity, Name: row.Name, RepositoryId: row.RepositoryID, Description: row.Description, Topics: row.Topics})
 	}
 	for _, source := range sources {
 		out.Sources = append(out.Sources, &pb.RepositoryCatalogSource{Id: source.ID, State: source.State, Detail: source.Detail, UpdatedAt: source.UpdatedAt})

@@ -19,6 +19,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
@@ -47,6 +48,8 @@ func TestPlannedMissedDeliveryReviewCanBeReopened(t *testing.T) {
 func TestPlannedVerifierChangeNeedsOwnerAndFreshRun(t *testing.T) {
 	plannedDeliveryScenario(t, "verifier")
 }
+func TestPlannedDuplicateCheck(t *testing.T)  { plannedDeliveryScenario(t, "duplicate") }
+func TestPlannedRepositoryAudit(t *testing.T) { plannedDeliveryScenario(t, "audit") }
 func plannedDeliveryScenario(t *testing.T, kind string) {
 	publish := kind == "pull-requests" || kind == "merged"
 	f := newServedRunner(t)
@@ -63,6 +66,34 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	}
 	ws := f.createWorkspace(t, "Planned source").Collection
 	req := &pb.CreatePlannedMissionRequest{RequestKey: "pilot", Title: "Ship search", Goal: "Deliver a working search file", ProfileId: "claude-default", Permission: "ask", SourceCollectionId: ws.Id, SpendCapMicrousd: 10000000}
+	if kind == "local" {
+		// The title fits, but the delivery workspace adds a prefix.
+		req.Title = "Ship search" + strings.Repeat("🔍", 29)
+	}
+	sources := map[string]string{}
+	heads := map[string]string{}
+	var workerCtx context.Context
+	if kind == "audit" {
+		f.bench.ConsultantTool = f.service.PlannedReviewTool
+		req.ConsultantProfileId = "claude-default"
+		req.Deliverable = "report"
+		req.SourceCollectionId = ""
+		for _, name := range []string{"catalog", "frontend", "warehouse"} {
+			dir := t.TempDir()
+			sources[name] = dir
+			runGit(t, dir, "init", "-b", "main")
+			if err := os.WriteFile(filepath.Join(dir, "design.md"), []byte(name), 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, dir, "add", "design.md")
+			runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "design")
+			repo, err := f.bench.Collections.RegisterRepository(ctx, collections.Repository{ID: name, Path: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Members = append(req.Members, &pb.PlannedStart{Key: name, RepositoryId: repo.ID})
+		}
+	}
 	if kind == "report" {
 		req.Deliverable = "report"
 		req.SourceCollectionId = ""
@@ -82,18 +113,63 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ceiling := "ask"
+	if kind == "audit" {
+		ceiling = "read-only"
+		if len(m.AuditSources) != 3 || len(m.Baseline) != 0 {
+			t.Fatal(m)
+		}
+		// Move the repository after selection. Neither a consultant nor a
+		// worker may see a newer checkout in place of the assigned commit.
+		for _, source := range m.AuditSources {
+			dir := sources[source.Key]
+			if err := os.WriteFile(filepath.Join(dir, "design.md"), []byte("new private content"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-am", "Advance after pin")
+			heads[source.Key] = runGit(t, dir, "rev-parse", "HEAD")
+			if heads[source.Key] == source.Commit {
+				t.Fatal("source did not move")
+			}
+			file, err := f.client.ReadMissionSource(ctx, &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: source.Key, Path: "design.md"})
+			if err != nil || file.Content != source.Key || file.Commit != source.Commit {
+				t.Fatalf("wrong source %v %v", file, err)
+			}
+		}
+		src := m.AuditSources[0]
+		listing, err := f.client.ReadMissionSource(ctx, &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: src.Key, Tree: true})
+		if err != nil || listing.Commit != src.Commit || listing.Content == "" {
+			t.Fatalf("audit listing: %v %v", listing, err)
+		}
+		for _, r := range []*pb.ReadMissionSourceRequest{{MissionId: m.Id, Member: "other", Tree: true}, {MissionId: m.Id, Member: src.Key, Path: "../.git/config"}} {
+			if _, err := f.client.ReadMissionSource(ctx, r); err == nil {
+				t.Fatalf("out-of-scope read %v", r)
+			}
+		}
+		w, err := f.bench.Collections.Get(m.CoordinatorWorkspace)
+		if err != nil || len(w.Members) != 0 {
+			t.Fatal("coordinator received source worktree", err)
+		}
+	}
+	head, err := f.client.GetSession(ctx, &pb.SessionRequest{SessionId: m.CoordinatorSession})
+	if err != nil || head.Session.MissionPermissionCeiling != ceiling {
+		t.Fatalf("coordinator permission ceiling: %v %v", head, err)
+	}
 	retry, err := f.client.CreatePlannedMission(ctx, req)
 	if err != nil || retry.CoordinatorSession != m.CoordinatorSession {
 		t.Fatalf("creation retry: %v %v", retry, err)
 	}
 	plan := plannedSearchFixture
+	if kind == "duplicate" {
+		plan = strings.Replace(plan, `"/bin/test","-f","search.txt"`, `"/bin/sleep","2"`, 1)
+	}
 	if kind == "merged" {
 		plan = strings.Replace(plan, "{", `{"requireMerged":[{"member":"api"}],`, 1)
 	}
 	if kind == "repair" {
 		plan = strings.Replace(plan, `"search.txt"`, `"repair.txt"`, 1)
 	}
-	if kind == "report" {
+	if req.Deliverable == "report" {
 		plan = strings.NewReplacer(`"kind":"code"`, `"kind":"research"`, `"members":["api"]`, `"members":[]`, `"member":"api"`, `"member":"reports"`, `["checks/**"]`, `["@recipe"]`, `"-f","search.txt"`, `"-s","delivery.txt"`).Replace(plan)
 	}
 	doc, err := f.bench.Artifacts.Put(m.CoordinatorWorkspace, artifacts.Put{Title: "Search", Kind: "plan", Format: "json", Content: plan})
@@ -135,6 +211,26 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	m, err = f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "attach", ArtifactId: doc.ID, Version: 1})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if kind == "audit" {
+		fake := f.fake.Session
+		reviewer := bearer(timeout(t), agentToken(t, fake.Open.Env))
+		src := m.AuditSources[0]
+		data, err := fake.Open.Tools(ctx, "lazybox_mission_review", []byte(fmt.Sprintf(`{"action":"file","member":%q,"path":"design.md"}`, src.Key)))
+		if err != nil || data != src.Key {
+			t.Fatalf("consultant read %q %v", data, err)
+		}
+		finding := &pb.MissionReviewFinding{Id: "source", Severity: "minor", Class: "advisory", Claim: "Check the source", Citations: []string{""}}
+		verdict := &pb.MissionReviewSubmission{MissionId: m.Id, Cycle: 1, Round: 1, Digest: m.ProposedPlan.Digest, Verdict: "approve-with-comments", Findings: []*pb.MissionReviewFinding{finding}}
+		for i, citation := range []string{src.Key + "@wrong:design.md:1", src.Key + "@" + src.Commit + ":design.md:2", src.Key + "@" + src.Commit + ":design.md:1"} {
+			verdict.OperationId = fmt.Sprintf("audit-review-%d", i)
+			finding.Citations[0] = citation
+			_, err = f.client.MissionReviewSubmit(reviewer, verdict)
+			if (err == nil) != (i == 2) {
+				t.Fatalf("review citation %s: %v", citation, err)
+			}
+		}
+		m = get()
 	}
 	var closedWorkspaces []string
 	closeRound := func() {
@@ -203,8 +299,40 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kind == "report" {
-		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: "Evidence collected for the mission"})
+	if req.Deliverable == "report" {
+		if len(workspace.Members) != 0 {
+			t.Fatal("report worker received worktree")
+		}
+		content := "Evidence collected for the mission"
+		if kind == "audit" {
+			src := m.AuditSources[0]
+			workerCtx = bearer(timeout(t), agentToken(t, f.fake.Session.Open.Env))
+			read := &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: src.Key, Path: "design.md"}
+			file, err := f.client.ReadMissionSource(workerCtx, read)
+			if err != nil || file.Content != src.Key || file.Commit != src.Commit {
+				t.Fatalf("worker read %v %v", file, err)
+			}
+			read.MissionId = "another-mission"
+			if _, err = f.client.ReadMissionSource(workerCtx, read); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("wrong mission: %v", err)
+			}
+			if _, err = f.client.GetFactoryDraft(workerCtx, &pb.GetFactoryDraftRequest{Slot: "direct"}); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("worker got owner draft: %v", err)
+			}
+			for i, invalid := range []string{"", "[source:" + src.Key + "@wrong:design.md]", "[source:" + src.Key + "@" + src.Commit + ":missing]", "[source:" + src.Key + "@" + src.Commit + ":design.md]"} {
+				bad, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Incomplete", Content: content + invalid})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: fmt.Sprintf("invalid-%d", i), Action: "report", TaskId: "search", SubjectId: a.Id, ArtifactId: bad.ID, ArtifactVersion: 1}); err == nil {
+					t.Fatal("accepted unsupported report", invalid)
+				}
+			}
+			for _, source := range m.AuditSources {
+				content += " [source:" + source.Key + "@" + source.Commit + ":design.md]"
+			}
+		}
+		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: content})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,6 +370,11 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if _, err = act("finish", a.Id, m.Attempts[0].ManifestDigest); err != nil {
 		t.Fatal(err)
 	}
+	if kind == "audit" {
+		if _, err = f.client.ReadMissionSource(workerCtx, &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: m.AuditSources[0].Key, Path: "design.md"}); err == nil {
+			t.Fatal("completed worker retained audit access")
+		}
+	}
 	if _, err = act("candidate", "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +390,20 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 			t.Fatalf("no delivery round on the candidate: %+v", first)
 		}
 		closeRound()
+		if !slices.Equal(m.RequiredExceptions, []string{"delivery/missing-review"}) {
+			t.Fatalf("wrong delivery decision %v", m.RequiredExceptions)
+		}
+		// A passing check and the exception for the missed plan review
+		// must not also waive a separate missed delivery review.
+		check := &pb.MissionCheckRequest{MissionId: m.Id, OperationId: "before-review", Criterion: "delivered", SubjectId: c.Id, ManifestDigest: c.ManifestDigest}
+		if _, err = f.client.MissionCheck(ctx, check); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 1 && m.Checks[0].Status == "passed" })
+		_, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, Action: "accept", ExpectedGeneration: m.Generation, OperationId: "stale-exception", SubjectId: c.Id, ManifestDigest: c.ManifestDigest, Note: "Checked", Exceptions: exceptions})
+		if err == nil || !strings.Contains(err.Error(), "delivery/missing-review") {
+			t.Fatalf("reused plan exception: %v", err)
+		}
 		if _, err = act("review-cycle", "", ""); err != nil {
 			t.Fatalf("the person could not reopen a missed delivery review: %v", err)
 		}
@@ -293,6 +440,16 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	receipt, err := f.client.MissionCheck(ctx, check)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if kind == "duplicate" {
+		check.OperationId = "second-window"
+		if other, err := f.client.MissionCheck(ctx, check); err == nil {
+			t.Fatalf("started redundant check %s alongside %s", other.Id, receipt.Id)
+		}
+		check.OperationId = "check"
+		if replay, err := f.client.MissionCheck(ctx, check); err != nil || replay.Id != receipt.Id {
+			t.Fatalf("original replay: %v %v", replay, err)
+		}
 	}
 	wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 1 && m.Checks[0].Status != "requested" })
 	if kind == "repair" {
@@ -348,7 +505,7 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		}
 		wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 2 && m.Checks[1].Status != "requested" })
 	}
-	if kind == "report" && (len(c.Reports) != 1 || c.Reports[0].Version != 1 || strings.Contains(c.Reports[0].Content, "Changed")) {
+	if req.Deliverable == "report" && (len(c.Reports) != 1 || c.Reports[0].Version != 1 || strings.Contains(c.Reports[0].Content, "Changed")) {
 		t.Fatal(c)
 	}
 	if kind == "verifier" {
@@ -457,6 +614,11 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	wait(func(m *pb.PlannedMission) bool { return m.Status == "accepted" })
+	for name, dir := range sources {
+		if runGit(t, dir, "rev-parse", "HEAD") != heads[name] || runGit(t, dir, "status", "--porcelain") != "" {
+			t.Fatalf("audit changed source %s", name)
+		}
+	}
 	if kind == "merged" && !strings.Contains(m.Pulls[0].DeliveryEvidence, "merged-commit") {
 		t.Fatal("missing merge evidence", m.Pulls)
 	}
@@ -864,5 +1026,26 @@ func TestMaintenanceHonoursAnEarlierLegacyRetirement(t *testing.T) {
 	}
 	if _, err = maintain("quiesce"); err == nil || !strings.Contains(err.Error(), "downgrade to a legacy writer is closed") {
 		t.Fatalf("quiesce reopened a downgrade the owner closed: %v", err)
+	}
+}
+
+func TestPlannedDeliveryReviewIsBoundToCandidate(t *testing.T) {
+	st := missionv2.State{Mission: missionv2.Mission{Creation: missionv2.Creation{DeliveryReview: true}}, Approved: &missionv2.Pin{Digest: "plan"}, Candidate: &missionv2.Candidate{ID: "new", Digest: "same"}, Rounds: []missionv2.Round{{Closed: true, Phase: "delivery", Plan: missionv2.Pin{Digest: "plan"}, Digest: "same", CandidateID: "old"}}}
+	if deliveryReviewReady(st) == nil {
+		t.Fatal("reused previous candidate review")
+	}
+	st.Status = "approved"
+	st.Approved.Content = plannedSearchFixture
+	st.Candidate.Status = "ready"
+	if wirePlannedMission(st).BlockedActions["delivery-review"] == "" {
+		t.Fatal("missing recovery action for a candidate with no matching review")
+	}
+	st.Rounds[0].CandidateID = "new"
+	if err := deliveryReviewReady(st); err != nil {
+		t.Fatal(err)
+	}
+	st.Approved.Digest = "changed"
+	if deliveryReviewReady(st) == nil {
+		t.Fatal("reused superseded plan review")
 	}
 }

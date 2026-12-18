@@ -89,6 +89,7 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 
 | Command | What it does |
 | --- | --- |
+| `lazybox mission tree MEMBER [DIRECTORY]` · `lazybox mission file MEMBER PATH` | List or read a file at an assigned [audit source commit](../guides/missions.md#audit-repositories). |
 | `lazybox mission pilot ls` · `pilot show MISSION` · `pilot board MISSION [--after SEQ]` · `pilot create\|attach\|decide\|act\|post\|check\|respond FILE\|-` | Read and drive [planned missions](../guides/missions.md) from your terminal; write commands take a JSON request, retried with the same `operationId`. |
 | `lazybox mission preflight\|quiesce` | Owner maintenance for the [mission rollout](../../MISSIONS.md#storage-compatibility-and-rollout). |
 | `lazybox artifact put FILE\|- --title T --kind plan` · `get ID [--version N]` · `list` | Publish and read a workspace's [artifacts](../guides/artifacts.md). Used by agents, from inside their workspace. |

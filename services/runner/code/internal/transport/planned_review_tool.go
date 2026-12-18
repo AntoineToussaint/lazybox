@@ -56,6 +56,9 @@ func (s *Service) PlannedReviewTool(ctx context.Context, execution string, raw j
 		}
 		for _, m := range view.Members {
 			if m.Key == req.Member {
+				if len(st.AuditSources) > 0 {
+					return s.Bench.Collections.ReadAuditObject(ctx, m.RepositoryId, m.Commit, req.Path, req.Action == "tree")
+				}
 				return s.Bench.Collections.ReadReviewObject(ctx, cr.Workspace, m.Key, m.Commit, req.Path, req.Action == "tree")
 			}
 		}

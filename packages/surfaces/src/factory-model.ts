@@ -18,7 +18,7 @@ export function factoryProgress(m: PlannedMission) {
   const tasks = approved ? [
     ...approved.tasks,
     ...m.repairs.map(r => ({
-      id: r.id, brief: r.brief, title: 'Repair ' + r.criterion, members: [r.member],
+      id: r.id, milestone: 'Repairs', brief: r.brief, title: 'Repair ' + r.criterion, members: m.deliverable === 'report' ? [] : [r.member],
       dependsOn: r.dependsOn, doneWhen: [{ id: r.id, text: 'Accept corrected output', signoff: 'coordinator' }],
     })),
   ] : [];
@@ -42,12 +42,15 @@ export function factoryProgress(m: PlannedMission) {
   const status = m.status === 'accepted' ? 'Delivery accepted'
     : m.status === 'cancelled' ? 'Cancelled'
     : m.held ? 'On hold'
+    : m.blockedActions?.attention ? 'Needs attention'
     : (m.approvedPlan && !approved) || (m.proposedPlan && !proposed) ? 'Plan unavailable'
     : m.proposedPlan ? 'Plan awaiting approval'
     : !approved ? 'Planning'
     : review ? 'Review output · ' + review.title
     : active ? 'In progress · ' + active.title
     : m.candidate?.status === 'repair-required' ? 'Repair required'
+    : m.candidate?.status === 'preparing' ? 'Preparing delivery'
+    : m.candidate?.status === 'ready' ? 'Review delivery'
     : next ? 'Next · ' + next.title
     : rows.length && count === rows.length ? 'Delivery pending'
     : 'Waiting for inputs';
@@ -75,4 +78,79 @@ export function handoffDraft(task: ReturnType<typeof factoryProgress>['rows'][nu
     ...task.doneWhen.map(c => 'Done when · ' + c.text),
     'Reply on the Board with evidence for each criterion, remaining blockers and who needs to act next.',
   ].join('\n');
+}
+
+type ScopeEntry = {
+  identity: string; name: string; repositoryId?: string; description?: string; topics?: readonly string[];
+};
+type ScopeWorkspace = {
+  state: string; name: string; createdAtUnixMillis: bigint;
+  members: readonly { spec?: { repositoryId: string } }[];
+};
+
+// Rank local hints only. Keep ties in catalog order, including different owners.
+export function scopeSuggestions<T extends ScopeEntry>(goal: string, entries: readonly T[], workspaces: readonly ScopeWorkspace[] = []) {
+  const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const tokens = new Set(words(goal));
+  const common = new Set('the and for with from into this that make fix add improve review audit test update change our new project repository repo'.split(' '));
+  const matches = (terms: string[]) => terms.some(t => t.length >= 3 && !common.has(t) && tokens.has(t));
+  const recent = new Set(workspaces.filter(w => w.state === 'ready' && w.createdAtUnixMillis > 0n)
+    .sort((a, b) => Number(b.createdAtUnixMillis - a.createdAtUnixMillis)).slice(0, 10)
+    .filter(w => matches(words(w.name))).flatMap(w => w.members.map(m => m.spec?.repositoryId)));
+  return entries.map(entry => {
+    const name = words(entry.name.split('/').at(-1) || '');
+    const score = name.length && name.every(t => tokens.has(t)) ? 4
+      : matches(name) ? 3
+      : matches(words(entry.topics?.join(' ') ?? '')) || (entry.repositoryId && recent.has(entry.repositoryId)) ? 2
+      : matches(words(entry.description ?? '')) ? 1 : 0;
+    return { entry, score };
+  }).filter(r => r.score > 0).sort((a, b) => b.score - a.score).map(r => r.entry);
+}
+
+export function planChanges(before: MissionPlanDocument, after: MissionPlanDocument) {
+  const prior = new Map(before.tasks.map(task => [task.id, task]));
+  const changes: string[] = [];
+  for (const task of after.tasks) {
+    const old = prior.get(task.id);
+    prior.delete(task.id);
+    if (!old) changes.push('Added · ' + task.title);
+    else {
+      const fields = (['milestone', 'title', 'brief', 'members', 'kind', 'dependsOn', 'doneWhen'] as const)
+        .filter(field => JSON.stringify(old[field]) !== JSON.stringify(task[field]));
+      if (fields.length) changes.push(task.title + ' · changed ' + fields.join(', '));
+    }
+  }
+  for (const old of prior.values()) changes.push('Removed · ' + old.title);
+  if (JSON.stringify(before.doneWhen) !== JSON.stringify(after.doneWhen)) changes.push('Delivery criteria or checks changed');
+  if (JSON.stringify(before.requireMerged) !== JSON.stringify(after.requireMerged)) changes.push('GitHub delivery requirements changed');
+  if (before.summary !== after.summary) changes.push('Summary changed');
+  if (JSON.stringify(before['x-default']) !== JSON.stringify(after['x-default'])) changes.push('Policy metadata changed');
+  return changes;
+}
+
+// Identical issue retries after a reload must address the same Runner operation.
+// Include the complete launch spec, including quoted context and approval mode.
+export async function issueLaunchKey(spec: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(spec));
+  return 'factory-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Polling may replace the subject while the owner is writing a decision.
+// Scope drafts to the exact review, including same-content candidate retries.
+export function decisionSubject(m: PlannedMission) {
+  return JSON.stringify([
+    m.id, m.proposedPlan?.digest, m.proposedPlan?.version.toString(), m.approvedPlan?.digest,
+    m.candidate?.id, m.candidate?.manifestDigest, m.council?.cycle, m.council?.round,
+    m.requiredExceptions, m.attempts.filter(a => a.status === 'reported').map(a => [a.id, a.manifestDigest]),
+  ], (_, v) => typeof v === 'bigint' ? v.toString() : v);
+}
+
+export function deliveryBlocker(m: PlannedMission, note: string) {
+  if (m.status !== 'approved' || m.held) return 'Delivery requires an active approved plan';
+  if (m.candidate?.status !== 'ready') return 'Wait for a ready candidate';
+  if (m.council?.state === 'open') return 'Wait for review';
+  if (m.blockedActions?.delivery) return m.blockedActions.delivery;
+  if (!note.trim() && m.blockedActions?.['delivery-note']) return m.blockedActions['delivery-note'];
+  if (m.pulls.some(p => !p.number)) return 'Waiting for pull request publication';
+  return '';
 }

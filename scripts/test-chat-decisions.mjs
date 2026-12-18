@@ -264,6 +264,14 @@ try{
  await expect(page.locator('.request.approval-card')).toContainText('git status');
  await expect(fullAccess).toHaveCount(0);
  session.workflow='execute';
+ session.missionPermissionCeiling='ask';
+ await page.reload();
+ await expect(page.locator('.request.approval-card')).toContainText('git status');
+ await expect(fullAccess).toHaveCount(0);
+ await chatWindow.getByLabel('Session actions',{exact:true}).click();
+ await expect(yolo).toHaveAttribute('aria-disabled','true');
+ await page.keyboard.press('Escape');
+ delete session.missionPermissionCeiling;
  await page.reload();
  await expect(fullAccess).toBeVisible();
  const rejectPermission = async route => {

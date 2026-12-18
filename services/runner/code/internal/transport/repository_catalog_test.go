@@ -25,7 +25,7 @@ func (f *catalogGitHub) UserRepositories(_ context.Context, _ string, page int) 
 		return nil, false, errors.New("provider unavailable")
 	}
 	if page == 1 {
-		return []github.Repository{{ID: 202, Name: "other", FullName: "org/other"}}, true, nil
+		return []github.Repository{{ID: 202, Name: "other", FullName: "org/other", Description: "Build Factory", Topics: []string{"automation"}}}, true, nil
 	}
 	return []github.Repository{githubRepo()}, false, nil
 }
@@ -67,6 +67,15 @@ func TestUnifiedCatalogToWorkspaceWithoutRegistrationStep(t *testing.T) {
 	cached, err := s.GetRepositoryCatalog(ctx, &pb.GetRepositoryCatalogRequest{})
 	if err != nil || len(cached.Entries) != 3 || len(provider.pages) != 2 {
 		t.Fatal("cached catalog missing", err)
+	}
+	var metadata *pb.RepositoryCatalogEntry
+	for _, entry := range cached.Entries {
+		if entry.Identity == "github:org/other" {
+			metadata = entry
+		}
+	}
+	if metadata.GetDescription() != "Build Factory" || len(metadata.GetTopics()) != 1 || metadata.Topics[0] != "automation" {
+		t.Fatal("lost repository hints during discovery or cache reload", metadata)
 	}
 	updates := []string{}
 	progress := func(_, message string) error { updates = append(updates, message); return nil }

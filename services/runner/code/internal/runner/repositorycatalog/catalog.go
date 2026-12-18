@@ -18,6 +18,8 @@ import (
 type Entry struct {
 	Identity, Name, RepositoryID, LocalPath string
 	GitHubID                                int64
+	Description                             string
+	Topics                                  []string
 }
 type SourceState struct {
 	ID, Key, State, Detail string
@@ -156,6 +158,14 @@ func Merge(groups ...[]Entry) []Entry {
 			}
 			if previous.GitHubID == 0 {
 				previous.GitHubID = row.GitHubID
+			}
+			if previous.GitHubID == row.GitHubID {
+				if previous.Description == "" {
+					previous.Description = row.Description
+				}
+				if len(previous.Topics) == 0 {
+					previous.Topics = row.Topics
+				}
 			}
 			if previous.Name == "" {
 				previous.Name = row.Name

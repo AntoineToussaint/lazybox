@@ -162,7 +162,7 @@ func (b *Bench) reconcilePlannedDelivery(ctx context.Context, st missionv2.State
 		}
 	}
 	if c := st.Candidate; c != nil && c.Status == "preparing" {
-		spec := collections.Spec{Name: truncateRunes("Delivery · "+st.Title, 120)}
+		spec := collections.Spec{Name: collections.GeneratedName("Delivery · " + st.Title)}
 		for _, m := range c.Members {
 			spec.Members = append(spec.Members, collections.MemberSpec{Name: m.Key, RepositoryID: m.Repository, BaseRef: m.Commit})
 		}
@@ -327,6 +327,10 @@ func (b *Bench) finishPlannedCheck(id string, r missionv2.CheckRun, status, deta
 			criterion, _, _, err := st.Criterion(r.Subject, r.Manifest, r.Criterion)
 			if err != nil {
 				return e, err
+			}
+			if slices.ContainsFunc(st.Repairs, func(prev missionv2.Repair) bool { return prev.Criterion == r.Criterion }) {
+				e.Held = true
+				e.Note = fmt.Sprintf("Check %s failed again (run %s). Inspect the output and the last repair before resuming or revising the plan.", r.Criterion, r.ID)
 			}
 			deps := make([]string, 0, len(c.Attempts))
 			for task := range c.Attempts {

@@ -115,23 +115,33 @@ func (b *Bench) PlanApproved(ctx context.Context, e *Execution, request agent.Ev
 	return nil
 }
 
+// MissionPermissionCeiling reports the same effective bound for session
+// controls and enforcement. An ordinary conversation has no mission limit.
+func (b *Bench) MissionPermissionCeiling(session string) string {
+	id, role := b.PlannedPrincipal(session)
+	if id == "" {
+		return ""
+	}
+	if role == "revoked" {
+		return "revoked"
+	}
+	if role == "consultant" {
+		return "read-only"
+	}
+	st, err := b.Planned.Get(id)
+	if err != nil {
+		return "revoked"
+	}
+	runtime := b.Preferences.Snapshot().Permission
+	if runtime == "" {
+		runtime = b.Config.Defaults.Permission
+	}
+	return work.NarrowerPermission(st.Permission, runtime)
+}
+
 func (b *Bench) permissionAllowed(e *Execution, mode string, exitPlan bool) error {
-	if id, role := b.PlannedPrincipal(e.ID); id != "" {
-		st, err := b.Planned.Get(id)
-		if err != nil {
-			return err
-		}
-		runtime := b.Preferences.Snapshot().Permission
-		if runtime == "" {
-			runtime = b.Config.Defaults.Permission
-		}
-		ceiling := work.NarrowerPermission(st.Permission, runtime)
-		if role == "consultant" {
-			ceiling = "read-only"
-		}
-		if role == "revoked" || work.NarrowerPermission(ceiling, mode) != mode {
-			return errors.New("permission exceeds mission assignment")
-		}
+	if ceiling := b.MissionPermissionCeiling(e.ID); ceiling != "" && (ceiling == "revoked" || work.NarrowerPermission(ceiling, mode) != mode) {
+		return errors.New("permission exceeds mission assignment")
 	}
 	if !agent.PermissionModes[mode] {
 		return errors.New("permission must be ask, read-only or yolo")

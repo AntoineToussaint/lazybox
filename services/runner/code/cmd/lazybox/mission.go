@@ -19,7 +19,7 @@ func (c *cli) mission(args []string) error {
 		fmt.Fprintln(c.stdout, missionUsage)
 		return nil
 	}
-	if c.getenv("LAZYBOX_V2_MISSION") != "" && args[0] != "review" && args[0] != "pilot" || args[0] == "status" || args[0] == "task" || args[0] == "check" || args[0] == "post" || args[0] == "report" || args[0] == "signoff" || args[0] == "findings" || args[0] == "respond" || args[0] == "plan" && len(args) > 1 && args[1] == "put" {
+	if c.getenv("LAZYBOX_V2_MISSION") != "" && args[0] != "review" && args[0] != "pilot" || args[0] == "tree" || args[0] == "file" || args[0] == "status" || args[0] == "task" || args[0] == "check" || args[0] == "post" || args[0] == "report" || args[0] == "signoff" || args[0] == "findings" || args[0] == "respond" || args[0] == "plan" && len(args) > 1 && args[1] == "put" {
 		return c.plannedParticipant(args)
 	}
 	if args[0] == "pilot" || args[0] == "review" {

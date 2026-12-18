@@ -137,23 +137,7 @@ func (m *Manager) ReadReviewObject(ctx context.Context, workspace, key, sha, fil
 		if mbr.Name != key || mbr.BaseCommit != sha {
 			continue
 		}
-		object := sha
-		if file != "" {
-			if !fs.ValidPath(file) || file == "." {
-				return "", fmt.Errorf("invalid member path")
-			}
-			object += ":" + file
-		}
-		var out boundedObject
-		args := []string{"cat-file", "blob", object}
-		if list {
-			args = []string{"ls-tree", "--name-only", object}
-		}
-		err = m.gitOutput(ctx, mbr.Path, &out, args...)
-		if err != nil {
-			return "", err
-		}
-		return out.String(), nil
+		return m.readGitObject(ctx, mbr.Path, sha, file, list)
 	}
 	return "", fmt.Errorf("missing member of review snapshot")
 }
@@ -167,4 +151,36 @@ func (b *boundedObject) Write(p []byte) (int, error) {
 		return 0, fmt.Errorf("review object exceeds 256 KiB; select a smaller path")
 	}
 	return b.buffer.Write(p)
+}
+
+// ReadAuditObject reads a Runner-resolved commit without checking it out or
+// exposing the repository path, Git credentials or a writable branch.
+func (m *Manager) ReadAuditObject(ctx context.Context, repository, sha, file string, list bool) (string, error) {
+	m.mu.Lock()
+	repo, ok := m.repos[repository]
+	m.mu.Unlock()
+	if !ok {
+		return "", fmt.Errorf("audit source unavailable")
+	}
+	return m.readGitObject(ctx, repo.Path, sha, file, list)
+}
+
+func (m *Manager) readGitObject(ctx context.Context, path, sha, file string, list bool) (string, error) {
+	object := sha
+	if file != "" {
+		if !fs.ValidPath(file) || file == "." {
+			return "", fmt.Errorf("invalid member path")
+		}
+		object += ":" + file
+	}
+	var out boundedObject
+	args := []string{"cat-file", "blob", object}
+	if list {
+		args = []string{"ls-tree", "--name-only", object}
+	}
+	err := m.gitOutput(ctx, path, &out, append([]string{"--no-replace-objects"}, args...)...)
+	if err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }

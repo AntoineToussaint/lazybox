@@ -629,6 +629,18 @@ const (
 	// RunnerServiceMissionCheckProcedure is the fully-qualified name of the RunnerService's
 	// MissionCheck RPC.
 	RunnerServiceMissionCheckProcedure = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	// RunnerServiceGetFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// GetFactoryDraft RPC.
+	RunnerServiceGetFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/GetFactoryDraft"
+	// RunnerServiceSaveFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// SaveFactoryDraft RPC.
+	RunnerServiceSaveFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/SaveFactoryDraft"
+	// RunnerServiceConfirmFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// ConfirmFactoryDraft RPC.
+	RunnerServiceConfirmFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/ConfirmFactoryDraft"
+	// RunnerServiceReadMissionSourceProcedure is the fully-qualified name of the RunnerService's
+	// ReadMissionSource RPC.
+	RunnerServiceReadMissionSourceProcedure = "/lazybox.bench.v1.RunnerService/ReadMissionSource"
 	// RunnerServiceCreatePlannedMissionProcedure is the fully-qualified name of the RunnerService's
 	// CreatePlannedMission RPC.
 	RunnerServiceCreatePlannedMissionProcedure = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
@@ -1303,6 +1315,11 @@ type RunnerServiceClient interface {
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
 	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
 	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error)
+	ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error)
 	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
@@ -2731,6 +2748,30 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
 			connect.WithClientOptions(opts...),
 		),
+		getFactoryDraft: connect.NewClient[gen.GetFactoryDraftRequest, gen.FactoryDraft](
+			httpClient,
+			baseURL+RunnerServiceGetFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		saveFactoryDraft: connect.NewClient[gen.SaveFactoryDraftRequest, gen.FactoryDraft](
+			httpClient,
+			baseURL+RunnerServiceSaveFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SaveFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmFactoryDraft: connect.NewClient[gen.ConfirmFactoryDraftRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceConfirmFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ConfirmFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		readMissionSource: connect.NewClient[gen.ReadMissionSourceRequest, gen.MissionSourceContent](
+			httpClient,
+			baseURL+RunnerServiceReadMissionSourceProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReadMissionSource")),
+			connect.WithClientOptions(opts...),
+		),
 		createPlannedMission: connect.NewClient[gen.CreatePlannedMissionRequest, gen.PlannedMission](
 			httpClient,
 			baseURL+RunnerServiceCreatePlannedMissionProcedure,
@@ -3369,6 +3410,10 @@ type runnerServiceClient struct {
 	missionMaintenance           *connect.Client[gen.MissionMaintenanceRequest, gen.MissionMaintenanceStatus]
 	actOnPlannedMission          *connect.Client[gen.PlannedActionRequest, gen.PlannedMission]
 	missionCheck                 *connect.Client[gen.MissionCheckRequest, gen.PlannedCheckRun]
+	getFactoryDraft              *connect.Client[gen.GetFactoryDraftRequest, gen.FactoryDraft]
+	saveFactoryDraft             *connect.Client[gen.SaveFactoryDraftRequest, gen.FactoryDraft]
+	confirmFactoryDraft          *connect.Client[gen.ConfirmFactoryDraftRequest, gen.PlannedMission]
+	readMissionSource            *connect.Client[gen.ReadMissionSourceRequest, gen.MissionSourceContent]
 	createPlannedMission         *connect.Client[gen.CreatePlannedMissionRequest, gen.PlannedMission]
 	getPlannedMission            *connect.Client[gen.GetPlannedMissionRequest, gen.PlannedMission]
 	listPlannedMissions          *connect.Client[gen.ListPlannedMissionsRequest, gen.ListPlannedMissionsResponse]
@@ -4448,6 +4493,26 @@ func (c *runnerServiceClient) MissionCheck(ctx context.Context, req *connect.Req
 	return c.missionCheck.CallUnary(ctx, req)
 }
 
+// GetFactoryDraft calls lazybox.bench.v1.RunnerService.GetFactoryDraft.
+func (c *runnerServiceClient) GetFactoryDraft(ctx context.Context, req *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return c.getFactoryDraft.CallUnary(ctx, req)
+}
+
+// SaveFactoryDraft calls lazybox.bench.v1.RunnerService.SaveFactoryDraft.
+func (c *runnerServiceClient) SaveFactoryDraft(ctx context.Context, req *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return c.saveFactoryDraft.CallUnary(ctx, req)
+}
+
+// ConfirmFactoryDraft calls lazybox.bench.v1.RunnerService.ConfirmFactoryDraft.
+func (c *runnerServiceClient) ConfirmFactoryDraft(ctx context.Context, req *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.confirmFactoryDraft.CallUnary(ctx, req)
+}
+
+// ReadMissionSource calls lazybox.bench.v1.RunnerService.ReadMissionSource.
+func (c *runnerServiceClient) ReadMissionSource(ctx context.Context, req *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error) {
+	return c.readMissionSource.CallUnary(ctx, req)
+}
+
 // CreatePlannedMission calls lazybox.bench.v1.RunnerService.CreatePlannedMission.
 func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, req *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
 	return c.createPlannedMission.CallUnary(ctx, req)
@@ -5265,6 +5330,11 @@ type RunnerServiceHandler interface {
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
 	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
 	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error)
+	ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error)
 	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
@@ -6689,6 +6759,30 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceGetFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceGetFactoryDraftProcedure,
+		svc.GetFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("GetFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSaveFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceSaveFactoryDraftProcedure,
+		svc.SaveFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("SaveFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceConfirmFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceConfirmFactoryDraftProcedure,
+		svc.ConfirmFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("ConfirmFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReadMissionSourceHandler := connect.NewUnaryHandler(
+		RunnerServiceReadMissionSourceProcedure,
+		svc.ReadMissionSource,
+		connect.WithSchema(runnerServiceMethods.ByName("ReadMissionSource")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceCreatePlannedMissionHandler := connect.NewUnaryHandler(
 		RunnerServiceCreatePlannedMissionProcedure,
 		svc.CreatePlannedMission,
@@ -7525,6 +7619,14 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceActOnPlannedMissionHandler.ServeHTTP(w, r)
 		case RunnerServiceMissionCheckProcedure:
 			runnerServiceMissionCheckHandler.ServeHTTP(w, r)
+		case RunnerServiceGetFactoryDraftProcedure:
+			runnerServiceGetFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceSaveFactoryDraftProcedure:
+			runnerServiceSaveFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceConfirmFactoryDraftProcedure:
+			runnerServiceConfirmFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceReadMissionSourceProcedure:
+			runnerServiceReadMissionSourceHandler.ServeHTTP(w, r)
 		case RunnerServiceCreatePlannedMissionProcedure:
 			runnerServiceCreatePlannedMissionHandler.ServeHTTP(w, r)
 		case RunnerServiceGetPlannedMissionProcedure:
@@ -8480,6 +8582,22 @@ func (UnimplementedRunnerServiceHandler) ActOnPlannedMission(context.Context, *c
 
 func (UnimplementedRunnerServiceHandler) MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionCheck is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ConfirmFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadMissionSource is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {

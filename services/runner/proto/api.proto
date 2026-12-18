@@ -459,6 +459,11 @@ service RunnerService {
   rpc MissionMaintenance(MissionMaintenanceRequest) returns (MissionMaintenanceStatus);
   rpc ActOnPlannedMission(PlannedActionRequest) returns (PlannedMission);
   rpc MissionCheck(MissionCheckRequest) returns (PlannedCheckRun);
+  // Owner-only draft. Saving never resolves repositories or starts a paid turn.
+  rpc GetFactoryDraft(GetFactoryDraftRequest) returns (FactoryDraft);
+  rpc SaveFactoryDraft(SaveFactoryDraftRequest) returns (FactoryDraft);
+  rpc ConfirmFactoryDraft(ConfirmFactoryDraftRequest) returns (PlannedMission);
+  rpc ReadMissionSource(ReadMissionSourceRequest) returns (MissionSourceContent);
   rpc CreatePlannedMission(CreatePlannedMissionRequest) returns (PlannedMission);
   rpc GetPlannedMission(GetPlannedMissionRequest) returns (PlannedMission);
   rpc ListPlannedMissions(ListPlannedMissionsRequest) returns (ListPlannedMissionsResponse);
@@ -1868,6 +1873,8 @@ message Session {
   // Latest live Definition of done. Only ordinary rows count here. Tracked
   // pull requests need live provider evidence in the conversation.
   ChecklistProgress checklist_progress = 54;
+  // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
+  string mission_permission_ceiling = 55;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -2972,7 +2979,13 @@ message DeleteConversationResponse {}
 message RemoveRepositoryRequest { string repository_id = 1; string git_identity = 2; }
 
 message GetRepositoryCatalogRequest { bool refresh = 1; }
-message RepositoryCatalogEntry { string identity = 1; string name = 2; string repository_id = 3; }
+message RepositoryCatalogEntry {
+  string identity = 1;
+  string name = 2;
+  string repository_id = 3;
+  string description = 4;
+  repeated string topics = 5;
+}
 message RepositoryCatalogSource { string id = 1; string state = 2; string detail = 3; int64 updated_at = 4; }
 message RepositoryCatalog { repeated RepositoryCatalogEntry entries = 1; repeated RepositoryCatalogSource sources = 2; uint32 refresh_seconds = 3; }
 message PrepareWorkspaceRequest {
@@ -5027,6 +5040,27 @@ message PlannedDeliveryGate {
   string release_tag = 2;
   string environment = 3;
 }
+message GetFactoryDraftRequest { string slot = 1; }
+message SaveFactoryDraftRequest {
+  string slot = 1;
+  string expected_revision = 2;
+  CreatePlannedMissionRequest request = 3;
+  // Only set when opening a fresh form after observing a confirmed revision.
+  bool new_project = 4;
+}
+message ConfirmFactoryDraftRequest { string slot = 1; string revision = 2; }
+message FactoryDraft {
+  string revision = 1;
+  CreatePlannedMissionRequest request = 2;
+  bool confirmed = 3;
+}
+message ReadMissionSourceRequest {
+  string mission_id = 1;
+  string member = 2;
+  string path = 3;
+  bool tree = 4;
+}
+message MissionSourceContent { string commit = 1; string content = 2; }
 message CreatePlannedMissionRequest {
   repeated PlannedDeliveryGate require_merged = 18;
   string request_key = 1;
@@ -5115,6 +5149,9 @@ message PlannedMission {
   repeated PlannedRepair repairs = 31;
   PlannedMissionMetrics metrics = 32;
   string policy_content = 33;
+  repeated PlannedMember audit_sources = 34;
+  // Blocked owner actions and the reason each is unavailable at this generation.
+  map<string,string> blocked_actions = 35;
 }
 message PlannedMissionMetrics {
   uint64 charged_microusd = 1;

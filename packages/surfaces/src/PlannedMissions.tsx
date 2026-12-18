@@ -1,4 +1,7 @@
-import { factoryProgress, handoffDraft } from './factory-model';
+import type { ViewStateStore } from '@lazybox/platform';
+import { conversationDefaults } from './view-state';
+import { showConversation } from './review-client';
+import { decisionSubject, deliveryBlocker, factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -16,7 +19,6 @@ import { CouncilSeats, MissionPolicyPicker } from './MissionPolicyPicker';
 
 type Draft = {
   requireMerged: NonNullable<MissionPlanDocument['requireMerged']>;
-  title: string;
   goal: string;
   sourceCollectionId: string;
   profileId: string;
@@ -36,7 +38,6 @@ type Draft = {
 };
 const emptyDraft: Draft = {
   requireMerged: [],
-  title: '',
   goal: '',
   sourceCollectionId: '',
   profileId: '',
@@ -72,10 +73,14 @@ export function usePlannedCatalog() {
   const [missions, setMissions] = useState<PlannedMission[]>([]);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const issued = useRef(0);
+  const applied = useRef(0);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
+      const ticket = ++issued.current;
       const { missions } = await api.listPlannedMissions({}, { signal });
-      if (!signal?.aborted) {
+      if (!signal?.aborted && ticket > applied.current) {
+        applied.current = ticket;
         setError('');
         setLoaded(true);
         setMissions((previous) =>
@@ -104,12 +109,14 @@ export function usePlannedCatalog() {
 
 export function PlannedMissions({
   collections,
+  viewState,
   onBack,
   initialMission = '',
   launch,
   catalog,
 }: {
   collections: Collection[];
+  viewState?: ViewStateStore;
   onBack?(): void;
   initialMission?: string;
   launch?: { title: string; brief: string; sourceCollectionId: string; onBusy(value: boolean): void };
@@ -121,24 +128,39 @@ export function PlannedMissions({
   const [selected, setSelected] = useState(initialMission);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(() => launch ? { ...emptyDraft, title: launch.title.slice(0, 128), goal: launch.title,
+  const [draft, setDraft] = useState(() => launch ? { ...emptyDraft, goal: launch.title,
     sourceCollectionId: launch.sourceCollectionId } : emptyDraft);
   const [pickIssue, setPickIssue] = useState(false);
   // The repositories and where each starts: New workspace's chooser.
   const { catalog: repositoryCatalog } = useRepositoryCatalog(api);
   const [startInfo, setStartInfo] = useRepositoryStarts(api, draft.repositories);
   const [startPicker, setStartPicker] = useState<string>();
-  const storage = 'planned-mission-create/' + runner + (launch ? '/roadmap' : '');
+  const [saved, setSaved] = useState<{ slot: string; revision: string; newProject: boolean }>();
+  const [dismissedGoal, setDismissedGoal] = useState<string>();
+  const picker = useRef<HTMLFieldSetElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [guided, setGuided] = useState(false);
+  const saveKey = useRef('');
+  const [pending, setPending] = useState('');
   useEffect(() => {
-    if (!runner) return;
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; brief?: string } | null;
-      if (launch && saved?.brief !== launch.brief) return;
-      setDraft({ ...emptyDraft, ...saved?.draft });
-    } catch {
-      setError('The saved project request could not be read.');
-    }
-  }, [storage, runner]);
+    if (!runner || initialMission) return;
+    const ctrl = new AbortController();
+    void (async () => {
+      const slot = launch ? 'roadmap-' + Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+        new TextEncoder().encode(launch.brief)))).join('-') : 'direct';
+      const { revision, request, confirmed } = await api.getFactoryDraft({ slot }, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      setSaved({ slot, revision, newProject: confirmed });
+      if (!request || confirmed) return;
+      const { members, spendCapMicrousd, supervised, goal, requestKey, title, $typeName, $unknown, ...rest } = request;
+      setDraft({ ...emptyDraft, ...rest, goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
+        supervised: supervised ?? true, cap: String(Number(spendCapMicrousd) / 1e6),
+        repositories: members.map(m => m.identity), starts: Object.fromEntries(members.map(m => [m.identity, m.branch])) });
+      setChoosing(true);
+      setGuided(!members.length && !request.sourceCollectionId);
+    })().catch(e => { if (!ctrl.signal.aborted) setError(ConnectError.from(e).rawMessage); });
+    return () => ctrl.abort();
+  }, [api, runner, initialMission, launch?.brief]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -161,30 +183,63 @@ export function PlannedMissions({
     : starts.map(m => m.key);
   const goal = launch ? draft.goal + '\n\n' + launch.brief : draft.goal;
   const tooLarge = new TextEncoder().encode(goal).length > 65536;
+  const profiles = info?.profiles || [];
+  const defaults = conversationDefaults(viewState, info);
+  const preferred = profiles.filter(p => p.provider === defaults.provider);
+  const missingConsultant = draft.consultantProfileId && !profiles.some(p => p.id === draft.consultantProfileId && ['claude', 'codex'].includes(p.provider));
+  const coordinator = draft.profileId ? profiles.find(p => p.id === draft.profileId)
+    : profiles.find(p => p.id === defaults.profile)
+    ?? preferred.find(p => p.managed) ?? preferred[0] ?? profiles.find(p => p.managed) ?? profiles[0];
+  const needsRepository = draft.deliverable !== 'report' && !draft.sourceCollectionId && !starts.length;
+  const audit = draft.deliverable === 'report' && !!(starts.length || draft.sourceCollectionId);
+  const suggestions = guided && !draft.sourceCollectionId && dismissedGoal !== draft.goal
+    ? scopeSuggestions(draft.goal, repositoryCatalog?.entries ?? [], collections)
+      .filter(r => !draft.repositories.includes(r.identity)).slice(0, 6)
+    : [];
   const create = (e: FormEvent) => {
     e.preventDefault();
+    if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && (!coordinator || missingConsultant))) return;
+    // The Runner limits titles to 128 UTF-8 bytes. Keep the complete goal in the brief.
+    const encoder = new TextEncoder();
+    let title = '';
+    for (const char of draft.goal.trim().split('\n', 1)[0]) {
+      if (encoder.encode(title + char).length > 128) break;
+      title += char;
+    }
     void run(async () => {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string; brief?: string } | null;
-      const key = saved && saved.brief === launch?.brief && JSON.stringify(saved.draft) === JSON.stringify(draft) ? saved.key : crypto.randomUUID();
-      sessionStorage.setItem(storage, JSON.stringify({ key, draft, brief: launch?.brief }));
-      const { repositories, starts: _starts, ...fields } = draft;
-      const m = await api.createPlannedMission({
-        ...fields,
-        goal,
-        members: starts,
-        requestKey: key,
-        spendCapMicrousd: BigInt(Math.round(Number(draft.cap) * 1000000)),
-      });
-      // The Runner may have just added or cloned a repository: ask it again next time.
+      const { repositories, starts: _starts, cap, ...fields } = draft;
+      const { slot } = saved;
+      let revision = pending;
+      if (!revision) {
+        saveKey.current ||= crypto.randomUUID();
+        const result = await api.saveFactoryDraft({
+          slot, expectedRevision: saved.revision, newProject: saved.newProject,
+          request: { ...fields, requestKey: saveKey.current, title, goal, profileId: coordinator?.id || draft.profileId,
+            permission: audit ? 'read-only' : draft.permission, members: starts,
+            spendCapMicrousd: BigInt(Math.round(Number(cap) * 1000000)) },
+        });
+        saveKey.current = '';
+        revision = result.revision;
+        setSaved({ slot, revision, newProject: false });
+      }
+      if (needsRepository) {
+        setGuided(true);
+        setChoosing(true);
+        return;
+      }
+      // Retry lost confirmation replies with the same Runner creation identity.
+      setPending(revision);
+      const m = await api.confirmFactoryDraft({ slot, revision });
       forgetStarts(api, repositories);
-      sessionStorage.removeItem(storage);
-      setDraft(emptyDraft);
       setSelected(m.id);
     });
   };
-  const update = (fields: Partial<Draft>) => setDraft((d) => ({ ...d, ...fields }));
+  const update = (fields: Partial<Draft>) => {
+    saveKey.current = '';
+    setPending('');
+    setDraft(d => ({ ...d, ...fields }));
+  };
   const current = missions.find((m) => m.id === selected);
-  const profiles = info?.profiles || [];
   return (
     <section className="missions-panel" aria-label="Factory project">
       <header className="missions-header">
@@ -199,91 +254,40 @@ export function PlannedMissions({
         )}
         {current ? (
           <PlannedDetail key={current.id} mission={current} run={run} busy={busy} />
+        ) : selected ? (
+          <p role="status">Opening the confirmed project… <button disabled={busy} onClick={() => void refresh().catch(e => setError(ConnectError.from(e).rawMessage))}>Refresh</button></p>
         ) : (
           <>
-            <form className="mission-form" onSubmit={create}>
-              <h3>Project settings</h3>
+            <form className="mission-form" onSubmit={create} inert={busy}>
+              <label className="factory-goal">
+                What do you want to achieve?
+                <textarea autoFocus required rows={4} value={draft.goal} disabled={busy} readOnly={!saved}
+                  placeholder="Describe the result you want. The coordinator will break it into tasks for your approval."
+                  onChange={(e) => update({ goal: e.target.value })} />
+              </label>
               {launch && <details open><summary>Pinned roadmap brief</summary><pre>{launch.brief}</pre></details>}
-              <label>
-                Outcome
-                <input
-                  required
-                  maxLength={128}
-                  value={draft.title}
-                  onChange={(e) => update({ title: e.target.value })}
-                />
-              </label>
-              <label>
-                Goal
-                <textarea required value={draft.goal} onChange={(e) => update({ goal: e.target.value })} />
-              </label>
-              <label>
-                Delivery
-                <select
-                  value={draft.deliverable}
-                  onChange={(e) =>
-                    update({
-                      deliverable: e.target.value, requireMerged: [],
-                      ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
-                    })
-                  }
-                >
-                  <option value="local">Local manifest</option>
-                  <option value="report">Attested report</option>
-                  <option value="pull-requests">Pull request per changed member</option>
-                </select>
-              </label>
-              {draft.origin ? (
-                <p>
-                  {draft.origin.title}{' '}
-                  <button type="button" onClick={() => update({ origin: undefined })}>
-                    Remove issue
-                  </button>
-                </p>
-              ) : (
-                <button type="button" onClick={() => setPickIssue((v) => !v)}>
-                  From an issue…
-                </button>
-              )}
-              {pickIssue && (
-                <ItemPicker
-                  onClose={() => setPickIssue(false)}
-                  onPick={(item) => {
-                    update({
-                      origin: {
-                        ref: item.ref,
-                        title: item.title,
-                        kind: item.kind,
-                        url: item.url,
-                        closingReference: item.closingReference,
-                      },
-                    });
-                    setPickIssue(false);
-                  }}
-                />
-              )}
-              {draft.deliverable !== 'report' && (
-                <label>
-                  Baseline workspace
-                  <select
-                    required={!draft.repositories.length}
-                    value={draft.sourceCollectionId}
-                    onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {}, requireMerged: [] })}
-                  >
-                    <option value="">Choose workspace</option>
-                    {collections
-                      .filter((c) => c.state === 'ready' && c.members.length > 0)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
-              {draft.deliverable !== 'report' && !draft.sourceCollectionId && (
+              {draft.sourceCollectionId && <p>Workspace · {collections.find(c => c.id === draft.sourceCollectionId)?.name}
+                {' '}<button type="button" onClick={() => { setChoosing(true); update({ sourceCollectionId: '', requireMerged: [] }); }}>Choose repositories</button>
+              </p>}
+              {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
+                <strong>Which repositories should I use?</strong>
+                <p>Your goal is saved. Choose the sources below or start a report without repositories. No agent has started.</p>
+                {suggestions.map(r =>
+                  <button type="button" key={r.identity} onClick={() => update({ repositories: [...draft.repositories, r.identity] })}>
+                    Add {r.name} · {r.identity}
+                  </button>)}
+                {suggestions.length > 0 && <button type="button" onClick={() => {
+                  setDismissedGoal(draft.goal);
+                  picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+                }}>None of these</button>}
+                {draft.deliverable !== 'report' && <button type="button" onClick={() => update({ deliverable: 'report', requireMerged: [] })}>
+                  {starts.length ? 'Audit these repositories' : 'Research without repositories'}
+                </button>}
+              </section>}
+              {!draft.sourceCollectionId && !choosing && <button type="button" onClick={() => setChoosing(true)}>Choose repositories</button>}
+              {!draft.sourceCollectionId && choosing && (
                 <fieldset
-                  className="mission-repositories"
+                  ref={picker} className="mission-repositories"
                   onKeyDownCapture={(e) => {
                     // ⌥B: where the focused (else the first) repository starts, as in New workspace.
                     startFromKey(e, draft.repositories, setStartPicker);
@@ -303,7 +307,7 @@ export function PlannedMissions({
                       const previous = new Map(starts.map(m => [m.identity, m.key]));
                       const retained = plannedStarts(repositories, names, draft.starts).filter(m => previous.get(m.identity) === m.key);
                       update({
-                        repositories, requireMerged: draft.requireMerged.filter(g => retained.some(m => m.key === g.member)),
+                        repositories, ...(audit && !repositories.length ? { deliverable: 'local' as const } : {}), requireMerged: draft.requireMerged.filter(g => retained.some(m => m.key === g.member)),
                         starts: Object.fromEntries(Object.entries(draft.starts).filter(([id]) => value.has(id))),
                       });
                     }}
@@ -316,132 +320,223 @@ export function PlannedMissions({
                   />
                 </fieldset>
               )}
-              {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
-                <fieldset className="factory-checks">
-                  <legend>Verify delivery on GitHub</legend>
-                  <p>Passing CI is required. Select changed repositories that must also merge. Optional release and deployment checks use the merge commit.</p>
-                  {memberNames.map(member => {
-                    const gate = draft.requireMerged.find(g => g.member === member);
-                    const others = draft.requireMerged.filter(g => g.member !== member);
-                    return <section key={member}>
-                      <label><input type="checkbox" checked={!!gate} onChange={e =>
-                        update({ requireMerged: e.target.checked ? [...others, { member }] : others })}/>
-                        Require merge for {member}</label>
-                      {gate && <>
-                        <label>Release tag for {member}<input placeholder="v1.2.3" value={gate.releaseTag || ''}
-                          onChange={e => update({ requireMerged: [...others, { ...gate, releaseTag: e.target.value }] })}/></label>
-                        <label>Deployment environment for {member}<input placeholder="production" value={gate.environment || ''}
-                          onChange={e => update({ requireMerged: [...others, { ...gate, environment: e.target.value }] })}/></label>
-                      </>}
-                    </section>;
-                  })}
-                </fieldset>}
-              <label>
-                Coordinator model
-                <input
-                  value={draft.model}
-                  placeholder="Provider default"
-                  onChange={(e) => update({ model: e.target.value })}
-                />
-              </label>
-              <label>
-                Coordinator
-                <select
-                  aria-label="Coordinator"
-                  required
-                  value={draft.profileId}
-                  onChange={(e) => update({ profileId: e.target.value })}
-                >
-                  <option value="">Choose profile</option>
-                  {profiles.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.label || p.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Consultant
-                <select
-                  value={draft.consultantProfileId}
-                  onChange={(e) =>
-                    update({
-                      consultantProfileId: e.target.value,
-                      deliveryReview: !!e.target.value && draft.deliveryReview,
-                    })
-                  }
-                >
-                  <option value="">No consultant</option>
-                  {profiles
-                    .filter((p) => ['claude', 'codex'].includes(p.provider))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label || p.id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {draft.consultantProfileId && (
-                <label>
-                  Consultant model
-                  <input
-                    value={draft.consultantModel}
-                    placeholder="Provider default"
-                    onChange={(e) => update({ consultantModel: e.target.value })}
-                  />
-                </label>
+              {!!(starts.length || draft.sourceCollectionId) && draft.deliverable !== 'pull-requests' && (
+                <label className="factory-audit"><input type="checkbox" checked={audit}
+                  onChange={e => update({ deliverable: e.target.checked ? 'report' : 'local', requireMerged: [] })}/>
+                  Read-only audit · deliver a report</label>
               )}
-              {draft.consultantProfileId && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.deliveryReview}
-                    onChange={(e) => update({ deliveryReview: e.target.checked })}
+              {audit && <p className="mission-muted">Agents read files at pinned commits without repository worktrees. Source content goes to the selected provider. Network access is not isolated.</p>}
+              <details className="factory-options">
+                <summary>Advanced settings</summary>
+                <div>
+                  <label>
+                    Delivery
+                    <select
+                      value={draft.deliverable}
+                      onChange={(e) =>
+                        update({
+                          deliverable: e.target.value, requireMerged: [],
+                        })
+                      }
+                    >
+                      <option value="local">Local manifest</option>
+                      <option value="report">Attested report</option>
+                      <option value="pull-requests">Pull request per changed member</option>
+                    </select>
+                  </label>
+                  {draft.origin ? (
+                    <p>
+                      {draft.origin.title}{' '}
+                      <button type="button" onClick={() => update({ origin: undefined })}>
+                        Remove issue
+                      </button>
+                    </p>
+                  ) : (
+                    <button type="button" onClick={() => setPickIssue((v) => !v)}>
+                      From an issue…
+                    </button>
+                  )}
+                  {pickIssue && (
+                    <ItemPicker
+                      onClose={() => setPickIssue(false)}
+                      onPick={(item) => {
+                        update({
+                          origin: {
+                            ref: item.ref,
+                            title: item.title,
+                            kind: item.kind,
+                            url: item.url,
+                            closingReference: item.closingReference,
+                          },
+                        });
+                        setPickIssue(false);
+                      }}
+                    />
+                  )}
+                  <label>
+                      Baseline workspace
+                      <select
+                        value={draft.sourceCollectionId}
+                        onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {}, requireMerged: [] })}
+                      >
+                        <option value="">Choose workspace</option>
+                        {collections
+                          .filter((c) => c.state === 'ready' && c.members.length > 0)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
+                    <fieldset className="factory-checks">
+                      <legend>Verify delivery on GitHub</legend>
+                      <p>Passing CI is required. Select changed repositories that must also merge. Optional release and deployment checks use the merge commit.</p>
+                      {memberNames.map(member => {
+                        const gate = draft.requireMerged.find(g => g.member === member);
+                        const others = draft.requireMerged.filter(g => g.member !== member);
+                        return <section key={member}>
+                          <label><input type="checkbox" checked={!!gate} onChange={e =>
+                            update({ requireMerged: e.target.checked ? [...others, { member }] : others })}/>
+                            Require merge for {member}</label>
+                          {gate && <>
+                            <label>Release tag for {member}<input placeholder="v1.2.3" value={gate.releaseTag || ''}
+                              onChange={e => update({ requireMerged: [...others, { ...gate, releaseTag: e.target.value }] })}/></label>
+                            <label>Deployment environment for {member}<input placeholder="production" value={gate.environment || ''}
+                              onChange={e => update({ requireMerged: [...others, { ...gate, environment: e.target.value }] })}/></label>
+                          </>}
+                        </section>;
+                      })}
+                    </fieldset>}
+                  <label>
+                    Coordinator model
+                    <input
+                      value={draft.model}
+                      placeholder="Provider default"
+                      onChange={(e) => update({ model: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Coordinator
+                    <select
+                      aria-label="Coordinator"
+                      required
+                      value={coordinator?.id || ''}
+                      onChange={(e) => update({ profileId: e.target.value })}
+                    >
+                      {!coordinator && <option value="">Choose a coordinator</option>}
+                      {profiles.map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {p.label || p.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Consultant
+                    <select
+                      value={draft.consultantProfileId}
+                      onChange={(e) =>
+                        update({
+                          consultantProfileId: e.target.value,
+                          deliveryReview: !!e.target.value && draft.deliveryReview,
+                        })
+                      }
+                    >
+                      {missingConsultant && <option disabled value={draft.consultantProfileId}>Unavailable · {draft.consultantProfileId}</option>}
+                      <option value="">No consultant</option>
+                      {profiles
+                        .filter((p) => ['claude', 'codex'].includes(p.provider))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label || p.id}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {draft.consultantProfileId && (
+                    <label>
+                      Consultant model
+                      <input
+                        value={draft.consultantModel}
+                        placeholder="Provider default"
+                        onChange={(e) => update({ consultantModel: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {draft.consultantProfileId && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={draft.deliveryReview}
+                        onChange={(e) => update({ deliveryReview: e.target.checked })}
+                      />
+                      Review the delivery candidate
+                    </label>
+                  )}
+                  <label>
+                    Permission ceiling
+                    <select disabled={audit} value={audit ? 'read-only' : draft.permission} onChange={(e) => update({ permission: e.target.value })}>
+                      <option value="read-only">Read only</option>
+                      <option value="ask">Ask before changes</option>
+                      <option value="yolo">Full access</option>
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.supervised}
+                      onChange={(e) => update({ supervised: e.target.checked })}
+                    />
+                    Supervise idle work and allow two disjoint workers
+                  </label>
+                  <label>
+                    Spend cap (USD)
+                    <input
+                      type="number"
+                      required
+                      min="0.01"
+                      step="0.01"
+                      value={draft.cap}
+                      onChange={(e) => update({ cap: e.target.value })}
+                    />
+                  </label>
+                  <MissionPolicyPicker
+                    value={draft.policyDigest}
+                    onChange={(policyDigest) => update({ policyDigest })}
                   />
-                  Review the delivery candidate
-                </label>
-              )}
-              <label>
-                Permission ceiling
-                <select value={draft.permission} onChange={(e) => update({ permission: e.target.value })}>
-                  <option value="read-only">Read only</option>
-                  <option value="ask">Ask before changes</option>
-                  <option value="yolo">Full access</option>
-                </select>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={draft.supervised}
-                  onChange={(e) => update({ supervised: e.target.checked })}
-                />
-                Supervise idle work and allow two disjoint workers
-              </label>
-              <label>
-                Spend cap (USD)
-                <input
-                  type="number"
-                  required
-                  min="0.01"
-                  step="0.01"
-                  value={draft.cap}
-                  onChange={(e) => update({ cap: e.target.value })}
-                />
-              </label>
-              <MissionPolicyPicker
-                value={draft.policyDigest}
-                onChange={(policyDigest) => update({ policyDigest })}
-              />
+                </div>
+              </details>
+              {!coordinator && info && <p role="alert">{draft.profileId
+                ? 'Coordinator ' + draft.profileId + ' is unavailable. Choose another in Advanced settings.'
+                : 'Connect an agent account to start planning.'}</p>}
+              {missingConsultant && <p role="alert">Consultant {draft.consultantProfileId} is unavailable. Update Advanced settings.</p>}
               {tooLarge && <p role="alert">The goal and roadmap exceed 64 KiB. Shorten the goal or select fewer milestones.</p>}
-              <button className="primary" disabled={busy || !runner || tooLarge}>
-                Create project
-              </button>
+              <div className="mission-form-actions">
+                <small>{coordinator?.label || coordinator?.id} · {draft.deliverable === 'local' ? 'Local changes' : draft.deliverable === 'report' ? 'Report' : 'Pull requests'} · ${draft.cap} cap</small>
+                <button className="primary" disabled={busy || !saved || ((!coordinator || !!missingConsultant) && !needsRepository) || tooLarge || (guided && needsRepository) || !draft.goal.trim()}>
+                  {busy ? 'Working…' : needsRepository ? 'Continue' : 'Start planning'}
+                </button>
+              </div>
             </form>
           </>
         )}
       </div>
     </section>
   );
+}
+
+function AcceptanceCriterion({ criterion }: { criterion: MissionPlanDocument['doneWhen'][number] }) {
+  const { text, check, signoff } = criterion;
+  return <div className="factory-criterion">
+    <span>{text}</span>
+    {signoff && <small>Sign-off · {signoff}</small>}
+    {check && <>
+      <code>{JSON.stringify(check.argv)}</code>
+      <small>{check.member} · {check.timeout} · Inputs {check.inputs.join(', ')}</small>
+    </>}
+  </div>;
 }
 
 function PlannedDetail({
@@ -456,7 +551,7 @@ function PlannedDetail({
   const { api } = useRunner();
   const [recipient, setRecipient] = useState('all'),
     [reply, setReply] = useState(0n);
-  const [tab, setTab] = useState('Plan');
+  const [tab, setTab] = useState((m.status === 'preparing' || m.status === 'planning') && !m.proposedPlan && !m.approvedPlan && !m.held ? 'Coordinator' : 'Plan');
   const [note, setNote] = useState(''),
     [message, setMessage] = useState('');
   const [report, setReport] = useState(''),
@@ -496,6 +591,7 @@ function PlannedDetail({
       await missionOperation(m, 'actOnPlannedMission', { action, note, exceptions, ...fields }, (req) =>
         api.actOnPlannedMission(req),
       );
+      if (['finish', 'accept', 'publish', 'approve-verifier'].includes(action)) setNote('');
     });
   const decision = (approve: boolean) =>
     void run(async () => {
@@ -505,6 +601,8 @@ function PlannedDetail({
         { digest: m.proposedPlan!.digest, approve, note, exceptions },
         (req) => api.decideMissionPlan(req),
       );
+      setNote('');
+      setExceptions({});
     });
   const pin = m.proposedPlan || m.approvedPlan;
   const { approved, proposed, rows: tasks, count, status, blocker } = factoryProgress(m);
@@ -522,6 +620,24 @@ function PlannedDetail({
     }
   }, [tab]);
   const plan = m.proposedPlan ? proposed : approved;
+  const blocked = m.blockedActions ?? {};
+  const [milestone, setMilestone] = useState('');
+  const roadmapRows = m.proposedPlan ? plan?.tasks ?? [] : tasks;
+  const milestones = [...new Set(roadmapRows.map(t => t.milestone).filter((name): name is string => !!name))];
+  useEffect(() => { setMilestone(''); setFilter(''); }, [pin?.digest]);
+  const [filter, setFilter] = useState('');
+  const changes = proposed && approved ? planChanges(approved, proposed) : [];
+  const finishBlock = (id: string) => blocked['finish/' + id] || (!note.trim() && blocked['note/' + id]);
+  const subject = decisionSubject(m);
+  const [previousSubject, setPreviousSubject] = useState(subject);
+  if (subject !== previousSubject) {
+    setPreviousSubject(subject);
+    setNote('');
+    setExceptions({});
+    setReport('');
+    setReportVersion('1');
+  }
+  const deliveryBlock = deliveryBlocker(m, note) || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
   const [draftDigest, setDraftDigest] = useState('');
   const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
   const outdated = (draftDigest && draftDigest !== m.approvedPlan?.digest) || !recipients.includes(recipient);
@@ -535,20 +651,34 @@ function PlannedDetail({
   const [policy, setPolicy] = useState('');
   const [newCap, setNewCap] = useState('');
   const terminal = m.status === 'accepted' || m.status === 'cancelled';
+  const decisions = [
+    ...(m.proposedPlan ? [{ view: 'Plan', label: 'Review proposed plan' }] : []),
+    ...(!m.proposedPlan && m.requiredExceptions.length ? [{ view: 'Plan', label: 'Resolve review exceptions' }] : []),
+    ...tasks.filter(t => t.attempt?.status === 'reported').map(t => ({ view: 'Tasks', label: 'Review output · ' + t.title })),
+    ...(m.candidate?.status === 'ready' ? [{ view: 'Delivery', label: 'Review delivery evidence' }] : []),
+  ];
   const controls = (criteria: MissionPlanDocument['doneWhen'], subjectId: string, digest: string) =>
     criteria.map((c) => (
       <div key={c.id}>
         {c.text}{' '}
         {c.check && (
-          <button disabled={busy || m.held || terminal} onClick={() => check(c.id, subjectId, digest)}>
-            Check {c.id}
-          </button>
+          m.checks.some(r => r.subjectId === subjectId && r.manifestDigest === digest && r.criterion === c.id && r.status === 'requested')
+            ? <button disabled>Checking {c.id}…</button>
+            : <button disabled={busy || m.held || terminal} onClick={() => check(c.id, subjectId, digest)}>
+              Check {c.id}
+            </button>
         )}
         {m.checks
-          .filter((r) => r.subjectId === subjectId && r.criterion === c.id)
+          .filter((r) => r.subjectId === subjectId && r.manifestDigest === digest && r.criterion === c.id)
           .map((r) => (
             <div key={r.id}>
               <code>{r.status}</code> {r.detail}
+              <details><summary>Check evidence</summary>
+                <p>Run · <code>{r.id}</code> {['passed', 'failed'].includes(r.status) && ' · exit ' + r.exitCode}{r.signalled && ' · interrupted'}</p>
+                <p>Manifest · <code>{r.manifestDigest}</code></p>
+                <p>Recipe · <code>{r.recipeDigest}</code></p>
+                <p>Verifier · <code>{r.verifierDigest}</code></p>
+              </details>
               {r.status === 'verifier-changed' && !terminal && (
                 <button
                   disabled={busy || !note.trim()}
@@ -570,7 +700,18 @@ function PlannedDetail({
     ));
   return (
     <>
-      <p>{m.goal}</p>
+      {!terminal && (m.detail || blocked.attention || m.held) && <div role="status" className="missions-notice tone-warn">
+        {m.detail || blocked.attention || 'On hold. New paid turns are paused. Work already running may continue.'}
+      </div>}
+      {tab !== 'Coordinator' && <p>{m.goal}</p>}
+      {!!m.auditSources?.length && <details>
+        <summary>Read-only audit · {m.auditSources.length} sources</summary>
+        {m.auditSources.map(src => <p key={src.key}>{src.key} · <code>{src.commit}</code></p>)}
+      </details>}
+      {!terminal && decisions.some(d => d.view !== tab) && <nav aria-label="Pending decisions">
+        {decisions.filter(d => d.view !== tab).map((d, index) =>
+          <button key={index} onClick={() => setTab(d.view)}>{d.label}</button>)}
+      </nav>}
       <div className="factory-progress" role="status" data-accepted={m.status === 'accepted'}>
         <b>{status}</b>
         {!!tasks.length && <>
@@ -584,16 +725,16 @@ function PlannedDetail({
       }}>
         {blocker.count} {blocker.count === 1 ? 'task waits' : 'tasks wait'} on {blocker.title} <span aria-hidden="true">→</span>
       </button>}
-      {m.lastTick && (
+      {tab !== 'Coordinator' && m.lastTick && (
         <p>
           Supervisor · {m.lastTick.action} · {m.lastTick.outcome} · idle{' '}
           {Math.round(Number(m.lastTick.idleMillis) / 1000)}s · {m.lastTick.slotsElapsed.toString()} slots elapsed
         </p>
       )}
 
-      {m.metrics && (
+      {tab !== 'Coordinator' && m.metrics && (
         <p>
-          Charged ${(Number(m.metrics.chargedMicrousd) / 1e6).toFixed(2)} · reserved $
+          Admission cap ${(Number(m.spendCapMicrousd) / 1e6).toFixed(2)} · charged ${(Number(m.metrics.chargedMicrousd) / 1e6).toFixed(2)} · reserved $
           {(Number(m.metrics.reservedMicrousd) / 1e6).toFixed(2)} · {m.metrics.acceptedTasks} accepted tasks
           {m.metrics.acceptedTasks > 0 && (
             <>
@@ -618,6 +759,9 @@ function PlannedDetail({
       {!terminal && (
         <details>
           <summary>Project controls</summary>
+          {(tab === 'Coordinator' || tab === 'Board') && (
+            <label>Decision note<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          )}
           <details>
             <summary>Pinned policy</summary>
             <code>{m.policyDigest}</code>
@@ -679,14 +823,15 @@ function PlannedDetail({
           </button>
         ))}
       </nav>
-      {tab !== 'Board' && !terminal && (
+      {tab !== 'Board' && tab !== 'Coordinator' && !terminal && (
         <label>
           Decision note
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       )}
-      {tab === 'Coordinator' && (
-        <ChatPanel
+      {tab === 'Coordinator' && (m.status === 'preparing' || !m.coordinatorSession
+        ? <p role="status">Preparing the coordinator workspace…</p>
+        : <ChatPanel key={m.coordinatorSession}
           embedded
           showCommands={false}
           allowStart={false}
@@ -699,19 +844,39 @@ function PlannedDetail({
           {plan && (
             <section className="factory-roadmap">
               <h3>{m.proposedPlan ? 'Proposed roadmap' : 'Approved roadmap'} · v{pin?.version}</h3>
+              <p>{plan.tasks.length} tasks · up to {m.maxRunningTasks} workers · {m.deliverable === 'report' ? 'Report' : m.deliverable === 'local' ? 'Local changes' : 'Pull requests'}</p>
+              {changes.length > 0 && <section><h4>Changes since approval</h4>
+                <ul>{changes.map((change, i) => <li key={i}>{change}</li>)}</ul></section>}
+              <p>{plan.summary}</p>
+              {!!milestones.length && <label>Milestone <select value={milestone} onChange={e => setMilestone(e.target.value)}>
+                <option value="">All tasks</option>
+                {milestones.map(name => {
+                  const group = roadmapRows.filter(t => t.milestone === name);
+                  const done = group.filter(t => 'state' in t && t.state === 'Output accepted').length;
+                  return <option key={name} value={name}>{name} · {m.proposedPlan ? '' : done + '/'}{group.length} tasks</option>;
+                })}
+              </select></label>}
+              {plan.tasks.length > 10 && <input type="search" aria-label="Filter roadmap tasks" placeholder="Find a task or repository"
+                value={filter} onChange={e => setFilter(e.target.value)}/>}
               <ol>
-                {(m.proposedPlan ? plan.tasks : tasks).map(t => (
+                {roadmapRows.filter(t => !milestone || t.milestone === milestone).filter(t => plan.tasks.length <= 10 ||
+                  [t.title, t.id, ...t.members].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map(t => (
                   <li key={t.id}>
                     <strong>{t.title}</strong>
+                    {t.milestone && <small>{t.milestone}</small>}
                     {'state' in t && <small>{String(t.state)}</small>}
+                    <p>{t.members.length ? 'Writes · ' + t.members.join(', ') : 'Research · no repository writes'}</p>
                     {!!t.dependsOn?.length && <p>After {t.dependsOn.map(id => plan.tasks.find(dep => dep.id === id)?.title || id).join(', ')}</p>}
-                    {t.doneWhen.map(c => <div key={c.id}>{c.text}</div>)}
+                    <details><summary>Brief and {t.doneWhen.length} acceptance criteria</summary>
+                      <p>{t.brief}</p>
+                      {t.doneWhen.map(c => <AcceptanceCriterion key={c.id} criterion={c}/>)}
+                    </details>
                   </li>
                 ))}
               </ol>
               <h4>Definition of done</h4>
               {plan.requireMerged?.map(g => <p key={g.member}>{deliveryRequirement(g)}</p>)}
-              {plan.doneWhen.map(c => <p key={c.id}>{c.text}</p>)}
+              {plan.doneWhen.map(c => <AcceptanceCriterion key={c.id} criterion={c}/>)}
             </section>
           )}
           {m.proposedPlan && m.approvedPlan && (
@@ -734,12 +899,13 @@ function PlannedDetail({
                 Revision {pin.version} · <code>{pin.digest}</code>
               </p>
               <details>
-                <summary>Approved commands and verifier inputs</summary>
+                <summary>{m.proposedPlan ? 'Proposed' : 'Approved'} commands and verifier inputs</summary>
                 <pre>{JSON.stringify(plan, null, 2)}</pre>
               </details>
             </>
           )}
           {!terminal && (
+            <details><summary>Attach a plan manually</summary>
             <form
               className="mission-form"
               onSubmit={(e) => {
@@ -770,6 +936,7 @@ function PlannedDetail({
               </label>
               <button disabled={busy || m.held}>Attach revision</button>
             </form>
+            </details>
           )}
           {m.council && (
             <p>
@@ -796,8 +963,8 @@ function PlannedDetail({
           {m.affectedTasks.length > 0 && (
             <p>Approval makes these task outputs stale: {m.affectedTasks.join(', ')}</p>
           )}
-          {m.detail && <p role="status">{m.detail}</p>}
-          {(m.proposedPlan || m.council?.phase === 'delivery') && (
+
+          {!terminal && (m.proposedPlan || (m.candidate?.status === 'ready' && (m.council?.phase === 'delivery' || blocked['delivery-review']))) && (
             <>
               {m.requiredExceptions.map((k) => (
                 <label key={k}>
@@ -821,13 +988,13 @@ function PlannedDetail({
                   >
                     Approve revision
                   </button>
-                  <button disabled={busy || m.council?.state === 'open'} onClick={() => decision(false)}>
+                  <button disabled={busy || m.held || m.council?.state === 'open'} onClick={() => decision(false)}>
                     Reject revision
                   </button>
                 </>
               )}
               {m.council && m.council.state !== 'open' && (
-                <button disabled={busy} onClick={() => act('review-cycle')}>
+                <button disabled={busy || m.held} onClick={() => act('review-cycle')}>
                   Request new review cycle
                 </button>
               )}
@@ -904,6 +1071,7 @@ function PlannedDetail({
             <section key={t.id}>
               <h3 className="factory-task-title" tabIndex={-1} ref={blocker?.id === t.id ? blockerHeading : undefined}>{t.title}</h3>
               <p>{t.brief}</p>
+              {a?.sessionId && <button type="button" onClick={() => showConversation({sessionId:a.sessionId, collectionId:a.workspaceId})}>Open worker</button>}
               <p>
                 {t.members.join(', ')} · {t.state}
               </p>
@@ -919,9 +1087,11 @@ function PlannedDetail({
                   }}>Prepare handoff</button>
               )}
               {!terminal && m.approvedPlan && (!a || ['stale', 'done', 'stopped'].includes(a.status)) && (
-                <button disabled={busy || m.held || !!t.waiting.length || !!m.proposedPlan} onClick={() => act('start', { taskId: t.id })}>
+                <>
+                {blocked['start/' + t.id] && <p>{blocked['start/' + t.id]}</p>}
+                <button disabled={busy || m.held || !!blocked['start/' + t.id] || !!t.waiting.length || !!m.proposedPlan} onClick={() => act('start', { taskId: t.id })}>
                   {a ? 'Retry task' : 'Start task'}
-                </button>
+                </button></>
               )}
               {a?.status === 'running' && m.deliverable === 'report' && (
                 <>
@@ -942,7 +1112,7 @@ function PlannedDetail({
               )}
               {a?.status === 'running' && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || (m.deliverable === 'report' && (!report.trim() || Number(reportVersion) < 1))}
                   onClick={() =>
                     act('report', {
                       taskId: t.id,
@@ -952,14 +1122,15 @@ function PlannedDetail({
                     })
                   }
                 >
-                  Capture clean output
+                  {m.deliverable === 'report' ? 'Capture report' : 'Capture clean output'}
                 </button>
               )}
               {a?.status === 'reported' && (
                 <>
                   {controls(t.doneWhen, a.id, a.manifestDigest)}
+                  {finishBlock(t.id) && <p>{finishBlock(t.id)}</p>}
                   <button
-                    disabled={busy || m.held}
+                    disabled={busy || m.held || !!finishBlock(t.id)}
                     onClick={() =>
                       act('finish', { taskId: t.id, subjectId: a.id, manifestDigest: a.manifestDigest })
                     }
@@ -1012,9 +1183,10 @@ function PlannedDetail({
                   {p.deliveryEvidence && <strong> · {p.deliveryEvidence}</strong>}
                 </p>
               ))}
+              {!terminal && deliveryBlock && <p role="status">{deliveryBlock}</p>}
               {m.deliverable === 'pull-requests' && !m.pulls.length && m.candidate.status === 'ready' && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || !!deliveryBlock || terminal}
                   onClick={() =>
                     act('publish', { subjectId: m.candidate!.id, manifestDigest: m.candidate!.manifestDigest })
                   }
@@ -1024,7 +1196,7 @@ function PlannedDetail({
               )}
               {m.candidate.status === 'ready' && (m.deliverable !== 'pull-requests' || m.pulls.length > 0) && (
                 <button
-                  disabled={busy || m.held}
+                  disabled={busy || m.held || !!deliveryBlock || terminal}
                   onClick={() =>
                     act('accept', { subjectId: m.candidate!.id, manifestDigest: m.candidate!.manifestDigest })
                   }
@@ -1034,9 +1206,11 @@ function PlannedDetail({
               )}
             </>
           ) : (
-            <button disabled={busy || !m.approvedPlan || m.held || terminal} onClick={() => act('candidate')}>
+            <>
+            {blocked.candidate && <p>{blocked.candidate}</p>}
+            <button disabled={busy || !m.approvedPlan || m.held || terminal || !!blocked.candidate || !!m.proposedPlan} onClick={() => act('candidate')}>
               Prepare delivery candidate
-            </button>
+            </button></>
           )}
         </>
       )}

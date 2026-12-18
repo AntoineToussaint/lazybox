@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -96,4 +97,48 @@ func (b *Bench) tickPlanned(ctx context.Context, st missionv2.State) error {
 		return missionv2.Event{Type: "tick.result", Tick: &result}, nil
 	})
 	return err
+}
+
+// MissionAttention checks the first planning turn too. Never spend money on
+// an unsolicited retry or reopen an archived session during a catalog read.
+func (b *Bench) MissionAttention(st missionv2.State) string {
+	inspect := func(id, label string, planning bool) string {
+		b.mu.Lock()
+		e := b.items[id]
+		b.mu.Unlock()
+		if e == nil {
+			return ""
+		}
+		live, ok := e.Engine.(*engine.Engine)
+		if !ok {
+			return ""
+		}
+		return missionAttention(label, live.WakeEligibility(), planning, time.Now())
+	}
+	if reason := inspect(st.Head, "Coordinator", st.Status == "planning" && st.Proposed == nil); reason != "" {
+		return reason
+	}
+	for _, a := range st.Attempts {
+		if a.Status == "running" {
+			if reason := inspect(a.Execution, a.Title, false); reason != "" {
+				return reason
+			}
+		}
+	}
+	return ""
+}
+
+func missionAttention(label string, obs engine.WakeObservation, planning bool, now time.Time) string {
+	switch obs.Reason {
+	case "exhausted", "throttled", "auth_required", "billing_error":
+		return fmt.Sprintf("%s needs account access (%s). Restore the assigned account before retrying the turn.", label, obs.Reason)
+	case "pending approval or question":
+		return label + " is waiting for your answer. Open the conversation to respond."
+	case "unrecoverable", "recoverable", "stopped":
+		return label + " stopped. Check the last result before retrying."
+	}
+	if planning && obs.Eligible && !obs.QuiescentSince.IsZero() && now.Sub(obs.QuiescentSince) >= time.Minute {
+		return "Planning paused without a proposal. Open Coordinator to clarify the goal or ask for the plan."
+	}
+	return ""
 }

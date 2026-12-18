@@ -288,7 +288,12 @@ const PERMISSION_DETAILS: Record<PermissionMode, string> = { ask: 'Asks before c
  * The mode it is in is never blocked: every list shows it as the current,
  * selected choice, and choosing it again changes nothing.
  */
-export const permissionBlocked = (workflow: string | undefined, mode: string) => mode === 'yolo' && workflow === 'plan' ? 'Full access is unavailable in plan mode' : '';
+export function permissionBlocked(workflow: string | undefined, mode: string, ceiling?: string) {
+  if (ceiling === 'revoked') return 'This mission assignment has ended';
+  if ((ceiling === 'ask' && mode === 'yolo') || (ceiling === 'read-only' && mode !== 'read-only'))
+    return 'This mode exceeds the project permission limit';
+  return mode === 'yolo' && workflow === 'plan' ? 'Full access is unavailable in plan mode' : '';
+}
 /** The model choices the ⋯ menu shows before "More": the first of the provider's list, and the current one wherever it is. */
 export const MODEL_CHOICES_SHOWN = 4;
 export function shownModelChoices<T extends { current?: boolean }>(choices: readonly T[], expanded: boolean): { shown: T[]; more: number } {
@@ -321,6 +326,7 @@ export type SlashContext = {
   permission: string;
   planWorkflow: boolean;
   livePermission: boolean;
+  missionPermissionCeiling?: string;
   model: string;
   effort?: string;
   liveModel: boolean;
@@ -361,7 +367,7 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
   };
   const efforts = [...new Set(levels)].sort((a, b) => priority(a) - priority(b) || modelOrder.compare(a, b))
     .map(level => ({ value: level, label: level, effort: level, current: level === ctx.effort, detail: current?.label }));
-  const permissions: SlashChoice[] = (['ask', 'read-only', 'yolo'] as PermissionMode[]).map(mode => ({ value: mode, label: PERMISSION_LABELS[mode], detail: PERMISSION_DETAILS[mode] + restart(ctx.livePermission), current: ctx.permission === mode, disabled: permissionBlocked(ctx.planWorkflow ? 'plan' : '', mode) || undefined, keywords: mode === 'yolo' ? 'yolo bypass dangerous skip' : mode === 'ask' ? 'approve default' : 'plan readonly' }));
+  const permissions: SlashChoice[] = (['ask', 'read-only', 'yolo'] as PermissionMode[]).map(mode => ({ value: mode, label: PERMISSION_LABELS[mode], detail: PERMISSION_DETAILS[mode] + restart(ctx.livePermission), current: ctx.permission === mode, disabled: permissionBlocked(ctx.planWorkflow ? 'plan' : '', mode, ctx.missionPermissionCeiling) || undefined, keywords: mode === 'yolo' ? 'yolo bypass dangerous skip' : mode === 'ask' ? 'approve default' : 'plan readonly' }));
   return [
     { key: 'lazybox:model', name: 'model', group: 'lazybox', icon: 'sparkle', argumentHint: '<name> [effort]', description: ctx.liveModel ? `Switch ${agentName}'s model` : `Switch ${agentName}'s model${restart(false)}`, choices: models, freeArgument: true, disabled: unless(notLive), keywords: 'opus sonnet haiku gpt' },
     { key: 'lazybox:permissions', name: 'permissions', group: 'lazybox', icon: 'shield', argumentHint: 'ask|read-only|yolo', aliases: ['permission', 'yolo'], description: 'Change agent and Lazybox command permissions', choices: permissions, disabled: unless(notLive, !ctx.coding && !ctx.reviewer && 'Assistants are read-only') },

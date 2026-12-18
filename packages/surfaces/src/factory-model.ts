@@ -118,3 +118,23 @@ export async function issueLaunchKey(spec: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(spec));
   return 'factory-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// Polling may replace the subject while the owner is writing a decision.
+// Scope drafts to the exact review, including same-content candidate retries.
+export function decisionSubject(m: PlannedMission) {
+  return JSON.stringify([
+    m.id, m.proposedPlan?.digest, m.proposedPlan?.version.toString(), m.approvedPlan?.digest,
+    m.candidate?.id, m.candidate?.manifestDigest, m.council?.cycle, m.council?.round,
+    m.requiredExceptions, m.attempts.filter(a => a.status === 'reported').map(a => [a.id, a.manifestDigest]),
+  ], (_, v) => typeof v === 'bigint' ? v.toString() : v);
+}
+
+export function deliveryBlocker(m: PlannedMission, note: string) {
+  if (m.status !== 'approved' || m.held) return 'Delivery requires an active approved plan';
+  if (m.candidate?.status !== 'ready') return 'Wait for a ready candidate';
+  if (m.council?.state === 'open') return 'Wait for review';
+  if (m.blockedActions?.delivery) return m.blockedActions.delivery;
+  if (!note.trim() && m.blockedActions?.['delivery-note']) return m.blockedActions['delivery-note'];
+  if (m.pulls.some(p => !p.number)) return 'Waiting for pull request publication';
+  return '';
+}

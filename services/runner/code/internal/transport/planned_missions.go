@@ -83,10 +83,11 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 				}
 			}
 			if c := st.Candidate; c != nil && c.Status == "ready" {
-				if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, "sign-off"); err != nil {
+				if err := deliveryReviewReady(st); err != nil {
+					out.BlockedActions["delivery-review"] = err.Error()
 					out.BlockedActions["delivery"] = err.Error()
-				} else if st.DeliveryReview && st.CouncilOpen() {
-					out.BlockedActions["delivery"] = "Wait for delivery review"
+				} else if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, "sign-off"); err != nil {
+					out.BlockedActions["delivery"] = err.Error()
 				} else if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, ""); err != nil {
 					out.BlockedActions["delivery-note"] = err.Error()
 				}

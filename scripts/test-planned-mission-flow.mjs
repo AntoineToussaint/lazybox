@@ -69,7 +69,7 @@ try {
   );
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
-  let preparing = false, lostRevision;
+  let preparing = false, lostRevision, lostSave, recovered = false;
   await page.route(
     /RunnerService\/(GetSession|GetFactoryDraft|SaveFactoryDraft|ConfirmFactoryDraft|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
@@ -86,6 +86,15 @@ try {
         headers: { ...req.headers(), authorization: 'Bearer ' + native.token },
       });
       if (!response.ok()) console.error(req.url().split('/').at(-1), response.status(), await response.text());
+      if (req.url().endsWith('/SaveFactoryDraft') && !body.request.sourceCollectionId && response.ok()) {
+        if (!lostSave) {
+          lostSave = body.request.requestKey;
+          assert.ok(lostSave);
+          await route.fulfill({ status: 503, json: { code: 'unavailable', message: 'fixture: lost save' } });
+          return;
+        }
+        assert.equal(body.request.requestKey, lostSave);
+      }
       if (req.url().endsWith('/ConfirmFactoryDraft') && response.ok()) {
         if (!lostRevision) {
           lostRevision = body.revision;
@@ -93,12 +102,14 @@ try {
           return;
         }
         assert.equal(body.revision, lostRevision);
+        recovered = true;
         preparing = true;
       }
       if (preparing && req.url().endsWith('/ListPlannedMissions')) {
         // A poll may first see the project while the coordinator is provisioning.
         preparing = false;
         const list = await response.json();
+        assert.equal(list.missions.length, 1);
         list.missions[0].status = 'preparing';
         await route.fulfill({ response, json: list });
         return;
@@ -107,10 +118,28 @@ try {
     },
   );
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  // Reopening a draft after an account disappears must never silently
+  // substitute a different provider for the user's private source.
+  const missingAccount = async route => route.fulfill({ json: { revision: 'unavailable', request: {
+    title: 'Review', goal: 'Private audit', deliverable: 'report', profileId: 'removed-account',
+    spendCapMicrousd: '5000000', permission: 'read-only',
+  } } });
+  await page.route('**/GetFactoryDraft', missingAccount);
+  await click('New project');
+  await expect(page.getByLabel('What do you want to achieve?')).toHaveValue('Private audit');
+  await expect(page.getByRole('button', { name: 'Start planning' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('removed-account');
+  await page.getByText('Advanced settings', { exact: true }).click();
+  await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  await expect(page.getByRole('button', { name: 'Start planning' })).toBeEnabled();
+  await click('Back to Factory');
+  await page.unroute('**/GetFactoryDraft', missingAccount);
   await click('New project');
   const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt';
   await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();
   await page.getByLabel('What do you want to achieve?').fill(goal);
+  await click('Continue');
+  await expect(page.getByRole('alert')).toContainText('fixture: lost save');
   await click('Continue');
   await expect(page.getByText('Which repositories should I use?')).toBeVisible();
   await click('Back to Factory');
@@ -175,10 +204,9 @@ try {
   await page.getByLabel('Project policy').selectOption({ label: 'Fixture council · v2 · fixture.json' });
   await expect(page.getByText('Consultants: design, security')).toBeVisible();
   await click('Start planning');
-  await expect(page.getByRole('alert')).toContainText('fixture: lost confirmation');
-  await click('Start planning');
   await expect(page.getByRole('button', { name: 'Coordinator', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.missions-body .embedded-chat .composer')).toBeVisible();
+  assert.ok(recovered, 'the transport must replay confirmation automatically on the same revision');
   await click('Plan');
   await page.getByText('Attach a plan manually').click();
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));

@@ -52,7 +52,9 @@ execution plan before tasks start.
 Continue saves a draft without starting a paid turn. Return to **New project**
 on this Runner to reopen it. Start planning saves the selected settings and
 confirms that revision. Retry a failed confirmation without changing the
-settings to reuse the same project. The roadmap launcher keeps a separate
+settings to reuse the same project. If a saved coordinator or consultant
+account disappears, choose a replacement in **Advanced settings**. Factory
+does not send the draft to a substitute account automatically. The roadmap launcher keeps a separate
 draft for each pinned brief. Changes since the last save can be lost on close.
 
 Factory uses your conversation profile when available, local delivery,
@@ -146,6 +148,24 @@ version and code workers commit their output.
 The **Board** tab is the project's discussion: you, the coordinator and the
 workers post and reply there, with delivery receipts per recipient. The
 **Coordinator** tab opens the coordinator's conversation.
+
+## Review the delivery candidate
+
+Open **Delivery** to inspect the commits or pinned reports. Expand **Check
+evidence** for the run, manifest, recipe and verifier. Wait for each running
+check to finish. Opening a second window cannot start a second copy of the
+same check on that candidate while it is running.
+
+If a delivery consultant misses review, requests changes, flags a blocker
+or cannot verify a criterion, review the findings in **Plan**. Request a new
+review cycle or record an explicit decision for each exception. An approval
+from planning cannot waive a delivery finding. If the plan requires a
+reviewer to sign off, every assigned reviewer must pass that criterion.
+An exception cannot replace that sign-off.
+
+A revised plan or replacement candidate can require a fresh review even if
+the files are identical. Check the active revision before signing. Decision
+notes reset when the review subject changes.
 
 ## Verify delivery on GitHub
 

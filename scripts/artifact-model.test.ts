@@ -255,7 +255,7 @@ test('the requirements starter the Runner validates renders in the reader', asyn
   assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
 });
 
-import { factoryProgress, handoffDraft, scopeSuggestions, planChanges, issueLaunchKey } from '../packages/surfaces/src/factory-model.ts';
+import { factoryProgress, handoffDraft, scopeSuggestions, planChanges, issueLaunchKey, decisionSubject, deliveryBlocker } from '../packages/surfaces/src/factory-model.ts';
 
 test('Factory keeps proposed work separate and uses the latest attempt for each input', () => {
   const task = (id: string, dependsOn: string[] = []) => ({
@@ -371,4 +371,21 @@ test('Factory issue retry keys survive a reload and distinguish scope changes', 
   const spec = JSON.stringify({ item: 'org/api#1', mode: 'ask' });
   assert.equal(await issueLaunchKey(spec), await issueLaunchKey(spec));
   assert.notEqual(await issueLaunchKey(spec), await issueLaunchKey(spec.replace('ask', 'full')));
+});
+
+test('Factory binds decision drafts to review subjects and blocks incomplete delivery', () => {
+  const m = { id: 'mission', status: 'approved', candidate: { id: 'one', manifestDigest: 'same', status: 'ready' },
+    requiredExceptions: [], attempts: [], pulls: [], blockedActions: { 'delivery-note': 'Sign first' } };
+  const subject = (fields: object) => decisionSubject({ ...m, ...fields } as never);
+  assert.equal(subject({ generation: 1n }), subject({ generation: 2n }));
+  assert.notEqual(subject({}), subject({ candidate: { ...m.candidate, id: 'two' } }));
+  assert.notEqual(subject({}), subject({ attempts: [{ id: 'a', status: 'reported', manifestDigest: 'd' }] }));
+  assert.notEqual(subject({}), subject({ council: { cycle: 2, round: 1 } }));
+  const reason = (fields: object, note = 'Signed') => deliveryBlocker({ ...m, ...fields } as never, note);
+  assert.equal(reason({}, '  '), 'Sign first');
+  assert.equal(reason({}), '');
+  assert.match(reason({ held: true }), /active/);
+  assert.match(reason({ council: { state: 'open' } }), /review/);
+  assert.match(reason({ pulls: [{ number: 0n }] }), /publication/);
+  assert.equal(reason({ blockedActions: { delivery: 'Check failed' } }), 'Check failed');
 });

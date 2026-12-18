@@ -1,7 +1,7 @@
 import type { ViewStateStore } from '@lazybox/platform';
 import { conversationDefaults } from './view-state';
 import { showConversation } from './review-client';
-import { factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
+import { decisionSubject, deliveryBlocker, factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -73,10 +73,14 @@ export function usePlannedCatalog() {
   const [missions, setMissions] = useState<PlannedMission[]>([]);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const issued = useRef(0);
+  const applied = useRef(0);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
+      const ticket = ++issued.current;
       const { missions } = await api.listPlannedMissions({}, { signal });
-      if (!signal?.aborted) {
+      if (!signal?.aborted && ticket > applied.current) {
+        applied.current = ticket;
         setError('');
         setLoaded(true);
         setMissions((previous) =>
@@ -134,6 +138,7 @@ export function PlannedMissions({
   const [saved, setSaved] = useState<{ slot: string; revision: string }>();
   const [choosing, setChoosing] = useState(false);
   const [guided, setGuided] = useState(false);
+  const saveKey = useRef('');
   const [pending, setPending] = useState('');
   useEffect(() => {
     if (!runner || initialMission) return;
@@ -179,14 +184,16 @@ export function PlannedMissions({
   const profiles = info?.profiles || [];
   const defaults = conversationDefaults(viewState, info);
   const preferred = profiles.filter(p => p.provider === defaults.provider);
-  const coordinator = profiles.find(p => p.id === (draft.profileId || defaults.profile))
+  const missingConsultant = draft.consultantProfileId && !profiles.some(p => p.id === draft.consultantProfileId && ['claude', 'codex'].includes(p.provider));
+  const coordinator = draft.profileId ? profiles.find(p => p.id === draft.profileId)
+    : profiles.find(p => p.id === defaults.profile)
     ?? preferred.find(p => p.managed) ?? preferred[0] ?? profiles.find(p => p.managed) ?? profiles[0];
   const needsRepository = draft.deliverable !== 'report' && !draft.sourceCollectionId && !starts.length;
   const audit = draft.deliverable === 'report' && !!(starts.length || draft.sourceCollectionId);
   const suggestions = scopeSuggestions(goal, repositoryCatalog?.entries ?? []);
   const create = (e: FormEvent) => {
     e.preventDefault();
-    if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && !coordinator)) return;
+    if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && (!coordinator || missingConsultant))) return;
     // The Runner limits titles to 128 UTF-8 bytes. Keep the complete goal in the brief.
     const encoder = new TextEncoder();
     let title = '';
@@ -199,12 +206,14 @@ export function PlannedMissions({
       const { slot } = saved;
       let revision = pending;
       if (!revision) {
+        saveKey.current ||= crypto.randomUUID();
         const result = await api.saveFactoryDraft({
           slot, expectedRevision: saved.revision,
-          request: { ...fields, title, goal, profileId: coordinator?.id || '',
+          request: { ...fields, requestKey: saveKey.current, title, goal, profileId: coordinator?.id || draft.profileId,
             permission: audit ? 'read-only' : draft.permission, members: starts,
             spendCapMicrousd: BigInt(Math.round(Number(cap) * 1000000)) },
         });
+        saveKey.current = '';
         revision = result.revision;
         setSaved({ slot, revision });
       }
@@ -221,6 +230,7 @@ export function PlannedMissions({
     });
   };
   const update = (fields: Partial<Draft>) => {
+    saveKey.current = '';
     setPending('');
     setDraft(d => ({ ...d, ...fields }));
   };
@@ -239,9 +249,11 @@ export function PlannedMissions({
         )}
         {current ? (
           <PlannedDetail key={current.id} mission={current} run={run} busy={busy} />
+        ) : selected ? (
+          <p role="status">Opening the confirmed project… <button disabled={busy} onClick={() => void refresh().catch(e => setError(ConnectError.from(e).rawMessage))}>Refresh</button></p>
         ) : (
           <>
-            <form className="mission-form" onSubmit={create}>
+            <form className="mission-form" onSubmit={create} inert={busy}>
               <label className="factory-goal">
                 What do you want to achieve?
                 <textarea autoFocus required rows={4} value={draft.goal} disabled={busy} readOnly={!saved}
@@ -404,7 +416,7 @@ export function PlannedMissions({
                       value={coordinator?.id || ''}
                       onChange={(e) => update({ profileId: e.target.value })}
                     >
-                      {!coordinator && <option value="">No profiles available</option>}
+                      {!coordinator && <option value="">Choose a coordinator</option>}
                       {profiles.map((p) => (
                         <option value={p.id} key={p.id}>
                           {p.label || p.id}
@@ -423,6 +435,7 @@ export function PlannedMissions({
                         })
                       }
                     >
+                      {missingConsultant && <option disabled value={draft.consultantProfileId}>Unavailable · {draft.consultantProfileId}</option>}
                       <option value="">No consultant</option>
                       {profiles
                         .filter((p) => ['claude', 'codex'].includes(p.provider))
@@ -486,11 +499,14 @@ export function PlannedMissions({
                   />
                 </div>
               </details>
-              {!coordinator && info && <p role="alert">Connect an agent account to start planning.</p>}
+              {!coordinator && info && <p role="alert">{draft.profileId
+                ? 'Coordinator ' + draft.profileId + ' is unavailable. Choose another in Advanced settings.'
+                : 'Connect an agent account to start planning.'}</p>}
+              {missingConsultant && <p role="alert">Consultant {draft.consultantProfileId} is unavailable. Update Advanced settings.</p>}
               {tooLarge && <p role="alert">The goal and roadmap exceed 64 KiB. Shorten the goal or select fewer milestones.</p>}
               <div className="mission-form-actions">
                 <small>{coordinator?.label || coordinator?.id} · {draft.deliverable === 'local' ? 'Local changes' : draft.deliverable === 'report' ? 'Report' : 'Pull requests'} · ${draft.cap} cap</small>
-                <button className="primary" disabled={busy || !saved || (!coordinator && !needsRepository) || tooLarge || (guided && needsRepository) || !draft.goal.trim()}>
+                <button className="primary" disabled={busy || !saved || ((!coordinator || !!missingConsultant) && !needsRepository) || tooLarge || (guided && needsRepository) || !draft.goal.trim()}>
                   {busy ? 'Working…' : needsRepository ? 'Continue' : 'Start planning'}
                 </button>
               </div>
@@ -603,7 +619,16 @@ function PlannedDetail({
   const [filter, setFilter] = useState('');
   const changes = proposed && approved ? planChanges(approved, proposed) : [];
   const finishBlock = (id: string) => blocked['finish/' + id] || (!note.trim() && blocked['note/' + id]);
-  const deliveryBlock = blocked.delivery || (!note.trim() && blocked['delivery-note']) || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
+  const subject = decisionSubject(m);
+  const [previousSubject, setPreviousSubject] = useState(subject);
+  if (subject !== previousSubject) {
+    setPreviousSubject(subject);
+    setNote('');
+    setExceptions({});
+    setReport('');
+    setReportVersion('1');
+  }
+  const deliveryBlock = deliveryBlocker(m, note) || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
   const [draftDigest, setDraftDigest] = useState('');
   const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
   const outdated = (draftDigest && draftDigest !== m.approvedPlan?.digest) || !recipients.includes(recipient);
@@ -628,9 +653,11 @@ function PlannedDetail({
       <div key={c.id}>
         {c.text}{' '}
         {c.check && (
-          <button disabled={busy || m.held || terminal} onClick={() => check(c.id, subjectId, digest)}>
-            Check {c.id}
-          </button>
+          m.checks.some(r => r.subjectId === subjectId && r.manifestDigest === digest && r.criterion === c.id && r.status === 'requested')
+            ? <button disabled>Checking {c.id}…</button>
+            : <button disabled={busy || m.held || terminal} onClick={() => check(c.id, subjectId, digest)}>
+              Check {c.id}
+            </button>
         )}
         {m.checks
           .filter((r) => r.subjectId === subjectId && r.manifestDigest === digest && r.criterion === c.id)
@@ -863,7 +890,7 @@ function PlannedDetail({
                 Revision {pin.version} · <code>{pin.digest}</code>
               </p>
               <details>
-                <summary>Approved commands and verifier inputs</summary>
+                <summary>{m.proposedPlan ? 'Proposed' : 'Approved'} commands and verifier inputs</summary>
                 <pre>{JSON.stringify(plan, null, 2)}</pre>
               </details>
             </>
@@ -928,7 +955,7 @@ function PlannedDetail({
             <p>Approval makes these task outputs stale: {m.affectedTasks.join(', ')}</p>
           )}
 
-          {(m.proposedPlan || m.council?.phase === 'delivery') && (
+          {!terminal && (m.proposedPlan || (m.candidate?.status === 'ready' && (m.council?.phase === 'delivery' || blocked['delivery-review']))) && (
             <>
               {m.requiredExceptions.map((k) => (
                 <label key={k}>
@@ -952,13 +979,13 @@ function PlannedDetail({
                   >
                     Approve revision
                   </button>
-                  <button disabled={busy || m.council?.state === 'open'} onClick={() => decision(false)}>
+                  <button disabled={busy || m.held || m.council?.state === 'open'} onClick={() => decision(false)}>
                     Reject revision
                   </button>
                 </>
               )}
               {m.council && m.council.state !== 'open' && (
-                <button disabled={busy} onClick={() => act('review-cycle')}>
+                <button disabled={busy || m.held} onClick={() => act('review-cycle')}>
                   Request new review cycle
                 </button>
               )}
@@ -1147,7 +1174,7 @@ function PlannedDetail({
                   {p.deliveryEvidence && <strong> · {p.deliveryEvidence}</strong>}
                 </p>
               ))}
-              {deliveryBlock && <p role="status">{deliveryBlock}</p>}
+              {!terminal && deliveryBlock && <p role="status">{deliveryBlock}</p>}
               {m.deliverable === 'pull-requests' && !m.pulls.length && m.candidate.status === 'ready' && (
                 <button
                   disabled={busy || m.held || !!deliveryBlock || terminal}

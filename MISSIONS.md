@@ -7,7 +7,10 @@ Choose **Factory → New project** to start planning. A mission can deliver a lo
 Direct and roadmap launches use `GetFactoryDraft`, `SaveFactoryDraft` and
 `ConfirmFactoryDraft`. The Runner rejects stale revisions and uses the
 confirmed revision as its creation key. A retried confirmation reads the
-project journal. Issue launches use the workspace preparation flow and a
+project journal. A save using a fresh client request key can be replayed
+with the same parent revision and payload after a lost reply. A damaged
+journal blocks that draft. Unrelated draft slots can proceed independently.
+Issue launches use the workspace preparation flow and a
 stable request key for identical launch settings.
 
 A report with repositories separates pinned audit sources from writable
@@ -25,6 +28,14 @@ criterion hold further dispatch until the owner intervenes.
 4. Start eligible tasks from the Tasks view. Each attempt receives its input commits and quoted board messages. A code worker commits its output before reporting. A research worker submits the ID and exact version of its report artifact. The Runner retains output commits by mission, attempt and member. Retrying an upstream task invalidates descendants that consumed its old output.
 5. Assemble the candidate. Its manifest takes the last current output of each writer chain and the baseline for untouched members. The Runner builds the candidate without merging branches. Run each approved check against that candidate. Checks materialize the full manifest in a fresh checkout and use the approved command, environment and timeout. Report checks receive copies of the pinned reports with the final one available as `delivery.txt`.
 6. Review changed verifier inputs, failed checks, sign-offs and any delivery council findings. Approving changed verifier material requires a fresh run. A failed candidate check creates a repair task. For pull requests, publish the reviewed heads and let CI finish. Acceptance verifies the candidate identity, current remote heads, required evidence and the owner’s decisions.
+
+Delivery decisions are tied to the candidate ID, manifest and approved
+plan. Each delivery review exception has its own `delivery/` key. A missing
+review, unresolved concern, blocking finding or negative criterion result
+needs an explicit owner decision before publication or acceptance. Mandatory
+reviewer sign-offs always require a passing review. After upgrading, if a
+stored review cannot be tied to the candidate, request a fresh review cycle.
+An intermediate audit report promoted to final delivery needs fresh evidence.
 
 The **Board** shows recipients and delivery receipts. Consultant findings and the head’s private responses belong to the review view. Extensions require a separate `read:mission-board` grant. Paired clients require the `mission-decisions` grant to review a plan or accept delivery. See [remote access](REMOTE.md) and [extension grants](docs/reference/extensions.md).
 

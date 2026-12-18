@@ -202,6 +202,10 @@ func validateCriteria(rows []Criterion, seen map[string]bool) error {
 	return nil
 }
 
+func (p *Plan) finalReport(id string) bool {
+	return !slices.ContainsFunc(p.Tasks, func(t Task) bool { return slices.Contains(t.DependsOn, id) })
+}
+
 // Activate checks a parsed plan against the owner's selected workspace members and review setting.
 func (p *Plan) Activate(members []string, deliveryReview bool) error {
 	return p.ActivateDelivery(members, deliveryReview, "local")

@@ -32,7 +32,7 @@ func (s *Service) loadFactoryDraft(slot string) (*pb.FactoryDraft, string, error
 	if err != nil {
 		return nil, "", rpcError(err)
 	}
-	if proto.Unmarshal(data, d) != nil || d.Revision == "" {
+	if proto.Unmarshal(data, d) != nil || d.Revision == "" || d.Request != nil && d.Request.RequestKey != d.Revision {
 		return nil, "", status.Error(codes.DataLoss, "unreadable project draft")
 	}
 	_, err = s.Bench.Planned.Get(missionv2.CreationID(d.Revision))
@@ -43,19 +43,58 @@ func (s *Service) loadFactoryDraft(slot string) (*pb.FactoryDraft, string, error
 	return d, path, nil
 }
 
-func (s *Service) GetFactoryDraft(_ context.Context, r *pb.GetFactoryDraftRequest) (*pb.FactoryDraft, error) {
-	s.factoryDraft.Lock()
-	defer s.factoryDraft.Unlock()
+// Serialize edits and confirmations of one slot. A slow repository clone
+// must not block unrelated drafts, and cancelled callers must stop waiting.
+func (s *Service) lockFactoryDraft(ctx context.Context, slot string) (func(), error) {
+	done := make(chan struct{})
+	for {
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+		active, loaded := s.factoryDrafts.LoadOrStore(slot, done)
+		if !loaded {
+			return func() { s.factoryDrafts.Delete(slot); close(done) }, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, status.FromContextError(ctx.Err()).Err()
+		case <-active.(chan struct{}):
+		}
+	}
+}
+
+func (s *Service) GetFactoryDraft(ctx context.Context, r *pb.GetFactoryDraftRequest) (*pb.FactoryDraft, error) {
+	unlock, err := s.lockFactoryDraft(ctx, r.Slot)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	d, _, err := s.loadFactoryDraft(r.Slot)
 	return d, err
 }
 
-func (s *Service) SaveFactoryDraft(_ context.Context, r *pb.SaveFactoryDraftRequest) (*pb.FactoryDraft, error) {
-	s.factoryDraft.Lock()
-	defer s.factoryDraft.Unlock()
+func (s *Service) SaveFactoryDraft(ctx context.Context, r *pb.SaveFactoryDraftRequest) (*pb.FactoryDraft, error) {
+	unlock, err := s.lockFactoryDraft(ctx, r.Slot)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	d, path, err := s.loadFactoryDraft(r.Slot)
 	if err != nil {
 		return nil, err
+	}
+	// A lost save reply must be distinguishable from a competing edit.
+	// Bind the client nonce to the slot, parent revision and complete request.
+	revision := rand.Text()
+	if r.Request.GetRequestKey() != "" {
+		body, err := (proto.MarshalOptions{Deterministic: true}).Marshal(r)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		revision = missionv2.Digest(string(body))
+		if d.Revision == revision {
+			return d, nil
+		}
 	}
 	if d.Revision != r.ExpectedRevision {
 		return nil, status.Error(codes.Aborted, "project draft changed in another window. Reopen New project to review it")
@@ -63,8 +102,9 @@ func (s *Service) SaveFactoryDraft(_ context.Context, r *pb.SaveFactoryDraftRequ
 	if r.Request != nil && (strings.TrimSpace(r.Request.Goal) == "" || len(r.Request.Goal) > 65536 || proto.Size(r.Request) > 256<<10) {
 		return nil, status.Error(codes.InvalidArgument, "enter a goal up to 64 KiB")
 	}
-	next := &pb.FactoryDraft{Revision: rand.Text(), Request: r.Request}
-	if next.Request != nil {
+	next := &pb.FactoryDraft{Revision: revision}
+	if r.Request != nil {
+		next.Request = proto.Clone(r.Request).(*pb.CreatePlannedMissionRequest)
 		next.Request.RequestKey = next.Revision
 	}
 	raw, err := proto.Marshal(next)
@@ -78,8 +118,11 @@ func (s *Service) SaveFactoryDraft(_ context.Context, r *pb.SaveFactoryDraftRequ
 }
 
 func (s *Service) ConfirmFactoryDraft(ctx context.Context, r *pb.ConfirmFactoryDraftRequest) (*pb.PlannedMission, error) {
-	s.factoryDraft.Lock()
-	defer s.factoryDraft.Unlock()
+	unlock, err := s.lockFactoryDraft(ctx, r.Slot)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	d, _, err := s.loadFactoryDraft(r.Slot)
 	if err != nil {
 		return nil, err

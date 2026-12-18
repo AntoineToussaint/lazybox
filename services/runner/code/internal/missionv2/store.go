@@ -794,6 +794,9 @@ func Digest(content string) string {
 func (s *Store) stream(id string) (*stream, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if _, bad := s.unreadable[id]; bad {
+		return nil, fmt.Errorf("mission %s is unreadable; recover the journal before retrying", id)
+	}
 	if st := s.streams[id]; st != nil {
 		return st, nil
 	}
@@ -848,6 +851,10 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 	if s.streams == nil {
 		s.mu.Unlock()
 		return State{}, os.ErrClosed
+	}
+	if _, bad := s.unreadable[id]; bad {
+		s.mu.Unlock()
+		return State{}, fmt.Errorf("mission %s is unreadable; recover the journal before retrying", id)
 	}
 	st := s.streams[id]
 	if st == nil {

@@ -121,6 +121,24 @@ func (s *Service) MissionReviewSubmit(ctx context.Context, r *pb.MissionReviewSu
 			if err != nil {
 				return err
 			}
+			if len(st.AuditSources) > 0 {
+				// The consultant has no source worktrees. Resolve against
+				// the exact Git objects exposed by the assigned review tool.
+				for _, src := range st.AuditSources {
+					if src.Key != member || src.Commit != sha {
+						continue
+					}
+					body, err := s.Bench.Collections.ReadAuditObject(ctx, src.Repository, src.Commit, rest[:at], false)
+					if err != nil {
+						return err
+					}
+					if line < 1 || body == "" || line > 1+strings.Count(strings.TrimSuffix(body, "\n"), "\n") {
+						return errors.New("line absent from pinned audit source")
+					}
+					return nil
+				}
+				return errors.New("citation must identify a pinned audit source")
+			}
 			return s.Bench.Collections.CitedLine(ctx, cr.Workspace, member, sha, rest[:at], line)
 		}); err != nil {
 			return missionv2.Event{Type: "council.concern", Review: &rev, Note: err.Error()}, nil

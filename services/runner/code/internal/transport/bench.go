@@ -41,7 +41,7 @@ import (
 
 type Service struct {
 	savingSnippet sync.Mutex
-	factoryDraft  sync.Mutex
+	factoryDrafts sync.Map // draft slot -> closed when the current request finishes
 	Inspector     gitinspect.Inspector
 	pb.UnimplementedRunnerServiceServer
 	Bench       *runner.Bench

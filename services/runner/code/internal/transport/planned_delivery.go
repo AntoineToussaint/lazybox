@@ -308,9 +308,8 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 						return e, fmt.Errorf("record an acceptance exception for %s", row)
 					}
 				}
-				cr := st.CurrentRound()
-				if cr == nil || cr.Phase != "delivery" || cr.Digest != c.Digest || st.CouncilOpen() {
-					return e, errors.New("delivery review is pending")
+				if err := deliveryReviewReady(st); err != nil {
+					return e, err
 				}
 			}
 			if r.Action == "publish" {
@@ -426,6 +425,13 @@ func (s *Service) MissionCheck(ctx context.Context, r *pb.MissionCheckRequest) (
 		} else if actor != "owner" && role != "head" {
 			return missionv2.Event{}, errors.New("check requires owner, coordinator or assigned delivery consultant")
 		}
+		// The operation log already handles a replay of the original request.
+		// A second window or consultant must not dispatch a concurrent copy.
+		for _, run := range st.Checks {
+			if run.Status == "requested" && run.Subject == r.SubjectId && run.Manifest == r.ManifestDigest && run.Criterion == r.Criterion {
+				return missionv2.Event{}, fmt.Errorf("check %s is already running (run %s)", r.Criterion, run.ID)
+			}
+		}
 		digest, files, err := s.Bench.PlannedMaterial(ctx, ws, members, *c.Check)
 		if err != nil {
 			return missionv2.Event{}, err
@@ -510,6 +516,22 @@ func (s *Service) verifyAudit(ctx context.Context, st missionv2.State, task, con
 				return fmt.Errorf("final audit must cite a file using [source:%s@%s:path]", src.Key, src.Commit)
 			}
 		}
+	}
+	return nil
+}
+
+// A second candidate may have identical bytes after a retry. Approval still
+// belongs to one candidate and one plan, including after automatic rounds end.
+func deliveryReviewReady(st missionv2.State) error {
+	if !st.DeliveryReview {
+		return nil
+	}
+	r := st.CurrentRound()
+	if r == nil || r.Phase != "delivery" || st.Approved == nil || st.Candidate == nil || r.Plan.Digest != st.Approved.Digest || r.Digest != st.Candidate.Digest || r.CandidateID != st.Candidate.ID {
+		return errors.New("request a new delivery review cycle for this candidate in Plan")
+	}
+	if st.CouncilOpen() {
+		return errors.New("delivery review is pending")
 	}
 	return nil
 }

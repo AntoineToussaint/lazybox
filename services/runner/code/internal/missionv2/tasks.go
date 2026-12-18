@@ -295,14 +295,8 @@ func (s State) NewCandidate() (Candidate, error) {
 	if s.Deliverable == "report" {
 		// A single terminal task supplies the attested delivery document even
 		// when its prerequisites were listed later in the artifact.
-		required := map[string]bool{}
-		for _, t := range p.Tasks {
-			for _, id := range t.DependsOn {
-				required[id] = true
-			}
-		}
 		for i, r := range c.Reports {
-			if !required[r.Task] {
+			if p.finalReport(r.Task) {
 				c.Reports[i], c.Reports[len(c.Reports)-1] = c.Reports[len(c.Reports)-1], c.Reports[i]
 				break
 			}
@@ -359,6 +353,20 @@ func (s State) RevisionImpact(next *Pin) map[string]bool {
 	proposed, err := ParsePlan(next.Content)
 	if err != nil {
 		return changed
+	}
+	// A repair belongs only to the candidate it repaired. A proposed task
+	// with the same ID must not inherit the repair's accepted attempt.
+	for _, repair := range s.Repairs {
+		changed[repair.ID] = true
+	}
+	// Only the final report was required to cite every audit source.
+	// Removing its consumers promotes an intermediate report to delivery.
+	if len(s.AuditSources) > 0 {
+		for _, task := range proposed.Tasks {
+			if proposed.finalReport(task.ID) && !previous.finalReport(task.ID) {
+				changed[task.ID] = true
+			}
+		}
 	}
 	keys := map[string]string{}
 	for _, t := range proposed.Tasks {

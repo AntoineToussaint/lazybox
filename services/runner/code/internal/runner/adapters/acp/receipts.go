@@ -168,7 +168,7 @@ func (s *session) receiptedFile(raw json.RawMessage, lookup bool) (any, error) {
 	fingerprint := writeDigest(intent)
 	// The exclusive reservation is synced before mutation. A lost response
 	// after a committed receipt returns that receipt even if the file changed.
-	// A reservation without a committed receipt is never dispatched again.
+	// A surviving pending reservation is never dispatched again.
 	status := func(v string) map[string]string { return map[string]string{"status": v} }
 	data, err := os.ReadFile(key)
 	if err == nil {
@@ -210,33 +210,54 @@ func (s *session) receiptedFile(raw json.RawMessage, lookup bool) (any, error) {
 	if !p.authorized(grant, s.cwd, before) {
 		return nil, clientError{invalidParams, "write differs from approval"}
 	}
-	if err = os.MkdirAll(s.receipts.dir, 0700); err != nil {
-		return nil, err
-	}
-	if err = atomicfile.SyncDir(filepath.Dir(s.receipts.dir)); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(key, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return nil, err
-	}
-	if err = f.Close(); err != nil {
-		return nil, err
-	}
-	if err = atomicfile.WriteFile(key, []byte("pending "+fingerprint)); err != nil {
-		return nil, err
-	}
-	if s.readOnly() {
-		return status("unknown"), nil
-	}
-	if _, err = s.replaceFile(path, *p.Content, &p); err != nil {
-		return nil, err
-	}
-	if err = atomicfile.SyncDir(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	if err = atomicfile.WriteFile(key, []byte("committed "+fingerprint)); err != nil {
+	if err := s.writeApproved(key, fingerprint, path, p); err != nil {
 		return nil, err
 	}
 	return status("committed"), nil
+}
+
+func (s *session) writeApproved(key, fingerprint, path string, p writeRequest) error {
+	if err := os.MkdirAll(s.receipts.dir, 0700); err != nil {
+		return err
+	}
+	if err := atomicfile.SyncDir(filepath.Dir(s.receipts.dir)); err != nil {
+		return err
+	}
+	if s.readOnly() {
+		return clientError{invalidParams, "write receipts require the same writable session"}
+	}
+	f, err := os.OpenFile(key, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	// Release only our own reservation, and only on a known non-write.
+	// A crash must leave pending intact until the outcome is inspected.
+	refuse := func(cause error) error {
+		if err := os.Remove(key); err != nil {
+			return errors.Join(cause, err)
+		}
+		if err := atomicfile.SyncDir(s.receipts.dir); err != nil {
+			return errors.Join(cause, err)
+		}
+		return cause
+	}
+	if err = f.Close(); err != nil {
+		return refuse(err)
+	}
+	if err = atomicfile.WriteFile(key, []byte("pending "+fingerprint)); err != nil {
+		return refuse(err)
+	}
+	if s.readOnly() {
+		return refuse(clientError{invalidParams, "write receipts require the same writable session"})
+	}
+	if dispatched, err := s.replaceFile(path, *p.Content, &p); err != nil {
+		if !dispatched {
+			return refuse(err)
+		}
+		return err
+	}
+	if err = atomicfile.SyncDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	return atomicfile.WriteFile(key, []byte("committed "+fingerprint))
 }

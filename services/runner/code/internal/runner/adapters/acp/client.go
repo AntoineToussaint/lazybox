@@ -224,31 +224,34 @@ func (s *session) writeFile(raw json.RawMessage) (any, error) {
 	}
 	workspaceWrites.Lock()
 	defer workspaceWrites.Unlock()
-	return s.replaceFile(path, *p.Content, nil)
+	if _, err := s.replaceFile(path, *p.Content, nil); err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
 }
 
-func (s *session) replaceFile(path, content string, check *writeRequest) (any, error) {
+func (s *session) replaceFile(path, content string, check *writeRequest) (mayHaveWritten bool, err error) {
 	// Bind the temporary file and its rename to the same directory even if
 	// another process changes a symlink during a write.
 	cwd, err := filepath.EvalSymlinks(s.cwd)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	rel, err := filepath.Rel(cwd, path)
 	if err != nil || !filepath.IsLocal(rel) {
-		return nil, clientError{invalidParams, "workspace changed"}
+		return false, clientError{invalidParams, "workspace changed"}
 	}
 	root, err := os.OpenRoot(cwd)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer root.Close()
 	if err = root.MkdirAll(filepath.Dir(rel), 0755); err != nil {
-		return nil, err
+		return false, err
 	}
 	dir, err := root.OpenRoot(filepath.Dir(rel))
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer dir.Close()
 	base := filepath.Base(path)
@@ -256,14 +259,14 @@ func (s *session) replaceFile(path, content string, check *writeRequest) (any, e
 	mode := os.FileMode(0o644)
 	if info, err := dir.Stat(base); err == nil {
 		if info.IsDir() {
-			return nil, clientError{invalidParams, "a directory: " + path}
+			return false, clientError{invalidParams, "a directory: " + path}
 		}
 		mode = info.Mode().Perm()
 	}
 	name := ".lazybox-write-" + rand.Text()
 	tmp, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer dir.Remove(name)
 	if _, err = tmp.WriteString(content); err == nil {
@@ -276,23 +279,21 @@ func (s *session) replaceFile(path, content string, check *writeRequest) (any, e
 		err = closeErr
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	if check != nil {
 		if _, err = check.current(dir, base); err != nil {
-			return nil, err
+			return false, err
 		}
 	}
 	if check != nil && check.ExpectedRevision == "absent" {
 		// Do not overwrite a path created after our check.
 		err = dir.Link(name, base)
-	} else {
-		err = dir.Rename(name, base)
+		// EEXIST definitively leaves the competing creator's file intact.
+		return !errors.Is(err, os.ErrExist), err
 	}
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{}, nil
+	// Once dispatched, an I/O failure can leave the rename outcome uncertain.
+	return true, dir.Rename(name, base)
 }
 
 // command calls the Runner's managed command tool for this conversation.

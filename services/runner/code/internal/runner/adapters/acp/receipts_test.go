@@ -53,6 +53,31 @@ func checkWriteReceipts(t *testing.T, kind string) {
 	approve(map[string]string{"path": "different", "content": body})
 	file(false, "refused")
 	file(true, "absent")
+	// Simulate a competing creator between approval validation and the
+	// final preimage check. The exclusive reservation must be released.
+	scope, _ := json.Marshal([]string{"conversation", "agent", cwd, p.SessionID, p.EffectID})
+	key := filepath.Join(s.receipts.dir, writeDigest(scope))
+	resolved, err := s.workspacePath(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent, _ := json.Marshal([]string{p.Path, resolved, p.ExpectedRevision, p.ContentSHA256})
+	approve(create)
+	if err := os.WriteFile(path, []byte("competing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.writeApproved(key, writeDigest(intent), resolved, p); err == nil {
+		t.Fatal("accepted a changed preimage")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "competing" {
+		t.Fatal("changed competing file", err)
+	}
+	s = open()
+	file(true, "absent")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	file(false, "refused")
 	approve(create)
 	file(false, "committed")
 	// Lose the response, change the file externally and restart. The previous

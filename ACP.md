@@ -200,7 +200,10 @@ recovery must use the extension throughout the operation.
 - `_lazybox/lookup_write` takes the same fields except `toolCallId` and
   `content`. The result's `status` is `committed` for the original recorded
   write, `unknown` for an unsettled reservation or `absent` for no receipt.
-  Lookups and redelivered calls never dispatch an operation. Missing or
+  A confirmed refusal before replacement (including a stale revision or
+  a competing creation) clears the reservation. Lookup then returns
+  `absent` and retry requires fresh approval. A crash or ambiguous
+  replacement keeps the reservation. Lookups never write files. Missing or
   uncertain evidence requires inspection before new work. Changed intent
   under the same key is refused.
 

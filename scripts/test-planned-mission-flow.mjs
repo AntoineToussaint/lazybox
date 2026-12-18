@@ -70,14 +70,14 @@ try {
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
   await page.route(
-    /RunnerService\/(GetSession|CreatePlannedMission|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
+    /RunnerService\/(GetSession|GetFactoryDraft|SaveFactoryDraft|ConfirmFactoryDraft|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
-      if (req.url().endsWith('/CreatePlannedMission')) {
-        assert.equal(body.sourceCollectionId, 'alpha');
-        assert.equal(body.policyDigest, native.policy, 'the chosen installed policy is pinned by digest');
-        body.sourceCollectionId = native.workspace;
+      if (req.url().endsWith('/SaveFactoryDraft') && body.request.sourceCollectionId) {
+        assert.equal(body.request.sourceCollectionId, 'alpha');
+        assert.equal(body.request.policyDigest, native.policy, 'the chosen installed policy is pinned by digest');
+        body.request.sourceCollectionId = native.workspace;
       }
       const response = await route.fetch({
         url: native.url + new URL(req.url()).pathname,
@@ -93,13 +93,17 @@ try {
   const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt';
   await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();
   await page.getByLabel('What do you want to achieve?').fill(goal);
-  await expect(page.getByRole('button', { name: 'Start planning' })).toBeDisabled();
+  await click('Continue');
+  await expect(page.getByText('Which repositories should I use?')).toBeVisible();
+  await click('Back to Factory');
+  await click('New project');
+  await expect(page.getByLabel('What do you want to achieve?')).toHaveValue(goal);
   let sent;
   const refuse = async (route) => {
-    sent = route.request().postDataJSON();
+    sent = route.request().postDataJSON().request;
     await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'fixture: request recorded' }) });
   };
-  await page.route(/RunnerService\/CreatePlannedMission$/, refuse);
+  await page.route(/RunnerService\/SaveFactoryDraft$/, refuse);
   const chooser = page.locator('fieldset.mission-repositories');
   await chooser.getByRole('searchbox', { name: 'Find repositories' }).fill('backend');
   await chooser.getByRole('checkbox', { name: 'backend', exact: true }).check();
@@ -124,6 +128,13 @@ try {
   assert.equal(sent.supervised, true);
   assert.equal(sent.spendCapMicrousd, '5000000');
   sent = undefined;
+  await page.getByLabel(/Read-only audit/).check();
+  await click('Start planning');
+  await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
+  assert.equal(sent.deliverable, 'report');
+  assert.equal(sent.permission, 'read-only');
+  assert.equal(sent.members[0].identity, 'local:backend');
+  sent = undefined;
   await page.getByText('Advanced settings', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('pull-requests');
   await page.getByLabel('Require merge for backend').check();
@@ -132,7 +143,7 @@ try {
   assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
   await click('Start planning');
   await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
-  await page.unroute(/RunnerService\/CreatePlannedMission$/, refuse);
+  await page.unroute(/RunnerService\/SaveFactoryDraft$/, refuse);
   assert.deepEqual(sent.members, [{ key: 'backend', identity: 'local:backend', branch: 'release/1.4' }], 'the mission starts from the chosen repository and branch');
   assert.equal(sent.supervised, true, 'a new mission is supervised unless unticked');
   assert.equal(sent.sourceCollectionId, undefined);

@@ -76,3 +76,14 @@ export function handoffDraft(task: ReturnType<typeof factoryProgress>['rows'][nu
     'Reply on the Board with evidence for each criterion, remaining blockers and who needs to act next.',
   ].join('\n');
 }
+
+// Only suggest names present in the local catalog. Ambiguous names stay
+// separate so the person can choose the intended owner and repository.
+export function scopeSuggestions(goal: string, entries: readonly { identity: string; name: string }[]) {
+  const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const tokens = new Set(words(goal));
+  return entries.filter(entry => {
+    const name = words(entry.name.split('/').at(-1) || '');
+    return name.length > 0 && name.every(word => tokens.has(word));
+  });
+}

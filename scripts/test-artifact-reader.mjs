@@ -146,16 +146,17 @@ try {
   const savedMission = JSON.parse(await readFile(await (await missionDownload).path(), 'utf8'));
   assert.equal(savedMission.tasks[0].key, 'M1');
   assert.match(savedMission.tasks[0].brief, /Verify the original regression/);
+  await page.route('**/GetFactoryDraft', route => route.fulfill({ json: {} }));
   await page.getByRole('button', { name: 'Start Factory project' }).click();
   const factoryLaunch = page.getByRole('dialog', { name: 'Start Factory project' });
   await factoryLaunch.getByRole('button', { name: 'Preview project (1)' }).click();
   await expect(factoryLaunch.getByText('Pinned roadmap brief')).toBeVisible();
   await expect(factoryLaunch.locator('pre')).toContainText('v1 · workspace alpha');
   await expect(factoryLaunch.locator('pre')).toContainText('Verify the original regression.');
-  const creation = /RunnerService\/CreatePlannedMission$/;
+  const creation = /RunnerService\/SaveFactoryDraft$/;
   let requested;
   await page.route(creation, async route => {
-    requested = route.request().postDataJSON();
+    requested = route.request().postDataJSON().request;
     await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'Fixture received roadmap' }) });
   });
   await factoryLaunch.getByText('Advanced settings', { exact: true }).click();

@@ -1,6 +1,6 @@
 import type { ViewStateStore } from '@lazybox/platform';
 import { conversationDefaults } from './view-state';
-import { factoryProgress, handoffDraft } from './factory-model';
+import { factoryProgress, handoffDraft, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConnectError } from '@lazybox/client-core';
@@ -130,17 +130,29 @@ export function PlannedMissions({
   const { catalog: repositoryCatalog } = useRepositoryCatalog(api);
   const [startInfo, setStartInfo] = useRepositoryStarts(api, draft.repositories);
   const [startPicker, setStartPicker] = useState<string>();
-  const storage = 'planned-mission-create/' + runner + (launch ? '/roadmap' : '');
+  const [saved, setSaved] = useState<{ slot: string; revision: string }>();
+  const [choosing, setChoosing] = useState(false);
+  const [guided, setGuided] = useState(false);
+  const [pending, setPending] = useState('');
   useEffect(() => {
-    if (!runner) return;
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; brief?: string } | null;
-      if (launch && saved?.brief !== launch.brief) return;
-      setDraft({ ...emptyDraft, ...saved?.draft });
-    } catch {
-      setError('The saved project request could not be read.');
-    }
-  }, [storage, runner]);
+    if (!runner || initialMission) return;
+    const ctrl = new AbortController();
+    void (async () => {
+      const slot = launch ? 'roadmap-' + Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+        new TextEncoder().encode(launch.brief)))).join('-') : 'direct';
+      const { revision, request, confirmed } = await api.getFactoryDraft({ slot }, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      setSaved({ slot, revision });
+      if (!request || confirmed) return;
+      const { members, spendCapMicrousd, supervised, goal, requestKey, title, $typeName, $unknown, ...rest } = request;
+      setDraft({ ...emptyDraft, ...rest, goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
+        supervised: supervised ?? true, cap: String(Number(spendCapMicrousd) / 1e6),
+        repositories: members.map(m => m.identity), starts: Object.fromEntries(members.map(m => [m.identity, m.branch])) });
+      setChoosing(true);
+      setGuided(!members.length && !request.sourceCollectionId);
+    })().catch(e => { if (!ctrl.signal.aborted) setError(ConnectError.from(e).rawMessage); });
+    return () => ctrl.abort();
+  }, [api, runner, initialMission, launch?.brief]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -169,9 +181,11 @@ export function PlannedMissions({
   const coordinator = profiles.find(p => p.id === (draft.profileId || defaults.profile))
     ?? preferred.find(p => p.managed) ?? preferred[0] ?? profiles.find(p => p.managed) ?? profiles[0];
   const needsRepository = draft.deliverable !== 'report' && !draft.sourceCollectionId && !starts.length;
+  const audit = draft.deliverable === 'report' && !!(starts.length || draft.sourceCollectionId);
+  const suggestions = scopeSuggestions(goal, repositoryCatalog?.entries ?? []);
   const create = (e: FormEvent) => {
     e.preventDefault();
-    if (!coordinator || !draft.goal.trim() || needsRepository || tooLarge) return;
+    if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && !coordinator)) return;
     // The Runner limits titles to 128 UTF-8 bytes. Keep the complete goal in the brief.
     const encoder = new TextEncoder();
     let title = '';
@@ -179,28 +193,36 @@ export function PlannedMissions({
       if (encoder.encode(title + char).length > 128) break;
       title += char;
     }
-    const request = { ...draft, profileId: coordinator.id };
     void run(async () => {
-      const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string; brief?: string } | null;
-      const key = saved && saved.brief === launch?.brief && JSON.stringify(saved.draft) === JSON.stringify(request) ? saved.key : crypto.randomUUID();
-      sessionStorage.setItem(storage, JSON.stringify({ key, draft: request, brief: launch?.brief }));
-      const { repositories, starts: _starts, ...fields } = request;
-      const m = await api.createPlannedMission({
-        ...fields,
-        title,
-        goal,
-        members: starts,
-        requestKey: key,
-        spendCapMicrousd: BigInt(Math.round(Number(draft.cap) * 1000000)),
-      });
-      // The Runner may have just added or cloned a repository: ask it again next time.
+      const { repositories, starts: _starts, cap, ...fields } = draft;
+      const { slot } = saved;
+      let revision = pending;
+      if (!revision) {
+        const result = await api.saveFactoryDraft({
+          slot, expectedRevision: saved.revision,
+          request: { ...fields, title, goal, profileId: coordinator?.id || '',
+            permission: audit ? 'read-only' : draft.permission, members: starts,
+            spendCapMicrousd: BigInt(Math.round(Number(cap) * 1000000)) },
+        });
+        revision = result.revision;
+        setSaved({ slot, revision });
+      }
+      if (needsRepository) {
+        setGuided(true);
+        setChoosing(true);
+        return;
+      }
+      // Retry lost confirmation replies with the same Runner creation identity.
+      setPending(revision);
+      const m = await api.confirmFactoryDraft({ slot, revision });
       forgetStarts(api, repositories);
-      sessionStorage.removeItem(storage);
-      setDraft(emptyDraft);
       setSelected(m.id);
     });
   };
-  const update = (fields: Partial<Draft>) => setDraft((d) => ({ ...d, ...fields }));
+  const update = (fields: Partial<Draft>) => {
+    setPending('');
+    setDraft(d => ({ ...d, ...fields }));
+  };
   const current = missions.find((m) => m.id === selected);
   return (
     <section className="missions-panel" aria-label="Factory project">
@@ -227,9 +249,21 @@ export function PlannedMissions({
               </label>
               {launch && <details open><summary>Pinned roadmap brief</summary><pre>{launch.brief}</pre></details>}
               {draft.sourceCollectionId && <p>Workspace · {collections.find(c => c.id === draft.sourceCollectionId)?.name}
-                {' '}<button type="button" onClick={() => update({ sourceCollectionId: '', requireMerged: [] })}>Choose repositories</button>
+                {' '}<button type="button" onClick={() => { setChoosing(true); update({ sourceCollectionId: '', requireMerged: [] }); }}>Choose repositories</button>
               </p>}
-              {draft.deliverable !== 'report' && !draft.sourceCollectionId && (
+              {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
+                <strong>Which repositories should I use?</strong>
+                <p>Your goal is saved. Choose the sources below or start a report without repositories. No agent has started.</p>
+                {suggestions.filter(r => !draft.repositories.includes(r.identity)).slice(0, 6).map(r =>
+                  <button type="button" key={r.identity} onClick={() => update({ repositories: [...draft.repositories, r.identity] })}>
+                    Add {r.name} · {r.identity}
+                  </button>)}
+                {draft.deliverable !== 'report' && <button type="button" onClick={() => update({ deliverable: 'report', requireMerged: [] })}>
+                  {starts.length ? 'Audit these repositories' : 'Research without repositories'}
+                </button>}
+              </section>}
+              {!draft.sourceCollectionId && !choosing && <button type="button" onClick={() => setChoosing(true)}>Choose repositories</button>}
+              {!draft.sourceCollectionId && choosing && (
                 <fieldset
                   className="mission-repositories"
                   onKeyDownCapture={(e) => {
@@ -264,6 +298,12 @@ export function PlannedMissions({
                   />
                 </fieldset>
               )}
+              {!!(starts.length || draft.sourceCollectionId) && draft.deliverable !== 'pull-requests' && (
+                <label className="factory-audit"><input type="checkbox" checked={audit}
+                  onChange={e => update({ deliverable: e.target.checked ? 'report' : 'local', requireMerged: [] })}/>
+                  Read-only audit · deliver a report</label>
+              )}
+              {audit && <p className="mission-muted">Agents read files at pinned commits without repository worktrees. Source content goes to the selected provider. Network access is not isolated.</p>}
               <details className="factory-options">
                 <summary>Advanced settings</summary>
                 <div>
@@ -274,7 +314,6 @@ export function PlannedMissions({
                       onChange={(e) =>
                         update({
                           deliverable: e.target.value, requireMerged: [],
-                          ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
                         })
                       }
                     >
@@ -312,8 +351,7 @@ export function PlannedMissions({
                       }}
                     />
                   )}
-                  {draft.deliverable !== 'report' && (
-                    <label>
+                  <label>
                       Baseline workspace
                       <select
                         value={draft.sourceCollectionId}
@@ -329,7 +367,6 @@ export function PlannedMissions({
                           ))}
                       </select>
                     </label>
-                  )}
                   {draft.deliverable === 'pull-requests' && memberNames.length > 0 &&
                     <fieldset className="factory-checks">
                       <legend>Verify delivery on GitHub</legend>
@@ -417,7 +454,7 @@ export function PlannedMissions({
                   )}
                   <label>
                     Permission ceiling
-                    <select value={draft.permission} onChange={(e) => update({ permission: e.target.value })}>
+                    <select disabled={audit} value={audit ? 'read-only' : draft.permission} onChange={(e) => update({ permission: e.target.value })}>
                       <option value="read-only">Read only</option>
                       <option value="ask">Ask before changes</option>
                       <option value="yolo">Full access</option>
@@ -452,8 +489,8 @@ export function PlannedMissions({
               {tooLarge && <p role="alert">The goal and roadmap exceed 64 KiB. Shorten the goal or select fewer milestones.</p>}
               <div className="mission-form-actions">
                 <small>{coordinator?.label || coordinator?.id} · {draft.deliverable === 'local' ? 'Local changes' : draft.deliverable === 'report' ? 'Report' : 'Pull requests'} · ${draft.cap} cap</small>
-                <button className="primary" disabled={busy || !runner || !coordinator || tooLarge || needsRepository || !draft.goal.trim()}>
-                  {busy ? 'Starting…' : 'Start planning'}
+                <button className="primary" disabled={busy || !saved || (!coordinator && !needsRepository) || tooLarge || (guided && needsRepository) || !draft.goal.trim()}>
+                  {busy ? 'Working…' : needsRepository ? 'Continue' : 'Start planning'}
                 </button>
               </div>
             </form>
@@ -591,6 +628,10 @@ function PlannedDetail({
   return (
     <>
       {tab !== 'Coordinator' && <p>{m.goal}</p>}
+      {!!m.auditSources?.length && <details>
+        <summary>Read-only audit · {m.auditSources.length} sources</summary>
+        {m.auditSources.map(src => <p key={src.key}>{src.key} · <code>{src.commit}</code></p>)}
+      </details>}
       {tab === 'Coordinator' && m.proposedPlan && (
         <button className="primary" onClick={() => setTab('Plan')}>Review proposed plan</button>
       )}

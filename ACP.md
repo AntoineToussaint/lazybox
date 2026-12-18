@@ -189,8 +189,10 @@ recovery must use the extension throughout the operation.
   `toolCallId`, absolute `path`, `expectedRevision`, `content` and
   `contentSha256`. Both digests are lowercase hex SHA-256 over the file bytes.
   For a creation use `absent` as the expected revision.
-- First request an `allow_once` decision through `session/request_permission`
-  in the same turn, using kind `edit` and the same tool call ID. The request's
+- First request permission through `session/request_permission` in the same
+  turn, using kind `edit` and the same tool call ID. Selecting `allow_once`
+  or `allow_always` grants one attempt at that exact edit. Each subsequent
+  receipted edit needs its own permission request. The request's
   `rawInput` must describe the exact creation (`path`, `content`) or unique
   replacement (`path`, `old`, `new`). The approval path may be relative to the
   workspace. The normal mode rules apply. Unused grants expire on disconnect,

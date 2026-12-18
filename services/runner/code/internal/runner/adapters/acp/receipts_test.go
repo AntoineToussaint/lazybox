@@ -11,6 +11,12 @@ import (
 )
 
 func TestWriteReceipts(t *testing.T) {
+	for _, kind := range []string{"allow_once", "allow_always"} {
+		t.Run(kind, func(t *testing.T) { checkWriteReceipts(t, kind) })
+	}
+}
+
+func checkWriteReceipts(t *testing.T, kind string) {
 	state, cwd := t.TempDir(), t.TempDir()
 	open := func() *session {
 		r := Adapter{State: state}.receiptsFor(agent.Open{ID: "conversation", Profile: "agent"})
@@ -37,7 +43,7 @@ func TestWriteReceipts(t *testing.T) {
 	approve := func(input map[string]string) {
 		t.Helper()
 		call, _ := json.Marshal(map[string]any{"toolCallId": "call", "kind": "edit", "rawInput": input})
-		if s.recordGrant(permissionRequest{SessionID: "session", ToolCall: call, Options: []permissionOption{{Kind: "allow_once", ID: "yes"}}}, map[string]string{"optionId": "yes", "outcome": "selected"}) == "" {
+		if s.recordGrant(permissionRequest{SessionID: "session", ToolCall: call, Options: []permissionOption{{Kind: kind, ID: "yes"}}}, map[string]string{"optionId": "yes", "outcome": "selected"}) == "" {
 			t.Fatal("approval not recorded")
 		}
 	}
@@ -106,8 +112,12 @@ func TestWriteReceipts(t *testing.T) {
 }
 
 func TestWriteReceiptWire(t *testing.T) {
-	for _, decision := range []string{"accept", "decline"} {
-		t.Run(decision, func(t *testing.T) {
+	for _, tc := range []struct{ name, decision, always string }{
+		{"accept", "accept", ""},
+		{"always", "accept", "allow-always"},
+		{"decline", "decline", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			cwd := workspace(t)
 			a := Adapter{State: t.TempDir(), Agent: fakeAgent(t)}
 			s, err := a.Open(t.Context(), agent.Open{Cwd: cwd, ID: "test", Profile: "fake", Permission: "ask"})
@@ -120,13 +130,13 @@ func TestWriteReceiptWire(t *testing.T) {
 				t.Fatal(err)
 			}
 			events := until(t, s, typed("approval"))
-			_, err = s.Apply(t.Context(), agent.Operation{ID: "decision", Kind: agent.Approve, RequestID: events[len(events)-1].RequestID, Decision: decision})
+			_, err = s.Apply(t.Context(), agent.Operation{ID: "decision", Kind: agent.Approve, RequestID: events[len(events)-1].RequestID, Decision: tc.decision, Always: tc.always})
 			if err != nil {
 				t.Fatal(err)
 			}
 			got := text(until(t, s, typed("turn_ended")))
 			data, err := os.ReadFile(filepath.Join(cwd, "receipt.txt"))
-			if decision == "decline" {
+			if tc.decision == "decline" {
 				if got != "-32602 absent" || !os.IsNotExist(err) {
 					t.Fatal(got, err)
 				}

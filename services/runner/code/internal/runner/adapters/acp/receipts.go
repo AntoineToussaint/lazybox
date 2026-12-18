@@ -62,7 +62,9 @@ func (s *session) recordGrant(req permissionRequest, outcome map[string]string) 
 	allowed := false
 	for _, o := range req.Options {
 		if o.ID == outcome["optionId"] {
-			if allowed || o.Kind != "allow_once" {
+			// Either selection grants only this exact edit once. Reject
+			// ambiguous option IDs even when both would allow the edit.
+			if allowed || (o.Kind != "allow_once" && o.Kind != "allow_always") {
 				return ""
 			}
 			allowed = true

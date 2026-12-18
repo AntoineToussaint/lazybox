@@ -397,3 +397,16 @@ test('the person\'s choice gives a contested name to another claimant; a choice 
  const menu=slashMenu('/diff',list)!;
  if(menu.kind==='commands')assert.equal(menu.items[menu.best].command.key,'provider:diff','Enter takes the chosen one, wherever its group is listed');
  assert.deepEqual([...nameClaims(list).get('diff')!].map(c=>c.group),['lazybox','provider','snippet']);});
+
+import { answerFor } from '../packages/surfaces/src/conductor-model';
+
+test('coordination counts only the requested root turn and distinguishes failure and cancellation', () => {
+  const record = (type:string, text='', operationId='', status='', agentId='') =>
+    create(JournalEventSchema, {event:{type,text,operationId,status,agentId}});
+  const unrelated = [record('message_delta','other'),record('turn_ended','','unrelated','completed')];
+  assert.equal(answerFor(unrelated,'ask'),undefined);
+  assert.deepEqual(answerFor([...unrelated, record('message_delta','first'),record('message_delta','hidden','','','child'),
+    record('message_delta',' second'),record('turn_ended','','ask','completed'),...unrelated],'ask'),{state:'Replied',text:'first second'});
+  assert.equal(answerFor([record('message_delta','partial'),record('turn_ended','','ask','failed')],'ask')?.state,'Stopped');
+  assert.equal(answerFor([create(JournalEventSchema,{receipt:{operationId:'ask',delivery:'canceled_before_delivery'}})],'ask')?.state,'Canceled');
+});

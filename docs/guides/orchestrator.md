@@ -6,6 +6,38 @@ workspace. It writes the brief and uses the current permission setting. To have 
 coordinator plan and run several agents toward one goal, use a
 [planned mission](missions.md) instead ([design](../../MISSIONS.md)).
 
+## Coordinate conversations already in progress
+
+Type `/coordinate authority` in a chat, or open **Conductor** in Agents and
+search for a repository. The dialog groups workspaces on the current Runner
+by registered repository ID. A matching name alone never joins two repos.
+
+1. Choose a repository. **Check file overlap and existing plans** compares
+   committed and uncommitted paths, including old names of renamed files.
+   The scan links planning documents for each workspace. A shared path is a
+   reason to compare plans. It doesn't prove a merge conflict.
+   **Pin revision** adds the exact document reference and a compatibility
+   question to the outgoing message. Refresh or reopen the request to check
+   whether the document has changed. Verify the revision each reply cites.
+2. Select up to eight conversations and review the question. **Ask selected**
+   sends that exact message as you. Each agent uses its existing permissions
+   and subscription. Busy conversations may queue it. The default question
+   requests a read-only answer, but cannot enforce a sandbox.
+3. Open a conversation to inspect its evidence. From chat, **Draft shared
+   plan** adds the responses to your composer for review before sending.
+   Only send the draft if the destination may see the included information.
+   Each report contributes up to 4,000 characters. A reply can still describe
+   a blocker.
+4. Reopen **Recent requests** to check answers or **Ask group again** to
+   revisit membership. Review the recipients before sending again. New
+   workspaces don't automatically receive previous questions.
+
+The last twelve sets of request IDs are saved in local view preferences per
+Runner. Replies are read from each conversation's recent history while
+Conductor is open. If the matching turn is outside the last 256 KiB or the
+Runner cannot confirm delivery, open the conversation before asking again.
+Closing Conductor leaves the agents running.
+
 ## Ask an agent to start another conversation
 
 Tell an agent in its chat, for example *"Start a new conversation in this

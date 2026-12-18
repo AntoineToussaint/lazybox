@@ -383,6 +383,7 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
       { key: 'lazybox:effort', name: 'effort', group: 'lazybox' as const, icon: 'sliders', description: 'Show or change the current model’s reasoning effort', choices: efforts, freeArgument: true, disabled: unless(notLive) },
     ] : []),
     { key: 'lazybox:context', name: 'context', group: 'lazybox', icon: 'activity', description: 'How full the context window is', keywords: 'tokens window memory' },
+    { key: 'lazybox:coordinate', name: 'coordinate', group: 'lazybox', icon: 'subagent', description: 'Conductor · Ask existing chats for plans. Optionally add a repository name.', freeArgument: true },
     // `/review` has the default reviewer review this conversation's changes; `/review claude` names one; `/review <focus>`
     // (or `/review codex <focus>`) adds what to look at to the brief; `/review tray` opens the tray.
     { key: 'lazybox:review', name: 'review', group: 'lazybox', icon: 'review', argumentHint: reviewHint(ctx), description: ctx.reviewers?.length ? `${ctx.reviewers[0].label} reviews this conversation’s changes, read-only` : 'Open the review tray of this workspace', freeArgument: true,

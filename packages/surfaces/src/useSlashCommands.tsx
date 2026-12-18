@@ -1,3 +1,4 @@
+import { Conductor } from './Conductor';
 import { onNameChoices, readNameChoices, rememberCommands } from './command-names';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { blockedReviewer } from './review-client';
@@ -207,6 +208,7 @@ export function useSlashCommands(o: Options) {
     } catch (e) { latest.current.onError(humanError(e)); }
     finally { setRetrying(false); }
   };
+  const [coordination, coordinate] = useState<{query:string; source:string}>();
   const [tracking, setTracking] = useState<Tracking>();
   const notice = (text: string) => showMenuNotice(text);
   const switchModel = async (value: string) => {
@@ -330,6 +332,7 @@ export function useSlashCommands(o: Options) {
       case 'cost': case 'context':
         if (!openUsage(latest.current.sessionID, command.name)) notice('The usage of this conversation shows in its header');
         break;
+      case 'coordinate': coordinate({query:args,source:sessionID}); break;
       case 'review': {
         const request = reviewRequest(reviewLauncher.choices, args);
         if (request.tray || !request.reviewer) {
@@ -479,7 +482,9 @@ export function useSlashCommands(o: Options) {
       <button disabled={retrying} onClick={() => void retryTurn()}>Stop and retry with {retry.label}</button>
       <button disabled={retrying} onClick={() => setRetry(undefined)}>Finish current turn</button>
     </div> : null;
-  const dialogs: ReactNode = tracking && workspaceId && <>
+  const dialogs: ReactNode = coordination && coordination.source === sessionID ?
+    <Conductor source={sessionID} query={coordination.query} store={o.viewState} close={() => coordinate(undefined)}
+      draft={text => { coordinate(undefined); setText([latest.current.message, text].filter(Boolean).join('\n\n')); }}/> : tracking && workspaceId && <>
     {tracking.kind === 'track' && <TrackArtifactDialog collectionId={workspaceId} content={tracking.message.text}
       source={{ kind: 'message', sessionId: sessionID, conversationId: session?.conversationId, messageId: tracking.message.id, turnId: tracking.message.turnId }} existing={tracking.existing}
       onClose={() => setTracking(undefined)} onTracked={artifact => { setTracking(undefined); if (!openArtifact({ collectionId: artifact.collectionId, artifactId: artifact.id })) notice(`Tracked “${artifact.title}”`); }}

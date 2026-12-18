@@ -147,10 +147,14 @@ type session struct {
 	// ended is closed when read returns (the agent exited, the Runner
 	// detached or closed): Receive then ends with why instead of waiting for
 	// events nothing will send.
-	ended     chan struct{}
-	why       error
-	ctx       context.Context
-	cancel    context.CancelFunc
+	ended  chan struct{}
+	why    error
+	ctx    context.Context
+	cancel context.CancelFunc
+	// File reads share the turn's cancellation signal under mu. The session
+	// lifetime continues after a prompt is interrupted.
+	readCtx   context.Context
+	stopReads context.CancelFunc
 	tools     func(context.Context, string, json.RawMessage) (string, error)
 	responded map[string]agent.Operation
 	// terminals are the output limits terminal/create asked for, by command.
@@ -601,6 +605,10 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 		return r, nil
 	case agent.Interrupt:
 		s.mu.Lock()
+		if s.state.Prompt != nil {
+			s.readContextLocked()
+			s.stopReads()
+		}
 		ref := s.ref
 		s.receipts.grants = nil
 		waiting := s.requests

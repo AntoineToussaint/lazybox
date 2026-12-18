@@ -158,6 +158,12 @@ and once it ends its output tail and exit code.
   conversation's workspace only: absolute paths, every symlink of the existing
   part resolved, nothing outside the workspace root and nothing written inside
   `.git`. Files the person attached may be read where the Runner keeps them.
+  The Runner handles up to eight independent file reads at once per session.
+  Further requests wait for a slot. Replies can arrive in any order, keyed
+  by JSON-RPC request ID. Earlier reads finish before a permission request,
+  a file write, a write receipt lookup or the end of a turn. On interrupt,
+  file reads check for cancellation between reads from disk. Managed commands
+  and external editors can still change files while a read runs.
   Writes are atomic and keep the file's mode. A read-only or plan conversation
   writes nothing.
 - **Terminals.** `terminal/create` starts a managed command of the

@@ -94,7 +94,33 @@ func (s *session) workspacePath(path string, write bool) (string, error) {
 	return "", clientError{invalidParams, "outside this conversation's workspace: " + path}
 }
 
+func (s *session) readContextLocked() context.Context {
+	if s.readCtx == nil {
+		s.readCtx, s.stopReads = context.WithCancel(s.ctx)
+	}
+	return s.readCtx
+}
+
+// Check between reads, including when skipping lines before a requested range.
+type fileReader struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (r fileReader) Read(buf []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.file.Read(buf)
+}
+
 func (s *session) readFile(raw json.RawMessage) (any, error) {
+	s.mu.Lock()
+	ctx := s.readContextLocked()
+	s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var p struct {
 		Path  string `json:"path"`
 		Line  *int   `json:"line"`
@@ -107,6 +133,10 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Opening a FIFO can block indefinitely, preventing every later barrier.
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, clientError{invalidParams, "not a file: " + p.Path}
+	}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, clientError{resourceNotFound, "no such file: " + p.Path}
@@ -115,7 +145,7 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err != nil || info.IsDir() {
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
 		return nil, clientError{invalidParams, "not a file: " + p.Path}
 	}
 	head := make([]byte, 8<<10)
@@ -126,8 +156,9 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
+	reader := fileReader{ctx: ctx, file: f}
 	if p.Line == nil && p.Limit == nil {
-		data, err := io.ReadAll(io.LimitReader(f, fileLimit+1))
+		data, err := io.ReadAll(io.LimitReader(reader, fileLimit+1))
 		if err != nil {
 			return nil, err
 		}
@@ -144,21 +175,31 @@ func (s *session) readFile(raw json.RawMessage) (any, error) {
 		limit = *p.Limit
 	}
 	var out strings.Builder
-	r := bufio.NewReader(f)
-	for line := 1; limit != 0; line++ {
-		text, err := r.ReadString('\n')
-		if line >= first && text != "" {
-			if out.Len()+len(text) > fileLimit {
+	r := bufio.NewReader(reader)
+	// Read fragments so that skipping or rejecting one huge line never
+	// buffers the entire line in each concurrent reader.
+	for line := 1; limit != 0; {
+		part, err := r.ReadSlice('\n')
+		if line >= first {
+			if out.Len()+len(part) > fileLimit {
 				return nil, clientError{invalidParams, "the lines asked for are larger than 16 MiB"}
 			}
-			out.WriteString(text)
-			if limit > 0 {
+			out.Write(part)
+		}
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+			if line >= first && limit > 0 {
 				limit--
 			}
+			line++
+			continue
+		case io.EOF:
+		default:
+			return nil, err
 		}
-		if err != nil {
-			break
-		}
+		break
 	}
 	return map[string]string{"content": out.String()}, nil
 }

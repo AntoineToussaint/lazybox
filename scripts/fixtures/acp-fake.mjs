@@ -124,6 +124,17 @@ async function prompt(id, params) {
     else if (/^refuse\b/i.test(last)) return finish({ stopReason: 'refusal' });
     else if (/^limit\b/i.test(last)) return finish({ stopReason: 'max_turn_requests' });
     else if (/^read:/i.test(last)) { const r = await call('fs/read_text_file', { sessionId, path: last.slice(5) }); say(r.error ? `error ${r.error.code}: ${r.error.message}` : `content=${r.result.content}`); }
+    else if (last === 'read-burst') {
+      const path = join(cwd, 'README.md');
+      const results = await Promise.all([
+        call('fs/read_text_file', { sessionId, path, line: 2, limit: 1 }),
+        call('fs/read_text_file', { sessionId, path, line: 1, limit: 1 }),
+        call('fs/read_text_file', { sessionId, path: join(cwd, 'missing') }),
+        call('fs/write_text_file', { sessionId, path, content: 'after' }),
+        call('fs/read_text_file', { sessionId, path }),
+      ]);
+      say([0, 1, 2, 4].map(i => results[i].result?.content.trim() ?? results[i].error?.code).join('|'));
+    }
     else if (last === 'receipt') {
       const content = 'approved text';
       const toolCallId = 'write-1';

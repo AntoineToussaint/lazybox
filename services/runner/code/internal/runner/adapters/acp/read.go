@@ -41,6 +41,22 @@ func (s *session) read() {
 			emit(agent.Event{Type: "activity", Status: status, Name: name})
 		}
 	}
+	var reads readWindow
+	handle := func(m jsonl.Message) {
+		switch {
+		case m.Method == "":
+			if s.answered(m, emit) {
+				phase = ""
+			}
+		case len(m.ID) > 0 && m.Method == "fs/read_text_file":
+			// A read worker never touches the journal or its current cursor.
+			s.serve(m, s.readFile)
+		case len(m.ID) > 0:
+			s.request(m, emit)
+		case m.Method == "session/update":
+			s.update(m.Params, emit, activity, func() { phase = "responding/" })
+		}
+	}
 	for {
 		m, err := s.p.Receive(s.ctx)
 		cursor = m.Seq
@@ -55,17 +71,7 @@ func (s *session) read() {
 			s.end(err)
 			return
 		}
-		switch {
-		case m.Method == "":
-			if s.answered(m, emit) {
-				phase = ""
-			}
-		case len(m.ID) > 0:
-			s.request(m, emit)
-		case m.Method == "session/update":
-			s.update(m.Params, emit, activity, func() { phase = "responding/" })
-		}
-		if !flush() {
+		if !reads.dispatch(s.ctx, m, handle) || !flush() {
 			s.end(s.ctx.Err())
 			return
 		}
@@ -103,6 +109,10 @@ func (s *session) answered(m jsonl.Message, emit func(agent.Event)) bool {
 		return false
 	}
 	s.state.Prompt, s.state.Turn = nil, ""
+	if s.stopReads != nil {
+		s.stopReads()
+		s.stopReads, s.readCtx = nil, nil
+	}
 	// The agent stopped waiting on what it asked in this turn: those
 	// requests are over. The host forgets them (never redelivered to a later
 	// Runner as if the agent still waited), and the conversation stops
@@ -189,8 +199,6 @@ func (s *session) request(m jsonl.Message, emit func(agent.Event)) {
 	switch m.Method {
 	case "session/request_permission":
 		s.permission(m, emit)
-	case "fs/read_text_file":
-		s.serve(m, s.readFile)
 	case "fs/write_text_file":
 		s.serve(m, s.writeFile)
 	case "_lazybox/write_text_file", "_lazybox/lookup_write":

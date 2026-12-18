@@ -221,6 +221,10 @@ const (
 	RunnerService_MissionMaintenance_FullMethodName           = "/lazybox.bench.v1.RunnerService/MissionMaintenance"
 	RunnerService_ActOnPlannedMission_FullMethodName          = "/lazybox.bench.v1.RunnerService/ActOnPlannedMission"
 	RunnerService_MissionCheck_FullMethodName                 = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	RunnerService_GetFactoryDraft_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetFactoryDraft"
+	RunnerService_SaveFactoryDraft_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveFactoryDraft"
+	RunnerService_ConfirmFactoryDraft_FullMethodName          = "/lazybox.bench.v1.RunnerService/ConfirmFactoryDraft"
+	RunnerService_ReadMissionSource_FullMethodName            = "/lazybox.bench.v1.RunnerService/ReadMissionSource"
 	RunnerService_CreatePlannedMission_FullMethodName         = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
 	RunnerService_GetPlannedMission_FullMethodName            = "/lazybox.bench.v1.RunnerService/GetPlannedMission"
 	RunnerService_ListPlannedMissions_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListPlannedMissions"
@@ -754,6 +758,11 @@ type RunnerServiceClient interface {
 	MissionMaintenance(ctx context.Context, in *MissionMaintenanceRequest, opts ...grpc.CallOption) (*MissionMaintenanceStatus, error)
 	ActOnPlannedMission(ctx context.Context, in *PlannedActionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	MissionCheck(ctx context.Context, in *MissionCheckRequest, opts ...grpc.CallOption) (*PlannedCheckRun, error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(ctx context.Context, in *GetFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error)
+	SaveFactoryDraft(ctx context.Context, in *SaveFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error)
+	ConfirmFactoryDraft(ctx context.Context, in *ConfirmFactoryDraftRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	ReadMissionSource(ctx context.Context, in *ReadMissionSourceRequest, opts ...grpc.CallOption) (*MissionSourceContent, error)
 	CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	GetPlannedMission(ctx context.Context, in *GetPlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	ListPlannedMissions(ctx context.Context, in *ListPlannedMissionsRequest, opts ...grpc.CallOption) (*ListPlannedMissionsResponse, error)
@@ -3019,6 +3028,46 @@ func (c *runnerServiceClient) MissionCheck(ctx context.Context, in *MissionCheck
 	return out, nil
 }
 
+func (c *runnerServiceClient) GetFactoryDraft(ctx context.Context, in *GetFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FactoryDraft)
+	err := c.cc.Invoke(ctx, RunnerService_GetFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SaveFactoryDraft(ctx context.Context, in *SaveFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FactoryDraft)
+	err := c.cc.Invoke(ctx, RunnerService_SaveFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ConfirmFactoryDraft(ctx context.Context, in *ConfirmFactoryDraftRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_ConfirmFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReadMissionSource(ctx context.Context, in *ReadMissionSourceRequest, opts ...grpc.CallOption) (*MissionSourceContent, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionSourceContent)
+	err := c.cc.Invoke(ctx, RunnerService_ReadMissionSource_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PlannedMission)
@@ -4225,6 +4274,11 @@ type RunnerServiceServer interface {
 	MissionMaintenance(context.Context, *MissionMaintenanceRequest) (*MissionMaintenanceStatus, error)
 	ActOnPlannedMission(context.Context, *PlannedActionRequest) (*PlannedMission, error)
 	MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *GetFactoryDraftRequest) (*FactoryDraft, error)
+	SaveFactoryDraft(context.Context, *SaveFactoryDraftRequest) (*FactoryDraft, error)
+	ConfirmFactoryDraft(context.Context, *ConfirmFactoryDraftRequest) (*PlannedMission, error)
+	ReadMissionSource(context.Context, *ReadMissionSourceRequest) (*MissionSourceContent, error)
 	CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error)
 	GetPlannedMission(context.Context, *GetPlannedMissionRequest) (*PlannedMission, error)
 	ListPlannedMissions(context.Context, *ListPlannedMissionsRequest) (*ListPlannedMissionsResponse, error)
@@ -5046,6 +5100,18 @@ func (UnimplementedRunnerServiceServer) ActOnPlannedMission(context.Context, *Pl
 }
 func (UnimplementedRunnerServiceServer) MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error) {
 	return nil, status.Error(codes.Unimplemented, "method MissionCheck not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetFactoryDraft(context.Context, *GetFactoryDraftRequest) (*FactoryDraft, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) SaveFactoryDraft(context.Context, *SaveFactoryDraftRequest) (*FactoryDraft, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) ConfirmFactoryDraft(context.Context, *ConfirmFactoryDraftRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConfirmFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadMissionSource(context.Context, *ReadMissionSourceRequest) (*MissionSourceContent, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadMissionSource not implemented")
 }
 func (UnimplementedRunnerServiceServer) CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePlannedMission not implemented")
@@ -8874,6 +8940,78 @@ func _RunnerService_MissionCheck_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_GetFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetFactoryDraft(ctx, req.(*GetFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SaveFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SaveFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SaveFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SaveFactoryDraft(ctx, req.(*SaveFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ConfirmFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ConfirmFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ConfirmFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ConfirmFactoryDraft(ctx, req.(*ConfirmFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReadMissionSource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadMissionSourceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadMissionSource(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadMissionSource_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadMissionSource(ctx, req.(*ReadMissionSourceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_CreatePlannedMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreatePlannedMissionRequest)
 	if err := dec(in); err != nil {
@@ -10943,6 +11081,22 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MissionCheck",
 			Handler:    _RunnerService_MissionCheck_Handler,
+		},
+		{
+			MethodName: "GetFactoryDraft",
+			Handler:    _RunnerService_GetFactoryDraft_Handler,
+		},
+		{
+			MethodName: "SaveFactoryDraft",
+			Handler:    _RunnerService_SaveFactoryDraft_Handler,
+		},
+		{
+			MethodName: "ConfirmFactoryDraft",
+			Handler:    _RunnerService_ConfirmFactoryDraft_Handler,
+		},
+		{
+			MethodName: "ReadMissionSource",
+			Handler:    _RunnerService_ReadMissionSource_Handler,
 		},
 		{
 			MethodName: "CreatePlannedMission",

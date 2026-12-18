@@ -61,6 +61,7 @@ func wireMembers(members []missionv2.Member) []*pb.PlannedMember {
 func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, CoordinatorWorkspace: st.Workspace, CoordinatorSession: st.Head, Status: st.Status, RequestKey: st.Key, ProposedPlan: wirePin(st.Proposed), ApprovedPlan: wirePin(st.Approved), SpendCapMicrousd: st.SpendCap, Baseline: wireMembers(st.Baseline)}
 	out.Detail = st.RecoveryDetail
+	out.AuditSources = wireMembers(st.AuditSources)
 	out.Deliverable = st.Deliverable
 	if o := st.Origin; o != nil {
 		out.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: o.Provider, Key: o.Key}, Kind: o.Kind, Title: o.Title, Url: o.URL, ClosingReference: o.ClosingReference}
@@ -118,7 +119,7 @@ func plannedParticipantView(st missionv2.State, execution string) *pb.PlannedMis
 	if execution == "" || execution == "owner" || execution == st.Head {
 		return wirePlannedMission(st)
 	}
-	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, Status: st.Status, Held: st.Held}
+	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, Status: st.Status, Held: st.Held, AuditSources: wireMembers(st.AuditSources)}
 	for _, a := range st.Attempts {
 		if a.Execution != execution {
 			continue
@@ -146,6 +147,9 @@ func wireSubject(st missionv2.State, r missionv2.Round) *pb.MissionReviewSubject
 		state = "open"
 	}
 	members := r.Members
+	if len(st.AuditSources) > 0 {
+		members = st.AuditSources
+	}
 	out := &pb.MissionReviewSubject{MissionId: st.ID, Goal: st.Goal, Phase: r.Phase, Digest: r.Digest, Plan: wirePin(pin), Cycle: r.Cycle, Round: r.Number, DeadlineUnixMillis: r.Deadline.UnixMilli(), State: state, Members: wireMembers(members), Role: r.Role}
 	for _, p := range r.Reports {
 		out.Reports = append(out.Reports, wireReport(p))
@@ -379,4 +383,30 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 	}
 	s.Bench.SchedulePlanned(st.ID)
 	return wireBoardRows(st, st.Generation-1), nil
+}
+
+// ReadMissionSource accepts only a member key. Repository and commit always
+// come from the approved source selection, never from the agent.
+func (s *Service) ReadMissionSource(ctx context.Context, r *pb.ReadMissionSourceRequest) (*pb.MissionSourceContent, error) {
+	st, err := s.pilot(r.MissionId)
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	if actor := callerSession(ctx); actor != "" && actor != "owner" {
+		role := st.ActiveRole(actor)
+		if role != "head" && role != "worker" {
+			return nil, grpcError(codes.PermissionDenied, errors.New("audit assignment ended"))
+		}
+	}
+	for _, src := range st.AuditSources {
+		if src.Key != r.Member {
+			continue
+		}
+		data, err := s.Bench.Collections.ReadAuditObject(ctx, src.Repository, src.Commit, r.Path, r.Tree)
+		if err != nil {
+			return nil, pilotError(err)
+		}
+		return &pb.MissionSourceContent{Commit: src.Commit, Content: data}, nil
+	}
+	return nil, grpcError(codes.PermissionDenied, errors.New("member outside audit scope"))
 }

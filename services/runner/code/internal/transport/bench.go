@@ -41,6 +41,7 @@ import (
 
 type Service struct {
 	savingSnippet sync.Mutex
+	factoryDraft  sync.Mutex
 	Inspector     gitinspect.Inspector
 	pb.UnimplementedRunnerServiceServer
 	Bench       *runner.Bench

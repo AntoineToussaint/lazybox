@@ -47,8 +47,9 @@ type Mission struct {
 	PolicyPin                PolicyPin
 	ID, Key, Workspace, Head string
 	Creation
-	Baseline []Member
-	Created  time.Time
+	Baseline     []Member
+	AuditSources []Member `json:",omitempty"`
+	Created      time.Time
 }
 type Pin struct {
 	Workspace, Artifact, Digest, Content string
@@ -764,6 +765,7 @@ func clone(s State) State {
 	}
 	s.Reservations = maps.Clone(s.Reservations)
 	s.Baseline = slices.Clone(s.Baseline)
+	s.AuditSources = slices.Clone(s.AuditSources)
 	s.Rounds = slices.Clone(s.Rounds)
 	for i := range s.Rounds {
 		s.Rounds[i] = s.Rounds[i].Copy()
@@ -828,13 +830,16 @@ func (s *Store) List() []State {
 	return all
 }
 
+// CreationID is stable across lost create replies and Runner restarts.
+func CreationID(key string) string { return "m2-" + Digest(key)[:32] }
+
 // Create resolves the immutable baseline only for a new request. beforeWrite
 // raises the Runner generation before any shared runtime resource can exist.
 func (s *Store) Create(key string, req Creation, baseline func() ([]Member, error), beforeWrite func() error) (State, error) {
 	if err := validOperation(key); err != nil {
 		return State{}, err
 	}
-	id := "m2-" + Digest(key)[:32]
+	id := CreationID(key)
 	s.mu.Lock()
 	if s.streams == nil {
 		s.mu.Unlock()
@@ -877,7 +882,15 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 			return Event{}, err
 		}
 
-		return Event{Type: "mission.created", Mission: &Mission{PolicyPin: policy, ID: id, Key: key, Creation: req, Baseline: members, Workspace: rand.Text(), Head: rand.Text(), Created: time.Now().UTC()}}, nil
+		// Report inputs are immutable Git objects, never workspace members.
+		var audit []Member
+		if req.Deliverable == "report" && len(members) > 0 {
+			if req.Permission != "read-only" || len(req.RequireMerged) > 0 {
+				return Event{}, errors.New("repository audits require read-only access and no publication gates")
+			}
+			audit, members = members, []Member{}
+		}
+		return Event{Type: "mission.created", Mission: &Mission{AuditSources: audit, PolicyPin: policy, ID: id, Key: key, Creation: req, Baseline: members, Workspace: rand.Text(), Head: rand.Text(), Created: time.Now().UTC()}}, nil
 	})
 	if err == nil {
 		s.actors.Store(state.Head, id)

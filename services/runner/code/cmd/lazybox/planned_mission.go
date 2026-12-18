@@ -16,6 +16,7 @@ import (
 )
 
 const pilotUsage = `lazybox mission status|board|findings [--mission ID]
+lazybox mission tree MEMBER [DIRECTORY] | file MEMBER PATH
 lazybox mission plan put FILE|- | task start|stop|retry TASK | signoff CRITERION --note TEXT
 lazybox mission post [--to TASK|coordinator|all] [--reply SEQ] TEXT
 lazybox mission report TEXT [--concerns TEXT] [--deviations TEXT] | check CRITERION
@@ -176,6 +177,20 @@ func (c *cli) plannedParticipant(args []string) error {
 	cl, err := c.dial()
 	if err != nil {
 		return err
+	}
+	if verb == "tree" || verb == "file" {
+		if len(pos) < 1 || len(pos) > 2 || verb == "file" && len(pos) != 2 {
+			return fail(exitUsage, "use mission tree MEMBER [DIRECTORY] or mission file MEMBER PATH")
+		}
+		req := &pb.ReadMissionSourceRequest{MissionId: *mid, Member: pos[0], Tree: verb == "tree"}
+		if len(pos) == 2 {
+			req.Path = pos[1]
+		}
+		v, err := got(cl.ReadMissionSource(c.ctx, connect.NewRequest(req)))
+		if err != nil {
+			return err
+		}
+		return c.printProtoJSON(v)
 	}
 	if verb == "board" {
 		if len(pos) != 0 {

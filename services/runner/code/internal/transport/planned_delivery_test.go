@@ -19,6 +19,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
@@ -47,6 +48,7 @@ func TestPlannedMissedDeliveryReviewCanBeReopened(t *testing.T) {
 func TestPlannedVerifierChangeNeedsOwnerAndFreshRun(t *testing.T) {
 	plannedDeliveryScenario(t, "verifier")
 }
+func TestPlannedRepositoryAudit(t *testing.T) { plannedDeliveryScenario(t, "audit") }
 func plannedDeliveryScenario(t *testing.T, kind string) {
 	publish := kind == "pull-requests" || kind == "merged"
 	f := newServedRunner(t)
@@ -67,6 +69,24 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		// The title fits, but the delivery workspace adds a prefix.
 		req.Title = "Ship search" + strings.Repeat("🔍", 29)
 	}
+	if kind == "audit" {
+		req.Deliverable = "report"
+		req.SourceCollectionId = ""
+		for _, name := range []string{"catalog", "frontend", "warehouse"} {
+			dir := t.TempDir()
+			runGit(t, dir, "init", "-b", "main")
+			if err := os.WriteFile(filepath.Join(dir, "design.md"), []byte(name), 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, dir, "add", "design.md")
+			runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "design")
+			repo, err := f.bench.Collections.RegisterRepository(ctx, collections.Repository{ID: name, Path: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Members = append(req.Members, &pb.PlannedStart{Key: name, RepositoryId: repo.ID})
+		}
+	}
 	if kind == "report" {
 		req.Deliverable = "report"
 		req.SourceCollectionId = ""
@@ -86,8 +106,35 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ceiling := "ask"
+	if kind == "audit" {
+		ceiling = "read-only"
+		if len(m.AuditSources) != 3 || len(m.Baseline) != 0 {
+			t.Fatal(m)
+		}
+		for _, source := range m.AuditSources {
+			file, err := f.client.ReadMissionSource(ctx, &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: source.Key, Path: "design.md"})
+			if err != nil || file.Content != source.Key || file.Commit != source.Commit {
+				t.Fatalf("wrong source %v %v", file, err)
+			}
+		}
+		src := m.AuditSources[0]
+		listing, err := f.client.ReadMissionSource(ctx, &pb.ReadMissionSourceRequest{MissionId: m.Id, Member: src.Key, Tree: true})
+		if err != nil || listing.Commit != src.Commit || listing.Content == "" {
+			t.Fatalf("audit listing: %v %v", listing, err)
+		}
+		for _, r := range []*pb.ReadMissionSourceRequest{{MissionId: m.Id, Member: "other", Tree: true}, {MissionId: m.Id, Member: src.Key, Path: "../.git/config"}} {
+			if _, err := f.client.ReadMissionSource(ctx, r); err == nil {
+				t.Fatalf("out-of-scope read %v", r)
+			}
+		}
+		w, err := f.bench.Collections.Get(m.CoordinatorWorkspace)
+		if err != nil || len(w.Members) != 0 {
+			t.Fatal("coordinator received source worktree", err)
+		}
+	}
 	head, err := f.client.GetSession(ctx, &pb.SessionRequest{SessionId: m.CoordinatorSession})
-	if err != nil || head.Session.MissionPermissionCeiling != "ask" {
+	if err != nil || head.Session.MissionPermissionCeiling != ceiling {
 		t.Fatalf("coordinator permission ceiling: %v %v", head, err)
 	}
 	retry, err := f.client.CreatePlannedMission(ctx, req)
@@ -101,7 +148,7 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if kind == "repair" {
 		plan = strings.Replace(plan, `"search.txt"`, `"repair.txt"`, 1)
 	}
-	if kind == "report" {
+	if req.Deliverable == "report" {
 		plan = strings.NewReplacer(`"kind":"code"`, `"kind":"research"`, `"members":["api"]`, `"members":[]`, `"member":"api"`, `"member":"reports"`, `["checks/**"]`, `["@recipe"]`, `"-f","search.txt"`, `"-s","delivery.txt"`).Replace(plan)
 	}
 	doc, err := f.bench.Artifacts.Put(m.CoordinatorWorkspace, artifacts.Put{Title: "Search", Kind: "plan", Format: "json", Content: plan})
@@ -211,7 +258,10 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kind == "report" {
+	if req.Deliverable == "report" {
+		if len(workspace.Members) != 0 {
+			t.Fatal("report worker received worktree")
+		}
 		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: "Evidence collected for the mission"})
 		if err != nil {
 			t.Fatal(err)
@@ -356,7 +406,7 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		}
 		wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 2 && m.Checks[1].Status != "requested" })
 	}
-	if kind == "report" && (len(c.Reports) != 1 || c.Reports[0].Version != 1 || strings.Contains(c.Reports[0].Content, "Changed")) {
+	if req.Deliverable == "report" && (len(c.Reports) != 1 || c.Reports[0].Version != 1 || strings.Contains(c.Reports[0].Content, "Changed")) {
 		t.Fatal(c)
 	}
 	if kind == "verifier" {

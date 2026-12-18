@@ -36,7 +36,9 @@ Lazybox asks the agent to maintain a versioned **Definition of done** TODO list 
 A highlighted border shows when the composer has focus. Once you send,
 you can type the next draft immediately. The sent prompt becomes available
 for recall when the Runner confirms delivery. The activity bar above the
-composer shows the current turn. Reduce motion in Settings → Appearance
+composer shows the current turn. When the turn ends, delayed tool replies
+cannot restart its timer. A running sub-agent or background command still
+appears separately. Reduce motion in Settings → Appearance
 or your system settings to skip the transitions.
 On narrow screens, the waveform button starts **Talk**. The microphone
 beside it dictates text into your draft.

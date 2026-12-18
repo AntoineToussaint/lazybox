@@ -38,10 +38,18 @@ func (s *Snapshot) resolveCallback(id string) string {
 	return id
 }
 
-// ReconcileClaudeCallbacks repairs older snapshots on read. The original
+// ReconcileActivity repairs older snapshots on read. The original
 // requests stay answerable even when their task is outside the retained tree.
-func (s *Snapshot) ReconcileClaudeCallbacks() {
+func (s *Snapshot) ReconcileActivity() {
 	changed := false
+	// Older Runners could mark a finished turn running on a late callback.
+	// A delivered new message can be busy before its turn_started arrives.
+	if root, ok := s.Agents["root"]; ok && !s.Busy && root.Status == agent.Running && finishedTurn(root) {
+		root.Status = agent.TurnStatus(root.LastTurnStatus)
+		root.Phase, root.Tool, root.PhaseSince = "", "", time.Time{}
+		s.Agents["root"] = root
+		changed = true
+	}
 	for id, a := range s.Agents {
 		if _, _, callback := claudeCallback(id); callback && a.NativeID == "" {
 			delete(s.Agents, id)
@@ -55,6 +63,10 @@ func (s *Snapshot) ReconcileClaudeCallbacks() {
 	if changed {
 		s.Status = snapshotStatus(*s)
 	}
+}
+
+func finishedTurn(a agent.Activity) bool {
+	return !a.TurnEndedAt.IsZero() && !a.TurnEndedAt.Before(a.TurnStartedAt)
 }
 
 func (e *Engine) observe(ev agent.Event) {
@@ -143,10 +155,16 @@ func (e *Engine) observe(ev agent.Event) {
 		a.Status = agent.WaitingApproval
 		phase("", "")
 	case "request_resolved":
+		// Acknowledging a request after turn_ended cannot start a turn.
+		if id == "root" && !e.state.Busy && finishedTurn(a) {
+			a.Status = agent.TurnStatus(a.LastTurnStatus)
+			phase("", "")
+			break
+		}
 		a.Status = agent.Running
 		phase("working", "")
 	case "activity":
-		if a.Status != agent.Stopped {
+		if a.Status != agent.Stopped && !(id == "root" && !e.state.Busy && finishedTurn(a)) {
 			tool := ""
 			if ev.Status == "tool" {
 				tool = ev.Name

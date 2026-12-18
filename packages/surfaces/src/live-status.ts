@@ -1,5 +1,5 @@
 import type { JournalEvent, Session } from '@lazybox/protocol';
-import { awaitingFirstMessage, backgroundWork, statusLabel } from './agent-status';
+import { awaitingFirstMessage, backgroundWork, finishedRootStatus, statusLabel } from './agent-status';
 import { limitStatus } from './subscription-model';
 
 /**
@@ -104,7 +104,7 @@ export function turnEndedInJournal(events: readonly JournalEvent[]): boolean {
     const e = events[i].event;
     if (!e || (e.agentId && e.agentId !== 'root')) continue;
     if (['turn_ended', 'session_closed'].includes(e.type)) return true;
-    if (['turn_started', 'operation_accepted', 'activity', 'message_delta', 'request_resolved'].includes(e.type)) return false;
+    if (['turn_started', 'operation_accepted', 'activity', 'message_delta'].includes(e.type)) return false;
   }
   return false;
 }
@@ -143,7 +143,8 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
   const root = session.agents.find(agent => agent.id === 'root');
   const background = backgroundWork(session, { subagentsShown });
   // The journal is fresher than the polled session: a turn it saw end is over.
-  const ended = !!events && turnEndedInJournal(events);
+  const finished = finishedRootStatus(session);
+  const ended = !!finished || (!!events && turnEndedInJournal(events));
   const rootWorking = !ended && (session.busy || root?.status === 'running' || (!root && session.status === 'running'));
   if (rootWorking) {
     const journal = events ? phaseFromEvents(events) : undefined;
@@ -163,6 +164,7 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
   // person writes), so nothing turns, and the line says what it waits on.
   if (background.working) return fixed('busy', background.label);
   if (background.commands) return fixed('external', background.label);
+  if (finished && session.status === 'running') return fixed(finished === 'done' ? 'idle' : 'failed', statusLabel(finished));
   if (session.status === 'starting') return fixed('busy', 'Starting…');
   if (session.status === 'running' && !ended) return fixed('busy', 'Working…');
   if (ended && ['running', 'starting'].includes(session.status)) return fixed('idle', 'Turn done');

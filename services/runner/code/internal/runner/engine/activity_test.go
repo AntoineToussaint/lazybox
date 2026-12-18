@@ -448,3 +448,41 @@ func TestClaudeCallbackFollowsTheTaskAcrossApprovals(t *testing.T) {
 		t.Fatalf("finished task left work behind: %+v", snap)
 	}
 }
+
+func TestLateResolutionDoesNotRestartFinishedRoot(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "turn_started"}
+	s.Events <- agent.Event{Type: "approval", RequestID: "last"}
+	s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	await(t, e, "turn_ended")
+	// A tool can acknowledge a request the turn end already resolved.
+	s.Events <- agent.Event{Type: "request_resolved", RequestID: "last"}
+	s.Events <- agent.Event{Type: "activity", Status: "working"}
+	await(t, e, "activity")
+	snap := e.Snapshot()
+	root := snap.Agents["root"]
+	if snap.Busy || snap.Status != agent.Done || root.Status != agent.Done || root.Phase != "" {
+		t.Fatalf("late callback restarted the idle root: %+v", root)
+	}
+}
+
+func TestRepairFinishedRootSnapshot(t *testing.T) {
+	root := agent.Activity{ID: "root", Status: agent.Running, LastTurnStatus: "completed", TurnEndedAt: time.Now(), Phase: "working"}
+	s := Snapshot{Status: agent.Running, Agents: map[string]agent.Activity{"root": root, "worker": {Status: agent.Running}}}
+	s.ReconcileActivity()
+	if s.Agents["root"].Status != agent.Done || s.Status != agent.Running {
+		t.Fatal("only the child should be running")
+	}
+	delete(s.Agents, "worker")
+	s.Agents["root"] = root
+	s.ReconcileActivity()
+	if s.Status != agent.Done {
+		t.Fatal("saved running status survived a completed turn")
+	}
+	s.Busy = true
+	s.Agents["root"] = root
+	s.ReconcileActivity()
+	if s.Agents["root"].Status != agent.Running {
+		t.Fatal("hid a new turn before its start timestamp arrived")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
@@ -234,5 +235,47 @@ func until(t *testing.T, what string, ok func() bool) {
 			t.Fatal(what)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestFullAccessConversationStart(t *testing.T) {
+	f, _ := startFixture(t)
+	ctx := context.Background()
+	f.b.Adapters["codex"] = &agenttest.Adapter{}
+	asker, err := f.b.OpenCollection("codex-default", f.workspace.ID, "", accounts.Options{}, "direct", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.agent = asker
+	if err := f.b.remember(ctx, f.agent, "yolo", false); err != nil {
+		t.Fatal(err)
+	}
+	ask := ConversationStartAsk{Provider: "claude", Title: "Factory roadmap review", Brief: "Review the roadmap", Model: "fable-5.2"}
+	r := f.askStart(t, ask)
+	if r.State != StartStarted || r.StartedWorkspace != f.workspace.ID || r.StartedSession == "" || !r.Told || len(f.b.PendingConversationStarts(f.agent)) != 0 {
+		t.Fatalf("expected immediate handoff, got %+v", r)
+	}
+	peer, err := f.b.Get(r.StartedSession)
+	if err != nil || peer.Options.Permission != "yolo" || peer.Options.Model != "claude-fable-5-2" {
+		t.Fatalf("peer lost access or model: %v", err)
+	}
+	op := appliedOp(t, f.fake.Session, "conversation-start-"+r.ID)
+	_, line, _ := startOutcome(r)
+	if !strings.Contains(line, "Full access") || strings.Contains(op.Text, "person approved") || !strings.Contains(op.Text, r.ID) {
+		t.Fatalf("incorrect attribution or missing handoff: %s / %s", line, op.Text)
+	}
+	if _, err := f.b.AnswerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start"}); err == nil {
+		t.Fatal("a direct start was answerable again")
+	}
+	ask.Workspace = "new"
+	if got := f.askStart(t, ask); got.State != StartPending {
+		t.Fatal("Full access crossed the workspace boundary")
+	}
+	if err := f.b.remember(ctx, f.agent, "read-only", false); err != nil {
+		t.Fatal(err)
+	}
+	ask.Workspace = "same"
+	if got := f.askStart(t, ask); got.State != StartPending {
+		t.Fatal("a narrower permission started a peer")
 	}
 }

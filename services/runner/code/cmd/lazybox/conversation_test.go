@@ -255,3 +255,17 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestFullAccessStartsConversationWithoutApproval(t *testing.T) {
+	r := newTestRunner(t)
+	opened, err := r.service.OpenSession(t.Context(), &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: r.collection.Id, Options: &pb.RunnerOptions{Permission: "yolo", NoRotation: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opened.Session.Id
+	env := agentEnv(t, <-r.provider.opened, id)
+	out := r.cli(env, "", "conversation", "new", "--title", "Roadmap review", "--brief", "Review the roadmap", "--no-wait")
+	if out.code != 0 || !strings.Contains(out.stdout, "Started Roadmap review (conversation ") || !strings.Contains(out.stdout, "From starter ") || strings.Contains(out.stdout, "approved") || r.pendingStart(id) != nil {
+		t.Fatalf("expected direct handoff: %+v", out)
+	}
+}

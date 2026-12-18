@@ -2,15 +2,20 @@
 
 An agent can ask you to start a second conversation: to review every module,
 keep a TODO artifact up to date, or take a piece of work to its own
-workspace. It writes the brief and asks; you start it or say no. To have a
+workspace. It writes the brief and uses the current permission setting. To have a
 coordinator plan and run several agents toward one goal, use a
 [planned mission](missions.md) instead ([design](../../MISSIONS.md)).
 
 ## Ask an agent to start another conversation
 
 Tell an agent in its chat, for example *"Start a new conversation in this
-workspace to review every module"*. It writes the brief and asks you. The
-request appears in the chat as a card, like an approval:
+workspace to review every module"*. With **Full access**, a coding agent can start a peer in the
+same workspace immediately, including with another provider or model.
+The peer inherits Full access. The chat shows **Started** with an **Open**
+link and the command returns the handoff details.
+
+New workspaces, narrower permissions, planning mode and managed project
+assignments still require your approval. In those cases a card appears in chat:
 
 > **Claude wants to start a conversation: Review all modules**
 > the brief's first lines (or the artifact that holds it, with **Open**) ·
@@ -63,7 +68,7 @@ this workspace, it can run:
 lazybox conversation new --title TODO --brief "Maintain the Workspace TODO artifact." --no-wait
 ```
 
-Choose **Start in this workspace** on the request card to open the conversation. This is the
+If a card appears, choose **Start in this workspace** to open the conversation. This is the
 agent command for creating a conversation. `lazybox do conversation.new`
 opens the owner's New conversation dialog.
 
@@ -79,7 +84,7 @@ request editor and retry with the original brief.
 publish it as an artifact (`lazybox artifact put … --kind spec`) and pass
 `--brief-artifact ID`. The new conversation's first message names that
 artifact, so the brief stays versioned. A new workspace gets its own copy
-of the artifact. The command waits for your answer and exits with one of
+of the artifact. When approval is required the command waits for your answer. It exits with one of
 these codes:
 
 | Exit code | Meaning |
@@ -100,7 +105,7 @@ when handing changes back. A copied brief does not sync later edits.
 
 For work that depends on the other conversation, the starter gets instructions
 in the command result or the later approval note. The new agent gets matching
-instructions with the approved brief. Both can exchange questions, blockers,
+instructions with the brief. Both can exchange questions, blockers,
 and verified results as versioned notes in **Artifacts**.
 
 - Each agent writes in its own workspace. The titles `From starter REQUEST_ID`

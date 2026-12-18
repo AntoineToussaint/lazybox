@@ -277,8 +277,15 @@ func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Executi
 	if source == nil {
 		return nil, errors.New("nothing to review yet: this work has no conversation with retained messages")
 	}
-	options := accounts.Options{Model: source.Options.Model, Effort: source.Options.Effort, BehaviorProfile: source.Options.BehaviorProfile, RotationProfiles: source.Options.RotationProfiles, NoRotation: source.Options.NoRotation, Permission: lessonPermission(source.Options.Permission)}
-	e, err := b.OpenCollection(source.Profile.ID, r.Workspace, "", options, source.Saved.GatewayID, "")
+	source.activity.Lock()
+	settings, profile, gateway := source.Options, source.Profile.ID, source.Saved.GatewayID
+	source.activity.Unlock()
+	options := accounts.Options{
+		Model: settings.Model, Effort: settings.Effort, BehaviorProfile: settings.BehaviorProfile,
+		RotationProfiles: settings.RotationProfiles, NoRotation: settings.NoRotation,
+		Permission: lessonPermission(settings.Permission),
+	}
+	e, err := b.OpenCollection(profile, r.Workspace, "", options, gateway, "")
 	if err != nil {
 		return nil, err
 	}

@@ -378,6 +378,62 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 	}
 }
 
+// A provider that loses track of an agent reports it unknown. That is news of
+// one that was at work, never of one that ended: Codex unloads the thread of
+// a finished sub-agent, which used to turn "finished" into "not reported".
+func TestAnEndedAgentIsNotReportedUnknown(t *testing.T) {
+	cases := []struct {
+		id       string
+		reported []string
+		want     agent.Status
+	}{
+		{"finished then unloaded", []string{"done", "unknown"}, agent.Done},
+		{"failed then unloaded", []string{"failed", "unknown"}, agent.Failed},
+		{"stopped then unloaded", []string{"stopped", "unknown"}, agent.Stopped},
+		{"interrupted then unloaded", []string{"interrupted", "unknown"}, agent.Interrupted},
+		{"finished then a status of a later version", []string{"done", "archived"}, agent.Done},
+		{"lost while at work", []string{"running", "unknown"}, agent.Unknown},
+		{"a status of a later version while at work", []string{"running", "archived"}, agent.Unknown},
+		{"given more work after it finished", []string{"done", "unknown", "running"}, agent.Running},
+		// The main agent's own reports follow the same rule.
+		{"root", []string{"done", "unknown"}, agent.Done},
+	}
+	e, s := bench(t, true)
+	for _, c := range cases {
+		for _, status := range c.reported {
+			s.Events <- agent.Event{Type: "agent_status", AgentID: c.id, Status: status}
+		}
+	}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	agents := e.Snapshot().Agents
+	for _, c := range cases {
+		if got, known := agents[c.id]; !known || got.Status != c.want {
+			t.Errorf("%s (reported %v): got %q (known: %v), want %q", c.id, c.reported, got.Status, known, c.want)
+		}
+	}
+}
+
+// The spawner of a sub-agent is named when it is announced. The emitters put
+// the main agent on its other events (text, usage, each Codex notification),
+// which used to move a sub-agent's sub-agent under the main agent.
+func TestASubagentsLaterEventsDoNotMoveItUnderTheMainAgent(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "child", Status: "running"}
+	s.Events <- agent.Event{Type: "message_delta", AgentID: "grandchild", ParentAgentID: "root", Text: "working"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "root", Status: "running"}
+	// Its own events may come first: the announcement then says who spawned it.
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "child"}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	agents := e.Snapshot().Agents
+	if agents["child"].ParentID != "root" || agents["grandchild"].ParentID != "child" || agents["early"].ParentID != "child" {
+		t.Fatalf("lineage: child under %q, grandchild under %q, early under %q", agents["child"].ParentID, agents["grandchild"].ParentID, agents["early"].ParentID)
+	}
+}
+
 // A Claude worker from before the fix (agents outlive the Runner) may still
 // announce a backgrounded command's call as a forked run: it is no agent.
 // The command's own task, and a forked Skill, are.

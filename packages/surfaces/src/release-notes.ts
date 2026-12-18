@@ -9,6 +9,16 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-17.1',
+    date: '2026-12-17',
+    title: 'Codex sub-agents have names, and stay finished',
+    items: [
+      { title: 'Codex sub-agents are named', body: 'A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.' },
+      { title: 'Finished stays finished', body: 'A Codex sub-agent that finished no longer turns into **Not reported** a moment later, when Codex lets go of its thread. An agent that is lost while it works is still shown as not reported. Conversations already showing it are not repaired.' },
+      { title: 'A sub-agent\'s sub-agent stays under it', body: 'Agent Theater\'s Delegation view and constellation keep it under the agent that started it, where it used to move under the main agent at its next event (Codex and Claude).' },
+    ],
+  },
+  {
     id: '2026-12-14.5',
     date: '2026-12-14',
     title: 'Watch the agents walk the code',

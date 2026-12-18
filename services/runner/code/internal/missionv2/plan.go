@@ -33,6 +33,7 @@ type Plan struct {
 }
 
 type Task struct {
+	Milestone string      `json:"milestone,omitempty"`
 	ID        string      `json:"id"`
 	Title     string      `json:"title"`
 	Brief     string      `json:"brief"`
@@ -102,6 +103,9 @@ func ParsePlan(content string) (*Plan, error) {
 	}
 	graph := map[string][]string{}
 	for _, t := range p.Tasks {
+		if len(t.Milestone) > 128 || strings.TrimSpace(t.Milestone) != t.Milestone {
+			return nil, fmt.Errorf("task %s needs a trimmed milestone of at most 128 bytes", t.ID)
+		}
 		if !planID.MatchString(t.ID) || strings.TrimSpace(t.Title) == "" || strings.TrimSpace(t.Brief) == "" || t.DependsOn == nil || t.Members == nil {
 			return nil, fmt.Errorf("task %q needs an ID, title, brief, members and dependencies", t.ID)
 		}

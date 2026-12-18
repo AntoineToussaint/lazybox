@@ -1,11 +1,26 @@
 # Missions
 
-Choose **Factory → New project** to start planning. A mission can deliver a local manifest, pull requests on GitHub, or a versioned report. From an issue in New task, **Run as a planned mission** uses the selected repository starts, issue context, agent profile and spend cap. The owner controls plan approval and final acceptance.
+Choose **Factory → New project** to start planning. A mission can deliver a local manifest, pull requests on GitHub, or a versioned report. From an issue in New task, **Run as a Factory project** uses the selected repository starts, issue context, agent profile and spend cap. The owner controls plan approval and final acceptance.
+
+## Scope and recovery
+
+Direct and roadmap launches use `GetFactoryDraft`, `SaveFactoryDraft` and
+`ConfirmFactoryDraft`. The Runner rejects stale revisions and uses the
+confirmed revision as its creation key. A retried confirmation reads the
+project journal. Issue launches use the workspace preparation flow and a
+stable request key for identical launch settings.
+
+A report with repositories separates pinned audit sources from writable
+members. `ReadMissionSource` resolves files from the assigned Git commits.
+Audit workspaces have no source worktrees. The report requires file citations
+for all selected sources. See [Audit repositories](docs/guides/missions.md#audit-repositories)
+for the format and provider exposure. Repeated failures of the same delivery
+criterion hold further dispatch until the owner intervenes.
 
 ## From goal to delivery
 
-1. Describe the goal, select repositories and choose **Start planning**. The coordinator opens in chat. **Advanced settings** lets you select a source workspace, delivery type, permission ceiling, coordinator profile and spend cap. Repository starts use New workspace's chooser: catalog identities, each with the branch of origin it starts from; the Runner adds or clones a repository it does not have yet, as `PrepareWorkspace` does. For a report-only mission choose **Attested report** and give the coordinator the research goal. The creation request pins each member’s starting commit and reserves one coordinator identity.
-2. The coordinator publishes a structured plan with `lazybox mission plan put`. Use `lazybox artifact template mission-plan` for the format. The plan names stable task and criterion IDs, dependencies, writers, recipes, working members, verifier inputs and who signs off. Tasks that write the same member need an explicit dependency chain.
+1. Describe the goal. **Continue** saves a Runner draft and suggests catalog matches without a paid turn. Select repositories and choose **Start planning**. The coordinator opens in chat. **Advanced settings** lets you select a source workspace, delivery type, permission ceiling, coordinator profile and spend cap. Repository starts use New workspace's chooser: catalog identities, each with the branch of origin it starts from; the Runner adds or clones a repository it does not have yet, as `PrepareWorkspace` does. For a report-only mission choose **Attested report** and give the coordinator the research goal. The creation request pins each member’s starting commit and reserves one coordinator identity.
+2. The coordinator publishes a structured plan with `lazybox mission plan put`. Use `lazybox artifact template mission-plan` for the format. The plan names stable task and criterion IDs, dependencies, writers, recipes, working members, verifier inputs and who signs off. An optional task field `milestone` groups related outcomes (trimmed, at most 128 UTF-8 bytes). Tasks that write the same member need an explicit dependency chain.
 3. If a consultant was selected, it reviews the pinned snapshot with its read-only provider tools. Each finding names a location in the plan or snapshot. The head responds, and the owner records an exception for each unresolved blocker or missing required review. A cycle allows two rounds. Revising the plan gives the person another approval decision. When the pinned policy names a [consultant roster](#mission-policies), every role reviews in the same round, as its own read-only session on its own snapshot. A consultant never sees another role's findings, in that round or later rounds. The round closes when every role has submitted, or when the round times out. A role that did not submit is recorded as missing. Each finding carries its role. The head answers a finding by its role, and the owner's decision rows are prefixed with the role, such as `security/f1` or `design/missing-review`. For a criterion signed off by `reviewer`, every role must pass it.
 4. Start eligible tasks from the Tasks view. Each attempt receives its input commits and quoted board messages. A code worker commits its output before reporting. A research worker submits the ID and exact version of its report artifact. The Runner retains output commits by mission, attempt and member. Retrying an upstream task invalidates descendants that consumed its old output.
 5. Assemble the candidate. Its manifest takes the last current output of each writer chain and the baseline for untouched members. The Runner builds the candidate without merging branches. Run each approved check against that candidate. Checks materialize the full manifest in a fresh checkout and use the approved command, environment and timeout. Report checks receive copies of the pinned reports with the final one available as `delivery.txt`.

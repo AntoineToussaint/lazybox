@@ -572,6 +572,10 @@ func fold(s *State, e Event) {
 		if e.Repair != nil {
 			s.Repairs = append(s.Repairs, *e.Repair)
 			s.Candidate.Status = "repair-required"
+			if e.Held {
+				s.Held = true
+				s.RecoveryDetail = e.Note
+			}
 		}
 		for i, r := range s.Checks {
 			if r.ID == e.Check.ID {

@@ -244,7 +244,7 @@ export function PlannedMissions({
             <form className="mission-form" onSubmit={create}>
               <label className="factory-goal">
                 What do you want to achieve?
-                <textarea autoFocus required rows={4} value={draft.goal} disabled={busy}
+                <textarea autoFocus required rows={4} value={draft.goal} disabled={busy} readOnly={!saved}
                   placeholder="Describe the result you want. The coordinator will break it into tasks for your approval."
                   onChange={(e) => update({ goal: e.target.value })} />
               </label>
@@ -286,7 +286,7 @@ export function PlannedMissions({
                       const previous = new Map(starts.map(m => [m.identity, m.key]));
                       const retained = plannedStarts(repositories, names, draft.starts).filter(m => previous.get(m.identity) === m.key);
                       update({
-                        repositories, requireMerged: draft.requireMerged.filter(g => retained.some(m => m.key === g.member)),
+                        repositories, ...(audit && !repositories.length ? { deliverable: 'local' as const } : {}), requireMerged: draft.requireMerged.filter(g => retained.some(m => m.key === g.member)),
                         starts: Object.fromEntries(Object.entries(draft.starts).filter(([id]) => value.has(id))),
                       });
                     }}
@@ -566,6 +566,7 @@ function PlannedDetail({
       await missionOperation(m, 'actOnPlannedMission', { action, note, exceptions, ...fields }, (req) =>
         api.actOnPlannedMission(req),
       );
+      if (['finish', 'accept', 'publish', 'approve-verifier'].includes(action)) setNote('');
     });
   const decision = (approve: boolean) =>
     void run(async () => {
@@ -575,6 +576,8 @@ function PlannedDetail({
         { digest: m.proposedPlan!.digest, approve, note, exceptions },
         (req) => api.decideMissionPlan(req),
       );
+      setNote('');
+      setExceptions({});
     });
   const pin = m.proposedPlan || m.approvedPlan;
   const { approved, proposed, rows: tasks, count, status, blocker } = factoryProgress(m);
@@ -593,9 +596,14 @@ function PlannedDetail({
   }, [tab]);
   const plan = m.proposedPlan ? proposed : approved;
   const blocked = m.blockedActions ?? {};
+  const [milestone, setMilestone] = useState('');
+  const roadmapRows = m.proposedPlan ? plan?.tasks ?? [] : tasks;
+  const milestones = [...new Set(roadmapRows.map(t => t.milestone).filter((name): name is string => !!name))];
+  useEffect(() => { setMilestone(''); setFilter(''); }, [pin?.digest]);
   const [filter, setFilter] = useState('');
   const changes = proposed && approved ? planChanges(approved, proposed) : [];
-  const deliveryBlock = blocked.delivery || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
+  const finishBlock = (id: string) => blocked['finish/' + id] || (!note.trim() && blocked['note/' + id]);
+  const deliveryBlock = blocked.delivery || (!note.trim() && blocked['delivery-note']) || (m.requiredExceptions.some(k => !exceptions[k]?.trim()) ? 'Record the missing review decisions in Plan' : '');
   const [draftDigest, setDraftDigest] = useState('');
   const recipients = ['all', 'coordinator', ...tasks.map(t => t.id)];
   const outdated = (draftDigest && draftDigest !== m.approvedPlan?.digest) || !recipients.includes(recipient);
@@ -609,6 +617,12 @@ function PlannedDetail({
   const [policy, setPolicy] = useState('');
   const [newCap, setNewCap] = useState('');
   const terminal = m.status === 'accepted' || m.status === 'cancelled';
+  const decisions = [
+    ...(m.proposedPlan ? [{ view: 'Plan', label: 'Review proposed plan' }] : []),
+    ...(!m.proposedPlan && m.requiredExceptions.length ? [{ view: 'Plan', label: 'Resolve review exceptions' }] : []),
+    ...tasks.filter(t => t.attempt?.status === 'reported').map(t => ({ view: 'Tasks', label: 'Review output · ' + t.title })),
+    ...(m.candidate?.status === 'ready' ? [{ view: 'Delivery', label: 'Review delivery evidence' }] : []),
+  ];
   const controls = (criteria: MissionPlanDocument['doneWhen'], subjectId: string, digest: string) =>
     criteria.map((c) => (
       <div key={c.id}>
@@ -619,10 +633,16 @@ function PlannedDetail({
           </button>
         )}
         {m.checks
-          .filter((r) => r.subjectId === subjectId && r.criterion === c.id)
+          .filter((r) => r.subjectId === subjectId && r.manifestDigest === digest && r.criterion === c.id)
           .map((r) => (
             <div key={r.id}>
               <code>{r.status}</code> {r.detail}
+              <details><summary>Check evidence</summary>
+                <p>Run · <code>{r.id}</code> {['passed', 'failed'].includes(r.status) && ' · exit ' + r.exitCode}{r.signalled && ' · interrupted'}</p>
+                <p>Manifest · <code>{r.manifestDigest}</code></p>
+                <p>Recipe · <code>{r.recipeDigest}</code></p>
+                <p>Verifier · <code>{r.verifierDigest}</code></p>
+              </details>
               {r.status === 'verifier-changed' && !terminal && (
                 <button
                   disabled={busy || !note.trim()}
@@ -652,9 +672,10 @@ function PlannedDetail({
         <summary>Read-only audit · {m.auditSources.length} sources</summary>
         {m.auditSources.map(src => <p key={src.key}>{src.key} · <code>{src.commit}</code></p>)}
       </details>}
-      {tab === 'Coordinator' && m.proposedPlan && (
-        <button className="primary" onClick={() => setTab('Plan')}>Review proposed plan</button>
-      )}
+      {!terminal && decisions.some(d => d.view !== tab) && <nav aria-label="Pending decisions">
+        {decisions.filter(d => d.view !== tab).map((d, index) =>
+          <button key={index} onClick={() => setTab(d.view)}>{d.label}</button>)}
+      </nav>}
       <div className="factory-progress" role="status" data-accepted={m.status === 'accepted'}>
         <b>{status}</b>
         {!!tasks.length && <>
@@ -790,13 +811,23 @@ function PlannedDetail({
               <p>{plan.tasks.length} tasks · up to {m.maxRunningTasks} workers · {m.deliverable === 'report' ? 'Report' : m.deliverable === 'local' ? 'Local changes' : 'Pull requests'}</p>
               {changes.length > 0 && <section><h4>Changes since approval</h4>
                 <ul>{changes.map((change, i) => <li key={i}>{change}</li>)}</ul></section>}
+              <p>{plan.summary}</p>
+              {!!milestones.length && <label>Milestone <select value={milestone} onChange={e => setMilestone(e.target.value)}>
+                <option value="">All tasks</option>
+                {milestones.map(name => {
+                  const group = roadmapRows.filter(t => t.milestone === name);
+                  const done = group.filter(t => 'state' in t && t.state === 'Output accepted').length;
+                  return <option key={name} value={name}>{name} · {m.proposedPlan ? '' : done + '/'}{group.length} tasks</option>;
+                })}
+              </select></label>}
               {plan.tasks.length > 10 && <input type="search" aria-label="Filter roadmap tasks" placeholder="Find a task or repository"
                 value={filter} onChange={e => setFilter(e.target.value)}/>}
               <ol>
-                {(m.proposedPlan ? plan.tasks : tasks).filter(t => plan.tasks.length <= 10 ||
+                {roadmapRows.filter(t => !milestone || t.milestone === milestone).filter(t => plan.tasks.length <= 10 ||
                   [t.title, t.id, ...t.members].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map(t => (
                   <li key={t.id}>
                     <strong>{t.title}</strong>
+                    {t.milestone && <small>{t.milestone}</small>}
                     {'state' in t && <small>{String(t.state)}</small>}
                     <p>{t.members.length ? 'Writes · ' + t.members.join(', ') : 'Research · no repository writes'}</p>
                     {!!t.dependsOn?.length && <p>After {t.dependsOn.map(id => plan.tasks.find(dep => dep.id === id)?.title || id).join(', ')}</p>}
@@ -1061,9 +1092,9 @@ function PlannedDetail({
               {a?.status === 'reported' && (
                 <>
                   {controls(t.doneWhen, a.id, a.manifestDigest)}
-                  {blocked['finish/' + t.id] && <p>{blocked['finish/' + t.id]}</p>}
+                  {finishBlock(t.id) && <p>{finishBlock(t.id)}</p>}
                   <button
-                    disabled={busy || m.held || !!blocked['finish/' + t.id]}
+                    disabled={busy || m.held || !!finishBlock(t.id)}
                     onClick={() =>
                       act('finish', { taskId: t.id, subjectId: a.id, manifestDigest: a.manifestDigest })
                     }

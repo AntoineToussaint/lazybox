@@ -69,7 +69,7 @@ try {
   );
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
-  let preparing = false;
+  let preparing = false, lostRevision;
   await page.route(
     /RunnerService\/(GetSession|GetFactoryDraft|SaveFactoryDraft|ConfirmFactoryDraft|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
@@ -86,7 +86,15 @@ try {
         headers: { ...req.headers(), authorization: 'Bearer ' + native.token },
       });
       if (!response.ok()) console.error(req.url().split('/').at(-1), response.status(), await response.text());
-      if (req.url().endsWith('/ConfirmFactoryDraft')) preparing = true;
+      if (req.url().endsWith('/ConfirmFactoryDraft') && response.ok()) {
+        if (!lostRevision) {
+          lostRevision = body.revision;
+          await route.fulfill({ status: 503, contentType: 'application/json', json: { code: 'unavailable', message: 'fixture: lost confirmation' } });
+          return;
+        }
+        assert.equal(body.revision, lostRevision);
+        preparing = true;
+      }
       if (preparing && req.url().endsWith('/ListPlannedMissions')) {
         // A poll may first see the project while the coordinator is provisioning.
         preparing = false;
@@ -167,6 +175,8 @@ try {
   await page.getByLabel('Project policy').selectOption({ label: 'Fixture council · v2 · fixture.json' });
   await expect(page.getByText('Consultants: design, security')).toBeVisible();
   await click('Start planning');
+  await expect(page.getByRole('alert')).toContainText('fixture: lost confirmation');
+  await click('Start planning');
   await expect(page.getByRole('button', { name: 'Coordinator', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.missions-body .embedded-chat .composer')).toBeVisible();
   await click('Plan');
@@ -197,6 +207,7 @@ try {
   await click('Start task');
   await fixture(endpoint + '.worker');
   await click('Capture clean output');
+  await expect(page.getByRole('button', { name: 'Accept task output' })).toBeDisabled();
   await page.getByLabel('Decision note').fill('Inspected the committed result');
   await click('Accept task output');
   await expect(page.getByText('Delivery pending', { exact: true })).toBeVisible();
@@ -205,6 +216,9 @@ try {
   await expect(page.getByRole('button', { name: 'Accept delivery' })).toBeDisabled();
   await click('Check delivered');
   await expect(page.getByText('passed', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Decision note')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Accept delivery' })).toBeDisabled();
+  await page.getByLabel('Decision note').fill('Reviewed the passing check on the delivery candidate');
   await click('Accept delivery');
   await expect(page.getByText('Delivery accepted', { exact: true })).toBeVisible();
   await click('Back to Factory');

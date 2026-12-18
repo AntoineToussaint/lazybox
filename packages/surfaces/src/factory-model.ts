@@ -18,7 +18,7 @@ export function factoryProgress(m: PlannedMission) {
   const tasks = approved ? [
     ...approved.tasks,
     ...m.repairs.map(r => ({
-      id: r.id, brief: r.brief, title: 'Repair ' + r.criterion, members: [r.member],
+      id: r.id, milestone: 'Repairs', brief: r.brief, title: 'Repair ' + r.criterion, members: m.deliverable === 'report' ? [] : [r.member],
       dependsOn: r.dependsOn, doneWhen: [{ id: r.id, text: 'Accept corrected output', signoff: 'coordinator' }],
     })),
   ] : [];
@@ -99,7 +99,7 @@ export function planChanges(before: MissionPlanDocument, after: MissionPlanDocum
     prior.delete(task.id);
     if (!old) changes.push('Added · ' + task.title);
     else {
-      const fields = (['title', 'brief', 'members', 'kind', 'dependsOn', 'doneWhen'] as const)
+      const fields = (['milestone', 'title', 'brief', 'members', 'kind', 'dependsOn', 'doneWhen'] as const)
         .filter(field => JSON.stringify(old[field]) !== JSON.stringify(task[field]));
       if (fields.length) changes.push(task.title + ' · changed ' + fields.join(', '));
     }
@@ -107,5 +107,14 @@ export function planChanges(before: MissionPlanDocument, after: MissionPlanDocum
   for (const old of prior.values()) changes.push('Removed · ' + old.title);
   if (JSON.stringify(before.doneWhen) !== JSON.stringify(after.doneWhen)) changes.push('Delivery criteria or checks changed');
   if (JSON.stringify(before.requireMerged) !== JSON.stringify(after.requireMerged)) changes.push('GitHub delivery requirements changed');
+  if (before.summary !== after.summary) changes.push('Summary changed');
+  if (JSON.stringify(before['x-default']) !== JSON.stringify(after['x-default'])) changes.push('Policy metadata changed');
   return changes;
+}
+
+// Identical issue retries after a reload must address the same Runner operation.
+// Include the complete launch spec, including quoted context and approval mode.
+export async function issueLaunchKey(spec: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(spec));
+  return 'factory-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }

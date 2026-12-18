@@ -13,6 +13,7 @@ import { composeInConversation } from './compose';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
 import { Icon } from './Icons';
 import { agentTitle } from './providers';
+import { issueLaunchKey } from './factory-model';
 import { useRepositoryCatalog } from './repository-catalog';
 import { repositoryLabel } from './repository-model';
 import { useRunner } from './RunnerContext';
@@ -46,7 +47,7 @@ type Draft = {planned?: boolean; cap?: string; prompt: string; identities: strin
 type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
-type Attempt = { spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
+type Attempt = { workspaceKey?: string; spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
   /** The repository the Runner refused because its history changed on GitHub (the error card's way forward). */
   replaced?: RepositoryReplacement };
 
@@ -60,7 +61,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
     progress(plan.identities.length ? 'Preparing the workspace…' : 'Creating the workspace…');
     let collection: { id: string } | undefined;
     attempt.replaced = undefined;
-    for await (const update of api.prepareWorkspace({ requestKey: attempt.requestKey, collectionId: '', name: plan.name, repositoryIdentities: [...plan.identities].sort(), branch: plan.empty ? '' : plan.branch, startFrom: plan.starts, item: plan.item }, { timeoutMs: 600_000 })) {
+    for await (const update of api.prepareWorkspace({ requestKey: attempt.workspaceKey || attempt.requestKey, collectionId: '', name: plan.name, repositoryIdentities: [...plan.identities].sort(), branch: plan.empty ? '' : plan.branch, startFrom: plan.starts, item: plan.item }, { timeoutMs: 600_000 })) {
       if (update.message) progress(update.message);
       if (update.collection) collection = update.collection;
       if (update.replaced) attempt.replaced = update.replaced;
@@ -318,7 +319,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     if (busy) { if (inBackground) moveToBackground(); return; }
     const value = plan();
     if (!value) return;
-    const spec = JSON.stringify({ ...value, prompt: '', message: '' });
+    const spec = JSON.stringify(value.planned ? { ...value, identities: [...value.identities].sort(), starts: Object.entries(value.starts).sort() } : { ...value, prompt: '', message: '' });
     if (spec !== attempt.current.spec) attempt.current = { spec, requestKey: crypto.randomUUID(), operationId: crypto.randomUUID() };
     else if (value.message !== attempt.current.message) attempt.current.operationId = crypto.randomUUID();
     try { if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile); } catch { /* the task can still start */ }
@@ -329,6 +330,11 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     if (inBackground) { announceBackground(value); onClose(); }
     const run = attempt.current;
     try {
+      if (value.planned && !another) {
+        const key = await issueLaunchKey(spec);
+        run.operationId = key;
+        run.workspaceKey = key;
+      }
       const target = await startTask(api, value, run, message => { if (!background.current) setProgress(message); });
       try {
         writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));

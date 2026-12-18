@@ -77,6 +77,8 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 				if attempt != nil && attempt.Status == "reported" {
 					if err := criteriaPassed(st, attempt.ID, attempt.OutputDigest(), task.DoneWhen, true, "sign-off"); err != nil {
 						out.BlockedActions["finish/"+task.ID] = err.Error()
+					} else if err := criteriaPassed(st, attempt.ID, attempt.OutputDigest(), task.DoneWhen, true, ""); err != nil {
+						out.BlockedActions["note/"+task.ID] = err.Error()
 					}
 				}
 			}
@@ -85,6 +87,8 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 					out.BlockedActions["delivery"] = err.Error()
 				} else if st.DeliveryReview && st.CouncilOpen() {
 					out.BlockedActions["delivery"] = "Wait for delivery review"
+				} else if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, ""); err != nil {
+					out.BlockedActions["delivery-note"] = err.Error()
 				}
 			}
 		}

@@ -328,6 +328,10 @@ func (b *Bench) finishPlannedCheck(id string, r missionv2.CheckRun, status, deta
 			if err != nil {
 				return e, err
 			}
+			if slices.ContainsFunc(st.Repairs, func(prev missionv2.Repair) bool { return prev.Criterion == r.Criterion }) {
+				e.Held = true
+				e.Note = fmt.Sprintf("Check %s failed again (run %s). Inspect the output and the last repair before resuming or revising the plan.", r.Criterion, r.ID)
+			}
 			deps := make([]string, 0, len(c.Attempts))
 			for task := range c.Attempts {
 				deps = append(deps, task)

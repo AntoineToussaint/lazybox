@@ -41,10 +41,19 @@ execution plan before tasks start.
 1. Choose **Factory** in the main navigation, then **New project**.
    **Back to Factory** goes back to the list.
 2. Describe what you want to achieve. The first line names the project.
-3. Choose one or more repositories. For research without a repository,
-   choose **Advanced settings → Delivery → Attested report**.
+3. Choose **Continue** to save the goal on this Runner. Factory suggests
+   catalog names that appear in your goal. Select the repositories you want
+   or choose **Research without repositories**. If you already know the scope,
+   **Choose repositories** skips the suggestions. You can change each starting
+   branch in the picker.
 4. Choose **Start planning**. The **Coordinator** chat opens so you can
    clarify the scope and review the proposed work. Open **Plan** to approve it.
+
+Continue saves a draft without starting a paid turn. Return to **New project**
+on this Runner to reopen it. Start planning saves the selected settings and
+confirms that revision. Retry a failed confirmation without changing the
+settings to reuse the same project. The roadmap launcher keeps a separate
+draft for each pinned brief. Changes since the last save can be lost on close.
 
 Factory uses your conversation profile when available, local delivery,
 approval before changes, supervision and a $5 spend cap by default.
@@ -62,9 +71,41 @@ Open **Advanced settings** to change these or start from a workspace.
 | **Project policy** | The prompts, timings and consultant roster the project pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
 
 Use **From an issue…** to link a project to an issue. From the issue sheet in
-New task, **Run as a Factory project** fills the same form.
+New task, **Run as a Factory project** uses the issue context, selected
+repositories, agent and cap to start a pull request project. An identical
+issue launch reuses the project. Starting another workspace explicitly
+creates a separate request.
+
+## Audit repositories
+
+Select repositories and enable **Read-only audit** to receive a report.
+The Runner pins the chosen commits and gives agents an empty workspace.
+They can list and read files with `lazybox mission tree MEMBER [DIRECTORY]`
+and `lazybox mission file MEMBER PATH`. A report without repositories
+does not get this source access.
+
+> **Warning** Source content can reach your selected provider. Read-only
+> limits workspace writes. It does not provide network isolation or redact
+> secrets from tracked files. Only select repositories appropriate for that
+> provider.
+
+The final report must reference at least one file per selected repository
+with `[source:MEMBER@FULL_COMMIT:path]` (64 references maximum). The Runner
+checks the commit and file. Review each conclusion against its evidence
+before accepting it.
 
 ## Approve the plan
+
+Check the scope, dependencies, commands, timeouts, inputs and required
+signatures in **Plan**. On revisions, review changes since approval.
+Filter by milestone, or search by task or repository on plans over ten tasks.
+A milestone groups work. Dependencies enforce order and a person sign-off
+can gate a checkpoint.
+
+If planning stalls, open **Coordinator** to answer pending questions or
+resolve account access. A repeated delivery failure on the same criterion
+puts the project on hold. Inspect the check output, then resume or revise
+the plan. Work already in progress may continue during a hold.
 
 The coordinator publishes a structured plan (`mission-plan.v1`, starter:
 `lazybox artifact template mission-plan`) with `lazybox mission plan put`:

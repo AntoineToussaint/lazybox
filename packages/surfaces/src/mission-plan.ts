@@ -7,6 +7,7 @@ interface Criterion {
 }
 
 interface Task {
+  milestone?: string;
   id: string;
   title: string;
   brief: string;
@@ -60,6 +61,7 @@ export function missionPlanMarkdown(plan: MissionPlanDocument) {
   ];
   for (const task of plan.tasks) {
     parts.push('### ' + task.title, task.id + ' · ' + task.kind, task.brief);
+    if (task.milestone) parts.push('Milestone · ' + task.milestone);
     if (task.members.length) parts.push('Members · ' + task.members.join(', '));
     if (task.dependsOn.length) parts.push('Depends on · ' + task.dependsOn.join(', '));
     parts.push(criteriaText(task.doneWhen));

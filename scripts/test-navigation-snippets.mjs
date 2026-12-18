@@ -10,6 +10,10 @@ import { logFocus } from "./fixtures/focus-log.mjs";
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.openEvents(f.sessions[0].id);
+f.tracked.links.push({
+  collectionId: "alpha", role: "delivers", sessionId: f.sessions[0].id,
+  item: { kind: "pull_request", ref: { provider: "github", key: "acme/api#397" }, title: "Repository additions", pullRequest: { checks: "pending" } },
+});
 Object.assign(f.library[0], {
   name: "handbook",
   gitIdentity: "github:acme/handbook",
@@ -201,6 +205,10 @@ try {
   await expect(alphaGroup.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
   // The review sits in the Reviews folder right under the conversation it reviews, before any later conversation.
   await expect(alphaGroup.locator(".conversation-row").filter({hasText: "what is this repo?"}).locator("+ .conversation-reviews")).toContainText(reviewerTitle);
+  const prTitle = "Review #397 · Repository additions";
+  f.sessions.push({ ...structuredClone(f.sessions[0]), id: "pr-review", conversationId: "pr-review", title: prTitle, status: "running", busy: true });
+  await expect(alphaGroup.locator(".conversation-link").filter({hasText: prTitle})).toHaveCount(1);
+  await expect(alphaGroup.locator(".conversation-reviews")).toContainText(prTitle);
   await message.focus();
   await message.press("Control+b");
   await expect(alpha.locator(".workspace-link")).toBeFocused();
@@ -241,12 +249,11 @@ try {
   await page.getByRole("button", { name: "Refresh workspaces" }).click();
   // Several conversations are listed under the card, one line each; folded,
   // the row names the one it shows and counts the rest ("+2"), the full count its tooltip.
-  // The three conversations, not every row: the review is a row too, in its Reviews folder. Counting
-  // it once passed only while the refreshed list had not yet brought "Second conversation".
+  // The three conversations, not every row: both the native review and the PR chat belong in Reviews.
   await expect(
     page.locator(".workspace-conversations .conversation-row:not([data-review-child])"),
   ).toHaveCount(3);
-  await expect(page.locator(".workspace-conversations .conversation-row[data-review-child]")).toHaveCount(1);
+  await expect(page.locator(".workspace-conversations .conversation-row[data-review-child]")).toHaveCount(2);
   await expect(alpha.locator(".workspace-agent")).toHaveCount(0);
   await alpha.getByRole("button", { name: /^Fold the 3 conversations/ }).click();
   await expect(alpha.locator(".workspace-agent-more")).toHaveText("+2");

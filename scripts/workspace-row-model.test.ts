@@ -1,11 +1,30 @@
 import { create } from '@bufbuild/protobuf';
-import { RepositoryGitSummarySchema, SessionSchema, WorkspaceGitSummarySchema, type RepositoryGitSummary } from '@lazybox/protocol';
+import { ItemLinkSchema, RepositoryGitSummarySchema, SessionSchema, WorkspaceGitSummarySchema, type RepositoryGitSummary } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentLine, featuredConversation, pullTone, repositoryLine, rowGit } from '../packages/surfaces/src/workspace-row-model.ts';
+import { workspaceConversations, agentLine, featuredConversation, pullTone, repositoryLine, rowGit } from '../packages/surfaces/src/workspace-row-model.ts';
 
 const repo = (value: Partial<RepositoryGitSummary>) => create(RepositoryGitSummarySchema, { member: 'api', branch: 'feature/x', head: 'a'.repeat(40), defaultBranch: 'origin/main', ...value } as never);
 const summary = (...repositories: RepositoryGitSummary[]) => create(WorkspaceGitSummarySchema, { collectionId: 'w', repositories });
+
+test('PR review chats need one tracked author and keep their own session identity', () => {
+  const author = create(SessionSchema, { id: 'latest', conversationId: 'author', collectionId: 'w', title: 'Fix queue' });
+  const chat = create(SessionSchema, { id: 'chat', collectionId: 'w', title: 'Review #397 · Repository additions' });
+  const link = create(ItemLinkSchema, { collectionId: 'w', role: 'delivers', sessionId: 'old', conversationId: 'author',
+    item: { kind: 'pull_request', ref: { key: 'org/repo#397' } } });
+  const group = workspaceConversations('w', [chat, author], [link]);
+  assert.deepEqual(group.rows, [author]);
+  assert.equal(group.reviewsOf(author)[0], chat);
+  assert.equal(chat.lineage, undefined);
+  const other = create(ItemLinkSchema, { ...link, item: { kind: 'pull_request', ref: { key: 'org/other#397' } } });
+  for (const links of [[], [link, other], [{ ...link, role: 'mentions' }], [{ ...link, collectionId: 'elsewhere' }]]) {
+    assert.deepEqual(workspaceConversations('w', [chat, author], links).rows, [chat, author]);
+  }
+  assert.deepEqual(workspaceConversations('w', [chat], [link]).rows, [chat]);
+  for (const row of [{ ...chat, pinnedAtUnixMillis: 1n }, { ...chat, title: 'Review #397 later' }]) {
+    assert.deepEqual(workspaceConversations('w', [row, author], [link]).rows, [row, author]);
+  }
+});
 
 test('before the Runner answers there is no git line', () => {
   assert.equal(rowGit(undefined), undefined);

@@ -28,12 +28,19 @@ prerequisite. The count excludes accepted work and counts each waiting task once
 Choose **New project**, describe the outcome and select **Continue**. Factory
 saves the draft and suggests repositories locally using names, available
 GitHub descriptions and topics, and matching names of recent workspaces.
-Suggestions never select a repository for you. Choose **None of these** to
-search the full catalog, or choose **Research without repositories** for a report.
+This step uses keyword matching and never selects a repository for you.
+Choose **None of these** to focus the full catalog search. If nothing matches,
+search directly or choose **Research without repositories** for a report.
 
 Coordinator chat starts only after you confirm the scope with **Start planning**.
 If another window already started that project, open it in Factory. Reopen
-**New project** only if you want a separate project.
+**New project** only if you want a separate project. If a save reply is lost,
+you can edit the goal and retry in the same window. Factory verifies the
+previous save before applying your edits.
+
+A reopened repository audit stays read-only. Switching it to local changes
+or pull requests defaults to **Ask before changes**. You can change that
+ceiling in **Advanced settings**.
 
 ## Launch from a roadmap
 

@@ -33,6 +33,10 @@ Reviewers inspect workspace files and file findings without approval cards. Oper
 - **Listed**: a conversation of its own in the sidebar, tabs and workspace
   lists. A companion is reached from its artifact, and a reviewer from its
   review card, the review tray, and a sidebar row in the collapsible Reviews folder beneath the conversation that requested it.
+  The sidebar also groups a separate chat named `Review #397 · …` there
+  when a single tracked pull request in that workspace identifies its author.
+  This only changes placement. The chat keeps its own permissions. Pinned
+  chats and ambiguous matches stay at the top level.
 - **Reaches the inbox**: its questions, approvals, interactive commands and
   failures reach the inbox and notifications. An agent that can act always
   does, listed or not. Hiding a companion from the sidebar must never hide

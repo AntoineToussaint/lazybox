@@ -4,7 +4,7 @@ import { showConversation } from './review-client';
 import { decisionSubject, deliveryBlocker, factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ConnectError } from '@lazybox/client-core';
+import { Code, ConnectError } from '@lazybox/client-core';
 import type { Collection, MissionBoardEntry, PlannedMission, PlannedActionRequest } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { ChatPanel } from './AgentWindow';
@@ -140,7 +140,11 @@ export function PlannedMissions({
   const picker = useRef<HTMLFieldSetElement>(null);
   const [choosing, setChoosing] = useState(false);
   const [guided, setGuided] = useState(false);
-  const saveKey = useRef('');
+  const uncertainSave = useRef<{
+    input: Parameters<typeof api.saveFactoryDraft>[0];
+    draft: Draft;
+    profileId: string;
+  } | undefined>(undefined);
   const [pending, setPending] = useState('');
   useEffect(() => {
     if (!runner || initialMission) return;
@@ -150,10 +154,14 @@ export function PlannedMissions({
         new TextEncoder().encode(launch.brief)))).join('-') : 'direct';
       const { revision, request, confirmed } = await api.getFactoryDraft({ slot }, { signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
+      uncertainSave.current = undefined;
       setSaved({ slot, revision, newProject: confirmed });
       if (!request || confirmed) return;
       const { members, spendCapMicrousd, supervised, goal, requestKey, title, $typeName, $unknown, ...rest } = request;
-      setDraft({ ...emptyDraft, ...rest, goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
+      // A stored audit ceiling describes the report, not the user's choice for edits.
+      const restoredAudit = request.deliverable === 'report' && (members.length > 0 || !!request.sourceCollectionId);
+      setDraft({ ...emptyDraft, ...rest, permission: restoredAudit ? emptyDraft.permission : request.permission,
+        goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
         supervised: supervised ?? true, cap: String(Number(spendCapMicrousd) / 1e6),
         repositories: members.map(m => m.identity), starts: Object.fromEntries(members.map(m => [m.identity, m.branch])) });
       setChoosing(true);
@@ -211,14 +219,35 @@ export function PlannedMissions({
       const { slot } = saved;
       let revision = pending;
       if (!revision) {
-        saveKey.current ||= crypto.randomUUID();
-        const result = await api.saveFactoryDraft({
-          slot, expectedRevision: saved.revision, newProject: saved.newProject,
-          request: { ...fields, requestKey: saveKey.current, title, goal, profileId: coordinator?.id || draft.profileId,
+        const profileId = coordinator?.id || draft.profileId;
+        const prior = uncertainSave.current;
+        const unchanged = prior && prior.draft === draft && prior.profileId === profileId;
+        let base = saved;
+        if (prior && !unchanged) {
+          // Don't resurrect an unsaved draft. If the slot advanced, only an
+          // exact replay can prove it was our write, not another window's.
+          const current = await api.getFactoryDraft({ slot });
+          if (current.revision !== saved.revision) {
+            const recovered = await api.saveFactoryDraft(prior.input);
+            base = { slot, revision: recovered.revision, newProject: false };
+            setSaved(base);
+          }
+        }
+        const input = unchanged ? prior.input : {
+          slot, expectedRevision: base.revision, newProject: base.newProject,
+          request: { ...fields, requestKey: crypto.randomUUID(), title, goal, profileId,
             permission: audit ? 'read-only' : draft.permission, members: starts,
             spendCapMicrousd: BigInt(Math.round(Number(cap) * 1000000)) },
+        };
+        uncertainSave.current = { input, draft, profileId };
+        const result = await api.saveFactoryDraft(input).catch(error => {
+          const code = ConnectError.from(error).code;
+          if ([Code.InvalidArgument, Code.FailedPrecondition, Code.Aborted, Code.PermissionDenied].includes(code)) {
+            uncertainSave.current = undefined;
+          }
+          throw error;
         });
-        saveKey.current = '';
+        uncertainSave.current = undefined;
         revision = result.revision;
         setSaved({ slot, revision, newProject: false });
       }
@@ -235,7 +264,6 @@ export function PlannedMissions({
     });
   };
   const update = (fields: Partial<Draft>) => {
-    saveKey.current = '';
     setPending('');
     setDraft(d => ({ ...d, ...fields }));
   };
@@ -271,7 +299,9 @@ export function PlannedMissions({
               </p>}
               {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
                 <strong>Which repositories should I use?</strong>
-                <p>Your goal is saved. Choose the sources below or start a report without repositories. No agent has started.</p>
+                <p>Suggestions come from your local catalog and recent workspaces. Coordinator chat starts after you confirm with Start planning.</p>
+                {repositoryCatalog && needsRepository && !suggestions.length && dismissedGoal !== draft.goal &&
+                  <p>No matching repositories. Search below or choose Research without repositories for a report.</p>}
                 {suggestions.map(r =>
                   <button type="button" key={r.identity} onClick={() => update({ repositories: [...draft.repositories, r.identity] })}>
                     Add {r.name} · {r.identity}

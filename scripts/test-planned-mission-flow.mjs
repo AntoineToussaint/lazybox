@@ -69,7 +69,7 @@ try {
   );
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
-  let preparing = false, lostRevision, lostSave, recovered = false;
+  let preparing = false, lostRevision, lostSave, savedRevision, replayed = false, recovered = false;
   await page.route(
     /RunnerService\/(GetSession|GetFactoryDraft|SaveFactoryDraft|ConfirmFactoryDraft|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
@@ -87,17 +87,37 @@ try {
       });
       if (!response.ok()) console.error(req.url().split('/').at(-1), response.status(), await response.text());
       if (req.url().endsWith('/SaveFactoryDraft') && !body.request.sourceCollectionId && response.ok()) {
+        if (body.request.goal === 'Competing save') {
+          const { revision } = await response.json();
+          const competing = await route.fetch({
+            url: native.url + new URL(req.url()).pathname,
+            headers: { ...req.headers(), authorization: 'Bearer ' + native.token },
+            postData: JSON.stringify({ slot: body.slot, expectedRevision: revision,
+              request: { ...body.request, requestKey: 'other-window', goal: 'Other window' } }),
+          });
+          assert.ok(competing.ok());
+          return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'fixture: lost competing save' } });
+        }
         if (body.newProject) {
           assert.equal(body.expectedRevision, lostRevision);
           return route.fulfill({ response });
         }
         if (!lostSave) {
+          savedRevision = (await response.json()).revision;
           lostSave = body.request.requestKey;
           assert.ok(lostSave);
           await route.fulfill({ status: 503, json: { code: 'unavailable', message: 'fixture: lost save' } });
           return;
         }
-        assert.equal(body.request.requestKey, lostSave);
+        if (body.request.requestKey === lostSave) {
+          assert.equal((await response.json()).revision, savedRevision);
+          if (!replayed) {
+            replayed = true;
+            return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'fixture: lost retry' } });
+          }
+        } else {
+          assert.equal(body.expectedRevision, savedRevision);
+        }
       }
       if (req.url().endsWith('/ConfirmFactoryDraft') && response.ok()) {
         if (!lostRevision) {
@@ -138,14 +158,38 @@ try {
   await expect(page.getByRole('button', { name: 'Start planning' })).toBeEnabled();
   await click('Back to Factory');
   await page.unroute('**/GetFactoryDraft', missingAccount);
+  const auditDraft = async route => route.fulfill({ json: { revision: 'audit', request: {
+    title: 'Audit', goal: 'Inspect backend', deliverable: 'report', permission: 'read-only',
+    profileId: 'claude-default', members: [{ key: 'backend', identity: 'local:backend' }], spendCapMicrousd: '5000000',
+  } } });
+  await page.route('**/GetFactoryDraft', auditDraft);
+  await click('New project');
+  const audit = page.getByLabel(/Read-only audit/);
+  await expect(audit).toBeChecked();
+  await page.getByText('Advanced settings', { exact: true }).click();
+  const permission = page.getByLabel('Permission ceiling');
+  await expect(permission).toBeDisabled();
+  await expect(permission).toHaveValue('read-only');
+  await audit.uncheck();
+  await expect(permission).toBeEnabled();
+  await expect(permission).toHaveValue('ask');
+  await audit.check();
+  await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('pull-requests');
+  await expect(permission).toHaveValue('ask');
+  await click('Back to Factory');
+  await page.unroute('**/GetFactoryDraft', auditDraft);
   await click('New project');
   const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt in backend';
   await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();
-  await page.getByLabel('What do you want to achieve?').fill(goal);
+  await page.getByLabel('What do you want to achieve?').fill('First goal');
   await click('Continue');
   await expect(page.getByRole('alert')).toContainText('fixture: lost save');
   await click('Continue');
+  await expect(page.getByRole('alert')).toContainText('fixture: lost retry');
+  await page.getByLabel('What do you want to achieve?').fill(goal);
+  await click('Continue');
   await expect(page.getByText('Which repositories should I use?')).toBeVisible();
+  assert.ok(replayed, 'the exact lost save was recovered before applying edits');
   const suggestion = page.getByRole('button', { name: /^Add backend ·/ });
   await expect(suggestion).toBeVisible();
   await click('None of these');
@@ -267,6 +311,25 @@ try {
   await page.getByLabel('What do you want to achieve?').fill('Another project');
   await click('Continue');
   await expect(page.getByText('Which repositories should I use?')).toBeVisible();
+  await expect(page.getByText(/No matching repositories/)).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Find repositories' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Research without repositories' })).toBeVisible();
+  await expect(page.getByText(/Coordinator chat starts after/)).toBeVisible();
+  await click('Back to Factory');
+  await click('New project');
+  const goalBox = page.getByLabel('What do you want to achieve?');
+  await expect(goalBox).toHaveValue('Another project');
+  await goalBox.fill('Competing save');
+  await chooser.getByRole('checkbox', { name: 'backend', exact: true }).check();
+  await click('Start planning');
+  await expect(page.getByRole('alert')).toContainText('fixture: lost competing save');
+  await goalBox.fill('My unsaved edit');
+  await click('Start planning');
+  await expect(page.getByRole('alert')).toContainText('changed in another window');
+  await expect(goalBox).toHaveValue('My unsaved edit');
+  await click('Back to Factory');
+  await click('New project');
+  await expect(goalBox).toHaveValue('Other window');
   await page.unrouteAll({ behavior: 'wait' });
   await drainPageErrors(errors);
   assert.deepEqual(errors, []);

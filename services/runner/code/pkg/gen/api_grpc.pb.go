@@ -292,6 +292,7 @@ const (
 	RunnerService_SaveSnippet_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SaveSnippet"
 	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 	RunnerService_ListSubagentActivity_FullMethodName         = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
+	RunnerService_SecondOpinion_FullMethodName                = "/lazybox.bench.v1.RunnerService/SecondOpinion"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -960,6 +961,8 @@ type RunnerServiceClient interface {
 	GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*ListSubagentActivityResponse, error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error)
 }
 
 type runnerServiceClient struct {
@@ -3744,6 +3747,25 @@ func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, in *Sess
 	return out, nil
 }
 
+func (c *runnerServiceClient) SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[6], RunnerService_SecondOpinion_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SecondOpinionRequest, SecondOpinionResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_SecondOpinionClient = grpc.ServerStreamingClient[SecondOpinionResponse]
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -4410,6 +4432,8 @@ type RunnerServiceServer interface {
 	GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -5235,6 +5259,9 @@ func (UnimplementedRunnerServiceServer) GetPullRequestEvidence(context.Context, 
 }
 func (UnimplementedRunnerServiceServer) ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListSubagentActivity not implemented")
+}
+func (UnimplementedRunnerServiceServer) SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error {
+	return status.Error(codes.Unimplemented, "method SecondOpinion not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -10111,6 +10138,17 @@ func _RunnerService_ListSubagentActivity_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_SecondOpinion_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(SecondOpinionRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RunnerServiceServer).SecondOpinion(m, &grpc.GenericServerStream[SecondOpinionRequest, SecondOpinionResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_SecondOpinionServer = grpc.ServerStreamingServer[SecondOpinionResponse]
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -11212,6 +11250,11 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchBrowser",
 			Handler:       _RunnerService_WatchBrowser_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "SecondOpinion",
+			Handler:       _RunnerService_SecondOpinion_Handler,
 			ServerStreams: true,
 		},
 	},

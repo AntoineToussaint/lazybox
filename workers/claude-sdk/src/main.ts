@@ -6,6 +6,7 @@ import { readOnlyReviewer, nativeOptions } from './options.js';
 import { TurnInterrupts, interruptTurn } from './interrupt.js';
 import { exitAfter, readStream } from './stream.js';
 import { readQuota } from './usage.js';
+import { secondOpinion } from './opinion.js';
 import { listConnectors, listModels } from './connectors.js';
 import { NativeStatus } from './status.js';
 import { CommandCatalog } from './catalog.js';
@@ -221,6 +222,11 @@ async function handle(request: Request) {
   }
   try {
     const p = request.params;
+    if (request.method === 'second_opinion') {
+      if (session) throw new Error('An opinion requires a dedicated worker');
+      await secondOpinion(p, text => send({ method: 'opinion_delta', params: text }), usage => send({method:'opinion_usage', params:usage}));
+      reply(request.id, {}); return;
+    }
     if (request.method === 'account_usage') { if (session) throw new Error('account query requires a dedicated worker'); reply(request.id, await readQuota(p)); return; }
     if (request.method === 'account_models') { if (session) throw new Error('account query requires a dedicated worker'); reply(request.id, await listModels(p)); return; }
     if (request.method === 'account_connectors') { if (session) throw new Error('account query requires a dedicated worker'); reply(request.id, await listConnectors(p)); return; }

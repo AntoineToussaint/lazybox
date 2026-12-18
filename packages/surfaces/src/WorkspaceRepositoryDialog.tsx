@@ -60,7 +60,8 @@ export function WorkspaceRepositoryDialog({
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(""),
     [error, setError] = useState(""),
-    [branchConflict, setBranchConflict] = useState("");
+    [branchConflict, setBranchConflict] = useState(""),
+    [conflictRepo, setConflictRepo] = useState("");
   useEffect(() => {
     dialog.current?.showModal();
     // Creating starts on the name, its suggestion selected: typing replaces it.
@@ -83,6 +84,7 @@ export function WorkspaceRepositoryDialog({
     [editingBranch, setEditingBranch] = useState(false);
   const branch = workspace ? "" : (customBranch ?? branchForName(name)).trim();
   const conflict = !empty && !!branchConflict && branch === branchConflict;
+  const alternative = branch.replace(/(?:-(\d{1,6}))?$/, (_, suffix) => "-" + (Number(suffix || 1) + 1));
   const branchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (conflict && editingBranch && !busy) {
@@ -140,7 +142,7 @@ export function WorkspaceRepositoryDialog({
   }, [copy, catalog, copyLoaded]);
   const repositoryName = (identity: string) =>
     catalog?.entries.find((r) => r.identity === identity)?.name || identity.replace(/^github:/, "");
-  const canSave = !conflict && copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
+  const canSave = copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
   // A double-clicked repository is added, then the dialog finishes on the next
   // render, once the name suggestion reflects the new selection.
   const [finishSoon, setFinishSoon] = useState(false);
@@ -149,8 +151,9 @@ export function WorkspaceRepositoryDialog({
     setFinishSoon(false);
     void save();
   }, [finishSoon, selected]);
-  const save = async () => {
+  const save = async (targetBranch = branch) => {
     if (pending.current || !canSave) return;
+    if (targetBranch !== branch) setCustomBranch(targetBranch);
     pending.current = true;
     setBusy(true);
     setError("");
@@ -160,10 +163,11 @@ export function WorkspaceRepositoryDialog({
       collectionId: workspace?.id || "",
       name: name.trim(),
       repositoryIdentities: [...chosen].sort(),
-      branch: empty ? "" : branch,
+      branch: empty ? "" : targetBranch,
       startFrom: empty ? {} : startsFor(chosen, starts),
       ...(repositoryRequestId ? { repositoryRequestId } : {}),
     };
+    let conflictingRepository = "";
     const spec = JSON.stringify(request);
     if (spec !== attempt.current.spec)
       attempt.current = { spec, key: crypto.randomUUID() };
@@ -173,6 +177,7 @@ export function WorkspaceRepositoryDialog({
         { ...request, requestKey: attempt.current.key },
         { timeoutMs: 600000 },
       )) {
+        if (update.conflictingRepositoryName) conflictingRepository = update.conflictingRepositoryName;
         setProgress(update.message);
         if (update.collection) result = update.collection;
       }
@@ -194,7 +199,8 @@ export function WorkspaceRepositoryDialog({
       if (!workspace && !empty && (failure.code === Code.AlreadyExists ||
           (failure.code === Code.FailedPrecondition &&
             failure.rawMessage === "branch already exists; choose a new collection branch"))) {
-        setBranchConflict(branch);
+        setConflictRepo(conflictingRepository);
+        setBranchConflict(targetBranch);
         setEditingBranch(true);
       } else {
         setError(failure.rawMessage);
@@ -297,11 +303,18 @@ export function WorkspaceRepositoryDialog({
                     setCustomBranch(undefined);
                     setEditingBranch(branchForName(name).trim() === branchConflict);
                   }
-                  if (e.key === "Enter") { e.preventDefault(); if (!conflict) setEditingBranch(false); }
+                  if (e.key === "Enter") { e.preventDefault(); if (conflict) void save(); else setEditingBranch(false); }
                 }}
               />
             </label>
-            {conflict && <p className="workspace-branch-error" id="workspace-branch-conflict" role="alert">This branch name is unavailable. Enter a different branch name.</p>}
+            {conflict && <>
+              <p className="workspace-branch-error" id="workspace-branch-conflict" role="alert">
+                This branch is unavailable{conflictRepo && <> in <strong>{conflictRepo}</strong></>}. If you just deleted a workspace, retry after cleanup. You can also keep the workspace name and change the branch.
+              </p>
+              {alternative.length <= 200 && <button type="button" className="workspace-branch-alternative" disabled={busy} onClick={() => void save(alternative)}>
+                Create on <code>{alternative}</code>
+              </button>}
+            </>}
             </div>
           ) : (
             <p className="workspace-branch-preview" aria-live="polite">
@@ -317,6 +330,7 @@ export function WorkspaceRepositoryDialog({
           splitSelection={!workspace}
           starts={starts}
           onStart={(identity, picked) => {
+            setBranchConflict("");
             setStarts((current) => ({ ...current, [identity]: picked }));
             setGoneStarts(({ [identity]: _, ...rest }) => rest);
           }}
@@ -378,6 +392,7 @@ export function WorkspaceRepositoryDialog({
         >
           {busy
             ? "Preparing…"
+            : conflict ? "Retry branch"
             : workspace
               ? "Add to workspace"
               : "Create workspace"}

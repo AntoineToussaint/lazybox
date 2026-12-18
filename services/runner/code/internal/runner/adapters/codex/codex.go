@@ -139,35 +139,9 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	}
 	params := threadParams(o)
 	if agent.IsAssistant(o.Purpose) || o.Purpose == agent.Consultant {
-		result, err := p.Call(setup, "config/read", map[string]any{"cwd": o.Cwd, "includeLayers": false})
+		config, err := restrictedConfig(setup, p, o.Cwd, o.Effort)
 		if err != nil {
 			return fail(err)
-		}
-		var resolved struct {
-			Config struct {
-				MCP     map[string]json.RawMessage `json:"mcp_servers"`
-				Plugins map[string]json.RawMessage `json:"plugins"`
-			}
-		}
-		if err = json.Unmarshal(result, &resolved); err != nil {
-			return fail(err)
-		}
-		config := map[string]any{"features.shell_tool": false, "features.goals": false, "features.view_image": false, "tools.experimental_request_user_input.enabled": false, "features.multi_agent": false, "features.multi_agent_v2": false, "features.apps": false, "web_search": "disabled"}
-		if o.Effort != "" {
-			config["model_reasoning_effort"] = o.Effort
-		}
-		for name := range resolved.Config.MCP {
-			// Bare, as mcpConfig writes a name: app-server reads no quoting in
-			// an override's key, so a quoted name turns off a server that
-			// does not exist. A name with a dot cannot be written either way.
-			if strings.Contains(name, ".") {
-				config["mcp_servers."+strconv.Quote(name)+".enabled"] = false
-				continue
-			}
-			config["mcp_servers."+name+".enabled"] = false
-		}
-		for name := range resolved.Config.Plugins {
-			config["plugins."+strconv.Quote(name)+".enabled"] = false
 		}
 		params["config"] = config
 	}
@@ -1299,4 +1273,38 @@ func startError(err error) error {
 		return fmt.Errorf("Codex did not start (%s): %w", call.Method, err)
 	}
 	return err
+}
+
+func restrictedConfig(setup context.Context, p *jsonl.Process, cwd, effort string) (map[string]any, error) {
+	result, err := p.Call(setup, "config/read", map[string]any{"cwd": cwd, "includeLayers": false})
+	if err != nil {
+		return nil, err
+	}
+	var resolved struct {
+		Config struct {
+			MCP     map[string]json.RawMessage `json:"mcp_servers"`
+			Plugins map[string]json.RawMessage `json:"plugins"`
+		}
+	}
+	if err = json.Unmarshal(result, &resolved); err != nil {
+		return nil, err
+	}
+	config := map[string]any{"features.shell_tool": false, "features.goals": false, "features.view_image": false, "tools.experimental_request_user_input.enabled": false, "features.multi_agent": false, "features.multi_agent_v2": false, "features.apps": false, "web_search": "disabled"}
+	if effort != "" {
+		config["model_reasoning_effort"] = effort
+	}
+	for name := range resolved.Config.MCP {
+		// Bare, as mcpConfig writes a name: app-server reads no quoting in
+		// an override's key, so a quoted name turns off a server that
+		// does not exist. A name with a dot cannot be written either way.
+		if strings.Contains(name, ".") {
+			config["mcp_servers."+strconv.Quote(name)+".enabled"] = false
+			continue
+		}
+		config["mcp_servers."+name+".enabled"] = false
+	}
+	for name := range resolved.Config.Plugins {
+		config["plugins."+strconv.Quote(name)+".enabled"] = false
+	}
+	return config, nil
 }

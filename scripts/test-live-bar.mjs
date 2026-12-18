@@ -210,9 +210,14 @@ try{
  await reviewShot(page, {path:'.cache/subagents-live-bar-phone.png'});
 
  // The turn ends: the bar leaves; only background work would keep it.
- Object.assign(session,{busy:false,status:'ready',agents:[{id:'root',status:'done'}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});
+ // An older Runner acknowledged a tool after completion and left this
+ // contradictory snapshot. Neither the bar nor the simpler timer may spin.
+ Object.assign(session,{busy:false,status:'running',agents:[{id:'root',status:'running',phase:'working',lastTurnStatus:'completed',turnStartedAtUnixMillis:String(now-16*3600000),turnEndedAtUnixMillis:String(now)}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});
  // The "Moved to the background" notice may outlive the turn by a few seconds; the bar itself leaves.
  await expect(chat.locator('.live-bar:not([data-only="notice"])')).toHaveCount(0);
+ live({type:'request_resolved',requestId:'late-tool'});
+ await expect(chat.locator('.chat-status')).toHaveText('Turn done');
+ await expect(chat.locator('.live-activity[data-tone="busy"]')).toHaveCount(0);
  // A turn ending is not delivery. A merged PR, pending CI and a manual
  // release prerequisite coexist, then a new version closes the last step.
  const completion = chat.locator('.completion');

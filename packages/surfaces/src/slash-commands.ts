@@ -46,7 +46,24 @@ export type SlashCommand = {
   badge?: string;
   /** Extra words the filter matches (the action registry's keywords). */
   keywords?: string;
+  /**
+   * Names (lowercased) this command answers to that another command runs
+   * when typed (slashCommandList): it is still listed, and chosen from the
+   * menu it runs. Typed, it is `/lazybox:name`, `/agent:name` or `/snippet:name`.
+   */
+  yields?: string[];
 };
+
+/**
+ * Which command a contested name runs, by name (lowercased): the person's
+ * choice in Settings → Shortcuts. A name without one runs Lazybox's command,
+ * else the agent's, else a snippet.
+ */
+export type NameChoices = Readonly<Record<string, SlashGroup>>;
+/** How a command is typed when another one has its name: `/agent:status`. */
+export const GROUP_QUALIFIER: Record<SlashGroup, string> = { lazybox: 'lazybox', provider: 'agent', snippet: 'snippet' };
+/** `/name` for the command a name runs, `/agent:name` for one that yields it. */
+export const typedName = (command: SlashCommand) => command.yields?.includes(command.name.toLowerCase()) ? `${GROUP_QUALIFIER[command.group]}:${command.name}` : command.name;
 
 // ---- What is typed ------------------------------------------------------
 
@@ -66,14 +83,28 @@ export const COMMAND_NAME = /^[A-Za-z][\w:.-]*$/;
 
 /** Every name a command answers to, lowercased. */
 const names = (command: SlashCommand) => [command.name, ...(command.aliases || [])].map(name => name.toLowerCase());
-/** The command a name means: Lazybox's own first, then the agent's, then a snippet. */
+/**
+ * The command a name means: the one that does not yield it (the person's
+ * choice, else Lazybox's own first, then the agent's, then a snippet). A
+ * qualified name (`agent:status`) means that group's command of the name.
+ */
 export function findCommand(commands: readonly SlashCommand[], name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();
-  for (const group of SLASH_GROUPS) {
-    const found = commands.find(command => command.group === group && names(command).includes(lower));
+  for (const yielding of [false, true]) for (const group of SLASH_GROUPS) {
+    const found = commands.find(command => command.group === group && names(command).includes(lower) && !!command.yields?.includes(lower) === yielding);
     if (found) return found;
   }
-  return undefined;
+  const [qualifier, ...rest] = lower.split(':');
+  const group = SLASH_GROUPS.find(g => GROUP_QUALIFIER[g] === qualifier);
+  if (!group || !rest.length) return undefined;
+  const bare = rest.join(':');
+  return commands.find(command => command.group === group && names(command).includes(bare));
+}
+/** What a typed name is without its qualifier: `agent:status` → `status`, when it names that group's command. */
+export function unqualifiedName(commands: readonly SlashCommand[], name: string): string {
+  const lower = name.toLowerCase();
+  if (commands.some(command => names(command).includes(lower))) return name;
+  return findCommand(commands, name)?.name || name;
 }
 
 // ---- Filtering and ranking ----------------------------------------------
@@ -93,10 +124,12 @@ export function rankCommands(query: string, commands: readonly SlashCommand[], u
   commands.forEach((command, order) => {
     if (!q) { scored.push({ command, score: -order, positions: [] }); return; }
     const main = fuzzyMatch(q, command.name);
-    let score = main ? main.score + (command.name.toLowerCase() === q ? 5000 : command.name.toLowerCase().startsWith(q) ? 1000 : 0) : -Infinity;
+    // A command that yields its name to another is not what the name runs: it ranks as a prefix match.
+    const runs = !command.yields?.includes(q);
+    let score = main ? main.score + (command.name.toLowerCase() === q && runs ? 5000 : command.name.toLowerCase().startsWith(q) ? 1000 : 0) : -Infinity;
     for (const alias of command.aliases || []) {
       const match = fuzzyMatch(q, alias);
-      if (match) score = Math.max(score, match.score * 0.9 + (alias.toLowerCase() === q ? 4500 : 0));
+      if (match) score = Math.max(score, match.score * 0.9 + (alias.toLowerCase() === q && runs ? 4500 : 0));
     }
     // Words of the description or keywords: only a whole word start, so a stray letter run does not match.
     if (score === -Infinity && q.length >= 3) {
@@ -451,18 +484,26 @@ export function modelRestartText(provider: string, agentName: string, label: str
 
 /**
  * The agent's own commands, as listed by its catalog: Lazybox's command of
- * the same name stands in for it (Lazybox's `/model` switches live; the
- * agent's would wait for a terminal), unless Lazybox's does nothing for this
- * agent (`unsupported`: an ACP agent's own `/compact`), and terminal-only
- * ones are left out.
+ * the same name stands in for a built-in one (Lazybox's `/model` switches
+ * live; the agent's would wait for a terminal), unless Lazybox's does nothing
+ * for this agent (`unsupported`: an ACP agent's own `/compact`), and
+ * terminal-only ones are left out.
+ *
+ * A command the person or their team wrote (a skill, a custom command) is
+ * never hidden by a Lazybox name: both are listed, and slashCommandList
+ * decides which one the name runs. That needs an agent that says which of
+ * its commands are built in (Claude); for any other, Lazybox's stands in as
+ * before.
  */
 export function providerCommands(catalog: CommandCatalog, lazybox: readonly SlashCommand[], disabled?: string): SlashCommand[] {
   const taken = new Set(lazybox.filter(command => !command.unsupported).flatMap(names));
   const terminal = new Set(catalog.terminal.map(name => name.toLowerCase()));
+  const tellsBuiltIns = catalog.commands.some(command => command.builtin);
   const seen = new Set<string>();
   return catalog.commands.flatMap(command => {
     const lower = command.name.toLowerCase();
-    if (taken.has(lower) || terminal.has(lower) || seen.has(lower)) return [];
+    const own = tellsBuiltIns && !command.builtin;
+    if ((taken.has(lower) && !own) || terminal.has(lower) || seen.has(lower)) return [];
     seen.add(lower);
     return [{ key: `provider:${command.name}`, name: command.name, group: 'provider' as const, icon: command.builtin ? 'sparkle' : 'notes', description: command.description || (command.builtin ? 'Built-in command' : 'Custom command'), argumentHint: command.argumentHint || undefined, aliases: command.aliases?.filter(alias => !taken.has(alias.toLowerCase())), disabled }];
   });
@@ -494,10 +535,35 @@ export function boxAfterCommand(from: 'box' | 'palette', setAside: string | null
  * Every command the menu lists: Lazybox's, the agent's, the snippets. A
  * Lazybox command that does nothing for this agent gives way to the agent's
  * own command of the same name.
+ *
+ * Where several commands answer to one name, one of them runs it: the group
+ * the person chose for that name (`choices`), else Lazybox's, the agent's,
+ * a snippet, in that order. The others keep their place in the menu, marked,
+ * and yield the name (`yields`).
  */
-export function slashCommandList(lazybox: readonly SlashCommand[], provider: readonly SlashCommand[], snippets: readonly SlashCommand[]): SlashCommand[] {
+export function slashCommandList(lazybox: readonly SlashCommand[], provider: readonly SlashCommand[], snippets: readonly SlashCommand[], choices: NameChoices = {}): SlashCommand[] {
   const own = new Set(provider.flatMap(names));
-  return [...lazybox.filter(command => !command.unsupported || !own.has(command.name.toLowerCase())), ...provider, ...snippets];
+  const list = [...lazybox.filter(command => !command.unsupported || !own.has(command.name.toLowerCase())), ...provider, ...snippets];
+  const claims = nameClaims(list);
+  const yields = new Map<string, string[]>();
+  for (const [name, claimants] of claims) {
+    if (claimants.length < 2) continue;
+    const winner = claimants.find(command => command.group === choices[name]) || claimants[0];
+    for (const command of claimants) if (command !== winner) yields.set(command.key, [...(yields.get(command.key) || []), name]);
+  }
+  return list.map(command => yields.has(command.key) ? { ...command, yields: yields.get(command.key), badge: command.badge || (yields.get(command.key)!.includes(command.name.toLowerCase()) ? `/${typedName({ ...command, yields: yields.get(command.key) })}` : undefined) } : command);
+}
+/** The commands answering to each name (lowercased), in the default order: Lazybox's, the agent's, a snippet. One per group. */
+export function nameClaims(commands: readonly SlashCommand[]): Map<string, SlashCommand[]> {
+  const claims = new Map<string, SlashCommand[]>();
+  for (const group of SLASH_GROUPS) for (const command of commands) {
+    if (command.group !== group) continue;
+    for (const name of names(command)) {
+      const claimants = claims.get(name) || [];
+      if (!claimants.some(other => other.group === group)) claims.set(name, [...claimants, command]);
+    }
+  }
+  return claims;
 }
 
 /** Snippets by name; those the last one sent chains to (`next:`) come first, marked Next. */

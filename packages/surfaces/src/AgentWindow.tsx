@@ -23,6 +23,7 @@ import { useExtensions } from './useExtensions';
 import { LessonReviewBar } from './LessonReview';
 import { useRestartPreview } from './useRestartPreview';
 import { RewindPicker } from './RewindPicker';
+import { SecondOpinion } from './SecondOpinion';
 import { PromptHistoryDialog } from './PromptHistoryDialog';
 import { savePrompt } from './prompt-history';
 import { isReviewSnippet, saveSnippetUse } from './snippet-usage';
@@ -195,6 +196,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
   // other read of the window (its review, its sessions) then waited forever.
   const shown = useContext(PanelShownContext);
   const transcript = useTranscript(api, sessionID, !!info, shown);
+  const [opinion,setOpinion] = useState<{id:string; text:string}>();
+  useEffect(() => setOpinion(undefined),[sessionID]);
   const [branchSelection, setBranchSelection] = useState<{ message: TranscriptMessage; source: string; sideQuestion?: boolean }>();
   const branchMessage = branchSelection?.source === sessionID ? branchSelection.message : undefined;
   const preview = useRestartPreview(api, sessionID, branchMessage);
@@ -737,6 +740,17 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
   const [rewindSession, setRewindSession] = useState('');
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
   const extensions = useExtensions();
+  // Keep the transcript menu callback stable while typing in the composer.
+  const openOpinion = useCallback((text: string) => setOpinion({ id: sessionID, text }), [sessionID]);
+  const askOpinion = allowStart && !assistant && sessionID ? openOpinion : undefined;
+  const opinionFromDraft = () => {
+    const selection = document.getSelection();
+    const chat = composer.current?.closest('.agent-window');
+    const selected = selection?.rangeCount && chat?.contains(selection.getRangeAt(0).commonAncestorContainer)
+      ? selection.toString() : '';
+    askOpinion?.(selected || message.slice(composer.current?.selectionStart,composer.current?.selectionEnd) || message);
+  };
+  useKeyboardAction('chat.opinion', opinionFromDraft, () => !!askOpinion && shown && composerFocused());
   const canBranch = allowStart && !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
   const pendingRestartKey = useCallback((id: string, sideQuestion = false) => JSON.stringify(['restart', viewState?.key, sessionID, id, sideQuestion]), [viewState?.key, sessionID]);
   const selectBranch = useCallback((entry: TranscriptMessage, sideQuestion = false) => {
@@ -1010,7 +1024,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
             onContinueTurn={canCompose && continuesAfterError && !session?.busy && !sending && !uncertainSend && !message && !files.length && !missingFiles.length
               ? () => send(undefined, 'Continue from where the turn stopped. Check the existing commands and their results first, then finish the remaining work. Avoid repeating operations that already ran.')
               : undefined}
-            onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch ? editMessage : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
+            onOpinion={askOpinion} onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch ? editMessage : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant && !permissionBlocked(undefined, 'yolo', session.missionPermissionCeiling) ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
             subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>
@@ -1024,6 +1038,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
             <small>{row.confirmed ? 'Sent' : 'Sending…'}</small>
             <div>{row.text}</div>
           </div>)}
+          {opinion?.id === sessionID && opinion && <SecondOpinion sessionId={sessionID} key={sessionID} source={opinion.text} provider={provider}
+            onClose={() => setOpinion(undefined)} onAdd={draftReady ? text => addToDraft(text, 'Second opinion added. Review it before sending.') : undefined}/>}
           {historyOpen && sessionID && <PromptHistoryDialog key={sessionID} conversationId={session?.conversationId || sessionID} messages={conversation}
             onClose={() => setHistoryOpen(false)} onPick={text => {
               recall.reset(); setMessage(text); setUncertainSend(''); sendAttempt.current = null; persistDraft(text, files, missingFiles);
@@ -1066,6 +1082,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
               }
               return recall.onKeyDown(event, mode);
             }}
+            onOpinion={askOpinion ? opinionFromDraft : undefined}
             onOpenPromptHistory={canCompose && sessionID ? () => setHistoryOpen(true) : undefined}
             onRemoveMissingFile={i => { const next = missingFiles.filter((_, index) => index !== i); setMissingFiles(next); setUncertainSend(''); setError(''); persistDraft(message, files, next); }}
             onDropMissingFiles={() => { setMissingFiles([]); setUncertainSend(''); setError(''); persistDraft(message, files, []); requestAnimationFrame(() => composer.current?.focus()); }}

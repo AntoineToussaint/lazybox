@@ -106,6 +106,7 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
   { id: 'learning', label: 'Lessons inbox', keywords: 'learning lessons compound engineering agents.md instructions review proposals accept reject pull request clone know me' },
   { id: 'mcp', label: 'MCP servers and connectors', keywords: 'mcp model context protocol server servers tool tools integration integrations connector connectors import claude codex stdio http' },
   { id: 'skills', label: 'Skills from a shared folder', keywords: 'skill skills agent skills shared team folder checkout repository source catalog devtools slash command procedure workflow inject claude codex' },
+  { id: 'keyboard', label: 'Slash command names', anchor: 'command-names-title', keywords: 'slash command commands name names clash conflict contested skill skills snippet agent lazybox rebind choose override shortcut' },
   { id: 'agents', label: 'About you', anchor: 'about-you', keywords: 'profile me myself background experience expertise seniority junior senior strengths weaknesses learning growing communication style tone language personalize personalise' },
   { id: 'agents', label: 'Agent configuration', keywords: 'claude codex model effort permissions acp terminal updates update version upgrade' },
   { id: 'subscriptions', label: 'Subscription accounts', keywords: 'sign in login account claude codex usage limit rotation switch rename name label' },

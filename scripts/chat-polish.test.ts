@@ -276,3 +276,16 @@ test('a lasting failure shows at once: no grace for a deleted session or a refus
   assert.ok(isTransient(new ConnectError('slow', Code.Unavailable)) && !isTransient(new ConnectError('get: boom', Code.Internal)));
   assert.equal(humanError(new ConnectError('context canceled', Code.Canceled)), 'The request was cancelled. Try again.');
 });
+
+test('a late callback cannot restart the Working clock after a completed root turn', () => {
+  const now = 16 * 3600_000;
+  const root = { status: 'running', started: 1000, ended: 2000, lastTurnStatus: 'completed', phase: 'working' };
+  const stale = session({ status: 'running', agents: [root] });
+  const events = [event('turn_ended', 2000), event('request_resolved', 3000)];
+  assert.equal(liveStatus(stale, now, events).tone, 'idle');
+  assert.equal(liveStatus(stale, now).tone, 'idle');
+  assert.equal(sessionStatus(stale), 'Turn done');
+  assert.equal(liveStatus({ ...stale, busy: true }, now, events).tone, 'idle');
+  assert.equal(liveStatus({ ...stale, busy: true }, now, [...events, event('turn_started', 4000)]).tone, 'busy');
+  assert.equal(liveStatus(session({ status: 'running', agents: [root, { id: 'worker' }] }), now).text, '1 sub-agent working');
+});

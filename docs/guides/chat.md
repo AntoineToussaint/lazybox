@@ -36,7 +36,9 @@ Lazybox asks the agent to maintain a versioned **Definition of done** TODO list 
 A highlighted border shows when the composer has focus. Once you send,
 you can type the next draft immediately. The sent prompt becomes available
 for recall when the Runner confirms delivery. The activity bar above the
-composer shows the current turn. Reduce motion in Settings → Appearance
+composer shows the current turn. When the turn ends, delayed tool replies
+cannot restart its timer. A running sub-agent or background command still
+appears separately. Reduce motion in Settings → Appearance
 or your system settings to skip the transitions.
 On narrow screens, the waveform button starts **Talk**. The microphone
 beside it dictates text into your draft.
@@ -285,6 +287,29 @@ line says so, with the size before (*Context compacted automatically from 156k
 tokens*: Codex does not report the size after). A message that merely starts with a slash
 (`/usr/local/bin is missing`) is sent as written; an unknown `/word` asks
 "Not a command — send as text?" first, and `Enter` again sends it.
+
+### When two commands share a name
+
+Your team's skill can have the name of a Lazybox command: a `diff` skill and
+Lazybox's `/diff`. Both are in the menu. The name runs Lazybox's, and the
+other shows how to type it, such as `/agent:diff`; choosing it from the menu
+runs it too. Its arguments go to the agent as usual: `/agent:diff main` sends
+`/diff main`.
+
+To have the name run your skill instead, open **Settings → Shortcuts** and
+find it under **Slash commands**. Each contested name lists who claims it;
+pick one, and the page says what the name runs now. Lazybox's stays one
+qualifier away (`/lazybox:diff`), and **Reset to default** puts it back.
+**Show all names** lists every slash name and its owner.
+
+Two limits. Where your agent has a built-in command of the name (Claude's
+`/status`), the agent runs its built-in, and Lazybox cannot change that. And
+an agent's commands appear in Settings once a conversation with it has
+listed them.
+
+In the same section, a shortcut your operating system or browser takes (such
+as `Meta+q`, or `Meta+t` in a browser tab) is said under its field. You can
+still save it.
 
 ## Answer questions and approvals
 
@@ -759,3 +784,17 @@ text, or **E** for eraser. Delete or Backspace removes the selection.
 **Ctrl+Z** undoes a canvas edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
 On Mac, **⌘Z** and **⌘⇧Z** also work. Undo and Redo are available in the
 canvas toolbar. Open the editor menu’s help for the full shortcut list.
+
+### Find a model
+
+In **Model & context**, focus **Model** to see the account’s models. Type part of a name or ID, use the arrow keys and Enter to pick a result, or type an unlisted ID directly. The checkmark shows the selected ID. Choose **Provider default** to clear the override.
+
+### Get a second opinion
+
+Select a passage and open its context menu, then choose **Second opinion…**. You can also use the sparkle button beside Prompt history or press `]` `]` `Shift+O` outside the text field. From the composer, a selection takes priority over the draft.
+
+Check the account, model and excerpt before choosing **Ask**. Lazybox suggests the other provider when available and prefers a listed Mini or Haiku model. Choose another model or enter a custom ID. **Challenge**, **Simplify** and **Explain** fill in an editable question. The excerpt is limited to 2,000 characters and the question to 1,000.
+
+The selected account receives the question and excerpt with instructions for a brief answer. The Runner creates no workspace conversation and passes no chat history, attachments or workspace tools. Each request starts fresh. **Ask again** sends the current fields without the previous answer. Reported usage counts toward the original conversation. Provider retention policies still apply.
+
+**Stop** cancels the request. **Copy** copies the answer and **Add to draft** appends it for you to edit before sending. Dismissing the dialog discards the result. For a conversation that needs history, use **Ask a side question…** on a supported turn.

@@ -1,12 +1,14 @@
 import type { ViewStateStore } from '@lazybox/platform';
 import { conversationDefaults } from './view-state';
 import { showConversation } from './review-client';
-import { decisionSubject, deliveryBlocker, factoryProgress, handoffDraft, planChanges, scopeSuggestions } from './factory-model';
+import { decisionSubject, deliveryBlocker, factoryProgress, handoffDraft, planChanges, scopeCatalog, scopeSuggestions } from './factory-model';
 import { missionOperation } from './mission-operation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Code, ConnectError } from '@lazybox/client-core';
 import type { Collection, MissionBoardEntry, PlannedMission, PlannedActionRequest } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
+import { showToast } from './toasts';
+import { FactoryScopeChat } from './FactoryScopeChat';
 import { ChatPanel } from './AgentWindow';
 import { ItemPicker } from './WorkItems';
 import type { Item } from '@lazybox/protocol';
@@ -146,6 +148,16 @@ export function PlannedMissions({
     profileId: string;
   } | undefined>(undefined);
   const [pending, setPending] = useState('');
+  const [scope, setScope] = useState<{ id: string; choices: ReturnType<typeof scopeCatalog>['choices'] }>();
+  const scopeLifetime = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    setScope(undefined);
+    setBusy(false);
+    return () => {
+      scopeLifetime.current?.abort();
+      scopeLifetime.current = undefined;
+    };
+  }, [api, runner, launch?.brief]);
   useEffect(() => {
     if (!runner || initialMission) return;
     const ctrl = new AbortController();
@@ -204,6 +216,46 @@ export function PlannedMissions({
     ? scopeSuggestions(draft.goal, repositoryCatalog?.entries ?? [], collections)
       .filter(r => !draft.repositories.includes(r.identity)).slice(0, 6)
     : [];
+  const askAboutScope = async () => {
+    if (!coordinator || !repositoryCatalog || !draft.goal.trim() || scopeLifetime.current) return;
+    // Put likely candidates first in case the catalog exceeds the context limit.
+    const ranked = new Set(scopeSuggestions(draft.goal, repositoryCatalog.entries, collections));
+    const catalog = scopeCatalog([...ranked, ...repositoryCatalog.entries.filter(entry => !ranked.has(entry))]);
+    if (!catalog.choices.length) return;
+    const controller = new AbortController();
+    scopeLifetime.current = controller;
+    setBusy(true);
+    setError('');
+    try {
+      const { session } = await api.openAssistant({
+        profileId: coordinator.id, purpose: 'planning', context: catalog.context,
+        options: { model: draft.model, noRotation: true },
+      });
+      if (!session?.id) throw new Error('The Runner did not return a planning assistant.');
+      const end = () => {
+        void api.closeSession({ sessionId: session.id }).catch(error => {
+          showToast({ tone: 'failed', title: 'Could not end repository chat', body: ConnectError.from(error).rawMessage });
+        });
+      };
+      if (controller.signal.aborted) { end(); return; }
+      controller.signal.addEventListener('abort', end, { once: true });
+      if (session.collectionId || session.purpose !== 'planning' || session.profileId !== coordinator.id) {
+        throw new Error('The planning assistant did not match the selected account or scope.');
+      }
+      setScope({ id: session.id, choices: catalog.choices });
+      await api.apply({ sessionId: session.id, operationId: crypto.randomUUID(),
+        operation: { case: 'message', value: { text: draft.goal, attachments: [] } },
+      }, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      scopeLifetime.current = undefined;
+      setScope(undefined);
+      setError('Could not start repository chat. Your goal is still here. ' + ConnectError.from(e).rawMessage);
+    } finally {
+      if (scopeLifetime.current === controller || !scopeLifetime.current) setBusy(false);
+    }
+  };
   const create = (e: FormEvent) => {
     e.preventDefault();
     if (!saved || !draft.goal.trim() || tooLarge || (!needsRepository && (!coordinator || missingConsultant))) return;
@@ -282,6 +334,19 @@ export function PlannedMissions({
         )}
         {current ? (
           <PlannedDetail key={current.id} mission={current} run={run} busy={busy} />
+        ) : scope ? (
+          <FactoryScopeChat sessionId={scope.id} choices={scope.choices} entries={repositoryCatalog?.entries ?? []}
+            viewState={viewState} onFinish={repositories => {
+              scopeLifetime.current?.abort();
+              scopeLifetime.current = undefined;
+              setScope(undefined);
+              setBusy(false);
+              if (repositories.length) update({ repositories });
+              else {
+                setDismissedGoal(draft.goal);
+                requestAnimationFrame(() => picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+              }
+            }} />
         ) : selected ? (
           <p role="status">Opening the confirmed project… <button disabled={busy} onClick={() => void refresh().catch(e => setError(ConnectError.from(e).rawMessage))}>Refresh</button></p>
         ) : (
@@ -299,7 +364,13 @@ export function PlannedMissions({
               </p>}
               {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
                 <strong>Which repositories should I use?</strong>
-                <p>Suggestions come from your local catalog and recent workspaces. Coordinator chat starts after you confirm with Start planning.</p>
+                {needsRepository && coordinator && !!repositoryCatalog?.entries.length && (
+                  <div className="factory-scope-offer">
+                    <button className="primary" type="button" disabled={!draft.goal.trim() || tooLarge} onClick={() => void askAboutScope()}>Help me choose in chat</button>
+                    <small>Send your goal and catalog names, descriptions and topics to {coordinator.label || coordinator.id} for read-only advice. Uses your subscription outside the project cap.</small>
+                  </div>
+                )}
+                <p>Coordinator chat starts after you confirm with Start planning.</p>
                 {repositoryCatalog && needsRepository && !suggestions.length && dismissedGoal !== draft.goal &&
                   <p>No matching repositories. Search below or choose Research without repositories for a report.</p>}
                 {suggestions.map(r =>

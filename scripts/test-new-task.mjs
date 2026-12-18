@@ -320,8 +320,14 @@ try {
   };
   await conversation.getByRole('button', { name: 'Sync models' }).click();
   await expect(conversation.getByText('Web catalog updated.')).toBeVisible();
-  await expect(conversation.locator('datalist option[value="gpt-6.2-sol"]')).toHaveCount(1);
-  await conversation.getByLabel('Model', { exact: true }).fill('gpt-6.2-sol');
+  const modelField = conversation.getByRole('combobox', {name:'Model', exact:true});
+  await modelField.click();
+  await expect(conversation.getByRole('option', {name:'GPT-6.2-Sol', exact:true})).toHaveCount(1);
+  await modelField.fill('sol');
+  await modelField.press('ArrowDown');
+  await modelField.press('Enter');
+  await expect(modelField).toHaveValue('gpt-6.2-sol');
+  await expect(modelField).toHaveAttribute('aria-expanded', 'false');
   await expect(conversation.getByRole('combobox', { name: 'Reasoning effort' }).locator('option[value=persistent]')).toHaveCount(1);
   await conversation.getByRole('combobox', { name: 'Reasoning effort', exact: true }).selectOption('high');
   await conversation.getByRole('combobox', { name: 'Permissions', exact: true }).selectOption('read-only');

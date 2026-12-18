@@ -759,3 +759,7 @@ text, or **E** for eraser. Delete or Backspace removes the selection.
 **Ctrl+Z** undoes a canvas edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
 On Mac, **⌘Z** and **⌘⇧Z** also work. Undo and Redo are available in the
 canvas toolbar. Open the editor menu’s help for the full shortcut list.
+
+### Find a model
+
+In **Model & context**, focus **Model** to see the account’s models. Type part of a name or ID, use the arrow keys and Enter to pick a result, or type an unlisted ID directly. The checkmark shows the selected ID. Choose **Provider default** to clear the override.

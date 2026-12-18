@@ -198,7 +198,7 @@ Beside `actions.yaml`, in the same folder (`lazybox config path`):
 
 | File | Holds | Written by |
 |---|---|---|
-| `keys.yaml` | the preset, every changed binding (by section: `global`, `navigation`, `agent`), the `]]` menu, Vim editing | Settings → Shortcuts, the reset chord, Voice settings |
+| `keys.yaml` | the preset, every changed binding (by section: `global`, `navigation`, `agent`), the `]]` menu (snippets and slash commands), whose command a contested slash name runs ([COMMANDS.md](COMMANDS.md)), Vim editing | Settings → Shortcuts, the reset chord, Voice settings |
 | `settings.yaml` | notifications and sounds; appearance: theme, accent, contrast, fonts and sizes, chat text, density, motion, desktop zoom | Settings → Notifications, → Appearance, → Chat (chat text), the View menu zoom |
 | `layouts/<name>.yaml` | one whole-window layout each | the Layout menu (save, rename, delete with Undo, import) |
 

@@ -305,8 +305,12 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .command-name-description{font-size:calc(11.5px * var(--text-scale));line-height:1.45;color:var(--text-muted);overflow-wrap:anywhere}
 .command-names-empty{margin:0;padding:12px 16px;color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
 .command-names-status{min-height:0;margin:0;padding:0 16px}
-.command-names-status.settings-saved{padding:0 16px 12px}
+.command-names-status.is-said{padding:0 16px 12px}
 .command-names-all{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
 .command-names-all button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .command-names-all input{flex:1;min-width:0}
-.command-names-table li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(110px,auto) minmax(0,3fr);gap:12px;align-items:baseline;padding:7px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-names-table li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(110px,auto) minmax(0,3fr) auto;gap:12px;align-items:baseline;padding:7px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-name-actions{display:inline-flex;align-items:center;gap:14px}
+.command-key{display:inline-flex;align-items:center;gap:8px;font-size:calc(11.5px * var(--text-scale));white-space:nowrap}
+.command-key input{width:44px;text-align:center;font-family:var(--font-mono)}
+.command-key kbd{font-family:var(--font-mono);font-size:calc(11px * var(--code-scale));border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--text)}

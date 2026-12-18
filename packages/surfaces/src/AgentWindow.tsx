@@ -174,6 +174,14 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
   useKeyboardAction('snippets.open', () => { if (canCompose && !sendingRef.current && composerFocused()) setSnippetsOpen(true); });
   useMenuSnippet(entry => {
     if (!canCompose || sendingRef.current || !composerFocused()) return;
+    // A slash command, as if typed: run on an empty box, else (or to take its arguments) put in the box.
+    if (entry.command) {
+      const typed = `/${entry.command}`;
+      if (entry.mode === 'send' && !message.trim() && !files.length && !missingFiles.length && !sending) { if (!slash.intercept(typed)) void send(undefined, typed); return; }
+      const next = message.trim() ? message : `${typed} `;
+      setMessage(next); persistDraft(next, files, missingFiles); requestAnimationFrame(() => composer.current?.focus());
+      return;
+    }
     void api.listSnippets({}).then(result => {
       if (sendingRef.current) return;
       slash.updateSnippetCatalog(result.snippets);

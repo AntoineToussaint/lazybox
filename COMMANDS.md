@@ -47,23 +47,50 @@ shared name, as before.
 
 ## Where choices and names are kept
 
-Both are app-wide preferences of the Runner's windows (`command-names.ts`,
-`view-state.ts` `writePreference`), shared between windows as the keymap is:
+The choices are the `commands:` section of `keys.yaml` (POWER.md, "Config
+files"), which lists only the names the person changed:
 
-| Preference | Holds |
-| --- | --- |
-| `command-names:v1` | name → owner, only for names the person changed |
-| `seen-commands:v1` | per agent, the commands of its own that its last catalog listed |
+```yaml
+commands:
+  diff: agent      # lazybox, agent or snippet
+```
 
-The second lets Settings list an agent's commands without a running
-conversation. A read drops anything malformed.
+A choice made in Settings is written there, and the file saved in an editor
+is applied with no reload, as its keys are. The Runner checks the section as
+it loads the file (`internal/power/keys.go`): a name that is not a command's,
+an owner it does not know or a name set twice is left out and reported with
+its line. The app keeps the choices as a preference too (`command-names:v1`,
+`command-names.ts`), the fast local copy every window starts from. Choices
+made before the file held them move into it once.
+
+The commands an agent listed are a preference only (`seen-commands:v1`): per
+agent, the commands of its own that its last catalog held. That lets Settings
+list an agent's commands without a running conversation. A read drops
+anything malformed.
+
+## A key for a command
+
+A slash name can be given a key under the `]]` leader. It is an entry of the
+`]]` menu that holds a command where others hold a snippet:
+
+```yaml
+leader-menu:
+  - {key: d, label: /diff, command: diff}
+```
+
+The key runs the command as if it were typed, so it follows whatever the
+name runs; `command: agent:diff` always means the agent's. With `mode:
+insert`, or when the message box already holds a draft, the command is put in
+the box for its arguments. **Assign a key** beside a name in Settings creates
+the entry, offering a free key; the `]]` menu editor lists and edits it.
 
 ## Settings → Shortcuts
 
 - **Slash commands** lists the names more than one command answers to. Each
   is one row: the claimants side by side with their description, the default
   marked, and the one the name runs selected. A choice saves at once and the
-  page says what the name runs now and how the others are typed. **Reset to
+  page says what the name runs now and how the others are typed. **Assign a
+  key** gives the name a key under the leader. **Reset to
   default** appears once a name is changed. **Show all names** lists every
   slash name with its owner, behind a search.
 - **System shortcuts.** Under a shortcut's field, the page says what the
@@ -82,8 +109,6 @@ conversation. A read drops anything malformed.
 - **Codex** lists no commands to Lazybox, so its skills contest no name.
 - **System shortcuts are the systems' defaults.** Lazybox cannot read the
   person's own system settings: a shortcut they changed there is not known.
-- **Choices are not in `keys.yaml`.** They are a preference of the app, not
-  a file the Runner validates; they do not travel to another computer's
-  Runner.
-- **Keys for a team command** use what exists: a `]]` menu entry with a
-  snippet that sends it (Settings → Shortcuts, the `]]` menu).
+- **A key for a command is under the leader.** A chord such as `Mod+d`
+  for a team command is not offered: chords belong to the action registry,
+  which a command the agent reports at run time is not part of.

@@ -624,6 +624,9 @@ func Starter(kind string) string {
 #     layout.cycle: [Mod+Shift+l, "] ] L"]
 # leader-menu:
 #   - {key: f, label: Fix the tests, snippet: Fix the failing tests., mode: send}
+#   - {key: d, label: Diff for review, command: agent:diff}
+# commands:              # whose command a slash name runs: lazybox, agent or snippet
+#   diff: agent
 # vim: {message-box: true, file-editor: false}
 version: 1
 preset: vim
@@ -690,8 +693,13 @@ func SchemaFor(kind string) string {
 				"version": map[string]any{"const": 1},
 				"preset":  map[string]any{"enum": registry.Presets, "description": "The keys of every action the file leaves out"},
 				"keys":    map[string]any{"type": "object", "additionalProperties": false, "properties": sections},
-				"leader-menu": map[string]any{"type": "array", "maxItems": 36, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"key", "snippet"},
-					"properties": map[string]any{"key": map[string]any{"type": "string", "pattern": `^(?:[a-z0-9]|Shift\+[a-z])$`}, "label": map[string]any{"type": "string", "maxLength": 60}, "snippet": map[string]any{"type": "string"}, "mode": map[string]any{"enum": []string{"send", "insert"}}}}},
+				"leader-menu": map[string]any{"type": "array", "maxItems": 36, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"key"},
+					"oneOf": []any{map[string]any{"required": []string{"snippet"}}, map[string]any{"required": []string{"command"}}},
+					"properties": map[string]any{"key": map[string]any{"type": "string", "pattern": `^(?:[a-z0-9]|Shift\+[a-z])$`}, "label": map[string]any{"type": "string", "maxLength": 60}, "snippet": map[string]any{"type": "string"},
+						"command": map[string]any{"type": "string", "pattern": `^/?[A-Za-z][\w:.-]{0,79}$`, "description": "A slash command as you type it: diff, or agent:diff where another command has the name"},
+						"mode":    map[string]any{"enum": []string{"send", "insert"}}}}},
+				"commands": map[string]any{"type": "object", "maxProperties": MaxCommandChoices, "description": "Whose command a slash name runs, where several answer to it",
+					"propertyNames": map[string]any{"pattern": `^/?[A-Za-z][\w:.-]{0,79}$`}, "additionalProperties": map[string]any{"enum": CommandOwners}},
 				"vim": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"message-box": map[string]any{"type": "boolean"}, "file-editor": map[string]any{"type": "boolean"}}},
 			},
 		}

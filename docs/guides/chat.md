@@ -300,7 +300,9 @@ To have the name run your skill instead, open **Settings → Shortcuts** and
 find it under **Slash commands**. Each contested name lists who claims it;
 pick one, and the page says what the name runs now. Lazybox's stays one
 qualifier away (`/lazybox:diff`), and **Reset to default** puts it back.
-**Show all names** lists every slash name and its owner.
+**Show all names** lists every slash name and its owner. **Assign a key**
+beside a name gives it a key after `]]`; the key runs whatever the name runs.
+Your choices are kept in `keys.yaml`, under `commands:`.
 
 Two limits. Where your agent has a built-in command of the name (Claude's
 `/status`), the agent runs its built-in, and Lazybox cannot change that. And

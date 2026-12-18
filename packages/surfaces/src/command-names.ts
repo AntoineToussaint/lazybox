@@ -2,6 +2,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { PREFERENCE_EVENT, readPreference, writePreference } from './view-state';
 import { COMMAND_NAME, SLASH_GROUPS, nameClaims, type CommandCatalog, type NameChoices, type SlashCommand, type SlashGroup } from './slash-commands';
 import { agentTitle } from './providers';
+import { writeConfig } from './config-writer';
 
 /**
  * Whose command a slash name runs (COMMANDS.md). A name can be claimed by
@@ -10,6 +11,10 @@ import { agentTitle } from './providers';
  * can give a name to another claimant in Settings → Shortcuts. This module is
  * the saved choice, the agent commands seen so far (Settings lists them
  * without a running conversation) and the rows Settings shows.
+ *
+ * The choices are also the `commands:` section of keys.yaml (POWER.md,
+ * "Config files"): a choice made here is written there, and the file, saved
+ * in an editor, is applied here (applyNameChoices).
  */
 const choicesKey = 'command-names:v1';
 const seenKey = 'seen-commands:v1';
@@ -32,7 +37,15 @@ export function saveNameChoice(store: ViewStateStore | undefined, name: string, 
   const lower = name.toLowerCase();
   if (group) next[lower] = group; else delete next[lower];
   writePreference(store, choicesKey, JSON.stringify(next));
+  void writeConfig({ file: 'keys' }, { quiet: true });
   return next;
+}
+/** What keys.yaml declares, applied without writing it back. True when anything changed. */
+export function applyNameChoices(store: ViewStateStore | undefined, next: NameChoices): boolean {
+  const sorted = (choices: NameChoices) => JSON.stringify(Object.keys(choices).sort().map(name => [name, choices[name]]));
+  if (sorted(readNameChoices(store)) === sorted(next)) return false;
+  writePreference(store, choicesKey, JSON.stringify(next));
+  return true;
 }
 /** Runs `changed` when the choices change, in this window or another. Returns the unsubscribe. */
 export function onNameChoices(changed: () => void): () => void {

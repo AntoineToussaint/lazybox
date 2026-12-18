@@ -251,6 +251,9 @@ keys:
     files.find: []           # no shortcut
 leader-menu:                 # your own entries under the ]] leader
   - {key: f, label: Fix the tests, snippet: fixtests, mode: send}
+  - {key: d, label: Diff for review, command: agent:diff}
+commands:                    # whose command a slash name runs, where several answer to it
+  diff: agent                # lazybox, agent or snippet
 vim: {message-box: true, file-editor: false}
 ```
 
@@ -258,7 +261,8 @@ vim: {message-box: true, file-editor: false}
 | --- | --- |
 | `preset` | The keys of every action the file leaves out: `vim` (default), `tmux`, `arrows`. |
 | `keys.<section>.<action>` | An action's keys: one binding, `"a or b"`, or a list; `[]` for none. Action ids and their default keys: `lazybox do --list`. An action under the wrong section still applies, with a warning. |
-| `leader-menu` | Up to 36 `{key, label, snippet, mode: send \| insert}`; a key the built-in `]]` menu uses is refused. |
+| `leader-menu` | Up to 36 `{key, label, snippet, mode: send \| insert}`; a key the built-in `]]` menu uses is refused. An entry with `command` in place of `snippet` runs that slash command as if you had typed it (`diff`, or `agent:diff` for the agent's where another command has the name); with `mode: insert` it is put in the message box, for its arguments. |
+| `commands` | A slash name and whose command it runs: `lazybox`, `agent` or `snippet`. Only names you changed are listed; any other runs Lazybox's command, else the agent's, else a snippet ([when two commands share a name](../guides/chat.md#when-two-commands-share-a-name)). |
 | `vim` | `message-box`, `file-editor`: Vim editing where you type. |
 
 A key is a character or a name (`Enter`, `Escape`, `Tab`, `Space`,

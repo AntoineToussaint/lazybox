@@ -75,6 +75,7 @@ try {
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
+      if (req.url().endsWith('/GetSession') && body.sessionId.startsWith('assistant-')) return route.continue();
       if (req.url().endsWith('/SaveFactoryDraft') && body.request.sourceCollectionId) {
         assert.equal(body.request.sourceCollectionId, 'alpha');
         assert.equal(body.request.policyDigest, native.policy, 'the chosen installed policy is pinned by digest');
@@ -315,6 +316,49 @@ try {
   await expect(page.getByRole('searchbox', { name: 'Find repositories' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Research without repositories' })).toBeVisible();
   await expect(page.getByText(/Coordinator chat starts after/)).toBeVisible();
+  assert.equal(shell.mutations.filter(m => m.method === 'OpenAssistant').length, 0);
+  const help = 'Help me choose in chat';
+  await page.route('**/OpenAssistant', route => route.fulfill({ status: 503, json: { code: 'unavailable', message: 'fixture offline' } }), { times: 1 });
+  await click(help);
+  await expect(page.getByRole('alert')).toContainText('fixture offline');
+  await expect(page.getByLabel('What do you want to achieve?')).toHaveValue('Another project');
+  const assistantId = 'assistant-' + shell.sessions.length;
+  const channel = shell.openEvents(assistantId);
+  let closed = '';
+  await page.route('**/CloseSession', route => {
+    closed = route.request().postDataJSON().sessionId;
+    return route.fulfill({ json: {} });
+  });
+  await click(help);
+  const chat = page.getByRole('region', { name: 'Repository chat' });
+  await expect(chat).toBeVisible();
+  const opened = shell.mutations.find(m => m.method === 'OpenAssistant').body;
+  assert.equal(opened.purpose, 'planning');
+  assert.equal(opened.options.noRotation, true);
+  assert.ok(!opened.collectionId);
+  assert.doesNotMatch(opened.context, /local:backend/);
+  const rows = opened.context.split('\n').filter(row => row.startsWith('{')).map(row => JSON.parse(row));
+  const backend = rows.find(r => r.name === 'backend');
+  const sentToChat = text => shell.mutations.some(m => m.method === 'Apply' && m.body.sessionId === assistantId && m.body.message?.text === text);
+  await expect.poll(() => sentToChat('Another project')).toBe(true);
+  channel.push({ type: 'message_delta', text: 'Which part is slow?' });
+  channel.push({ type: 'turn_ended' });
+  await expect(chat.getByText('Which part is slow?')).toBeVisible();
+  const reply = chat.getByRole('textbox', { name: 'Message', exact: true });
+  await reply.fill('The server side');
+  await reply.press('Enter');
+  await expect.poll(() => sentToChat('The server side')).toBe(true);
+  channel.push({ type: 'message_delta', text: 'Try backend.\nSuggest: ' + backend.ref + ', R999' });
+  channel.push({ type: 'turn_ended' });
+  const candidate = chat.getByRole('checkbox', { name: /backend/ });
+  await expect(candidate).not.toBeChecked();
+  await expect(chat.getByRole('button', { name: 'Review selection' })).toBeDisabled();
+  await candidate.check();
+  await click('Review selection');
+  await expect.poll(() => closed).toBe(assistantId);
+  await expect(chooser.getByRole('checkbox', { name: 'backend', exact: true })).toBeChecked();
+  await expect(page.getByLabel('What do you want to achieve?')).toHaveValue('Another project');
+  await expect(page.getByRole('button', { name: 'Start planning' })).toBeEnabled();
   await click('Back to Factory');
   await click('New project');
   const goalBox = page.getByLabel('What do you want to achieve?');

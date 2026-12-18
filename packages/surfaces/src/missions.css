@@ -81,3 +81,12 @@
 .factory-criterion { display:grid; gap:5px; margin-block:8px; padding:10px; background:var(--surface-sunken); border-radius:6px; }
 .factory-criterion code { overflow-wrap:anywhere; white-space:pre-wrap; }
 .factory-criterion small { color:var(--text-secondary); }
+
+.factory-scope-offer { display: grid; justify-items: start; gap: 5px; }
+.factory-scope-offer small { line-height: 1.5; color: var(--text-secondary); }
+.factory-scope-chat { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 380px; max-width: 62rem; margin: auto; }
+.factory-scope-chat > header, .factory-scope-chat > footer > div { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.factory-scope-chat > header span, .factory-scope-chat > p { font-size: calc(12px * var(--text-scale)); color: var(--text-secondary); }
+.factory-scope-chat > .embedded-chat { flex: 1; min-height: 240px; border: 1px solid var(--line); border-radius: 8px; }
+.factory-scope-chat > footer { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.factory-scope-chat > footer label { display: flex; gap: 8px; align-items: center; }

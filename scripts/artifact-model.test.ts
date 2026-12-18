@@ -255,7 +255,7 @@ test('the requirements starter the Runner validates renders in the reader', asyn
   assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
 });
 
-import { factoryProgress, handoffDraft, scopeSuggestions, planChanges, issueLaunchKey, decisionSubject, deliveryBlocker } from '../packages/surfaces/src/factory-model.ts';
+import { factoryProgress, handoffDraft, scopeCatalog, scopeRecommendations, scopeSuggestions, planChanges, issueLaunchKey, decisionSubject, deliveryBlocker } from '../packages/surfaces/src/factory-model.ts';
 
 test('Factory keeps proposed work separate and uses the latest attempt for each input', () => {
   const task = (id: string, dependsOn: string[] = []) => ({
@@ -344,6 +344,26 @@ test('executive summaries lead standard documents without changing old revisions
     assert.equal(doc.markdown,'## Executive summary\n\nRelease is blocked.\n\n**Owner** needs a decision.\n\n'+original);
     for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
   }
+});
+
+test('Factory chat keeps private identities local and binds suggestions to the original catalog', () => {
+  const entries = [
+    { identity: 'local:/private/api', name: 'api', description: 'Orders', topics: ['server'] },
+    { identity: 'github:org/api', name: 'org/api' },
+  ];
+  const { choices, context } = scopeCatalog(entries);
+  assert.ok(context.includes('Orders'));
+  assert.ok(!context.includes('private'));
+  const resolve = (text: string) => scopeRecommendations(text, choices, [...entries].reverse());
+  assert.deepEqual(resolve('Consider the service.\nSuggest: R2, R1, R2, R99'), [choices[1], choices[0]]);
+  assert.deepEqual(resolve('Suggest: none'), []);
+  assert.deepEqual(resolve('Suggest: R1\nActually, no'), []);
+  assert.deepEqual(resolve('Suggest: local:/private/api'), []);
+  assert.deepEqual(scopeRecommendations('Suggest: R1', choices, [entries[1]!]), []);
+  assert.deepEqual(scopeRecommendations('Suggest: R1', choices, [{ ...entries[0]!, name: 'renamed' }]), []);
+  const large = scopeCatalog(Array(1000).fill({ ...entries[0], description: '✨'.repeat(300) }));
+  assert.ok(large.choices.length > 0 && large.choices.length < 1000);
+  assert.ok(new TextEncoder().encode(large.context).length < 50 * 1024);
 });
 
 test('Factory ranks local hints without selecting unrelated repositories', () => {

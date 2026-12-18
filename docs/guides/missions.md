@@ -28,9 +28,18 @@ prerequisite. The count excludes accepted work and counts each waiting task once
 Choose **New project**, describe the outcome and select **Continue**. Factory
 saves the draft and suggests repositories locally using names, available
 GitHub descriptions and topics, and matching names of recent workspaces.
-This step uses keyword matching and never selects a repository for you.
-Choose **None of these** to focus the full catalog search. If nothing matches,
-search directly or choose **Research without repositories** for a report.
+You can pick repositories directly or choose **Help me choose in chat**.
+The optional chat sends your goal and repository names, descriptions and
+topics to the displayed account. It uses that subscription outside the
+project cap. The read-only planning assistant has no project workspace or
+command access. Large catalogs may be shortened for chat.
+
+Answer any follow-up in chat. Check the repositories you want and choose
+**Review selection** to return to the draft and check branches. Nothing is
+selected automatically. **None of these** returns to the full picker.
+Leaving ends the scoping chat. Its messages do not become project instructions,
+so put any new requirements in the goal before starting. For a report without
+sources choose **Research without repositories**.
 
 Coordinator chat starts only after you confirm the scope with **Start planning**.
 If another window already started that project, open it in Factory. Reopen
@@ -61,8 +70,9 @@ execution plan before tasks start.
    **Back to Factory** goes back to the list.
 2. Describe what you want to achieve. The first line names the project.
 3. Choose **Continue** to save the goal on this Runner. Factory suggests
-   catalog names that appear in your goal. Select the repositories you want
-   or choose **Research without repositories**. If you already know the scope,
+   catalog matches. Choose **Help me choose in chat** for a conversation,
+   select repositories yourself or choose **Research without repositories**.
+   If you already know the scope,
    **Choose repositories** skips the suggestions. You can change each starting
    branch in the picker.
 4. Choose **Start planning**. The **Coordinator** chat opens so you can

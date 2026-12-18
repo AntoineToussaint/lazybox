@@ -153,7 +153,10 @@ export function PlannedMissions({
       setSaved({ slot, revision, newProject: confirmed });
       if (!request || confirmed) return;
       const { members, spendCapMicrousd, supervised, goal, requestKey, title, $typeName, $unknown, ...rest } = request;
-      setDraft({ ...emptyDraft, ...rest, goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
+      // A stored audit ceiling describes the report, not the user's choice for edits.
+      const restoredAudit = request.deliverable === 'report' && (members.length > 0 || !!request.sourceCollectionId);
+      setDraft({ ...emptyDraft, ...rest, permission: restoredAudit ? emptyDraft.permission : request.permission,
+        goal: launch ? goal.slice(0, -launch.brief.length - 2) : goal,
         supervised: supervised ?? true, cap: String(Number(spendCapMicrousd) / 1e6),
         repositories: members.map(m => m.identity), starts: Object.fromEntries(members.map(m => [m.identity, m.branch])) });
       setChoosing(true);

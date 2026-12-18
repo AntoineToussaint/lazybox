@@ -34,6 +34,9 @@ search the full catalog, or choose **Research without repositories** for a repor
 Coordinator chat starts only after you confirm the scope with **Start planning**.
 If another window already started that project, open it in Factory. Reopen
 **New project** only if you want a separate project.
+A reopened repository audit stays read-only. Switching it to local changes
+or pull requests defaults to **Ask before changes**. You can change that
+ceiling in **Advanced settings**.
 
 ## Launch from a roadmap
 

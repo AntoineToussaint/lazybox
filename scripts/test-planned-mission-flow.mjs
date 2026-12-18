@@ -138,6 +138,26 @@ try {
   await expect(page.getByRole('button', { name: 'Start planning' })).toBeEnabled();
   await click('Back to Factory');
   await page.unroute('**/GetFactoryDraft', missingAccount);
+  const auditDraft = async route => route.fulfill({ json: { revision: 'audit', request: {
+    title: 'Audit', goal: 'Inspect backend', deliverable: 'report', permission: 'read-only',
+    profileId: 'claude-default', members: [{ key: 'backend', identity: 'local:backend' }], spendCapMicrousd: '5000000',
+  } } });
+  await page.route('**/GetFactoryDraft', auditDraft);
+  await click('New project');
+  const audit = page.getByLabel(/Read-only audit/);
+  await expect(audit).toBeChecked();
+  await page.getByText('Advanced settings', { exact: true }).click();
+  const permission = page.getByLabel('Permission ceiling');
+  await expect(permission).toBeDisabled();
+  await expect(permission).toHaveValue('read-only');
+  await audit.uncheck();
+  await expect(permission).toBeEnabled();
+  await expect(permission).toHaveValue('ask');
+  await audit.check();
+  await page.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('pull-requests');
+  await expect(permission).toHaveValue('ask');
+  await click('Back to Factory');
+  await page.unroute('**/GetFactoryDraft', auditDraft);
   await click('New project');
   const goal = 'Ship search' + '🔍'.repeat(40) + '\nDeliver search.txt in backend';
   await expect(page.getByLabel('Coordinator', { exact: true })).toBeHidden();

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
@@ -46,7 +47,7 @@ func (s *Service) GetRunnerSettings(context.Context, *pb.InfoRequest) (*pb.Runne
 	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, IgnoreLocalMcpServers: d.IgnoreLocalMCP, SuggestedName: petname.Generate(3, "-"),
 		ClaudeSubscriptionSignIn: d.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: d.ClaudeSignInCarriedOver, Notices: d.Notices, AutomaticSwitchingProviders: s.Bench.AutomaticSwitchingProviders(),
 		Review:   &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel},
-		AboutYou: wireAbout(d.About), SkillSources: wireSkillSources(s.Bench.SkillSources())}
+		AboutYou: wireAbout(d.About), SkillSources: wireSkillSources(s.Bench.SkillSources(), s.Bench.PersonalSkills())}
 	// A proposal store that cannot be read costs the suggestions, not the settings.
 	if proposals, err := s.Bench.AboutProposals(); err == nil {
 		for _, p := range proposals {
@@ -136,8 +137,11 @@ func (s *Service) SetModelPrice(ctx context.Context, r *pb.SetModelPriceRequest)
 
 // wireSkillSources always answers the message, empty included: a client
 // that knows skill sources sends it back, and one that does not never does.
-func wireSkillSources(views []runner.SkillSourceView) *pb.SkillSources {
+func wireSkillSources(views []runner.SkillSourceView, personal []accounts.SourceSkill) *pb.SkillSources {
 	w := &pb.SkillSources{}
+	for _, skill := range personal {
+		w.Personal = append(w.Personal, &pb.SourceSkill{Name: skill.Name, Description: skill.Description, Own: true})
+	}
 	for _, view := range views {
 		source := &pb.SkillSource{Path: view.Path, Skills: view.Skills, Problem: view.Problem}
 		for _, skill := range view.Available {

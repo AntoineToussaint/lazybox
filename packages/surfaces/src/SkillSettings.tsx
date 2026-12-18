@@ -8,7 +8,7 @@ import './skills.css';
 
 /** A source as a save sends it: its path and the chosen skills; what it offers is the Runner's to say. */
 const chosen = (source: Pick<SkillSource, 'path' | 'skills'>, skills = source.skills): SkillSource => ({ $typeName: 'lazybox.bench.v1.SkillSource', path: source.path, skills, available: [], problem: '' });
-const sourcesOf = (sources: SkillSource[]): SkillSources => ({ $typeName: 'lazybox.bench.v1.SkillSources', sources });
+const sourcesOf = (sources: SkillSource[]): SkillSources => ({ $typeName: 'lazybox.bench.v1.SkillSources', sources, personal: [] });
 
 /** The last part of a path, which is how a folder is called. */
 export const folderName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;

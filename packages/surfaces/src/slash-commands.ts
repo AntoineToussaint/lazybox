@@ -140,7 +140,10 @@ export function rankCommands(query: string, commands: readonly SlashCommand[], u
   });
   const groupIndex = (command: SlashCommand) => SLASH_GROUPS.indexOf(command.group);
   const frequency = (item: RankedCommand) => q && item.command.name.toLowerCase().startsWith(q) ? usage[item.command.key]?.count || 0 : 0;
-  const compare = (a: RankedCommand, b: RankedCommand) => frequency(b) - frequency(a) || b.score - a.score;
+  // A command that yields the typed name to another never comes before it, however often it was used: Enter on
+  // `/diff` runs what `/diff` means, as decideSend does. Among other matches, habit still decides.
+  const yielded = (item: RankedCommand) => !!q && !!item.command.yields?.includes(q);
+  const compare = (a: RankedCommand, b: RankedCommand) => Number(yielded(a)) - Number(yielded(b)) || frequency(b) - frequency(a) || b.score - a.score;
   const items = scored.sort((a, b) => groupIndex(a.command) - groupIndex(b.command) || compare(a, b));
   let best = items.length ? 0 : -1;
   if (q) items.forEach((item, i) => { if (!item.command.disabled && (best < 0 || items[best].command.disabled || compare(item, items[best]) < 0)) best = i; });
@@ -397,6 +400,19 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
     { key: 'lazybox:rename', name: 'rename', group: 'lazybox', icon: 'pencil', argumentHint: '<title>', needsArgument: true, description: 'Rename this conversation', aliases: ['title'], disabled: unless(!ctx.live && !ctx.resumable && 'The conversation is still connecting') },
     { key: 'lazybox:help', name: 'help', group: 'lazybox', icon: 'keyboard', description: 'Keyboard shortcuts', aliases: ['shortcuts', 'keys'] },
   ];
+}
+/**
+ * Lazybox's commands across every kind of conversation, each name once: the
+ * ones only a running Codex conversation has (`/skills`, `/apps`,
+ * `/plugins`), the agent browser's, the cost dashboard's. Settings lists
+ * names from this, whichever conversation is in front.
+ */
+export function everyLazyboxCommand(): SlashCommand[] {
+  const base: SlashContext = { provider: 'claude', live: true, busy: false, coding: true, workspace: true, permission: '', planWorkflow: false, livePermission: false,
+    model: '', liveModel: false, resumable: false, models: [], agentMessage: false, shellBlock: false, compact: true, detail: '', subscriptions: 1, browser: 'can_give', costDashboard: true };
+  const seen = new Set<string>();
+  return [base, { ...base, provider: 'codex' }].flatMap(ctx => lazyboxCommands(ctx)).filter(command => !command.unsupported && !seen.has(command.key) && !!seen.add(command.key))
+    .map(command => ({ ...command, disabled: undefined }));
 }
 function reviewHint(ctx: SlashContext): string {
   const names = [...new Set((ctx.reviewers || []).filter(r => !r.key.startsWith('profile:')).map(r => r.key))];

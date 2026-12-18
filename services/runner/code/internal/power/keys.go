@@ -21,6 +21,9 @@ import (
 //	    layout.cycle: [Mod+Shift+l, "] ] L"]
 //	leader-menu:                # your own entries under the ]] leader
 //	  - {key: f, label: Fix it, snippet: fix, mode: send}
+//	  - {key: d, command: agent:diff}   # or a slash command, as you would type it
+//	commands:                   # whose command a slash name runs, where several
+//	  diff: agent               # answer to it: lazybox, agent or snippet (COMMANDS.md)
 //	vim: {message-box: false, file-editor: false}
 //
 // What the file leaves out is the default. Keys are checked as the app checks
@@ -39,7 +42,30 @@ type Keys struct {
 	Bindings []KeyBinding `json:"bindings"`
 	Menu     []MenuEntry  `json:"menu"`
 	Vim      VimKeys      `json:"vim"`
+	// Commands are the slash names the person gave to another command than
+	// the default one (COMMANDS.md).
+	Commands []CommandChoice `json:"commands"`
 }
+
+// CommandChoice gives one slash name to an owner's command.
+type CommandChoice struct {
+	// Name is the name as typed after the slash, lowercased.
+	Name string `json:"name"`
+	// Owner is lazybox, agent or snippet.
+	Owner string `json:"owner"`
+	Line  int    `json:"line"`
+}
+
+// CommandOwners are who can own a slash name, in the order a name without a
+// choice goes to them.
+var CommandOwners = []string{"lazybox", "agent", "snippet"}
+
+// MaxCommandChoices bounds the names a file gives away.
+const MaxCommandChoices = 400
+
+// commandNamePattern is a slash command's name, as the app reads one
+// (slash-commands.ts COMMAND_NAME): `review-pr`, `plugin:tool`.
+var commandNamePattern = regexp.MustCompile(`^[A-Za-z][\w:.-]{0,79}$`)
 
 // KeyBinding is one action's keys; an empty list means no shortcut.
 type KeyBinding struct {
@@ -49,11 +75,15 @@ type KeyBinding struct {
 	Line    int      `json:"line"`
 }
 
-// MenuEntry is one key under the ]] leader that sends or inserts a snippet.
+// MenuEntry is one key under the ]] leader that sends or inserts a snippet,
+// or runs a slash command as if it were typed: one of the two.
 type MenuEntry struct {
 	Key     string `json:"key"`
 	Label   string `json:"label"`
 	Snippet string `json:"snippet"`
+	// Command is a slash command without its slash: `diff`, or `agent:diff`
+	// for the agent's where another command has the name.
+	Command string `json:"command,omitempty"`
 	Mode    string `json:"mode"`
 	Line    int    `json:"line"`
 }
@@ -172,12 +202,12 @@ func overlaps(a, b string) bool { return a == b || a == "global" || b == "global
 // used; otherwise every binding or entry with a problem is left out and
 // reported, and the rest load.
 func ParseKeys(data []byte) (Keys, []Issue, error) {
-	root, err := parseRoot(data, "the file must be a mapping with version, preset, keys, leader-menu and vim")
+	root, err := parseRoot(data, "the file must be a mapping with version, preset, keys, leader-menu, commands and vim")
 	if err != nil || root == nil {
-		return Keys{Bindings: []KeyBinding{}, Menu: []MenuEntry{}}, nil, err
+		return Keys{Bindings: []KeyBinding{}, Menu: []MenuEntry{}, Commands: []CommandChoice{}}, nil, err
 	}
 	p := &parser{}
-	out := Keys{Preset: "vim", Bindings: []KeyBinding{}, Menu: []MenuEntry{}}
+	out := Keys{Preset: "vim", Bindings: []KeyBinding{}, Menu: []MenuEntry{}, Commands: []CommandChoice{}}
 	var menuNode *yaml.Node
 	for key, value := range pairs(root) {
 		switch key.Value {
@@ -195,8 +225,10 @@ func ParseKeys(data []byte) (Keys, []Issue, error) {
 			menuNode = value
 		case "vim":
 			out.Vim = p.vim(value)
+		case "commands":
+			out.Commands = p.commandChoices(value)
 		default:
-			p.warn(key, key.Value, "unknown section %q is ignored (expected version, preset, keys, leader-menu, vim)%s", key.Value, didYouMean(key.Value, []string{"version", "preset", "keys", "leader-menu", "vim"}))
+			p.warn(key, key.Value, "unknown section %q is ignored (expected version, preset, keys, leader-menu, commands, vim)%s", key.Value, didYouMean(key.Value, []string{"version", "preset", "keys", "leader-menu", "commands", "vim"}))
 		}
 	}
 	out.Bindings = p.resolveConflicts(out.Preset, out.Bindings)
@@ -380,7 +412,7 @@ func (p *parser) resolveConflicts(preset string, bindings []KeyBinding) []KeyBin
 func (p *parser) leaderMenu(n *yaml.Node, preset string, bindings []KeyBinding) []MenuEntry {
 	out := []MenuEntry{}
 	if n.Kind != yaml.SequenceNode {
-		p.fail(n, "leader-menu", "leader-menu is a list of {key, label, snippet, mode}")
+		p.fail(n, "leader-menu", "leader-menu is a list of {key, label, snippet or command, mode}")
 		return out
 	}
 	keymap := registry.Keymap(preset)
@@ -413,7 +445,7 @@ func (p *parser) leaderMenu(n *yaml.Node, preset string, bindings []KeyBinding) 
 		p.failed = false
 		e := MenuEntry{Mode: "send", Line: item.Line}
 		if item.Kind != yaml.MappingNode {
-			p.fail(item, path, "an entry is {key, label, snippet, mode}")
+			p.fail(item, path, "an entry is {key, label, snippet or command, mode}")
 			continue
 		}
 		for key, value := range pairs(item) {
@@ -428,19 +460,28 @@ func (p *parser) leaderMenu(n *yaml.Node, preset string, bindings []KeyBinding) 
 				e.Label = p.str(value, at, 60)
 			case "snippet":
 				e.Snippet = p.str(value, at, 32<<10)
+			case "command":
+				// Written as it is typed, with or without its slash.
+				e.Command = strings.TrimPrefix(p.str(value, at, 81), "/")
+				if e.Command != "" && !commandNamePattern.MatchString(e.Command) {
+					p.fail(value, at, "%q is not a slash command: write its name as you type it, such as diff or agent:diff", e.Command)
+				}
 			case "mode":
 				if e.Mode = p.str(value, at, 10); e.Mode != "" {
 					p.oneOf(value, at, e.Mode, []string{"send", "insert"})
 				}
 			default:
-				p.fail(key, at, "unknown field %q (expected key, label, snippet, mode)", key.Value)
+				p.fail(key, at, "unknown field %q (expected key, label, snippet, command, mode)", key.Value)
 			}
 		}
 		if e.Key == "" {
 			p.fail(item, path+".key", "an entry needs a key")
 		}
-		if strings.TrimSpace(e.Snippet) == "" {
-			p.fail(item, path+".snippet", "an entry needs a snippet")
+		switch snippet := strings.TrimSpace(e.Snippet) != ""; {
+		case snippet && e.Command != "":
+			p.fail(item, path+".command", "an entry has a snippet or a command, not both")
+		case !snippet && e.Command == "":
+			p.fail(item, path+".snippet", "an entry needs a snippet or a command")
 		}
 		if by, ok := taken[e.Key]; ok && e.Key != "" && !p.failed {
 			p.fail(item, path+".key", "%s %s is already %s", leader, e.Key, by)
@@ -450,6 +491,45 @@ func (p *parser) leaderMenu(n *yaml.Node, preset string, bindings []KeyBinding) 
 		}
 		taken[e.Key] = e.Label
 		out = append(out, e)
+	}
+	return out
+}
+
+// commandChoices reads commands: each slash name with the owner whose
+// command it runs. A name is lowercased, as the app compares names.
+func (p *parser) commandChoices(n *yaml.Node) []CommandChoice {
+	out := []CommandChoice{}
+	if n.Tag == "!!null" {
+		return out
+	}
+	if n.Kind != yaml.MappingNode {
+		p.fail(n, "commands", "commands maps a slash name to who runs it: lazybox, agent or snippet")
+		return out
+	}
+	seen := map[string]int{}
+	for name, owner := range pairs(n) {
+		path := "commands." + name.Value
+		if len(out) >= MaxCommandChoices {
+			p.fail(name, path, "commands holds at most %d names", MaxCommandChoices)
+			break
+		}
+		typed := strings.TrimPrefix(name.Value, "/")
+		if !commandNamePattern.MatchString(typed) {
+			p.fail(name, path, "%q is not a slash command's name", name.Value)
+			continue
+		}
+		lower := strings.ToLower(typed)
+		if line, dup := seen[lower]; dup {
+			p.fail(name, path, "/%s is already set on line %d", lower, line)
+			continue
+		}
+		p.failed = false
+		value := p.str(owner, path, 20)
+		if p.failed || !p.oneOf(owner, path, value, CommandOwners) {
+			continue
+		}
+		seen[lower] = name.Line
+		out = append(out, CommandChoice{Name: lower, Owner: value, Line: name.Line})
 	}
 	return out
 }

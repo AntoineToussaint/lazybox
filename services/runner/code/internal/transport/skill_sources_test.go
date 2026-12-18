@@ -51,6 +51,9 @@ func TestSkillSourcesAreAddedChosenAndKept(t *testing.T) {
 	if len(added) != 1 || added[0].Path != team || len(added[0].Skills) != 0 || added[0].Problem != "" {
 		t.Fatalf("added %v", added)
 	}
+	if mine := settings.SkillSources.Personal; len(mine) != 1 || mine[0].Name != "plan" || !mine[0].Own {
+		t.Fatalf("personal %v", mine)
+	}
 	if offered := added[0].Available; len(offered) != 2 || offered[0].Name != "cr" || offered[0].Description != "Publish a pull request" || offered[0].Own || !offered[1].Own {
 		t.Fatalf("offered %v", offered)
 	}

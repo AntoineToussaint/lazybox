@@ -131,6 +131,9 @@ type ConversationStart struct {
 	ResolvedAt            time.Time `json:"resolvedAt,omitzero"`
 	// Told: the agent has the outcome, from its wait or a note.
 	Told bool `json:"told,omitempty"`
+	// Only new starts opt into returning a reply. Old conversations stay quiet.
+	ReturnPending bool `json:"returnPending,omitempty"`
+	returning     bool
 }
 
 // conversationStarts keeps every request, persisted so a request (and an
@@ -441,11 +444,13 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	}
 	r.markStarted(started)
 	r.Told, r.ResolvedAt = true, s.now()
-	s.items[r.ID] = &r
+	saved := r
+	s.items[r.ID] = &saved
 	err = s.saveLocked()
 	s.broadcastLocked()
 	s.mu.Unlock()
 	b.recordStartLine(r)
+	b.checkFastReply(started, r.ID)
 	if err != nil {
 		return r, fmt.Errorf("conversation %s started but its receipt could not be saved: %w", r.StartedConversation, err)
 	}
@@ -615,14 +620,19 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 	if err != nil {
 		return ConversationStart{}, err
 	}
-	return b.resolveConversationStart(id, func(current *ConversationStart) {
+	out, err := b.resolveConversationStart(id, func(current *ConversationStart) {
 		current.Repository = r.Repository
 		current.Title, current.Brief, current.Mode, current.StartFrom, current.Profile, current.Provider, current.Model = r.Title, r.Brief, r.Mode, r.StartFrom, r.Profile, r.Provider, r.Model
 		current.markStarted(started)
 	})
+	if err == nil {
+		b.checkFastReply(started, id)
+	}
+	return out, err
 }
 
 func (r *ConversationStart) markStarted(started *Execution) {
+	r.ReturnPending = true
 	r.State, r.StartedSession, r.StartedConversation, r.StartedWorkspace, r.StartedTitle = StartStarted, started.ID, conversationOf(started), started.CollectionID, r.Title
 }
 

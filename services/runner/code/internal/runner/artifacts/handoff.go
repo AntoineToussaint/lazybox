@@ -13,7 +13,7 @@ func PeerHandoff(request, otherWorkspace string, starter bool) string {
 	if starter {
 		own, other = other, own
 	}
-	return fmt.Sprintf("\n\nIf the work needs coordination, exchange versioned notes. "+
+	return fmt.Sprintf("\n\nLazybox sends a short excerpt of the peer's first successful reply back to the starter once, including after a retry. Include the report ID and version in that reply when applicable. If the work needs coordination, exchange versioned notes. "+
 		"Publish questions, blockers and verified results in your own workspace using `lazybox artifact put - --title \"From %s %s\" --kind notes --format markdown` (stdin). "+
 		"Update your note with --id ID. Include Depends on (required result and owner) and Outcome (waiting, blocked or verified, with evidence and next action). "+
 		"Read the other note with `lazybox artifact get --collection %s --title \"From %s %s\"`. Cite its ID@version when relying on it. "+

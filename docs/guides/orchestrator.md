@@ -46,6 +46,13 @@ saying which conversation asked for it and why. The asking conversation
 shows one line, **Started “Review all modules”**, with **Open**, or
 **You declined starting “…”**.
 
+The first successful peer reply wakes the requesting agent once, or queues
+behind its current work. A failed or interrupted attempt leaves the return
+open for a retry during the seven-day request retention period. The starter
+gets a short excerpt and a link to the peer. Include the report ID and
+version in the reply for longer reviews. A reply conveys no approval and
+doesn't certify completion. Closing the starter stops delivery.
+
 ## For the agent: `lazybox conversation new`
 
 Every agent is told about this command in its briefing:

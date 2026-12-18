@@ -279,3 +279,63 @@ func TestFullAccessConversationStart(t *testing.T) {
 		t.Fatal("a narrower permission started a peer")
 	}
 }
+
+func TestPeerResultAfterQuotaRetry(t *testing.T) {
+	f, asker := startFixture(t)
+	ctx := context.Background()
+	r := f.askStart(t, ConversationStartAsk{Title: "Roadmap review", Brief: "Review the roadmap"})
+	started, err := f.b.AnswerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.b.WaitConversationStart(ctx, r.ID, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := f.b.Get(started.StartedSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := f.fake.Session
+	appliedOp(t, peer, "conversation-start-"+r.ID)
+	peer.Events <- agent.Event{Type: "turn_started"}
+	peer.Events <- agent.Event{Type: "message_delta", Text: "quota exhausted"}
+	peer.Events <- agent.Event{Type: "turn_ended", Status: "failed", SessionID: "peer-thread"}
+	until(t, "quota failure", func() bool { return !e.Engine.Snapshot().Busy })
+	e, err = f.b.restart(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.ID == started.StartedSession || conversationOf(e) != started.StartedConversation {
+		t.Fatal("restart did not preserve conversation identity")
+	}
+	peer = f.fake.Session
+	if _, err := e.Engine.Apply(ctx, agent.Operation{ID: "retry", Kind: agent.Message, Text: "retry"}); err != nil {
+		t.Fatal(err)
+	}
+	appliedOp(t, peer, "retry")
+	peer.Events <- agent.Event{Type: "turn_started"}
+	peer.Events <- agent.Event{Type: "message_delta", Text: "Review ready "}
+	peer.Events <- agent.Event{Type: "message_delta", Text: "private", AgentID: "child"}
+	peer.Events <- agent.Event{Type: "message_delta", Text: "report@2"}
+	peer.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	op := appliedOp(t, asker, "conversation-result-"+r.ID)
+	if op.Origin == nil || op.Origin.Kind != "conversation_result" || op.Origin.Conversation != started.StartedConversation ||
+		!strings.Contains(op.Text, "Review ready report@2") || strings.Contains(op.Text, "quota exhausted") || strings.Contains(op.Text, "private") {
+		t.Fatalf("wrong result: %+v", op)
+	}
+	s := f.b.conversationStarts
+	until(t, "result receipt", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return !s.items[r.ID].ReturnPending
+	})
+	reopened, err := openConversationStarts(s.path)
+	if err != nil || reopened.items[r.ID] == nil || reopened.items[r.ID].ReturnPending {
+		t.Fatalf("result could be delivered again after restart: %v", err)
+	}
+	f.b.returnPeerResult(e, "retry")
+	if f.agent.Engine.Snapshot().Queued != 0 {
+		t.Fatal("duplicate reply queued")
+	}
+}

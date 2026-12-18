@@ -863,6 +863,15 @@ actions:
         setTimeout(() => { runner.down = true; setTimeout(() => { runner.instanceId = randomUUID(); runner.down = false; }, runner.restartMs); }, 50);
         return json({ instanceId: stopping });
       }
+      case 'SecondOpinion': {
+        if (device) return error('permission_denied', 'owner only');
+        runner.opinion = body;
+        res.writeHead(200, { 'Content-Type':'application/connect+json' });
+        res.write(frame({delta:'Try a smaller '}));
+        if (runner.holdOpinion) res.once('close', () => { runner.opinionCancelled = true; });
+        else res.end(stream([{delta:'parser.'}]));
+        return;
+      }
       case 'GetProviderAvailability': {
         if (device) return error('permission_denied', 'this device is not allowed to do that');
         if (body.refresh) availability.refreshes++;

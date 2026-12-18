@@ -54,6 +54,8 @@
   .workspace-shell .embedded-chat .composer-info button{min-height:32px;padding-inline:3px}
   .composer-info :is(.composer-info-permission,.composer-info-model)>svg:last-child{display:none}
   .composer-info button.composer-info-permission{min-width:28px;justify-content:center}
-  .composer-info-model-name{max-width:8ch}
+  /* Make room for Second opinion alongside the other four draft tools. */
+  .workspace-shell .embedded-chat .composer>.row>:is(.icon-button,.attachment){width:26px;min-width:26px;padding-inline:0}
+  .composer-info-model-name{max-width:6ch}
   .composer-info-agent:has(+.composer-info-model-name){display:none}
 }

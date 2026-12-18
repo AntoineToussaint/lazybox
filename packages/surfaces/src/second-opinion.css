@@ -1,0 +1,23 @@
+dialog.opinion-dialog{width:min(550px,calc(100vw - 24px));max-height:90dvh;padding:0;overflow:auto;border:1px solid var(--line-strong);border-radius:16px}
+.opinion-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line-subtle)}
+.opinion-dialog h2{font-size:1.2em;margin:0}
+.opinion-fields{display:grid;gap:14px;padding:18px 20px;background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 50%)}
+.opinion-fields label{display:grid;gap:7px;font:500 calc(12px * var(--text-scale))/1.4 var(--font-ui);color:var(--text-soft)}
+.opinion-route{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opinion-fields :is(label,input,select,textarea,div){min-width:0}
+.opinion-fields :is(input,select,textarea){background:var(--surface-sunken);width:100%;box-sizing:border-box;font:400 calc(14px * var(--text-scale))/1.5 var(--font-ui);color:var(--text);padding:8px 10px}
+.opinion-fields textarea{resize:vertical;max-height:24dvh}
+.opinion-actions,.opinion-angles{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.opinion-actions{justify-content:flex-end}
+.opinion-actions small{flex:1;min-width:140px;color:var(--text-muted);line-height:1.45}
+.opinion-angles button{border-radius:20px;font-size:12px;padding:5px 10px}
+.opinion-angles button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);border-color:var(--accent)}
+.opinion-result{min-width:0;padding:14px;border-radius:12px;background:var(--surface-sunken);overflow-wrap:anywhere}
+.opinion-result strong{font-size:12px;color:var(--accent)}
+.opinion-result p{white-space:pre-wrap;line-height:1.55;user-select:text}
+@media(max-width:490px){.opinion-route{grid-template-columns:1fr}.opinion-fields{padding:12px;gap:10px}}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=reduce]) .opinion-result{animation:opinion-in .18s ease-out}}
+@keyframes opinion-in{from{opacity:0;transform:translateY(4px)}}
+.opinion-dialog .opinion-route :is(input,select){height:38px}
+.opinion-route .model-picker input{padding-inline-end:28px}
+@media(max-width:490px){.opinion-angles{display:grid;grid-template-columns:1fr 1fr}}

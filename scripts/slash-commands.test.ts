@@ -2,10 +2,10 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {create} from '@bufbuild/protobuf';import {JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
 import { conversationModels, profileModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
-import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
+import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,nameClaims,typedName,unqualifiedName,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 
 const ctx=(over:Partial<SlashContext>={}):SlashContext=>({provider:'claude',live:true,busy:false,coding:true,workspace:true,permission:'ask',planWorkflow:false,livePermission:true,model:'claude-opus-5-5',liveModel:true,resumable:true,models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast'}],agentMessage:true,shellBlock:true,compact:true,detail:'quiet',subscriptions:1,...over});
-const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'/init',description:'Initialize CLAUDE.md',argumentHint:''},{name:'model',description:'native model picker',argumentHint:''},{name:'exit',description:'Exit',argumentHint:''},{name:'bad name',description:'',argumentHint:''}],models:[{value:'opus',displayName:'Opus'}],terminal:['exit']});
+const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'/init',description:'Initialize CLAUDE.md',argumentHint:''},{name:'model',description:'native model picker',argumentHint:'',builtin:true},{name:'exit',description:'Exit',argumentHint:''},{name:'bad name',description:'',argumentHint:''}],models:[{value:'opus',displayName:'Opus'}],terminal:['exit']});
 const all=(c=ctx())=>{const lazybox=lazyboxCommands(c);return [...lazybox,...providerCommands(catalog,lazybox),...snippetCommands([{key:'review',description:'Review this change',category:'Review',body:'Review the current change carefully.'},{key:'test',description:'Run tests',category:'Testing',body:'Run the relevant tests.'}],['test'])];};
 
 test('parsing: a command at the very start, never a path',()=>{
@@ -345,3 +345,55 @@ test('Factory and existing mission shortcuts open the same project directory', (
     assert.equal(findCommand(all(), name)?.key, 'lazybox:mission');
   }
 });
+
+// ---- Contested names (COMMANDS.md) --------------------------------------
+const team=mergeCatalog(emptyCatalog(),{commands:[
+  {name:'compact',description:'Clear history but keep a summary',argumentHint:'',builtin:true},
+  {name:'model',description:'native model picker',argumentHint:'',builtin:true},
+  {name:'diff',description:'Summarize the diff for a reviewer',argumentHint:'<base>'},
+  {name:'new',description:'Scaffold a new module',argumentHint:''},
+  {name:'cr',description:'Prepare and publish a pull request',argumentHint:''},
+],terminal:[]});
+const contested=(choices:Record<string,'lazybox'|'provider'|'snippet'>={})=>{const lazybox=lazyboxCommands(ctx());
+  return slashCommandList(lazybox,providerCommands(team,lazybox),snippetCommands([{key:'diff',description:'Explain this diff',category:'Review',body:'Explain the diff.'},{key:'cr',description:'Open a PR',category:'Git',body:'Open a pull request.'}]),choices);};
+test('a command the person or their team wrote is never hidden by a Lazybox name; a built-in one still is',()=>{
+ const list=contested();
+ assert.deepEqual(list.filter(c=>c.group==='provider').map(c=>c.name),['diff','new','cr'],'the agent\'s own /model and /compact stay replaced by Lazybox\'s');
+ // An agent that does not say which commands are built in keeps the old rule: Lazybox's stands in.
+ const plain=mergeCatalog(emptyCatalog(),{commands:[{name:'diff',description:'its diff',argumentHint:''},{name:'init',description:'',argumentHint:''}]});
+ assert.deepEqual(providerCommands(plain,lazyboxCommands(ctx())).map(c=>c.name),['init']);});
+test('a contested name runs Lazybox\'s command by default, then the agent\'s, then a snippet; the others stay listed and say how they are typed',()=>{
+ const list=contested();
+ assert.equal(findCommand(list,'diff')?.key,'lazybox:diff');
+ assert.equal(findCommand(list,'cr')?.key,'provider:cr','no Lazybox command of that name: the agent\'s before the snippet');
+ assert.equal(findCommand(list,'new')?.key,'lazybox:clear','an alias is a name too');
+ const byKey=Object.fromEntries(list.map(c=>[c.key,c]));
+ assert.deepEqual(byKey['provider:diff'].yields,['diff']);assert.equal(byKey['provider:diff'].badge,'/agent:diff');
+ assert.deepEqual(byKey['snippet:diff'].yields,['diff']);assert.equal(byKey['snippet:diff'].badge,'/snippet:diff');
+ assert.equal(byKey['snippet:cr'].badge,'/snippet:cr');
+ assert.equal(byKey['lazybox:diff'].yields,undefined);assert.equal(byKey['lazybox:clear'].yields,undefined);
+ assert.equal(typedName(byKey['provider:diff']),'agent:diff');assert.equal(typedName(byKey['lazybox:diff']),'diff');
+ // Typed with its qualifier, the other command runs; the agent is sent its own name.
+ assert.equal(findCommand(list,'agent:diff')?.key,'provider:diff');
+ assert.equal(findCommand(list,'snippet:diff')?.key,'snippet:diff');
+ assert.equal(findCommand(list,'lazybox:diff')?.key,'lazybox:diff');
+ assert.equal(unqualifiedName(list,'agent:diff'),'diff');assert.equal(unqualifiedName(list,'diff'),'diff');assert.equal(unqualifiedName(list,'agent:nothing'),'agent:nothing');
+ const sent=decideSend('/agent:diff main',list);assert.equal(sent.kind,'provider');assert.equal(sent.kind==='provider'&&sent.args,'main');
+ assert.equal(decideSend('/diff',list).kind,'lazybox');
+ // The menu lists every claimant, and Enter takes the one the name runs.
+ const menu=slashMenu('/diff',list)!;assert.equal(menu.kind,'commands');
+ if(menu.kind==='commands'){assert.deepEqual(menu.items.filter(i=>i.command.name==='diff').map(i=>i.command.key),['lazybox:diff','provider:diff','snippet:diff']);assert.equal(menu.items[menu.best].command.key,'lazybox:diff');}});
+test('the person\'s choice gives a contested name to another claimant; a choice nothing answers to changes nothing',()=>{
+ const list=contested({diff:'provider',cr:'snippet',new:'provider',model:'provider',rename:'snippet'});
+ assert.equal(findCommand(list,'diff')?.key,'provider:diff');
+ assert.equal(decideSend('/diff main',list).kind,'provider');
+ assert.equal(findCommand(list,'lazybox:diff')?.key,'lazybox:diff','Lazybox\'s is still one qualifier away');
+ assert.equal(findCommand(list,'cr')?.key,'snippet:cr');assert.equal(decideSend('/cr',list).kind,'snippet');
+ // Only the alias changes hands: /clear is still Lazybox's.
+ assert.equal(findCommand(list,'new')?.key,'provider:new');assert.equal(findCommand(list,'clear')?.key,'lazybox:clear');
+ const clear=list.find(c=>c.key==='lazybox:clear')!;assert.deepEqual(clear.yields,['new']);assert.equal(clear.badge,undefined,'its own name still runs it');
+ // No agent command or snippet claims these: Lazybox's keeps them.
+ assert.equal(findCommand(list,'model')?.key,'lazybox:model');assert.equal(findCommand(list,'rename')?.key,'lazybox:rename');
+ const menu=slashMenu('/diff',list)!;
+ if(menu.kind==='commands')assert.equal(menu.items[menu.best].command.key,'provider:diff','Enter takes the chosen one, wherever its group is listed');
+ assert.deepEqual([...nameClaims(list).get('diff')!].map(c=>c.group),['lazybox','provider','snippet']);});

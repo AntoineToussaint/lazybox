@@ -1,3 +1,4 @@
+import { onNameChoices, readNameChoices, rememberCommands } from './command-names';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { blockedReviewer } from './review-client';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -16,7 +17,7 @@ import { SlashMenu, SLASH_MENU_ID, slashOptionId } from './SlashMenu';
 import { useDismiss } from './dismiss';
 import { useConfirmCard } from './confirm-card';
 import {
-  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, slashCommandList, slashMenu, snippetCommands,
+  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, slashCommandList, slashMenu, snippetCommands, parseSlash, typedName, unqualifiedName,
   isReasoningEffort, parseModelSwitch,
   type CommandCatalog, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
 } from './slash-commands';
@@ -145,7 +146,12 @@ export function useSlashCommands(o: Options) {
   };
   const lazybox = lazyboxCommands(context);
   const modelsRef = useRef(models); modelsRef.current = models;
-  const commands: SlashCommand[] = slashCommandList(lazybox, providerCommands(catalog, lazybox, o.canCompose ? undefined : 'The conversation cannot take a message now'), snippetCommands(snippetRows, nextSnippets));
+  // Whose command a contested name runs (Settings → Shortcuts, command-names.ts), kept current across windows.
+  const [nameChoices, setNameChoices] = useState(() => readNameChoices(o.viewState));
+  useEffect(() => onNameChoices(() => setNameChoices(readNameChoices(o.viewState))), [o.viewState]);
+  // The agent's own commands are remembered, so Settings can list them without a running conversation.
+  useEffect(() => { rememberCommands(o.viewState, provider, catalog); }, [o.viewState, provider, catalog]);
+  const commands: SlashCommand[] = slashCommandList(lazybox, providerCommands(catalog, lazybox, o.canCompose ? undefined : 'The conversation cannot take a message now'), snippetCommands(snippetRows, nextSnippets), nameChoices);
   const byName = (name: string) => lazybox.find(command => command.name === name)!;
 
   // ---- The menu --------------------------------------------------------
@@ -365,7 +371,7 @@ export function useSlashCommands(o: Options) {
     if (!command) return;
     if (command.group === 'snippet') { saveCommandUse(latest.current.viewState, command.key); saveSnippetUse(latest.current.viewState, command.name); stash.current = null; setText(command.body || '', command.name); return; }
     if (command.disabled) { notice(command.disabled); return; }
-    if (complete || command.argumentHint || command.choices?.length || command.needsArgument) { setText(`/${command.name} `); return; }
+    if (complete || command.argumentHint || command.choices?.length || command.needsArgument) { setText(`/${typedName(command)} `); return; }
     if (command.group === 'provider') {
       const text = `/${command.name}`;
       finish();
@@ -423,7 +429,17 @@ export function useSlashCommands(o: Options) {
     switch (decision.kind) {
       case 'text': return false;
       case 'lazybox': run(decision.command, decision.args); return true;
-      case 'provider': if (decision.command.disabled) { notice(decision.command.disabled); return true; } saveCommandUse(latest.current.viewState, decision.command.key); return false;
+      case 'provider': {
+        if (decision.command.disabled) { notice(decision.command.disabled); return true; }
+        saveCommandUse(latest.current.viewState, decision.command.key);
+        // Typed with its qualifier (`/agent:status`, where another command has the name): the agent gets its own name.
+        const typed = parseSlash(text.trimEnd())?.name || '';
+        if (unqualifiedName(commands, typed).toLowerCase() === typed.toLowerCase()) return false;
+        const plain = `/${decision.command.name}${decision.args ? ` ${decision.args}` : ''}`;
+        finish();
+        void latest.current.actions.sendText(plain).then(sent => { if (!sent && !latest.current.message) latest.current.setText(text); });
+        return true;
+      }
       case 'snippet': saveCommandUse(latest.current.viewState, decision.command.key); setText(decision.command.body || '', decision.command.name); return true;
     }
   };

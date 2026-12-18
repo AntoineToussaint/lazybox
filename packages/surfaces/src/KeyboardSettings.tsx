@@ -16,6 +16,8 @@ import {
 import { Icon } from "./Icons";
 import { actionDefinition, actionGroups, isMac } from "./actions";
 import { SettingsGroup, SettingsHeader, SettingsRow } from "./settings-parts";
+import { CommandNamesSettings } from "./CommandNamesSettings";
+import { systemEnvironment, systemWarnings } from "./system-shortcuts";
 
 type ShortcutDraft = { map: ReturnType<typeof readKeymap>; preset?: string };
 /**
@@ -25,7 +27,18 @@ type ShortcutDraft = { map: ReturnType<typeof readKeymap>; preset?: string };
 const drafts = new Map<string, ShortcutDraft>();
 const draftKey = (store?: ViewStateStore) => store?.root || store?.key || "";
 
+/**
+ * What the operating system or the browser does with a shortcut, under its
+ * field (system-shortcuts.ts): a warning, never a refusal.
+ */
+function systemNote(id: string, label: string, value: string, system: ReturnType<typeof systemEnvironment>) {
+  const warnings = systemWarnings(value, system);
+  if (!warnings.length) return undefined;
+  return <span id={`shortcut-system-${id}`} className="shortcut-system" role="note" aria-label={`${label}: taken by the system`}>{warnings.join(" ")}</span>;
+}
+
 export function KeyboardSettings({ store }: { store?: ViewStateStore }) {
+  const [system] = useState(systemEnvironment);
   const [saved] = useState(() => drafts.get(draftKey(store)));
   const [map, setMapState] = useState(() => saved?.map || readKeymap(store)),
     [status, setStatus] = useState(""),
@@ -48,6 +61,7 @@ export function KeyboardSettings({ store }: { store?: ViewStateStore }) {
         title="Keyboard"
         description={<>Sequences and single keys work outside text fields; chords such as <code>{isMac ? "Meta+k" : "Ctrl+k"}</code> work everywhere. Separate a sequence with spaces (<code>] ] s</code>), and alternatives with <code>or</code> (<code>{isMac ? "Meta+k" : "Ctrl+k"} or ] ] p</code>). Leave a field empty for no shortcut. Press <kbd>?</kbd> anywhere to see them all.</>}
       />
+      <CommandNamesSettings store={store} />
       <ConfigFileStatus name="keys" what="Your shortcuts, ]] menu and Vim choice" />
       <form
         onSubmit={(e) => {
@@ -90,12 +104,13 @@ export function KeyboardSettings({ store }: { store?: ViewStateStore }) {
         {actionGroups.map((group) => (
           <SettingsGroup key={group} title={group}>
             {keyboardActions.filter((a) => a.group === group).map((a) => (
-              <SettingsRow key={a.id} label={a.label} htmlFor={`shortcut-${a.id}`} description={actionDefinition(a.id)?.fixed ? "Cannot be changed, so it always works: it puts back the default layout and these defaults, with Undo." : undefined}>
+              <SettingsRow key={a.id} label={a.label} htmlFor={`shortcut-${a.id}`} description={actionDefinition(a.id)?.fixed ? "Cannot be changed, so it always works: it puts back the default layout and these defaults, with Undo." : systemNote(a.id, a.label, map[a.id], system)}>
                 <input
                   id={`shortcut-${a.id}`}
                   className="shortcut-input"
                   readOnly={!!actionDefinition(a.id)?.fixed}
                   aria-label={a.label}
+                  aria-describedby={systemWarnings(map[a.id], system).length ? `shortcut-system-${a.id}` : undefined}
                   placeholder="No shortcut"
                   spellCheck={false}
                   autoComplete="off"

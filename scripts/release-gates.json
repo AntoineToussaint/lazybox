@@ -112,6 +112,7 @@
     { "id": "context-menus", "scope": "ui", "script": "test:context-menus" },
     { "id": "chat-decisions", "scope": "ui", "script": "test:chat-decisions" },
     { "id": "slash-commands", "scope": "ui", "script": "test:slash-commands" },
+    { "id": "command-names", "scope": "ui", "script": "test:command-names" },
     { "id": "repository-requests", "scope": "ui", "script": "test:repository-requests" },
     { "id": "unconfirmed-ownership", "scope": "ui", "script": "test:unconfirmed-ownership" },
     { "id": "repository-replaced", "scope": "ui", "script": "test:repository-replaced" },

@@ -173,17 +173,17 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
  * is added as the reader scrolls toward it. A render of the window that hosts
  * it (a keystroke in the composer) does not touch the rows.
  */
-export const MessageList = memo(function MessageList({ messages, visible, end: requestedEnd = messages.length, agentName, onOpenFile, onShowEarlier, nameFor, checkpoints, sessionId, conversationId, onReveal, onHandoff, onBranch, onEdit, detail = 'verbose', loadingEarlier = false, alwaysShowTime }: { messages: TranscriptMessage[]; visible: number; end?: number; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; onShowEarlier(): void; /** A subscription's name by profile ID, for switch lines. */ nameFor?(id: string): string; checkpoints?: CheckpointScope; /** The conversation, for Quote in reply. */ sessionId?: string; conversationId: string; /** Scroll a message into view, mounting earlier history when needed. */ onReveal?(id: string): void; onHandoff?(message: HandoffMessage): void; onBranch?(message: TranscriptMessage, sideQuestion?: boolean): void; /** Replace a delivered message and continue from it. */ onEdit?(message: TranscriptMessage, text: string): Promise<void>; /** How much tool activity to show. */ detail?: ActivityDetail; /** Only the latest turns are in: the earlier history is being read (transcript `partial`). */ loadingEarlier?: boolean; alwaysShowTime?: boolean }) {
+export const MessageList = memo(function MessageList({ messages, visible, end: requestedEnd = messages.length, agentName, onOpenFile, onShowEarlier, nameFor, checkpoints, sessionId, conversationId, onReveal, onHandoff, onBranch, onOpinion, onEdit, detail = 'verbose', loadingEarlier = false, alwaysShowTime }: { messages: TranscriptMessage[]; visible: number; end?: number; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; onShowEarlier(): void; /** A subscription's name by profile ID, for switch lines. */ nameFor?(id: string): string; checkpoints?: CheckpointScope; /** The conversation, for Quote in reply. */ sessionId?: string; conversationId: string; /** Scroll a message into view, mounting earlier history when needed. */ onReveal?(id: string): void; onHandoff?(message: HandoffMessage): void; onOpinion?(text:string): void; onBranch?(message: TranscriptMessage, sideQuestion?: boolean): void; /** Replace a delivered message and continue from it. */ onEdit?(message: TranscriptMessage, text: string): Promise<void>; /** How much tool activity to show. */ detail?: ActivityDetail; /** Only the latest turns are in: the earlier history is being read (transcript `partial`). */ loadingEarlier?: boolean; alwaysShowTime?: boolean }) {
   const end = Math.min(requestedEnd, messages.length);
   const hidden = Math.max(0, end - visible);
   const checkpoint = useCheckpointUI(messages, checkpoints);
   // One stable menu for every row, so a new message does not re-render the others.
   // The message being edited in place, by id.
   const [editing, setEditing] = useState('');
-  const latest = useRef({ messages, checkpoint, onReveal, onHandoff, onBranch, onEdit });
-  latest.current = { messages, checkpoint, onReveal, onHandoff, onBranch, onEdit };
+  const latest = useRef({ messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit });
+  latest.current = { messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit };
   const [menu] = useState<MessageMenu>(() => (context: ContextMenuContext<MessageMenuDetail>) => {
-    const { messages, checkpoint, onReveal, onHandoff, onBranch, onEdit } = latest.current;
+    const { messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit } = latest.current;
     const { message, role } = context.detail;
     const id = message.id;
     const retry = role === 'user' && canRestartPrompt(message);
@@ -195,6 +195,10 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
       run: () => onBranch(message),
     });
     if (fork && onBranch) actions.push({ label: 'Ask a side question…', run: () => onBranch(message, true) });
+    if (onOpinion && role !== 'notice' && message.text.trim()) {
+      const selection = context.selectionInside && context.selection;
+      actions.push({label: 'Second opinion…', icon: 'sparkle', run: () => onOpinion(selection || message.text)});
+    }
     return messageItems(context, { prompt: promptBefore(messages, id), onReveal, onHandoff, turn: actions });
   });
   // Quiet: a turn's calls are one line, on its first run of calls.

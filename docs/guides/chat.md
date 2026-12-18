@@ -36,7 +36,9 @@ Lazybox asks the agent to maintain a versioned **Definition of done** TODO list 
 A highlighted border shows when the composer has focus. Once you send,
 you can type the next draft immediately. The sent prompt becomes available
 for recall when the Runner confirms delivery. The activity bar above the
-composer shows the current turn. Reduce motion in Settings → Appearance
+composer shows the current turn. When the turn ends, delayed tool replies
+cannot restart its timer. A running sub-agent or background command still
+appears separately. Reduce motion in Settings → Appearance
 or your system settings to skip the transitions.
 On narrow screens, the waveform button starts **Talk**. The microphone
 beside it dictates text into your draft.
@@ -759,3 +761,17 @@ text, or **E** for eraser. Delete or Backspace removes the selection.
 **Ctrl+Z** undoes a canvas edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
 On Mac, **⌘Z** and **⌘⇧Z** also work. Undo and Redo are available in the
 canvas toolbar. Open the editor menu’s help for the full shortcut list.
+
+### Find a model
+
+In **Model & context**, focus **Model** to see the account’s models. Type part of a name or ID, use the arrow keys and Enter to pick a result, or type an unlisted ID directly. The checkmark shows the selected ID. Choose **Provider default** to clear the override.
+
+### Get a second opinion
+
+Select a passage and open its context menu, then choose **Second opinion…**. You can also use the sparkle button beside Prompt history or press `]` `]` `Shift+O` outside the text field. From the composer, a selection takes priority over the draft.
+
+Check the account, model and excerpt before choosing **Ask**. Lazybox suggests the other provider when available and prefers a listed Mini or Haiku model. Choose another model or enter a custom ID. **Challenge**, **Simplify** and **Explain** fill in an editable question. The excerpt is limited to 2,000 characters and the question to 1,000.
+
+The selected account receives the question and excerpt with instructions for a brief answer. The Runner creates no workspace conversation and passes no chat history, attachments or workspace tools. Each request starts fresh. **Ask again** sends the current fields without the previous answer. Reported usage counts toward the original conversation. Provider retention policies still apply.
+
+**Stop** cancels the request. **Copy** copies the answer and **Add to draft** appends it for you to edit before sending. Dismissing the dialog discards the result. For a conversation that needs history, use **Ask a side question…** on a supported turn.

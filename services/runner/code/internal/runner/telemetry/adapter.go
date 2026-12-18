@@ -63,23 +63,9 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		hosting.Attach = &inner
 		o.Host = &hosting
 	}
-	release := func() {}
-	metered := o.Gateway != nil && o.Gateway.ID == "metered"
-	if metered {
-		// Never silently redirect configured cloud providers or custom auth endpoints.
-		for _, env := range o.Env {
-			for _, prefix := range []string{"ANTHROPIC_BASE_URL=", "CLAUDE_CODE_USE_BEDROCK=", "CLAUDE_CODE_USE_VERTEX=", "CLAUDE_CODE_USE_FOUNDRY="} {
-				if strings.HasPrefix(env, prefix) && strings.TrimPrefix(env, prefix) != "" && strings.TrimPrefix(env, prefix) != "0" {
-					return nil, errors.New("metering requires the standard provider route; custom provider environment retained")
-				}
-			}
-		}
-		url, done, err := a.Gateway.Register(scope)
-		if err != nil {
-			return nil, err
-		}
-		release = done
-		o.Gateway = &agent.Gateway{ID: "metered", URL: url}
+	release, metered, err := a.route(&o, scope)
+	if err != nil {
+		return nil, err
 	}
 	native, err := a.Native.Open(ctx, o)
 	if err != nil {
@@ -238,3 +224,47 @@ func (s *session) record(ctx context.Context, ev agent.Event) (bool, error) {
 
 // HostID forwards the native session's host (agent.Hosted).
 func (s *session) HostID() string { return agent.HostOf(s.Session) }
+
+func (a Adapter) route(o *agent.Open, scope Scope) (func(), bool, error) {
+	release := func() {}
+	metered := o.Gateway != nil && o.Gateway.ID == "metered"
+	if metered {
+		// Never silently redirect configured cloud providers or custom auth endpoints.
+		for _, env := range o.Env {
+			for _, prefix := range []string{"ANTHROPIC_BASE_URL=", "CLAUDE_CODE_USE_BEDROCK=", "CLAUDE_CODE_USE_VERTEX=", "CLAUDE_CODE_USE_FOUNDRY="} {
+				if strings.HasPrefix(env, prefix) && strings.TrimPrefix(env, prefix) != "" && strings.TrimPrefix(env, prefix) != "0" {
+					return nil, false, errors.New("metering requires the standard provider route; custom provider environment retained")
+				}
+			}
+		}
+		url, done, err := a.Gateway.Register(scope)
+		if err != nil {
+			return nil, false, err
+		}
+		release = done
+		o.Gateway = &agent.Gateway{ID: "metered", URL: url}
+	}
+
+	return release, metered, nil
+}
+
+// Opinion scopes the short call to the source conversation for accounting.
+// No session, prompt, answer or conversation history enters the usage store.
+func (a Adapter) Opinion(ctx context.Context, o *agent.Open) (func(agent.Event) error, func(), error) {
+	scope := a.Scope
+	scope.Profile = o.Profile
+	scope.Attempt = identifier()
+	scope.Execution = "opinion-" + scope.Attempt
+	release, metered, err := a.route(o, scope)
+	if err != nil {
+		return nil, nil, err
+	}
+	meter := session{adapter: a, scope: scope, metered: metered}
+	return func(ev agent.Event) error {
+		if a.Store == nil || ev.Type != "usage" {
+			return nil
+		}
+		_, err := meter.record(ctx, ev)
+		return err
+	}, release, nil
+}

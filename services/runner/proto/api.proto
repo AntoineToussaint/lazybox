@@ -667,6 +667,8 @@ service RunnerService {
   rpc GetPullRequestEvidence(SessionRequest) returns (PullRequestEvidence);
   // A conversation's reported subagent activity, without transcript content.
   rpc ListSubagentActivity(SessionRequest) returns (ListSubagentActivityResponse);
+  // A tool-free consultation without a workspace conversation or journal.
+  rpc SecondOpinion(SecondOpinionRequest) returns (stream SecondOpinionResponse);
 }
 
 message InfoRequest {}
@@ -5506,3 +5508,13 @@ message ChecklistProgress {
   uint32 open = 3;
   uint32 manual = 4;
 }
+
+message SecondOpinionRequest {
+  string profile_id = 1;
+  string model = 2;
+  string question = 3;
+  string excerpt = 4;
+  // Usage attribution only. Never passed to the model.
+  string session_id = 5;
+}
+message SecondOpinionResponse { string delta = 1; }

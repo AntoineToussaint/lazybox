@@ -137,6 +137,14 @@ checked out as its own git worktree, plus every conversation about that work.
    creates the worktrees. Double-clicking a repository creates the workspace at
    once.
 
+Deleting a workspace keeps its Git branches. If you recreate it with the
+default starting point, Lazybox can resume the deleted workspace’s branch
+and its commits once cleanup finishes. Choose **Retry branch** if you tried
+too early. If another checkout still uses the branch, choose **Create on**
+with the suggested alternative or edit the branch yourself. The workspace
+name stays the same. A different branch won’t automatically include the old
+branch’s commits.
+
 Your original checkouts are never changed. Add more repositories later with
 the workspace's **Add repositories…** action.
 

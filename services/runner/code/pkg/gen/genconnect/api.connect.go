@@ -841,6 +841,9 @@ const (
 	// RunnerServiceListSubagentActivityProcedure is the fully-qualified name of the RunnerService's
 	// ListSubagentActivity RPC.
 	RunnerServiceListSubagentActivityProcedure = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
+	// RunnerServiceSecondOpinionProcedure is the fully-qualified name of the RunnerService's
+	// SecondOpinion RPC.
+	RunnerServiceSecondOpinionProcedure = "/lazybox.bench.v1.RunnerService/SecondOpinion"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -1507,6 +1510,8 @@ type RunnerServiceClient interface {
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -3152,6 +3157,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
 			connect.WithClientOptions(opts...),
 		),
+		secondOpinion: connect.NewClient[gen.SecondOpinionRequest, gen.SecondOpinionResponse](
+			httpClient,
+			baseURL+RunnerServiceSecondOpinionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3429,6 +3440,7 @@ type runnerServiceClient struct {
 	saveSnippet                  *connect.Client[gen.SaveSnippetRequest, gen.Snippet]
 	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
 	listSubagentActivity         *connect.Client[gen.SessionRequest, gen.ListSubagentActivityResponse]
+	secondOpinion                *connect.Client[gen.SecondOpinionRequest, gen.SecondOpinionResponse]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -4791,6 +4803,11 @@ func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, req *con
 	return c.listSubagentActivity.CallUnary(ctx, req)
 }
 
+// SecondOpinion calls lazybox.bench.v1.RunnerService.SecondOpinion.
+func (c *runnerServiceClient) SecondOpinion(ctx context.Context, req *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error) {
+	return c.secondOpinion.CallServerStream(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	ListSnippets(context.Context, *connect.Request[gen.InfoRequest]) (*connect.Response[gen.SnippetCatalog], error)
@@ -5455,6 +5472,8 @@ type RunnerServiceHandler interface {
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7096,6 +7115,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceSecondOpinionHandler := connect.NewServerStreamHandler(
+		RunnerServiceSecondOpinionProcedure,
+		svc.SecondOpinion,
+		connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceListSnippetsProcedure:
@@ -7642,6 +7667,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetPullRequestEvidenceHandler.ServeHTTP(w, r)
 		case RunnerServiceListSubagentActivityProcedure:
 			runnerServiceListSubagentActivityHandler.ServeHTTP(w, r)
+		case RunnerServiceSecondOpinionProcedure:
+			runnerServiceSecondOpinionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8737,4 +8764,8 @@ func (UnimplementedRunnerServiceHandler) GetPullRequestEvidence(context.Context,
 
 func (UnimplementedRunnerServiceHandler) ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListSubagentActivity is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SecondOpinion is not implemented"))
 }

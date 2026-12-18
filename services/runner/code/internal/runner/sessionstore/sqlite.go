@@ -190,7 +190,7 @@ func scan(row *sql.Row) ([]byte, error) {
 func unmarshal(data []byte) (Record, error) {
 	var r Record
 	err := json.Unmarshal(data, &r)
-	r.Snapshot.ReconcileClaudeCallbacks()
+	r.Snapshot.ReconcileActivity()
 	resolveTitle(&r)
 	return r, err
 }

@@ -44,6 +44,18 @@ export function awaitingFirstMessage(session: Session): boolean {
   const root = session.agents.find(agent => agent.id === 'root');
   return !root || (!root.lastTurnStatus && !millis(root.turnStartedAtUnixMillis) && !millis(root.turnEndedAtUnixMillis) && root.status !== 'running');
 }
+/** Older Runners can still report a running root after a late tool acknowledgement. */
+export function finishedRootStatus(session: Session) {
+  if (session.busy) return;
+  const root = session.agents.find(agent => agent.id === 'root');
+  const end = millis(root?.turnEndedAtUnixMillis);
+  if (!root || !end || end < millis(root.turnStartedAtUnixMillis)) return;
+  switch (root.lastTurnStatus) {
+    case 'completed': case 'success': return 'done';
+    case 'interrupted': case 'canceled': case 'cancelled': case 'stopped': return 'interrupted';
+    case 'failed': case 'error': return 'failed';
+  }
+}
 export function sessionStatus(session?: Session): string {
   if (!session) return 'Connecting…';
   if (session.fault === 'native_exit_unconfirmed') return 'Status unknown';
@@ -54,6 +66,8 @@ export function sessionStatus(session?: Session): string {
   if (awaitingFirstMessage(session)) return 'Ready';
   // Its turn is over and something of its own still runs: say what, never a bare "Running in the background".
   if (!session.busy && ['ready', 'done', 'starting'].includes(session.status) && session.agents.some(runningChild)) return backgroundWork(session).label;
+  const finished = session.status === 'running' && finishedRootStatus(session);
+  if (finished) return session.agents.some(runningChild) ? backgroundWork(session).label : statusLabel(finished);
   if (session.status) return statusLabel(session.status);
   if (session.fault) return 'Needs attention';
   return session.busy ? 'Running' : 'Ready';

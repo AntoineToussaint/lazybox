@@ -226,6 +226,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   SendBrowserInput: ['browser', 'once'],
   SendPullRequestFailures: ['items', 'once'],
   SendTestPush: ['push', 'once'],
+  SecondOpinion: ['second_opinion', 'stream'],
   SetClaudeApiKey: ['preferences', 'once'],
   SetExtensionEnabled: ['extensions', 'once'],
   SetMcpServerEnabled: ['mcp_servers', 'once'],

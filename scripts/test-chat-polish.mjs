@@ -257,8 +257,9 @@ try{
  const branchField=create.getByRole('textbox',{name:'Branch',exact:true});
  await expect(branchField).toBeFocused();
  await expect(branchField).toHaveAttribute('aria-invalid','true');
- await expect(create.getByRole('alert')).toHaveText('This branch name is unavailable. Enter a different branch name.');
- await expect(create.getByRole('button',{name:'Create workspace',exact:true})).toBeDisabled();
+ await expect(create.getByRole('alert')).toContainText('authority');
+ await expect(create.getByRole('button',{name:'Retry branch'})).toBeEnabled();
+ await expect(create.getByRole('button',{name:'Create on feature/authority-2'})).toBeVisible();
  await branchField.fill('fix/login');
  await expect(create.getByRole('alert')).toHaveCount(0);
  await branchField.press('Escape');
@@ -272,6 +273,24 @@ try{
  await expect(create).toHaveCount(0);
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='PrepareWorkspace')?.body.branch).toBe('fix/login');
  assert.equal(f.mutations.findLast(m=>m.method==='PrepareWorkspace').body.name,'Login fix');
+
+ // The name stays unchanged when choosing a different branch. A failed check
+ // can also be retried without editing anything once deletion finishes.
+ for(const retry of [false,true]){
+   await page.getByRole('button',{name:'New workspace',exact:true}).click();
+   await create.getByRole('checkbox',{name:'codefly-dev/authority',exact:true}).check();
+   await field.fill('Authority');
+   await create.getByRole('button',{name:'Create workspace',exact:true}).click();
+   await expect(create.getByRole('button',{name:'Retry branch'})).toBeVisible();
+   const request=f.mutations.findLast(m=>m.method==='PrepareWorkspace').body;
+   if(retry)f.collections.find(c=>c.id==='gamma').state='deleted';
+   await create.getByRole('button',{name:retry?'Retry branch':'Create on feature/authority-2',exact:true}).click();
+   await expect(create).toHaveCount(0);
+   const saved=f.mutations.findLast(m=>m.method==='PrepareWorkspace').body;
+   assert.equal(saved.name,'Authority');
+   assert.equal(saved.branch,retry?'feature/authority':'feature/authority-2');
+   assert.equal(saved.requestKey===request.requestKey,retry);
+ }
 
  // Two chats side by side, each waiting for an approval: a key on the page itself answers the chat in front only.
  const card=command=>page.locator('.embedded-chat .request').filter({hasText:command});

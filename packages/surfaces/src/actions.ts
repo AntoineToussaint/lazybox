@@ -158,6 +158,7 @@ const tail = [
   { id: 'layout.add', title: 'New tab in the active group…', group: 'Layout', icon: 'plus', keys: 'Mod+t', scope: 'global', keywords: 'dock pane plus add open new conversation panel tab here' },
   // The escape hatch: one chord, which cannot be rebound, restores the default layout and keys (with Undo).
   { id: 'layout.reset-all', title: 'Reset the layout and shortcuts', group: 'Layout', icon: 'refresh', keys: 'Ctrl+Alt+Shift+Escape', scope: 'global', fixed: true, overDialogs: true, keywords: 'escape hatch panic restore default keymap keys bindings layout undo stuck' },
+  { id: 'chat.opinion', title: 'Get a second opinion', group: 'Conversation', icon: 'sparkle', keys: '] ] Shift+o', scope: 'global', keywords: 'quick ask challenge simplify explain selection' },
   { id: 'snippets.open', title: 'Open snippets', group: 'Conversation', icon: 'snippets', keys: '] ] s', scope: 'global', keywords: 'prompt template' },
   { id: 'composer.focus', title: 'Focus the message box', group: 'Conversation', icon: 'chat', keys: '', scope: 'global', safe: true, keywords: 'type write composer prompt' },
   // Activity detail of the conversation in front (activity-detail.ts).

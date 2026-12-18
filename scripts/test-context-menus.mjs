@@ -71,7 +71,7 @@ try{
  await expect(agentMessage).toBeVisible();
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});
  assert.deepEqual((await labels()).slice(0,9),['Quote in reply','Send to conversation…','Copy message','Copy as Markdown','Jump to prompt','Show changes in this turn','Review this turn with Codex','Review this turn with Claude','Revert to before this turn…']);
- assert.ok((await labels()).includes('Track as artifact…'),'the artifacts feature contributes to the message menu');
+ await expect.poll(labels).toContain('Track as artifact…');
  await reviewShot(page, {path:'.cache/context-menu-message.png'});
  await item('Copy as Markdown').click();await expect(menu).toHaveCount(0);
  assert.equal(await copied(),AGENT);
@@ -82,12 +82,42 @@ try{
  await composer.fill('');
 
  // A selection: Copy first, and the quote takes just the selection.
- await agentMessage.locator('p').first().evaluate(node=>{const range=document.createRange();range.setStart(node.firstChild,4);range.setEnd(node.firstChild,10);const s=getSelection();s.removeAllRanges();s.addRange(range);});
+ const selectParser=()=>agentMessage.locator('p').first().evaluate(node=>{const range=document.createRange();range.setStart(node.firstChild,4);range.setEnd(node.firstChild,10);const s=getSelection();s.removeAllRanges();s.addRange(range);});
+ await selectParser();
  const box=await agentMessage.locator('p').first().evaluate(node=>{const range=document.createRange();range.setStart(node.firstChild,4);range.setEnd(node.firstChild,10);const r=range.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
  await page.mouse.click(box.x,box.y,{button:'right'});await expect(menu).toBeVisible();
  assert.deepEqual((await labels()).slice(0,2),['Copy','Quote selection in reply']);
  await item('Copy').click();assert.equal(await copied(),'parser');
+ await selectParser();
+ await page.mouse.click(box.x,box.y,{button:'right'});
+ await item('Second opinion…').click();
+ const opinion=page.getByRole('dialog',{name:'Second opinion'});
+ await expect(opinion.getByLabel(/Excerpt/)).toHaveValue('parser');
+ await expect(opinion.getByRole('combobox',{name:'Ask'})).toHaveValue('codex-default');
+ await opinion.getByRole('button',{name:'Challenge'}).click();
+ const beforeOpinion=fixture.sessions.length;
+ await opinion.getByRole('button',{name:'Ask',exact:true}).click();
+ await expect(opinion.getByText('Try a smaller parser.')).toBeVisible();
+ assert.equal(fixture.runner.opinion.excerpt,'parser');
+ assert.match(fixture.runner.opinion.question,/objection/);
+ assert.equal(fixture.sessions.length,beforeOpinion);
+ await reviewShot(page,{path:'.cache/opinion.png'});
+ await opinion.getByRole('button',{name:'Add to draft'}).click();
+ await expect(composer).toHaveValue('Try a smaller parser.');
  await page.evaluate(()=>getSelection().removeAllRanges());
+ await chat.getByRole('button',{name:'Second opinion',exact:true}).click();
+ await expect(opinion.getByLabel(/Excerpt/)).toHaveValue('Try a smaller parser.');
+ await page.setViewportSize({width:390,height:844});
+ await expect.poll(()=>opinion.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await reviewShot(page,{path:'.cache/opinion-phone.png'});
+ fixture.runner.holdOpinion=true;
+ await opinion.getByRole('button',{name:'Ask',exact:true}).click();
+ await expect(opinion.getByText('Try a smaller',{exact:true})).toBeVisible();
+ await opinion.getByRole('button',{name:'Dismiss opinion'}).click();
+ await expect.poll(()=>fixture.runner.opinionCancelled).toBe(true);
+ await page.setViewportSize({width:1500,height:950});
+ await expect(composer).toHaveValue('Try a smaller parser.');
+ await composer.fill('');
 
  // A code block: its items come first, then the message's.
  await open(agentMessage.locator('.code-block pre'));

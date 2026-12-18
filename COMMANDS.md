@@ -34,6 +34,9 @@ flowchart TD
 
 `slashCommandList` applies the rule once, marking each command with the names
 it yields (`yields`); `findCommand`, the ranking and the menu read that mark.
+In the menu, a command that yields the typed name never comes before the one
+that runs it, however often it was used: Enter in the menu and Enter on the
+typed text always agree.
 
 ## What counts as the agent's own
 
@@ -80,9 +83,22 @@ leader-menu:
 
 The key runs the command as if it were typed, so it follows whatever the
 name runs; `command: agent:diff` always means the agent's. With `mode:
-insert`, or when the message box already holds a draft, the command is put in
-the box for its arguments. **Assign a key** beside a name in Settings creates
+insert` the command is put in the box for its arguments. When the box already
+holds a draft or attachments, the command goes in front of the draft, which
+becomes its arguments, and nothing is sent. **Assign a key** beside a name in Settings creates
 the entry, offering a free key; the `]]` menu editor lists and edits it.
+
+## Which names Settings knows
+
+- Lazybox's commands of every kind of conversation
+  (`everyLazyboxCommand`): the ones only a running Codex conversation has
+  (`/skills`, `/apps`, `/plugins`), the agent browser's, the cost
+  dashboard's. A choice for such a name applies where the command exists.
+- The agents' own commands a conversation has listed (`seen-commands:v1`).
+- The person's own skills and the ones chosen in Settings → Skills
+  (`RunnerSettings.skill_sources`), at once: a skill reaches Claude as a
+  slash command, so it contests a name before any conversation lists it.
+- The snippets.
 
 ## Settings → Shortcuts
 
@@ -102,10 +118,14 @@ the entry, offering a free key; the `]]` menu editor lists and edits it.
 
 ## Limits
 
-- **The agent's own built-ins win inside the agent.** Where Claude has a
-  built-in of a name, `/name` sent to Claude runs the built-in, and Claude
-  lists only that one. A team skill called `status` is therefore not a
-  claimant of `/status`; the agent still uses the skill on its own.
+- **A name the agent keeps for a built-in cannot be given to a skill.**
+  Where Claude has a built-in of a name, `/name` sent to Claude runs the
+  built-in, and Claude lists only that one. A skill called `status` is
+  therefore not a claimant of `/status`. Settings says so under **Names your
+  agent keeps for its own commands**, for each such skill of the person's or
+  chosen in Settings → Skills, with how to ask for the skill in words. This
+  is known once a Claude conversation has listed its commands
+  (`agent-builtins:v1`); until then such a skill is listed as a claimant.
 - **Codex** lists no commands to Lazybox, so its skills contest no name.
 - **System shortcuts are the systems' defaults.** Lazybox cannot read the
   person's own system settings: a shortcut they changed there is not known.

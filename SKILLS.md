@@ -72,7 +72,10 @@ The store records the links Share made (`shared/skill-sources.json`). A skill
 no longer chosen, no longer offered, or of a source the person removed loses
 its link at the next agent start, and each subscription's link to it goes
 with it. A link that could not be removed stays recorded and is removed
-at the next start. Only recorded links are removed: a skill the person or a
+at the next start. A link is recorded before it is made, and none is made
+when the record cannot be saved, so a link is never there without the record
+that lets a later start withdraw it. A link the person made themselves to a
+source's skill is theirs: it is never recorded, so never removed. Only recorded links are removed: a skill the person or a
 subscription wrote is never touched. A source that cannot be read (the
 checkout moved, a disk not mounted) links nothing and keeps its choices; its
 skills are linked again once it can be read.

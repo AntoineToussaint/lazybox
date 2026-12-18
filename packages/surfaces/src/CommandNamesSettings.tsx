@@ -1,26 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import type { Snippet } from '@lazybox/protocol';
-import { filterNameRows, nameRows, onNameChoices, readNameChoices, readSeenCommands, saveNameChoice, type NameClaimant, type NameRow } from './command-names';
-import { GROUP_QUALIFIER, lazyboxCommands, snippetCommands, type SlashContext, type SlashGroup } from './slash-commands';
+import { choiceSaid, filterNameRows, keptNames, keptSaid, nameRows, onNameChoices, readAgentBuiltIns, readNameChoices, readSeenCommands, saveNameChoice, withSkills, type KnownSkill, type NameRow } from './command-names';
+import { useRunnerSettings } from './RunnerSettings';
+import { everyLazyboxCommand, snippetCommands, type SlashGroup } from './slash-commands';
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import { SettingsGroup } from './settings-parts';
 import { freeMenuKey, readKeymap, readMenu, saveMenu, type MenuEntry } from './keyboard';
 import { humanError } from './human-error';
-
-/** Lazybox's commands as a conversation on any agent lists them: what Settings names, whichever conversation is in front. */
-const ANY_CONVERSATION: SlashContext = {
-  provider: 'claude', live: false, busy: false, coding: true, workspace: true, permission: '', planWorkflow: false, livePermission: false,
-  model: '', liveModel: false, resumable: false, models: [], agentMessage: false, shellBlock: false, compact: true, detail: '', subscriptions: 1,
-};
-const possessive = (claimant: NameClaimant) => claimant.group === 'snippet' ? 'the snippet' : `${claimant.owner}’s command`;
-/** What the page says after a choice: what the name runs now, and how the others are still typed. */
-export function choiceSaid(row: NameRow, group: SlashGroup): string {
-  const now = row.claimants.find(claimant => claimant.group === group)!;
-  const others = row.claimants.filter(claimant => claimant.group !== group).map(claimant => `/${GROUP_QUALIFIER[claimant.group]}:${row.name}`);
-  return `/${row.name} now runs ${possessive(now)}${group === row.standard ? ', the default' : ''}. Still there: ${others.join(' and ')}.`;
-}
 
 /**
  * The key of a slash name under the leader (`] ] d`), or the way to give it
@@ -78,7 +66,16 @@ export function CommandNamesSettings({ store }: { store?: ViewStateStore }) {
     void api.listSnippets({}, { signal: control.signal }).then(result => setSnippets(result.snippets), () => undefined);
     return () => control.abort();
   }, [api]);
-  const rows = useMemo(() => nameRows(lazyboxCommands(ANY_CONVERSATION), readSeenCommands(store), snippetCommands(snippets), choices), [store, snippets, choices]);
+  // The skills the person keeps and the ones chosen in Settings → Skills are agent commands before any conversation lists them.
+  const { settings } = useRunnerSettings();
+  const skills = useMemo<KnownSkill[]>(() => [
+    ...(settings?.skillSources?.personal || []),
+    ...(settings?.skillSources?.sources || []).flatMap(source => source.available.filter(skill => source.skills.includes(skill.name))),
+  ].map(skill => ({ name: skill.name, description: skill.description })), [settings]);
+  const lazybox = useMemo(everyLazyboxCommand, []);
+  const builtIns = readAgentBuiltIns(store);
+  const rows = useMemo(() => nameRows(lazybox, withSkills(readSeenCommands(store), skills, readAgentBuiltIns(store)), snippetCommands(snippets), choices), [store, lazybox, skills, snippets, choices]);
+  const kept = keptNames(skills, builtIns, lazybox);
   const contested = rows.filter(row => row.claimants.length > 1);
   const shown = filterNameRows(rows, query);
   const choose = (row: NameRow, group: SlashGroup) => {
@@ -88,7 +85,7 @@ export function CommandNamesSettings({ store }: { store?: ViewStateStore }) {
   };
   return <section className="command-names-settings" aria-labelledby="command-names-title">
     <SettingsGroup id="command-names-title" title="Slash commands"
-      description={<>A name can belong to a Lazybox command, to a command or skill of your agent’s, and to a snippet. Lazybox’s runs unless you choose another here; the others stay in the <code>/</code> menu and are typed with their owner, as in <code>/agent:diff</code>. An agent’s commands appear once a conversation with it has listed them.</>}>
+      description={<>A name can belong to a Lazybox command, to a command or skill of your agent’s, and to a snippet. Lazybox’s runs unless you choose another here; the others stay in the <code>/</code> menu and are typed with their owner, as in <code>/agent:diff</code>. Your skills and the ones chosen in Settings → Skills are listed at once; an agent’s other commands appear once a conversation with it has listed them.</>}>
       {contested.length === 0 && <p className="command-names-empty">No name is claimed twice.</p>}
       {contested.length > 0 && <ul className="command-names-list" aria-label="Names more than one command answers to">
         {contested.map(row => <li key={row.name} className="command-name">
@@ -107,6 +104,9 @@ export function CommandNamesSettings({ store }: { store?: ViewStateStore }) {
             </button>)}
           </div>
         </li>)}
+      </ul>}
+      {kept.length > 0 && <ul className="command-names-kept" aria-label="Names your agent keeps for its own commands">
+        {kept.map(name => <li key={name.name}><code>/{name.name}</code><span>{keptSaid(name)}</span></li>)}
       </ul>}
       <p role={failed ? 'alert' : 'status'} className={!status ? 'command-names-status' : failed ? 'settings-inline-error command-names-status is-said' : 'settings-saved command-names-status is-said'}>{status && !failed && <Icon name="check" size={14}/>}{status}</p>
       <div className="command-names-all">

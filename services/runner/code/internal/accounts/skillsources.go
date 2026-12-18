@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -308,22 +309,34 @@ func (s sharer) skillSourceLayer(chosen Skills, personal Personal) error {
 			}
 		}
 	}
+	// A link already there is this layer's only when the manifest says a
+	// Runner made it: a link the person made to the same directory is theirs,
+	// and is never recorded, so it is never removed.
+	recorded := func(name, target string) bool {
+		for _, links := range manifest.Owners {
+			if links[name] == target {
+				return true
+			}
+		}
+		return false
+	}
 	names := make([]string, 0, len(wanted))
 	for name := range wanted {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	var create []string
 	for _, name := range names {
 		at, target := filepath.Join(s.store, "skills", name), wanted[name]
 		got, err := os.Readlink(at)
 		switch {
-		case err == nil && got == target:
+		case err == nil && got == target && recorded(name, target):
 			record(chosen.Owner, name, target)
-			continue
+		case err == nil && got == target:
+			s.report.Skipped = append(s.report.Skipped, target+" (your own link to it is kept)")
 		case err == nil, errors.Is(err, syscall.EINVAL):
 			// A subscription's own skill or a different source won the name.
 			s.report.Skipped = append(s.report.Skipped, target+" (the subscriptions' skill of that name is kept)")
-			continue
 		case !errors.Is(err, fs.ErrNotExist):
 			// A failed inspection cannot establish that we lost ownership.
 			// The next start may need to withdraw this very link.
@@ -331,18 +344,12 @@ func (s sharer) skillSourceLayer(chosen Skills, personal Personal) error {
 				record(chosen.Owner, name, target)
 			}
 			errs = append(errs, err)
-			continue
+		default:
+			// Recorded before it is made: a link is never there without the
+			// record that lets a later start withdraw it.
+			record(chosen.Owner, name, target)
+			create = append(create, name)
 		}
-		if err := os.MkdirAll(filepath.Dir(at), 0700); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if err := os.Symlink(target, at); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		record(chosen.Owner, name, target)
-		s.report.Sources++
 	}
 	after, err := json.MarshalIndent(skillManifest{Owners: next}, "", "  ")
 	if err != nil {
@@ -352,9 +359,29 @@ func (s sharer) skillSourceLayer(chosen Skills, personal Personal) error {
 	switch {
 	case len(next) == 0 && len(before) == 0:
 	case len(next) == 0:
-		errs = append(errs, os.Remove(file))
+		err = os.Remove(file)
 	case !bytes.Equal(before, after):
-		errs = append(errs, writeAtomic(file, after))
+		if err = os.MkdirAll(s.store, 0700); err == nil {
+			err = writeAtomic(file, after)
+		}
+	}
+	if err != nil {
+		// Without the record, no new link: the skills linked before stay.
+		return errors.Join(append(errs, fmt.Errorf("recording the links: %w", err))...)
+	}
+	for _, name := range create {
+		at := filepath.Join(s.store, "skills", name)
+		if err := os.MkdirAll(filepath.Dir(at), 0700); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		// One that cannot be made stays recorded: the next start makes it,
+		// or drops the record when the skill is no longer chosen.
+		if err := os.Symlink(wanted[name], at); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.report.Sources++
 	}
 	return errors.Join(errs...)
 }

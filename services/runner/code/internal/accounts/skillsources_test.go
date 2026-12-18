@@ -422,3 +422,103 @@ func TestRunnersSharingAStoreKeepEachOthersSkills(t *testing.T) {
 	has("status", false)
 	absent(t, filepath.Join(store, skillSourceManifest))
 }
+
+// A link the person made themselves to a team skill is theirs: choosing and
+// then dropping that skill in Settings never removes it.
+func TestALinkThePersonMadeIsNeverAdoptedOrRemoved(t *testing.T) {
+	root := t.TempDir()
+	store := SharedStore(root)
+	dir := source(t, root)
+	p := profile(root, "claude-a", "claude")
+	if err := os.MkdirAll(p.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(store, "skills", "cr")
+	if err := os.MkdirAll(filepath.Dir(mine), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "skills", "cr"), mine); err != nil {
+		t.Fatal(err)
+	}
+	chosen := func(names ...string) Skills {
+		return Skills{Owner: root, Sources: []SkillSource{{Path: dir, Skills: names}}}
+	}
+	report, err := ShareWith(store, p, Personal{}, chosen("cr", "plan"))
+	if err != nil || report.Sources != 1 {
+		t.Fatalf("report %+v (%v)", report, err)
+	}
+	if strings.Contains(read(t, filepath.Join(store, skillSourceManifest)), `"cr"`) {
+		t.Fatal("the person's own link was recorded as a source's")
+	}
+	for _, next := range []Skills{chosen("plan"), chosen(), {Owner: root}} {
+		if _, err := ShareWith(store, p, Personal{}, next); err != nil {
+			t.Fatal(err)
+		}
+		linkedTo(t, mine, filepath.Join(dir, "skills", "cr"))
+		linkedTo(t, filepath.Join(p.Home, "skills", "cr"), mine)
+	}
+	absent(t, filepath.Join(store, "skills", "plan"))
+}
+
+// A link is recorded before it is made. When the record cannot be saved, no
+// new link is made, so a skill dropped before the next start is not left
+// with agents for good; and a link that could not be made is made later.
+func TestNoLinkIsMadeWithoutItsRecord(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes every directory")
+	}
+	root := t.TempDir()
+	store := SharedStore(root)
+	dir := source(t, root)
+	p := profile(root, "claude-a", "claude")
+	for _, made := range []string{p.Home, filepath.Join(store, "skills")} {
+		if err := os.MkdirAll(made, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chosen := func(names ...string) Skills {
+		return Skills{Owner: root, Sources: []SkillSource{{Path: dir, Skills: names}}}
+	}
+	// The lock file exists already; the store itself takes no new file.
+	if _, err := ShareWith(store, p, Personal{}, Skills{Owner: root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(store, 0500); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ShareWith(store, p, Personal{}, chosen("cr"))
+	if chmodErr := os.Chmod(store, 0700); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	if err == nil {
+		t.Fatal("a record that could not be saved was not reported")
+	}
+	absent(t, filepath.Join(store, "skills", "cr"))
+	absent(t, filepath.Join(p.Home, "skills", "cr"))
+	// Dropped before the next start: nothing was left behind to withdraw.
+	if _, err := ShareWith(store, p, Personal{}, chosen()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(p.Home, "skills", "cr"))
+	// The record is saved but the link cannot be made: the next start makes it.
+	if err := os.Chmod(filepath.Join(store, "skills"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	_, err = ShareWith(store, p, Personal{}, chosen("plan"))
+	if chmodErr := os.Chmod(filepath.Join(store, "skills"), 0700); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	if err == nil || !strings.Contains(read(t, filepath.Join(store, skillSourceManifest)), `"plan"`) {
+		t.Fatalf("a link that could not be made: %v", err)
+	}
+	absent(t, filepath.Join(store, "skills", "plan"))
+	if _, err := ShareWith(store, p, Personal{}, chosen("plan")); err != nil {
+		t.Fatal(err)
+	}
+	linkedTo(t, filepath.Join(p.Home, "skills", "plan"), filepath.Join(store, "skills", "plan"))
+	// And dropped while it was only recorded, the record goes.
+	if _, err := ShareWith(store, p, Personal{}, chosen()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(store, skillSourceManifest))
+}

@@ -1,8 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {filterNameRows,nameRows,readNameChoices,readSeenCommands,rememberCommands,saveNameChoice,seenFrom} from '../packages/surfaces/src/command-names';
-import {emptyCatalog,lazyboxCommands,mergeCatalog,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
+import {choiceSaid,builtInsFrom,keptNames,keptSaid,readAgentBuiltIns,withSkills,filterNameRows,nameRows,readNameChoices,readSeenCommands,rememberCommands,saveNameChoice,seenFrom} from '../packages/surfaces/src/command-names';
+import {everyLazyboxCommand,emptyCatalog,lazyboxCommands,mergeCatalog,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 import {systemUse,systemWarnings} from '../packages/surfaces/src/system-shortcuts';
-import {choiceSaid} from '../packages/surfaces/src/CommandNamesSettings';
 
 const ctx:SlashContext={provider:'claude',live:false,busy:false,coding:true,workspace:true,permission:'',planWorkflow:false,livePermission:false,model:'',liveModel:false,resumable:false,models:[],agentMessage:false,shellBlock:false,compact:true,detail:'',subscriptions:1};
 /** A window's preference store, as the hosts give it. */
@@ -78,3 +77,37 @@ test('a shortcut the system takes is said: the operating system\'s on its platfo
  assert.equal(systemUse('] ] q',mac),'');assert.equal(systemUse('',mac),'');
  assert.deepEqual(systemWarnings('Meta+k or Meta+q or ] ] s',mac),['Meta+q: macOS quits the app, so Lazybox may never see it.']);
  assert.deepEqual(systemWarnings('',mac),[]);});
+
+test('a name only a Codex conversation has is contested in Settings too: /skills against a snippet',()=>{
+ const rows=nameRows(everyLazyboxCommand(),{},snippetCommands([{key:'skills',description:'List my skills',category:'Notes',body:'List.'}]),{});
+ const skills=rows.find(r=>r.name==='skills')!;
+ assert.deepEqual(skills.claimants.map(c=>c.group),['lazybox','snippet']);
+ assert.equal(nameRows(everyLazyboxCommand(),{},snippetCommands([{key:'skills',description:'',category:'',body:''}]),{skills:'snippet'}).find(r=>r.name==='skills')!.runs,'snippet');
+ // Built from one conversation's commands, the clash was not there.
+ assert.equal(nameRows(lazyboxCommands(ctx),{},snippetCommands([{key:'skills',description:'',category:'',body:''}]),{}).find(r=>r.name==='skills')!.claimants.length,1);});
+
+test('the person\'s skills and the ones chosen in Settings contest a name before any conversation lists them; a name the agent keeps for a built-in is said, not offered',()=>{
+ const skills=[{name:'rename',description:'Rename a module'},{name:'status',description:'Summarize worktrees and PRs'},{name:'cr',description:'Publish a pull request'},{name:'Init',description:'Set up a repo'},{name:'not a name',description:''}];
+ const builtIns={claude:['compact','init','model','status']};
+ const agents=withSkills({claude:[{name:'cr',description:'as the agent listed it'}],'acp:gemini':[{name:'x',description:''}]},skills,builtIns);
+ assert.deepEqual(agents.claude.map(c=>c.name),['cr','rename'],'listed already: kept as listed; kept by a built-in or malformed: left out');
+ assert.equal(agents.claude[0].description,'as the agent listed it');
+ assert.deepEqual(agents['acp:gemini'],[{name:'x',description:''}]);
+ const rows=nameRows(everyLazyboxCommand(),agents,[],{});
+ assert.deepEqual(rows.find(r=>r.name==='rename')!.claimants.map(c=>[c.group,c.owner]),[['lazybox','Lazybox'],['provider','Claude']]);
+ assert.equal(rows.find(r=>r.name==='status')!.claimants.length,1,'the status skill is no claimant');
+ // No conversation has listed Claude's commands yet: every skill is offered.
+ assert.deepEqual(withSkills({},skills,{}).claude.map(c=>c.name),['rename','status','cr','Init']);
+ const kept=keptNames(skills,builtIns,everyLazyboxCommand());
+ assert.deepEqual(kept,[{name:'init',description:'Set up a repo',lazybox:false},{name:'status',description:'Summarize worktrees and PRs',lazybox:true}]);
+ assert.equal(keptSaid(kept[1]),'Claude runs its own /status, so your status skill cannot take the name; typed here, /status is Lazybox’s command. Claude still uses the skill when the work calls for it: ask for it in words, such as “use the status skill”.');
+ assert.equal(keptSaid(kept[0]),'Claude runs its own /init, so your init skill cannot take the name. Claude still uses the skill when the work calls for it: ask for it in words, such as “use the init skill”.');
+ assert.deepEqual(keptNames(skills,{},everyLazyboxCommand()),[]);
+ // The agent's built-in names are remembered with its commands, and a catalog without custom commands forgets the old ones.
+ const s=store();
+ const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'Status',description:'',argumentHint:'',builtin:true},{name:'compact',description:'',argumentHint:'',builtin:true},{name:'cr',description:'x',argumentHint:''}]});
+ assert.deepEqual(builtInsFrom(catalog),['compact','status']);
+ rememberCommands(s,'claude',catalog);
+ assert.deepEqual(readAgentBuiltIns(s),{claude:['compact','status']});
+ rememberCommands(s,'claude',mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'',argumentHint:'',builtin:true}]}));
+ assert.deepEqual(readSeenCommands(s).claude,[]);assert.deepEqual(readAgentBuiltIns(s),{claude:['compact']});});

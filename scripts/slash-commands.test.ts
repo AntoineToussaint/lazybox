@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {create} from '@bufbuild/protobuf';import {JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
 import { conversationModels, profileModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
-import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,nameClaims,typedName,unqualifiedName,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
+import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,everyLazyboxCommand,nameClaims,typedName,unqualifiedName,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 
 const ctx=(over:Partial<SlashContext>={}):SlashContext=>({provider:'claude',live:true,busy:false,coding:true,workspace:true,permission:'ask',planWorkflow:false,livePermission:true,model:'claude-opus-5-5',liveModel:true,resumable:true,models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast'}],agentMessage:true,shellBlock:true,compact:true,detail:'quiet',subscriptions:1,...over});
 const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'/init',description:'Initialize CLAUDE.md',argumentHint:''},{name:'model',description:'native model picker',argumentHint:'',builtin:true},{name:'exit',description:'Exit',argumentHint:''},{name:'bad name',description:'',argumentHint:''}],models:[{value:'opus',displayName:'Opus'}],terminal:['exit']});
@@ -397,3 +397,25 @@ test('the person\'s choice gives a contested name to another claimant; a choice 
  const menu=slashMenu('/diff',list)!;
  if(menu.kind==='commands')assert.equal(menu.items[menu.best].command.key,'provider:diff','Enter takes the chosen one, wherever its group is listed');
  assert.deepEqual([...nameClaims(list).get('diff')!].map(c=>c.group),['lazybox','provider','snippet']);});
+
+test('Enter runs what the typed name means, whatever was used most before: after a choice, and after its reset',()=>{
+ // Lazybox's /diff was used often; then the name is given to the agent's command.
+ const usage={'lazybox:diff':{count:9},'provider:diff':{count:0}};
+ const given=slashMenu('/diff',contested({diff:'provider'}),false,usage)!;
+ assert.equal(given.kind==='commands'&&given.items[given.best].command.key,'provider:diff');
+ assert.equal(decideSend('/diff',contested({diff:'provider'})).kind,'provider','the menu and Enter agree');
+ // Given back: the agent's was used most meanwhile, and the name is Lazybox's again.
+ const back=slashMenu('/diff',contested(),false,{'provider:diff':{count:9},'lazybox:diff':{count:1}})!;
+ assert.equal(back.kind==='commands'&&back.items[back.best].command.key,'lazybox:diff');
+ // An alias typed in full is what it means too.
+ const alias=slashMenu('/new',contested(),false,{'provider:new':{count:9}})!;
+ assert.equal(alias.kind==='commands'&&alias.items[alias.best].command.key,'lazybox:clear');
+ // A prefix is still a matter of habit.
+ const prefix=slashMenu('/di',contested(),false,{'provider:diff':{count:9}})!;
+ assert.equal(prefix.kind==='commands'&&prefix.items[prefix.best].command.key,'provider:diff');});
+test('Settings names Lazybox\'s commands of every kind of conversation, each once',()=>{
+ const every=everyLazyboxCommand(),names=every.map(c=>c.name);
+ for(const name of ['skills','apps','plugins','browser','pr-cost','model','diff'])assert.ok(names.includes(name),name);
+ assert.equal(new Set(every.map(c=>c.key)).size,every.length);
+ assert.ok(every.every(c=>!c.disabled&&!c.unsupported));
+ assert.ok(!lazyboxCommands(ctx()).some(c=>c.name==='skills'),'a Claude conversation has no /skills');});

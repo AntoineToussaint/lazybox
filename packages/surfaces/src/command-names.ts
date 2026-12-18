@@ -1,6 +1,6 @@
 import type { ViewStateStore } from '@lazybox/platform';
 import { PREFERENCE_EVENT, readPreference, writePreference } from './view-state';
-import { COMMAND_NAME, SLASH_GROUPS, nameClaims, type CommandCatalog, type NameChoices, type SlashCommand, type SlashGroup } from './slash-commands';
+import { COMMAND_NAME, GROUP_QUALIFIER, SLASH_GROUPS, nameClaims, type CommandCatalog, type NameChoices, type SlashCommand, type SlashGroup } from './slash-commands';
 import { agentTitle } from './providers';
 import { writeConfig } from './config-writer';
 
@@ -54,6 +54,19 @@ export function onNameChoices(changed: () => void): () => void {
   return () => window.removeEventListener(PREFERENCE_EVENT, listen);
 }
 
+const builtInsKey = 'agent-builtins:v1';
+/** Per agent, the names of its own built-in commands, from its last catalog: a skill of such a name cannot take it (COMMANDS.md). */
+export function readAgentBuiltIns(store?: ViewStateStore): Record<string, string[]> {
+  try {
+    const raw = JSON.parse(readPreference(store, builtInsKey) || '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, list]) => Array.isArray(list))
+      .map(([provider, list]) => [provider, (list as unknown[]).filter((name): name is string => typeof name === 'string' && COMMAND_NAME.test(name)).slice(0, 400)]));
+  } catch { return {}; }
+}
+/** The built-in names of a catalog, lowercased and sorted. */
+export const builtInsFrom = (catalog: CommandCatalog) => catalog.commands.filter(command => command.builtin).map(command => command.name.toLowerCase()).sort();
+
 /** A command or skill of the person's or their team's that an agent reported. */
 export type SeenCommand = { name: string; description: string };
 /** Per agent ("claude", "acp:gemini"): the commands its last catalog held that are not built in. */
@@ -75,11 +88,55 @@ export function seenFrom(catalog: CommandCatalog): SeenCommand[] {
 }
 /** Remembers an agent's own commands; nothing is written when they are the ones already known. */
 export function rememberCommands(store: ViewStateStore | undefined, provider: string, catalog: CommandCatalog): void {
+  const builtIns = builtInsFrom(catalog);
+  if (!provider || !builtIns.length) return;
+  const known = readAgentBuiltIns(store);
+  if (JSON.stringify(known[provider]) !== JSON.stringify(builtIns)) writePreference(store, builtInsKey, JSON.stringify({ ...known, [provider]: builtIns }));
   const seen = seenFrom(catalog);
-  if (!provider || !seen.length) return;
   const all = readSeenCommands(store);
-  if (JSON.stringify(all[provider]) === JSON.stringify(seen)) return;
+  if (JSON.stringify(all[provider] || []) === JSON.stringify(seen)) return;
   writePreference(store, seenKey, JSON.stringify({ ...all, [provider]: seen }));
+}
+
+/** A skill the person keeps or chose in Settings → Skills. */
+export type KnownSkill = { name: string; description: string };
+/**
+ * The skills that are agent commands for Settings, added to what agents
+ * listed: a skill reaches Claude as a slash command, so one just chosen
+ * contests a name before any conversation has listed it. A skill whose name
+ * the agent's own built-in has is left out: it is in keptNames.
+ */
+export function withSkills(agents: Readonly<Record<string, readonly SeenCommand[]>>, skills: readonly KnownSkill[], builtIns: Readonly<Record<string, readonly string[]>>): Record<string, SeenCommand[]> {
+  const claude = [...(agents.claude || [])];
+  const kept = new Set(builtIns.claude || []);
+  for (const skill of skills) {
+    const lower = skill.name.toLowerCase();
+    if (!COMMAND_NAME.test(skill.name) || kept.has(lower) || claude.some(command => command.name.toLowerCase() === lower)) continue;
+    claude.push({ name: skill.name, description: skill.description });
+  }
+  return { ...Object.fromEntries(Object.entries(agents).map(([agent, commands]) => [agent, [...commands]])), ...(claude.length ? { claude } : {}) };
+}
+/** A skill that cannot take its name, because the agent runs its own built-in command of that name. */
+export type KeptName = { name: string; description: string; /** Lazybox has a command of the name too: typed in Lazybox, it is Lazybox's. */ lazybox: boolean };
+/**
+ * The skills whose name Claude keeps for a built-in command. Lazybox cannot
+ * give such a name to the skill: `/name` sent to the agent runs the built-in.
+ * Known once a Claude conversation has listed its commands.
+ */
+export function keptNames(skills: readonly KnownSkill[], builtIns: Readonly<Record<string, readonly string[]>>, lazybox: readonly SlashCommand[]): KeptName[] {
+  const kept = new Set(builtIns.claude || []);
+  const ours = new Set(lazybox.flatMap(command => [command.name, ...(command.aliases || [])]).map(name => name.toLowerCase()));
+  const seen = new Set<string>();
+  return skills.flatMap(skill => {
+    const lower = skill.name.toLowerCase();
+    if (!kept.has(lower) || seen.has(lower)) return [];
+    seen.add(lower);
+    return [{ name: lower, description: skill.description, lazybox: ours.has(lower) }];
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+/** What Settings says about a kept name, in one sentence each. */
+export function keptSaid(kept: KeptName): string {
+  return `Claude runs its own /${kept.name}, so your ${kept.name} skill cannot take the name${kept.lazybox ? `; typed here, /${kept.name} is Lazybox’s command` : ''}. Claude still uses the skill when the work calls for it: ask for it in words, such as “use the ${kept.name} skill”.`;
 }
 
 /** One claimant of a name, as Settings shows it. */
@@ -129,3 +186,12 @@ export function filterNameRows(rows: readonly NameRow[], query: string): NameRow
   if (!words.length) return [...rows];
   return rows.filter(row => words.every(word => row.name.includes(word) || row.claimants.some(claimant => `${claimant.owner} ${claimant.description}`.toLowerCase().includes(word))));
 }
+
+const possessive = (claimant: NameClaimant) => claimant.group === 'snippet' ? 'the snippet' : `${claimant.owner}’s command`;
+/** What the page says after a choice: what the name runs now, and how the others are still typed. */
+export function choiceSaid(row: NameRow, group: SlashGroup): string {
+  const now = row.claimants.find(claimant => claimant.group === group)!;
+  const others = row.claimants.filter(claimant => claimant.group !== group).map(claimant => `/${GROUP_QUALIFIER[claimant.group]}:${row.name}`);
+  return `/${row.name} now runs ${possessive(now)}${group === row.standard ? ', the default' : ''}. Still there: ${others.join(' and ')}.`;
+}
+

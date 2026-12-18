@@ -15,10 +15,16 @@ const data=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const catalog={commands:[
   {name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},
   {name:'model',description:'native',argumentHint:'',builtin:true},
+  {name:'status',description:'Show the session status',argumentHint:'',builtin:true},
   {name:'diff',description:'Summarize the diff for a reviewer',argumentHint:''},
   {name:'cr',description:'Prepare and publish a pull request',argumentHint:''},
 ],models:[],terminal:[]};
 Object.assign(f.sessions[0],{title:'Fix the flaky login test',provider:'claude',model:'claude-opus-5-5',modelReported:true,busy:false,status:'ready',conversationId:'alpha-conversation',capabilities:{...f.sessions[0].capabilities,liveModel:true,resume:true},agents:[{id:'root',status:'ready'}]});
+// Skills the person has: two chosen in Settings → Skills (one named like Claude's own /status), and one of their own.
+const team='/Users/fixture/dev/team-skills';
+f.skillFolders[team]=[{name:'status',description:'Summarize worktrees, PRs and specs'},{name:'rename',description:'Rename a module across the repo'},{name:'unchosen',description:'Not chosen'}];
+f.runnerSettings.skillSources={sources:[{path:team,skills:['status','rename']}]};
+f.skillPersonal.push({name:'copy',description:'Copy-edit a paragraph',own:true});
 const alpha=f.openEvents('alpha-session');alpha.push({type:'command_catalog',providerDataJson:data(catalog)});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,logLevel:'error',root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 const sent=()=>f.mutations.filter(m=>m.method==='Apply'&&m.body.message).map(m=>m.body.message.text);
@@ -75,6 +81,15 @@ try{
  await expect(lazybox).toBeChecked();await expect(lazybox).toContainText('Default');await expect(lazybox).toContainText('Open this workspace’s changes');
  await expect(claude).not.toBeChecked();await expect(claude).toContainText('Summarize the diff for a reviewer');
  await expect(contested.getByRole('button',{name:'Reset /diff to the default'})).toHaveCount(0);
+ // A skill chosen in Settings → Skills and one of the person's own contest a Lazybox name before any conversation lists them.
+ await expect(contested.getByRole('radiogroup',{name:'/rename runs'}).getByRole('radio',{name:/^Claude/})).toContainText('Rename a module across the repo');
+ await expect(contested.getByRole('radiogroup',{name:'/copy runs'}).getByRole('radio',{name:/^Claude/})).toContainText('Copy-edit a paragraph');
+ await expect(contested.getByRole('radiogroup',{name:'/unchosen runs'})).toHaveCount(0);
+ // The status skill cannot take /status: Claude runs its own. That is said, not offered as a choice.
+ await expect(contested.getByRole('radiogroup',{name:'/status runs'})).toHaveCount(0);
+ const kept=section.getByRole('list',{name:'Names your agent keeps for its own commands'});
+ await expect(kept.getByRole('listitem')).toHaveCount(1);
+ await expect(kept.getByRole('listitem')).toHaveText('/statusClaude runs its own /status, so your status skill cannot take the name; typed here, /status is Lazybox’s command. Claude still uses the skill when the work calls for it: ask for it in words, such as “use the status skill”.');
  // /cr has one claimant here (the fixture has no such snippet): it is not a clash.
  await expect(contested.getByRole('radiogroup',{name:'/cr runs'})).toHaveCount(0);
 
@@ -92,7 +107,7 @@ try{
  await section.getByRole('button',{name:/^Show all \d+ names$/}).click();
  const table=section.getByRole('list',{name:'All slash command names'});
  await expect(table.getByRole('listitem').filter({hasText:'/model'}).first()).toBeVisible();
- await section.getByRole('searchbox',{name:'Search slash commands'}).fill('pull request');
+ await section.getByRole('searchbox',{name:'Search slash commands'}).fill('publish');
  await expect(table.getByRole('listitem')).toHaveCount(1);
  await expect(table.getByRole('listitem')).toContainText('/cr');await expect(table.getByRole('listitem')).toContainText('Claude');
  await section.getByRole('searchbox',{name:'Search slash commands'}).fill('diff');
@@ -151,8 +166,13 @@ try{
 
  // ── The key runs what the name runs: Lazybox's /diff now, which opens the workspace's changes.
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
- await message.fill('');await message.focus();
  const sentBefore=sent().length;
+ // With a draft, the key puts the command in front of it, as its arguments, and sends nothing.
+ await message.fill('against main');await message.focus();
+ await message.press(']');await message.press(']');await page.keyboard.press(offered);
+ await expect(message).toHaveValue('/diff against main');
+ assert.equal(sent().length,sentBefore,'a draft is never sent by the key');
+ await message.fill('');await message.focus();
  await message.press(']');await message.press(']');
  const keyMenu=page.getByRole('status',{name:'Keyboard menu'});
  await expect(keyMenu.locator('li').filter({hasText:'/diff'})).toContainText(offered);
@@ -194,5 +214,5 @@ try{
  await expect(page.locator('.settings-savebar [role=status]')).toContainText('Shortcuts saved.');
  await expect(note).toBeVisible();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS: a team command with a Lazybox name stays in the / menu and says how it is typed; Lazybox\'s runs by default; chosen from the menu or typed with its owner the team\'s reaches the agent under its own name; Settings → Shortcuts lists the contested names, gives one to the agent\'s command (said, kept across a reload) and resets it; every name is listed behind a search; the choice is written to keys.yaml and a save of the file is applied with no reload; a name is given a key under the leader (a free one offered, a taken one refused), which runs whatever the name runs, and is removed; a shortcut the system or the browser takes is said under its field and still saved.');
+ console.log('PASS: a team command with a Lazybox name stays in the / menu and says how it is typed; Lazybox\'s runs by default; chosen from the menu or typed with its owner the team\'s reaches the agent under its own name; Settings → Shortcuts lists the contested names, gives one to the agent\'s command (said, kept across a reload) and resets it; every name is listed behind a search; the choice is written to keys.yaml and a save of the file is applied with no reload; a skill chosen in Settings and one of the person\'s own contest a Lazybox name at once, and a skill named like Claude\'s own /status is said to be kept, not offered; a name is given a key under the leader (with a draft the command goes in front of it and nothing is sent) (a free one offered, a taken one refused), which runs whatever the name runs, and is removed; a shortcut the system or the browser takes is said under its field and still saved.');
 }finally{await browser?.close();await server.close();await f.close();}

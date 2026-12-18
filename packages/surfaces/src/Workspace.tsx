@@ -1,3 +1,4 @@
+import { LessonPanel } from './LessonPanel';
 import { humanError } from './human-error';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { useExtensions } from './useExtensions';
@@ -449,9 +450,14 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   });
   // A new conversation opens in a tab: the page needs room for one, or a preview tab to show it in.
   const canShowNewSession = shownPanels(page).some(p => isChatTab(p) && p.preview) || allPanels(page).length < PANEL_LIMIT;
+  const [lessonPanel, setLessonPanel] = useState<ViewTarget>();
   const showSession = (requested: RunnerTarget, mode: 'preview' | 'tab' = 'preview') => {
     if (switched(requested)) { setSettings(false); setNewSession(false); return; }
     const selection = localTarget(requested);
+    if (info?.sessions.some(s => s.id === selection.sessionId && s.lessonReview)) {
+      setLessonPanel(selection);
+      return;
+    }
     setMobilePanelId('');
     if (selection.collectionId !== workspaceID) { select(selection, mode); setSettings(false); setNewSession(false); return; }
     const live = livePage();
@@ -794,6 +800,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   };
   useEffect(() => { const open = pendingOpen.current; if (!open || localTarget(open.target).collectionId !== workspaceID) return; pendingOpen.current = undefined; runOpen(open); }, [workspaceID]);
   useProvideConversationOpeners({
+    lessons: session => setLessonPanel({ collectionId: session.collectionId, sessionId: session.id, commandId: '' }),
     beside: target => inWorkspace({ how: 'right', target }),
     below: target => inWorkspace({ how: 'bottom', target }),
     open: (target, mode) => inWorkspace({ how: mode, target }),
@@ -1351,6 +1358,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     {quickOpen && workbench && <QuickOpen key={workbench.workspaceId} workbench={workbench} onClose={() => setQuickOpen(false)}/>}
     {quickLook && workspaceID && <FilePreview key={`${workspaceID}:${quickLook.path}`} workspaceId={workspaceID} reference={quickLook} viewState={viewState} onClose={() => setQuickLook(undefined)}/>}
     {!missionOpen && workspaceID && <ReviewActions workspaceId={workspaceID} sessionId={page.selection.collectionId === workspaceID ? page.selection.sessionId : ''}/>}
+    {lessonPanel && <LessonPanel target={lessonPanel} viewState={viewState} onClose={() => setLessonPanel(undefined)}/>}
     {!missionOpen && workspaceID && <LessonReviewActions workspaceId={workspaceID} session={page.selection.collectionId === workspaceID ? info?.sessions.find(session => session.id === page.selection.sessionId) : undefined}/>}
     {importing !== null && <LayoutImportDialog initial={importing} onClose={() => setImporting(null)} onImported={layout => { applyLayout(layout); showToast({ id: 'layout-file', tone: 'info', title: `Imported “${layout.name}”`, body: `${layout.file}.yaml in your layouts folder`, timeout: 3600 }); }}/>}
     <PowerLayer workspaceId={missionOpen ? '' : workspaceID} selection={missionOpen ? emptyTarget() : { collectionId: page.selection.collectionId || workspaceID, sessionId: page.selection.sessionId }} primary={!fixedWorkspaceId && ownWindows} host={host} viewState={viewState}

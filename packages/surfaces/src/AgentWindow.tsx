@@ -125,6 +125,7 @@ export type AgentWindowProps = {
   viewState?: ViewStateStore;
   onViewChange?: (target: SurfaceTarget) => void | Promise<void>;
   onOpenHandoff?: OpenHandoffConversation;
+  onLessonFinished?(): void;
   onChatTitle?(title: PanelTitle): void;
   /** Text from a colocated panel, held until this chat’s draft is ready. */
   draftAddition?: { text: string; files?: File[] };
@@ -159,7 +160,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -940,7 +941,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const canRequestProgress = session && canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length;
-  const completion = purpose === 'coding' && session && session.id === sessionID && <CompletionBar key={sessionID} session={session} messages={conversation} reveal={scroll.revealMessage}
+  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar key={sessionID} session={session} messages={conversation} reveal={scroll.revealMessage}
     onContinue={canRequestProgress
       ? () => { void send(undefined, 'Continue the remaining work already authorized by my latest instructions. Leave pending decisions and approvals untouched. Verify each outcome and update the Definition of done. Stop only when complete or when nothing else can proceed.'); }
       : undefined}
@@ -974,7 +975,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
       : !sessionID
         ? <NewSessionForm launcher={launcher} info={info} purpose={purpose} emptyWorkspace={emptyWorkspace} collectionId={collectionId} agentName={agentName}/>
         : <SubagentContext.Provider value={subagents}><CurrentChatContext.Provider value={activity.current}><ResponseDetailStore.Provider value={viewState}><PromptSnippets.Provider value={slash.snippetRows}><section className="single-session">
-          {embedded
+          {onLessonFinished && session?.lessonReview
+            ? <div className="lesson-panel-subject"><strong>{session.title}</strong>{status}</div>
+            : embedded
             ? <ChatHeader completion={completion} agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} statusText={live.text + (queued.length ? ` · ${queued.length} queued` : '')} statusBusy={live.tone === 'busy' || live.tone === 'waiting'}
               model={model.active} stats={stats} realTitle={realTitle} branch={branch} shownAccount={headerAccount} onOpenChat={onOpenChat} origin={assistant ? undefined : <ItemOriginChip workspace={workspace}/>}
               detailButton={detailButton} review={!assistant && <ReviewChatButton review={chatReview} keys={keymap['review.start']}/>}
@@ -1005,7 +1008,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', artifactP
             {embedded && <><button type="button" onClick={() => showConversation({ collectionId: chatReview.workspaceId, sessionId: chatReview.asReviewer!.sourceSessionId })}>Open author conversation</button>
               <button type="button" onClick={() => showReview({ collectionId: chatReview.workspaceId, reviewId: chatReview.asReviewer!.id })}>Review tray</button></>}
           </div>}
-          {session?.lessonReview && <LessonReviewBar session={session}/>}
+          {session?.lessonReview && <LessonReviewBar session={session} onFinished={onLessonFinished}/>}
           {transcript.error && <TranscriptNotice error={transcript.error} onRetry={transcript.retry}/>}
           {handoffMessage && session?.collectionId && onOpenHandoff && <ConversationHandoff source={session} message={handoffMessage}
             open={onOpenHandoff} onClose={() => setHandoffMessage(undefined)}/>}

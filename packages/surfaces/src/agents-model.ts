@@ -39,7 +39,9 @@ export function matchesFilter(row: Attention, workspace: string, filter: string)
  * urgent conversation, its rows in the same urgency order.
  */
 export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, workspaceName: (row: Attention) => string, filter = '', runnerName: (row: Attention) => string = () => ''): AgentSection[] {
-  const rows = inbox.rows.filter(row => !isArchivedAway(row.session) && matchesFilter(row, workspaceName(row), filter));
+  // Lessons has its own panel. Keep actionable problems visible here too.
+  const rows = inbox.rows.filter(row => (!row.session.lessonReview || row.state === 'needs-input' || row.state === 'failed') &&
+    !isArchivedAway(row.session) && matchesFilter(row, workspaceName(row), filter));
   const pins = rows.filter(row => isPinned(row.session)).sort((a, b) => pinnedAt(a.session) - pinnedAt(b.session) || (a.key < b.key ? -1 : 1));
   const rest = rows.filter(row => !isPinned(row.session));
   const sections: AgentSection[] = pins.length ? [{ id: 'pinned', title: 'Pinned', rows: pins }] : [];

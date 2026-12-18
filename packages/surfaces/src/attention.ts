@@ -58,6 +58,7 @@ export function reviewParent(session: Session): string | undefined {
 }
 /** A conversation of its own in the sidebar, tabs and workspace lists. */
 export function isListed(session: Session): boolean {
+  if (session.lessonReview) return false;
   return session.agentType ? session.agentType.listed : !legacyUnlisted.has(session.purpose);
 }
 /** Its questions, approvals and failures reach the inbox and notifications: every agent that can act, listed or not. */

@@ -131,11 +131,14 @@ typed report (below), and **Settings → Learning** gathers every proposal.
 workspace**, **Delete workspace** and **Archive conversation** dialogs offer
 **Review lessons first (Compound Engineering)**. This checkbox starts off
 every time. **Check all** leaves it off. Selecting it changes the main action
-to **Start review**. Starting a review leaves the original work open and
-opens a review conversation, **Lessons from <workspace or
-conversation>**, and the work stays as it is until the person finishes the
-close from that conversation. The review is a normal agent conversation in the
-same workspace, so it can read the repositories. It runs on the reviewed work's
+to **Start review**. Starting a review opens a separate **Lessons** panel.
+Closing the panel keeps the review and the work open. Return to it through
+**Compound Engineering Session**. A workspace with a live or saved workspace
+review skips the checkbox on both Archive and Delete. Conversation reviews
+are tracked separately for each conversation, including resumed attempts.
+If review history is unavailable, use the menu to open Lessons.
+Approvals and failures still reach the Inbox. The agent can read the
+workspace repositories. It runs on the reviewed work's
 subscription, model, gateway and permission, so it can write its report
 without asking at every step; a read-only work's review gets the Runner's
 default permission instead, since a review that cannot write cannot publish.

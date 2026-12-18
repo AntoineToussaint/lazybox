@@ -172,6 +172,38 @@ and once it ends its output tail and exit code.
   compaction updates, no `authenticate` (below); other client methods get
   `-32601`.
 
+## Optional write receipts
+
+A Runner with private state and a conversation profile advertises
+`clientCapabilities._meta["lazybox.dev/writeReceipts"] = 1`. Existing
+`fs/write_text_file` calls keep their original behavior. Agents requiring
+recovery must use the extension throughout the operation.
+
+- `_lazybox/write_text_file` takes `sessionId`, a stable `effectId`,
+  `toolCallId`, absolute `path`, `expectedRevision`, `content` and
+  `contentSha256`. Both digests are lowercase hex SHA-256 over the file bytes.
+  For a creation use `absent` as the expected revision.
+- First request an `allow_once` decision through `session/request_permission`
+  in the same turn, using kind `edit` and the same tool call ID. The request's
+  `rawInput` must describe the exact creation (`path`, `content`) or unique
+  replacement (`path`, `old`, `new`). The approval path may be relative to the
+  workspace. The normal mode rules apply. Unused grants expire on disconnect,
+  turn end or cancellation.
+- `_lazybox/lookup_write` takes the same fields except `toolCallId` and
+  `content`. The result's `status` is `committed` for the original recorded
+  write, `unknown` for an unsettled reservation or `absent` for no receipt.
+  Lookups and redelivered calls never dispatch an operation. Missing or
+  uncertain evidence requires inspection before new work. Changed intent
+  under the same key is refused.
+
+The Runner scopes these local receipts to its conversation, profile,
+workspace directory and ACP session. It stores digests and completion state
+under `acp-write-receipts` in Runner state, with no automatic expiry. They
+carry no delegated identity outside the Runner. ACP file writes are serialized
+within a Runner. File creation is exclusive and edits recheck the preimage
+before replacement. Other processes can still race edits. A crash between
+the rename and recording completion leaves an uncertain outcome.
+
 ## Permissions
 
 Lazybox's *Ask*, *Read only* and *YOLO* map onto the agent's own modes by name

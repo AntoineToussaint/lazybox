@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -180,23 +181,55 @@ func (s *session) writeFile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		if info.IsDir() {
-			return nil, clientError{invalidParams, "a directory: " + p.Path}
-		}
-		mode = info.Mode().Perm()
-	}
-	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".lazybox-write-*")
+	workspaceWrites.Lock()
+	defer workspaceWrites.Unlock()
+	return s.replaceFile(path, *p.Content, nil)
+}
+
+func (s *session) replaceFile(path, content string, check *writeRequest) (any, error) {
+	// Bind the temporary file and its rename to the same directory even if
+	// another process changes a symlink during a write.
+	cwd, err := filepath.EvalSymlinks(s.cwd)
 	if err != nil {
 		return nil, err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.WriteString(*p.Content); err == nil {
+	rel, err := filepath.Rel(cwd, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return nil, clientError{invalidParams, "workspace changed"}
+	}
+	root, err := os.OpenRoot(cwd)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err = root.MkdirAll(filepath.Dir(rel), 0755); err != nil {
+		return nil, err
+	}
+	dir, err := root.OpenRoot(filepath.Dir(rel))
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	base := filepath.Base(path)
+
+	mode := os.FileMode(0o644)
+	if info, err := dir.Stat(base); err == nil {
+		if info.IsDir() {
+			return nil, clientError{invalidParams, "a directory: " + path}
+		}
+		mode = info.Mode().Perm()
+	}
+	name := ".lazybox-write-" + rand.Text()
+	tmp, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Remove(name)
+	if _, err = tmp.WriteString(content); err == nil {
 		err = tmp.Chmod(mode)
+	}
+	if err == nil && check != nil {
+		err = tmp.Sync()
 	}
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
@@ -204,7 +237,18 @@ func (s *session) writeFile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
+	if check != nil {
+		if _, err = check.current(dir, base); err != nil {
+			return nil, err
+		}
+	}
+	if check != nil && check.ExpectedRevision == "absent" {
+		// Do not overwrite a path created after our check.
+		err = dir.Link(name, base)
+	} else {
+		err = dir.Rename(name, base)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{}, nil

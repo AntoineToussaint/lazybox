@@ -66,13 +66,13 @@ func (s *session) permission(m jsonl.Message, emit func(agent.Event)) {
 		emit(agent.Event{Type: "tool_activity", Status: "running", TurnID: turn, Data: s.normalized(call)})
 	}
 	if outcome := autoOutcome(permission, workflow, call.Kind, req.Options); outcome != nil {
-		_ = s.p.Reply(m.ID, map[string]any{"outcome": outcome})
+		_ = s.permissionReply(m.ID, req, outcome)
 		return
 	}
 	if answered && m.Redelivered && response.Decision != "" {
 		// The person answered before the Runner restarted; the agent never
 		// got the answer, and has done nothing yet: give it again.
-		if outcome, err := permissionOutcome(req.Options, response); err == nil && s.p.Reply(m.ID, map[string]any{"outcome": outcome}) == nil {
+		if outcome, err := permissionOutcome(req.Options, response); err == nil && s.permissionReply(m.ID, req, outcome) == nil {
 			// The card the previous Runner showed is answered.
 			emit(agent.Event{Type: "request_resolved", RequestID: id, TurnID: turn, Status: "answered_after_restart"})
 			return
@@ -232,7 +232,7 @@ func (s *session) approve(op agent.Operation) (agent.Receipt, error) {
 		s.state.Notes = append(s.state.Notes, "I declined "+what+". "+strings.TrimSpace(op.Reason))
 	}
 	s.mu.Unlock()
-	if err = s.p.Reply(p.native, map[string]any{"outcome": outcome}); err != nil {
+	if err = s.permissionReply(p.native, p.params, outcome); err != nil {
 		// Not written: the request still waits, and can be answered again.
 		s.mu.Lock()
 		s.requests[op.RequestID] = p

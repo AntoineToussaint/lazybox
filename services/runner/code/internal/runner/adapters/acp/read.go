@@ -107,6 +107,7 @@ func (s *session) answered(m jsonl.Message, emit func(agent.Event)) bool {
 	// requests are over. The host forgets them (never redelivered to a later
 	// Runner as if the agent still waited), and the conversation stops
 	// showing them.
+	s.receipts.grants = nil
 	open := s.requests
 	s.requests = map[string]pending{}
 	s.mu.Unlock()
@@ -192,6 +193,10 @@ func (s *session) request(m jsonl.Message, emit func(agent.Event)) {
 		s.serve(m, s.readFile)
 	case "fs/write_text_file":
 		s.serve(m, s.writeFile)
+	case "_lazybox/write_text_file", "_lazybox/lookup_write":
+		s.serve(m, func(raw json.RawMessage) (any, error) {
+			return s.receiptedFile(raw, m.Method == "_lazybox/lookup_write" || m.Redelivered)
+		})
 	case "terminal/create":
 		if m.Redelivered {
 			// It may already have started under the previous Runner.

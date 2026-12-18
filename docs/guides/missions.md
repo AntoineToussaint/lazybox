@@ -34,7 +34,10 @@ search directly or choose **Research without repositories** for a report.
 
 Coordinator chat starts only after you confirm the scope with **Start planning**.
 If another window already started that project, open it in Factory. Reopen
-**New project** only if you want a separate project.
+**New project** only if you want a separate project. If a save reply is lost,
+you can edit the goal and retry in the same window. Factory verifies the
+previous save before applying your edits.
+
 A reopened repository audit stays read-only. Switching it to local changes
 or pull requests defaults to **Ask before changes**. You can change that
 ceiling in **Advanced settings**.

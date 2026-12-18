@@ -274,7 +274,9 @@ export function PlannedMissions({
               </p>}
               {guided && !draft.sourceCollectionId && <section className="factory-guidance" aria-label="Choose project scope">
                 <strong>Which repositories should I use?</strong>
-                <p>Your goal is saved. Choose the sources below or start a report without repositories. No agent has started.</p>
+                <p>Suggestions come from your local catalog and recent workspaces. Coordinator chat starts after you confirm with Start planning.</p>
+                {repositoryCatalog && needsRepository && !suggestions.length && dismissedGoal !== draft.goal &&
+                  <p>No matching repositories. Search below or choose Research without repositories for a report.</p>}
                 {suggestions.map(r =>
                   <button type="button" key={r.identity} onClick={() => update({ repositories: [...draft.repositories, r.identity] })}>
                     Add {r.name} · {r.identity}

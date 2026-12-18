@@ -287,6 +287,10 @@ try {
   await page.getByLabel('What do you want to achieve?').fill('Another project');
   await click('Continue');
   await expect(page.getByText('Which repositories should I use?')).toBeVisible();
+  await expect(page.getByText(/No matching repositories/)).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Find repositories' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Research without repositories' })).toBeVisible();
+  await expect(page.getByText(/Coordinator chat starts after/)).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
   await drainPageErrors(errors);
   assert.deepEqual(errors, []);

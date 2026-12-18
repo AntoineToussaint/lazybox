@@ -28,8 +28,9 @@ prerequisite. The count excludes accepted work and counts each waiting task once
 Choose **New project**, describe the outcome and select **Continue**. Factory
 saves the draft and suggests repositories locally using names, available
 GitHub descriptions and topics, and matching names of recent workspaces.
-Suggestions never select a repository for you. Choose **None of these** to
-search the full catalog, or choose **Research without repositories** for a report.
+This step uses keyword matching and never selects a repository for you.
+Choose **None of these** to focus the full catalog search. If nothing matches,
+search directly or choose **Research without repositories** for a report.
 
 Coordinator chat starts only after you confirm the scope with **Start planning**.
 If another window already started that project, open it in Factory. Reopen

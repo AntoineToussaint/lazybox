@@ -278,6 +278,16 @@ try {
   await expect(reviewRow).not.toHaveAttribute('data-unread', /.+/);
   await late.close();
 
+  // A verdict may arrive much later than the turn. Recheck this Runner
+  // before displaying the checklist outcome, even with no new agent event.
+  await page.evaluate(() => { window.__focused = false; });
+  Object.assign(session('review-session'), {
+    checklistProgress: {artifactId: 'list', version: 3},
+    followThrough: {state: 'done', artifactId: 'list', version: 3},
+  });
+  await expect.poll(() => page.evaluate(() => window.__notices.filter(n => n.title.startsWith('Checklist complete')).map(n => n.title)), {timeout: 10000})
+    .toEqual(['Checklist complete · Refactor the parser']);
+
   // Settings → Notifications saves to settings.yaml (UpdateConfigFile, package C): a preference, not an agent action.
   assert.deepEqual(f.mutations.filter(m => m.method !== 'UpdateConfigFile'), [], 'the inbox never starts, stops or answers an agent');
   await drainPageErrors(errors);assert.deepEqual(errors, []);

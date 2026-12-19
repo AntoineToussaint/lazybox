@@ -14,7 +14,7 @@ import { useLiveStatus } from './LiveIndicator';
 import { useRunner } from './RunnerContext';
 import { conversationDetails, conversationName } from './conversation-model';
 import { useKeyboardAction, useKeymap, type Keymap } from './keyboard';
-import { ageLabel, attentionTitle, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
+import { ageLabel, attentionTitle, deriveAttention, noticeFor, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
 import { announceAttention } from './voice/voice-session';
 import { attentionChanges, deliverAttention } from './attention-alerts';
 import { bindings, displayKey, isChord } from './actions';
@@ -169,6 +169,8 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
   const [preferences] = useNotificationPreferences();
   const viewing = useViewingReader();
   const offered = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const previous = useRef<Map<string, Attention>>(undefined);
   const open = useRef(onOpen); open.current = onOpen;
   const latest = useRef({ collections, selection, preferences, viewing, keymap }); latest.current = { collections, selection, preferences, viewing, keymap };
@@ -214,7 +216,30 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
       return requestId ? current.requests.includes(requestId) : current.at === notice.speech?.at;
     }, openNotice, store, api);
     const next = bindings(latest.current.keymap['attention.next']).find(isChord);
-    deliverAttention(notices.filter(notice => notice.key !== here && notice.key !== elsewhere), preferences, { host, focused, nextKey: next ? displayKey(next) : undefined, open: openNotice });
+    const visible = notices.filter(notice => notice.key !== here && notice.key !== elsewhere);
+    const options = { host, focused, nextKey: next ? displayKey(next) : undefined, open: openNotice };
+    const immediate: typeof visible = [];
+    for (const notice of visible) {
+      const row = previous.current?.get(notice.key);
+      const follow = row?.session.followThrough;
+      if (!row || !follow?.state || row.state === 'failed' || row.state === 'needs-input') { immediate.push(notice); continue; }
+      // A checklist verdict can change after the Inbox snapshot, even when
+      // there was no new agent activity. Ask only the originating Runner.
+      const source = notice.runner ? runnerOf(row)?.state?.api : api;
+      void source?.getSession({ sessionId: notice.sessionId }, { timeoutMs: 5000 }).then(({ session }) => {
+        const current = previous.current?.get(notice.key);
+        if (!mounted.current || !session || session.id !== notice.sessionId || current?.session.id !== session.id ||
+            session.conversationId !== row.session.conversationId || latest.current.viewing() === notice.key) return;
+        const again = noticeFor(before.get(notice.key), deriveAttention(session), latest.current.preferences, false);
+        const verdict = session.followThrough;
+        if (again?.kind !== notice.kind || verdict?.state !== follow.state || verdict.reason !== follow.reason ||
+            verdict.artifactId !== follow.artifactId || verdict.version !== follow.version || session.pending.length) return;
+        const inFront = attentionWindowFocused();
+        if (inFront && !notice.runner && latest.current.selection.sessionId === session.id) return;
+        deliverAttention([notice], latest.current.preferences, { ...options, focused: inFront });
+      }).catch(() => {});
+    }
+    deliverAttention(immediate, preferences, options);
   }, [host, inbox.rows]);
   const badge = preferences.badge ? count : 0;
   useEffect(() => {

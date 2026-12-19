@@ -253,6 +253,23 @@ export function noticeFor(previous: Attention | undefined, next: Attention, pref
     const speech = { id: JSON.stringify([next.runner, next.key, 'failed', next.at]), at: next.at, text: [workspace, title, next.reason, next.line].filter(Boolean).join('. ') };
     return { ...target, speech, kind: 'failed', title: `${next.reason} · ${title}`, body: where + next.line };
   }
+  const follow = next.session.followThrough;
+  if (follow?.state) {
+    // A turn ending during a wait is not checklist completion. The Runner
+    // can finish a checklist later without advancing the turn timestamp.
+    if (next.session.closed || next.state === 'working') return undefined;
+    const prior = previous.session.followThrough;
+    if (follow.state === 'paused' && follow.reason !== 'Stopped by you' && preferences.needsInput) {
+      if (prior?.state === 'paused' && prior.reason === follow.reason) return undefined;
+      return { ...target, kind: 'needs-input', title: `Continuation paused · ${title}`, body: where + [follow.reason, follow.nextAction].filter(Boolean).join(' · ') };
+    }
+    const progress = next.session.checklistProgress;
+    if (follow.state !== 'done' || !preferences.review || !progress?.artifactId || !progress.version ||
+        follow.artifactId !== progress.artifactId || follow.version !== progress.version) return undefined;
+    if (prior?.state === 'done' && prior.artifactId === follow.artifactId && prior.version === follow.version &&
+        previous.session.checklistProgress?.version === follow.version) return undefined;
+    return { ...target, kind: 'review', title: `Checklist complete · ${title}`, body: where + 'Ordinary steps are self-reported. Open to review the evidence.' };
+  }
   if (next.state === 'review') {
     if (!preferences.review || previous.state === 'review' || next.turnEndedAt <= previous.turnEndedAt) return undefined;
     return { ...target, kind: 'review', title: `Ready for review · ${title}`, body: where + (next.line || 'The agent finished its turn') };

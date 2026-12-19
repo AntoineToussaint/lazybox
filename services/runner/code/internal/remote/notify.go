@@ -240,6 +240,22 @@ func derive(s *pb.Session) attention {
 		a.state = "working"
 		return a
 	}
+	if follow := s.FollowThrough; follow != nil && follow.State != "" {
+		a.state = "following"
+		if !s.Closed {
+			switch follow.State {
+			case "paused":
+				if follow.Reason != "Stopped by you" {
+					a.state, a.kind, a.reason = "paused", devices.KindPaused, follow.Reason
+				}
+			case "done":
+				if p := s.ChecklistProgress; p != nil && p.ArtifactId != "" && p.Version > 0 && p.ArtifactId == follow.ArtifactId && p.Version == follow.Version {
+					a.state, a.kind, a.reason = "complete", devices.KindComplete, p.ArtifactId+"/"+strconv.Itoa(int(p.Version))
+				}
+			}
+		}
+		return a
+	}
 	a.state = "ended"
 	return a
 }
@@ -280,6 +296,12 @@ func noticeFor(previous, next attention) (notice, bool) {
 			return n, false
 		}
 		n.kind = devices.KindFailed
+		return n, true
+	case "paused", "complete":
+		if previous.state == "" || previous.state == next.state && previous.reason == next.reason {
+			return n, false
+		}
+		n.kind = next.kind
 		return n, true
 	case "ended":
 		if next.turnEnded > 0 && next.turnEnded > previous.turnEnded {
@@ -399,7 +421,7 @@ func optionsFor(found notice) webpush.Options {
 	switch found.kind {
 	case devices.KindApproval, devices.KindQuestion:
 		opts.Urgency = "high"
-	case devices.KindReview:
+	case devices.KindReview, devices.KindComplete:
 		opts.TTL = 10 * time.Minute
 	}
 	return opts
@@ -465,7 +487,20 @@ func (n *Notifier) deliver(d devices.Device, target devices.Push, payload Payloa
 			current, ok := n.last[payload.Tag]
 			n.mu.Unlock()
 			was := observed[0]
-			if !ok || current.state != was.state || current.session.Id != was.session.Id ||
+			if was.state == "complete" || was.state == "paused" {
+				// The verdict can change without an agent turn (e.g. a new PR head).
+				sessions, err := n.Sessions(ctx)
+				if err != nil {
+					return
+				}
+				ok = false
+				for _, s := range sessions {
+					if conversationKey(s) == payload.Tag && (!ok || activityAt(s) > current.at) {
+						current, ok = derive(s), true
+					}
+				}
+			}
+			if !ok || current.reason != was.reason || current.state != was.state || current.session.Id != was.session.Id ||
 				current.turnEnded != was.turnEnded || !slices.Equal(current.requests, was.requests) {
 				return
 			}

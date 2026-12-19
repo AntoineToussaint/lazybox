@@ -1875,6 +1875,18 @@ message Session {
   ChecklistProgress checklist_progress = 54;
   // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
   string mission_permission_ceiling = 55;
+  FollowThrough follow_through = 56;
+}
+message FollowThrough {
+  bool enabled = 1;
+  string state = 2;
+  string reason = 3;
+  uint32 attempts = 4;
+  string next_action = 5;
+  // Exact checklist rows confirmed against the local branch and PR head.
+  repeated string verified_rows = 6;
+  string artifact_id = 7;
+  uint32 version = 8;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of

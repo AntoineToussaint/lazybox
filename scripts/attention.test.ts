@@ -210,3 +210,23 @@ test('reading a finished turn leaves its open checklist visible without another 
   assert.equal(deriveAttention({...s,status:'waiting_input'}).state,'needs-input');
   assert.equal(deriveAttention({...s,closed:true},3000).state,'idle');
 });
+
+test('follow-through waits quietly, alerts once for actionable pauses and only completes a matching checklist', () => {
+  const prefs = { ...defaultNotificationPreferences, review: true };
+  const row = (state: string, reason = '', version = 2) => deriveAttention(create(SessionSchema, {
+    id: 's', title: 'Ship', status: 'done', agents: [{ id: 'root', status: 'done', turnEndedAtUnixMillis: 50n }],
+    followThrough: { state, reason, artifactId: 'list', version },
+    checklistProgress: { artifactId: 'list', version: 2 },
+  }));
+  const waiting = row('waiting'), paused = row('paused', 'Evidence unavailable'), done = row('done');
+  assert.equal(noticeFor(row('working'), waiting, prefs, false), undefined);
+  assert.equal(noticeFor(waiting, row('paused', 'Stopped by you'), prefs, false), undefined);
+  assert.equal(noticeFor(waiting, paused, prefs, false)?.kind, 'needs-input');
+  assert.equal(noticeFor(paused, paused, prefs, false), undefined);
+  assert.equal(noticeFor(waiting, row('done', '', 1), prefs, false), undefined);
+  assert.equal(noticeFor(waiting, done, defaultNotificationPreferences, false), undefined);
+  assert.match(noticeFor(waiting, done, prefs, false)!.body, /self-reported/);
+  assert.equal(noticeFor(done, done, prefs, false), undefined);
+  done.session.pending = [question];
+  assert.match(noticeFor(waiting, deriveAttention(done.session), prefs, false)!.title, /Question/);
+});

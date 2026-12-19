@@ -60,6 +60,7 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         content.title = alert.title
         content.body = ["approval": "Approval needed", "question": "Question for you",
+                        "paused": "Continuation paused", "complete": "Checklist complete · ordinary steps are self-reported",
                         "failed": "Task failed", "review": "Ready for review"][alert.kind] ?? "Open Lazybox for details"
         content.categoryIdentifier = alert.kind
         content.userInfo["body"] = ["device": keys.device, "url": alert.url, "runner": keys.runner]

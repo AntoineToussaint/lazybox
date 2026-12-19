@@ -169,3 +169,9 @@ delivery. **Allow…**, **Deny…** and **Reply…** open the conversation for r
 Confirm the current request in the app. A tap alone never sends an answer.
 If the phone cannot refresh the request, reconnect and check the Inbox.
 Turn alerts off before forgetting a pairing, or revoke the phone on the Mac.
+
+With **Continue until done**, the Runner can finish the checklist after a
+turn ends. **Ready for review** alerts then wait for completion of the current
+checklist. Ordinary steps are self-reported. Open the conversation for evidence.
+**Needs input** includes a pause that needs review. Waiting for checks or
+choosing Stop does not trigger a pause alert.

@@ -65,6 +65,8 @@ const (
 	KindReview   = "review"
 	KindTest     = "test"
 	KindSummary  = "summary"
+	KindPaused   = "paused"
+	KindComplete = "complete"
 	// A tracked pull request needs the person (checks failed, changes
 	// requested, conflicts) or is good news (checks passed, approved,
 	// merged): told under the failures and the ready-for-review settings.
@@ -97,11 +99,11 @@ func (d Device) PushSettings() Push {
 // Wants reports whether these preferences ask to be told about kind.
 func (p PushPreferences) Wants(kind string) bool {
 	switch kind {
-	case KindApproval, KindQuestion:
+	case KindApproval, KindQuestion, KindPaused:
 		return p.NeedsInput
 	case KindFailed, KindPRFailed:
 		return p.Failed
-	case KindReview, KindPRReady:
+	case KindReview, KindPRReady, KindComplete:
 		return p.Review
 	case KindSummary:
 		return p.NeedsInput || p.Failed || p.Review

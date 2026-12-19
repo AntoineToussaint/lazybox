@@ -78,6 +78,8 @@ export type RowAction = {
   id: string;
   /** What the snackbar says while Undo is possible ("Allowed · npm update"). */
   label: string;
+  /** Checked at the point of dispatch, including page exit and Retry. */
+  stillValid?(): boolean;
   commit(): Promise<void>;
   /** What the row says while it waits ("Allowing…"). */
   waiting: string;
@@ -98,6 +100,11 @@ export function useRowActions() {
     const entry = timers.current.get(id);
     if (!entry) return;
     clearTimeout(entry.timer); timers.current.delete(id);
+    if (entry.action.stillValid && !entry.action.stillValid()) {
+      setState(id, undefined);
+      setSnack({ id: `stale:${id}`, tone: 'error', text: 'Request changed or unavailable. Nothing sent.', until: Date.now() + 6000 });
+      return;
+    }
     setState(id, { phase: 'sending', text: entry.action.waiting });
     setSnack(current => current?.id === id ? undefined : current);
     try {

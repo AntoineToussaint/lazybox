@@ -60,7 +60,9 @@ The tab's title carries the number of conversations waiting for you.
   for a *choose any* question tap several and **Send**. **Other…** and
   questions that need typing open the conversation.
 - After you answer, **Undo** stays on screen for a few seconds before the
-  answer goes. Leaving the page sends it at once.
+  answer goes. Leaving the page sends it at once. Before sending or retrying,
+  the phone checks the latest request from the computer. A changed or resolved
+  request cancels the pending answer.
 - A file edit or a settings change shows **Review**: read it in the
   conversation before allowing it.
 

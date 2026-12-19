@@ -159,6 +159,25 @@ try {
   await expect(deps.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
   await phone.waitForTimeout(5000);
   assert.deepEqual(applies(b => b.approval?.requestId === 'a-deps'), [], 'Undo sent nothing');
+  // Reconcile a desktop change after Allow, during Undo. A request ID
+  // alone cannot distinguish an updated command from the accepted one.
+  const depsSession = f.sessions.find(s => s.id === 'approval-session');
+  const [original] = depsSession.pending;
+  for (const replacement of [[], [{ ...original, providerDataJson: data({ input: { command: 'npm outdated' } }) }]]) {
+    await deps.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(snackbar).toContainText('Allowed');
+    depsSession.pending = replacement;
+    depsSession.title = 'Bump dependencies (updated)';
+    await phone.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(deps.locator('strong')).toHaveText('Bump dependencies (updated)');
+    if (replacement.length) await phone.evaluate(() => dispatchEvent(new Event('pagehide')));
+    await expect(snackbar).toContainText('Request changed', { timeout: 10000 });
+    assert.deepEqual(applies(b => b.approval?.requestId === 'a-deps'), []);
+    depsSession.title = 'Bump dependencies';
+    depsSession.pending = [original];
+    await phone.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(deps.locator('.remote-row-what')).toHaveText('npm update');
+  }
   await deps.getByRole('button', { name: 'Allow', exact: true }).click();
   await expect.poll(() => applies(b => b.approval?.requestId === 'a-deps').map(m => [m.body.approval.decision, m.device]), { timeout: 10_000 }).toEqual([['DECISION_ACCEPT', deviceId]]);
   const desktop = await owner('Info');

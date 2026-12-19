@@ -78,6 +78,11 @@ try{
  await openWorkspaceChanges(page);
  // 1. One click: Codex (the other provider than Claude, the author) reviews the changes.
  await expect(reviewWith.getByRole('button',{name:'Review with Codex'})).toBeVisible();
+ const launch = reviewWith.getByRole('button',{name:'Review with Codex'});
+ author.permission='ask';
+ await expect(launch).toHaveAttribute('title',/Read only/,{timeout:15000});
+ author.permission='yolo';
+ await expect(launch).toHaveAttribute('title',/Full access/,{timeout:15000});
  await reviewShot(page, {path:'.cache/agent-review-start.png'});
  fixture.runnerSettings.review = {...fixture.runnerSettings.review,loop:'off'};
  await reviewWith.getByRole('button',{name:'Review with Codex'}).click();
@@ -85,7 +90,7 @@ try{
  // The default reviewer is left to the Runner, which applies the setting (the other agent).
  assert.deepEqual((({collectionId,sourceSessionId,scope,compare='',provider='',profileId=''})=>({collectionId,sourceSessionId,scope,compare,provider,profileId}))(starts()[0]),{collectionId:'alpha',sourceSessionId:author.id,scope:'changes',compare:'',provider:'',profileId:''});
  const reviewer=fixture.sessions.find(s=>s.title==='Review · Changes · Codex');
- assert.equal(reviewer.permission,'read-only');assert.equal(reviewer.provider,'codex');
+ assert.equal(reviewer.permission,'yolo');author.permission='ask';assert.equal(reviewer.provider,'codex');
  const chat=page.locator('section.panel-chat');
  // The tray follows the review live.
  const tray=changes.getByRole('complementary',{name:'Review'});

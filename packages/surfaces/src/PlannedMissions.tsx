@@ -325,6 +325,7 @@ export function PlannedMissions({
       <header className="missions-header">
         {onBack && <button type="button" onClick={onBack}>Back to Factory</button>}
         <strong>{current?.title || 'New project'}</strong>
+        <span className="factory-stage">Experimental</span>
       </header>
       <div className="missions-body">
         {(error || catalog.error) && (

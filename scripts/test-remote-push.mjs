@@ -159,6 +159,25 @@ try {
   await expect(deps.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
   await phone.waitForTimeout(5000);
   assert.deepEqual(applies(b => b.approval?.requestId === 'a-deps'), [], 'Undo sent nothing');
+  // Reconcile a desktop change after Allow, during Undo. A request ID
+  // alone cannot distinguish an updated command from the accepted one.
+  const depsSession = f.sessions.find(s => s.id === 'approval-session');
+  const [original] = depsSession.pending;
+  for (const replacement of [[], [{ ...original, providerDataJson: data({ input: { command: 'npm outdated' } }) }]]) {
+    await deps.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(snackbar).toContainText('Allowed');
+    depsSession.pending = replacement;
+    depsSession.title = 'Bump dependencies (updated)';
+    await phone.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(deps.locator('strong')).toHaveText('Bump dependencies (updated)');
+    if (replacement.length) await phone.evaluate(() => dispatchEvent(new Event('pagehide')));
+    await expect(snackbar).toContainText('Request changed', { timeout: 10000 });
+    assert.deepEqual(applies(b => b.approval?.requestId === 'a-deps'), []);
+    depsSession.title = 'Bump dependencies';
+    depsSession.pending = [original];
+    await phone.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(deps.locator('.remote-row-what')).toHaveText('npm update');
+  }
   await deps.getByRole('button', { name: 'Allow', exact: true }).click();
   await expect.poll(() => applies(b => b.approval?.requestId === 'a-deps').map(m => [m.body.approval.decision, m.device]), { timeout: 10_000 }).toEqual([['DECISION_ACCEPT', deviceId]]);
   const desktop = await owner('Info');
@@ -173,12 +192,18 @@ try {
   await expect(confirm).toContainText('rm -rf build dist');
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await reviewShot(phone, { path: `${shots}remote-confirm-dark.png`, animations: 'disabled' });
-  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  // A decision on desktop invalidates the phone's open sheet.
+  const cleanSession = f.sessions.find(s => s.id === 'risky-session');
+  const [clean] = cleanSession.pending;
+  cleanSession.pending = [];
+  await expect(confirm).toHaveCount(0, { timeout: 10000 });
+  assert.deepEqual(applies(b => b.approval?.requestId === 'a-clean'), []);
+  cleanSession.pending = [{ ...clean, requestId: 'a-clean-new' }];
   await risky.getByRole('button', { name: 'Deny' }).click();
   const denySheet = phone.getByRole('dialog', { name: 'Deny this request?' });
   await denySheet.getByRole('textbox').fill('Only remove dist');
   await denySheet.getByRole('button', { name: 'Deny', exact: true }).click();
-  await expect.poll(() => applies(b => b.approval?.requestId === 'a-clean').map(m => [m.body.approval.decision, m.body.approval.reason])).toEqual([['DECISION_DECLINE', 'Only remove dist']]);
+  await expect.poll(() => applies(b => b.approval?.requestId === 'a-clean-new').map(m => [m.body.approval.decision, m.body.approval.reason])).toEqual([['DECISION_DECLINE', 'Only remove dist']]);
 
   // A question's options are chips: one tap answers (with Undo); several, then Send.
   const db = row('Pick a database');
@@ -316,15 +341,20 @@ try {
   Object.assign(f.sessions.find(s => s.id === 'approval-session'), { status: 'waiting_approval', pending: [{ type: 'approval', requestId: 'a-force', text: 'Bash', providerDataJson: data({ input: { command: 'git push --force origin main' } }) }] });
   await phone.locator('.request').getByRole('button', { name: 'Allow once' }).click({ timeout: 10_000 });
   await expect(phone.getByRole('dialog', { name: 'Allow this?' })).toContainText('Can discard work');
+  const forceSession = f.sessions.find(s => s.id === 'approval-session');
+  forceSession.pending = [{ ...forceSession.pending[0], requestId: 'a-force-new' }];
+  await expect(phone.getByRole('dialog', { name: 'Allow this?' })).toHaveCount(0, { timeout: 10000 });
+  assert.deepEqual(applies(b => b.approval?.requestId === 'a-force'), []);
+  await phone.locator('.request').getByRole('button', { name: 'Allow once' }).click();
   // The sheet opens on Cancel (a stray Enter allows nothing), and closing it gives focus back to Allow once.
   await expect(phone.getByRole('dialog', { name: 'Allow this?' }).getByRole('button', { name: 'Cancel' })).toBeFocused();
   await phone.getByRole('dialog', { name: 'Allow this?' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(phone.locator('.request').getByRole('button', { name: 'Allow once' })).toBeFocused();
   await phone.waitForTimeout(500);
-  assert.deepEqual(applies(b => b.approval?.requestId === 'a-force'), [], 'Cancel sent nothing');
+  assert.deepEqual(applies(b => b.approval?.requestId === 'a-force-new'), [], 'Cancel sent nothing');
   await phone.locator('.request').getByRole('button', { name: 'Allow once' }).click();
   await phone.getByRole('dialog', { name: 'Allow this?' }).getByRole('button', { name: 'Allow', exact: true }).click();
-  await expect.poll(() => applies(b => b.approval?.requestId === 'a-force').length).toBe(1);
+  await expect.poll(() => applies(b => b.approval?.requestId === 'a-force-new').length).toBe(1);
   await phone.getByRole('button', { name: 'Back to inbox' }).click();
   // The page re-synced its push subscription once, however often its credential renewed, and sent
   // the subscription only: the preferences saved in Settings are not written back over.

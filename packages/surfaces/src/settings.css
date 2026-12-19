@@ -211,15 +211,15 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .vim-status-line:empty{display:none}
 .vim-status-line{margin:-12px 0 20px}
 .settings-page .leader-menu-settings{margin:0;padding:0;border:0}
-.settings-page .leader-menu-settings form{padding:14px 16px;display:grid;gap:12px}
+.settings-page .leader-menu-settings form{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .settings-page .leader-menu-row{grid-template-columns:72px minmax(0,1.4fr) minmax(0,1fr) 96px 28px;align-items:end}
 .settings-page .leader-menu-row input,.settings-page .leader-menu-row select{height:var(--s-control);padding:0 10px}
 .settings-page .leader-menu-row .icon-button{margin-bottom:2px}
-.settings-page .leader-menu-actions{display:flex;align-items:center;gap:12px}
+.settings-page .leader-menu-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .settings-page .leader-menu-actions>p{flex:1;margin:0;font-size:calc(12px * var(--text-scale));color:var(--s-ok)}
 .settings-page .leader-menu-actions button{display:inline-flex;align-items:center;gap:6px;min-height:var(--s-control);padding:0 12px}
 .leader-menu-empty{margin:0;font-size:calc(12px * var(--text-scale));color:var(--s-muted)}
-@container settings-group (max-width:560px){.settings-page .leader-menu-row{grid-template-columns:1fr 1fr}}
+@container settings-group (max-width:560px){.settings-page .leader-menu-row{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page .leader-menu-actions>p{flex-basis:100%;overflow-wrap:anywhere}.settings-page .leader-menu-actions>p:empty{display:none}}
 
 /* Runner. */
 .settings-page .runner-control{max-width:none}

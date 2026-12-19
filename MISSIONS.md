@@ -1,4 +1,4 @@
-# Missions
+# Factory (Experimental)
 
 Choose **Factory → New project** to start planning. A mission can deliver a local manifest, pull requests on GitHub, or a versioned report. From an issue in New task, **Run as a Factory project** uses the selected repository starts, issue context, agent profile and spend cap. The owner controls plan approval and final acceptance.
 

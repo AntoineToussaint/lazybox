@@ -344,6 +344,7 @@ export type SlashContext = {
   /** More than one subscription of this provider: switching means something. */
   subscriptions: number;
   /** Who can review this conversation's work, the default first (review-model.ts reviewerChoices). */
+  reviewAccess?: string;
   reviewers?: readonly { key: string; label: string; /** Why it cannot review now (review-model.ts ReviewerChoice.blocked). */ blocked?: string }[];
   /** Whether the agent has the agent browser (Session.browserAccess): has, can_give, off, or "" where it does not apply. */
   browser?: string;
@@ -395,12 +396,12 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
     { key: 'lazybox:coordinate', name: 'coordinate', group: 'lazybox', icon: 'subagent', description: 'Conductor · Ask existing chats for plans. Optionally add a repository name.', freeArgument: true },
     // `/review` has the default reviewer review this conversation's changes; `/review claude` names one; `/review <focus>`
     // (or `/review codex <focus>`) adds what to look at to the brief; `/review tray` opens the tray.
-    { key: 'lazybox:review', name: 'review', group: 'lazybox', icon: 'review', argumentHint: reviewHint(ctx), description: ctx.reviewers?.length ? `${ctx.reviewers[0].label} reviews this conversation’s changes, read-only` : 'Open the review tray of this workspace', freeArgument: true,
-      choices: [...(ctx.reviewers || []).map((reviewer, index) => ({ value: reviewer.key, label: `Review with ${reviewer.label}`, detail: reviewer.blocked ? `Cannot review now: it ${reviewer.blocked}` : index === 0 ? 'Default reviewer · a read-only conversation; findings land in the Review tray' : 'A read-only conversation; findings land in the Review tray', keywords: reviewer.label.toLowerCase() })),
+    { key: 'lazybox:review', name: 'review', group: 'lazybox', icon: 'review', argumentHint: reviewHint(ctx), description: ctx.reviewers?.length ? `${ctx.reviewers[0].label} reviews this conversation’s changes · ${ctx.reviewAccess || 'Uses the author’s review permissions'}` : 'Open the review tray of this workspace', freeArgument: true,
+      choices: [...(ctx.reviewers || []).map((reviewer, index) => ({ value: reviewer.key, label: `Review with ${reviewer.label}`, detail: reviewer.blocked ? `Cannot review now: it ${reviewer.blocked}` : index === 0 ? 'Default reviewer · findings land in the Review tray' : 'Findings land in the Review tray', keywords: reviewer.label.toLowerCase() })),
         { value: 'tray', label: 'Open the review tray', detail: 'Comments and findings of this workspace', keywords: 'comments findings diff' }],
       disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'diff changes comments codex claude second opinion findings' },
     { key: 'lazybox:artifact', name: 'artifact', group: 'lazybox', icon: 'artifact', description: `Track ${agentName}'s last message as an artifact`, disabled: unless(!ctx.workspace && 'Only in a workspace', !ctx.agentMessage && `${agentName} has not said anything yet`), keywords: 'document report save' },
-    { key: 'lazybox:mission', name: 'mission', group: 'lazybox', icon: 'target', description: 'Open Factory', aliases: ['missions', 'factory'], keywords: 'tasks goals plan' },
+    { key: 'lazybox:mission', name: 'mission', group: 'lazybox', icon: 'target', description: 'Open Factory (Experimental)', aliases: ['missions', 'factory'], keywords: 'tasks goals plan' },
     { key: 'lazybox:run', name: 'run', group: 'lazybox', icon: 'play', description: `Open the last command block ${agentName} wrote in the terminal, ready to run`, disabled: unless(!ctx.coding && 'Assistants have no commands to run', !ctx.shellBlock && 'No command block to run yet'), keywords: 'shell bash script execute' },
     { key: 'lazybox:stop', name: 'stop', group: 'lazybox', icon: 'stop', description: `Interrupt ${agentName}`, aliases: ['interrupt'], disabled: unless(notLive, !ctx.busy && `${agentName} is not working`), keywords: 'cancel abort halt' },
     { key: 'lazybox:detail', name: 'detail', group: 'lazybox', icon: 'activity', argumentHint: 'quiet|verbose', description: 'How much tool activity this conversation shows', choices: DETAIL_CHOICES.map(choice => ({ ...choice, current: choice.value === ctx.detail })), keywords: 'activity tools noise' },

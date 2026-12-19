@@ -224,8 +224,13 @@ test('a turn that reports nothing for two minutes outside a tool call says so', 
   const events = [event('turn_started', 1_000), event('activity', 2_000, { status: 'requesting' })];
   assert.equal(liveStatus(s, 60_000, events).text, 'Waiting for the model · 58s');
   const silent = liveStatus(s, 192_000, events);
-  assert.equal(silent.text, 'Waiting for the model · 3m 10s · nothing new for 3m 10s');
-  assert.equal(silent.label, 'Waiting for the model', 'the announced label does not tick');
+  assert.equal(liveStatus(s, 121_999, events).quietFor, undefined);
+  assert.equal(liveStatus(s, 122_000, events).quietFor, 120_000);
+  assert.equal(silent.text, 'No recent activity · last update 3m 10s ago');
+  assert.equal(silent.tone, 'busy', 'the Runner still owns the turn');
+  assert.equal(liveStatus(s, 57_600_000, events).label, 'No recent activity');
+  assert.equal(liveStatus(s, 192_001, [...events, event('activity', 192_000, { status: 'requesting' })]).quietFor, undefined);
+  assert.equal(silent.label, 'No recent activity', 'the announced label does not tick');
   assert.equal(silent.quietFor, 190_000);
   // A long command is not silence: its own output and clock say how it goes.
   const tool = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'Bash' })];

@@ -88,7 +88,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
     <button className="icon-button" disabled={!onBack} onClick={onBack} aria-label="Go back" title="Back (Alt+← or ⌘[)"><Icon name="back"/></button>
     <nav aria-label="Pages">
       {pages.map(value => <button key={value.id} disabled={pending} className={!missions && !settings && value.id === selectedPage ? 'selected' : ''} aria-current={!missions && !settings && value.id === selectedPage ? 'page' : undefined} onClick={() => onSelectPage(value.id)}>{value.name}</button>)}
-      {!fixedWorkspace && <button className={missions ? 'selected' : ''} aria-current={missions ? 'page' : undefined} onClick={onOpenMissions}>Factory</button>}
+      {!fixedWorkspace && <button className={missions ? 'selected' : ''} aria-current={missions ? 'page' : undefined} onClick={onOpenMissions} aria-label="Factory" aria-description="Experimental" title="Factory · Experimental">Factory <span className="factory-stage">Experimental</span></button>}
       {!fixedWorkspace && <button className={extensionsOpen ? 'selected' : ''} aria-current={extensionsOpen ? 'page' : undefined} onClick={onManageExtensions}>Extensions</button>}
       {!fixedWorkspace && <button className={settings && !extensionsOpen ? 'selected' : ''} aria-current={settings && !extensionsOpen ? 'page' : undefined} onClick={onOpenSettings}>Settings</button>}
     </nav>

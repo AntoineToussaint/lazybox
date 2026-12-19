@@ -36,7 +36,7 @@ export function RoadmapLaunch({ source, collection, close }: {
 
   return <DraggableDialog ref={dialog} className="artifact-dialog is-wide factory-launch" aria-label="Start Factory project"
     onCancel={e => { e.preventDefault(); if (!creating) close(); }}>
-    <DialogHeader><h2>{title} · v{version}</h2><button type="button" disabled={creating} onClick={close}>Close</button></DialogHeader>
+    <DialogHeader><h2>{title} · v{version} <span className="factory-stage">Experimental</span></h2><button type="button" disabled={creating} onClick={close}>Close</button></DialogHeader>
     {!brief ? <>
       <p>Choose milestones. Required inputs are included automatically. Accepted milestones stay complete.</p>
       {remaining.map(m => <label key={m.id} className="factory-choice">

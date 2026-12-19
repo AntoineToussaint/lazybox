@@ -3,3 +3,8 @@
 .lesson-review-bar>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .lesson-review-bar>button{flex:none;padding:4px 10px;border:1px solid var(--line-strong);border-radius:6px}
 .lesson-review-bar>.lesson-review-error{flex-basis:100%;color:var(--danger-strong)}
+dialog.lesson-panel[open]{display:flex;flex-direction:column;width:min(860px,calc(100vw - 24px));height:min(820px,calc(100dvh - 32px));padding:0;overflow:hidden;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:14px}
+.lesson-panel h2{display:flex;align-items:center;gap:8px;margin:0;font-size:1rem}
+.lesson-panel>.embedded-chat{flex:1;min-height:0;width:100%}
+.lesson-panel>header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+.lesson-panel-subject{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;font-size:0.95rem;overflow-wrap:anywhere}

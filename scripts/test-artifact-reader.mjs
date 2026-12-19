@@ -149,6 +149,7 @@ try {
   await page.route('**/GetFactoryDraft', route => route.fulfill({ json: {} }));
   await page.getByRole('button', { name: 'Start Factory project' }).click();
   const factoryLaunch = page.getByRole('dialog', { name: 'Start Factory project' });
+  await expect(factoryLaunch.locator('.factory-stage')).toBeVisible();
   await factoryLaunch.getByRole('button', { name: 'Preview project (1)' }).click();
   await expect(factoryLaunch.getByText('Pinned roadmap brief')).toBeVisible();
   await expect(factoryLaunch.locator('pre')).toContainText('v1 · workspace alpha');

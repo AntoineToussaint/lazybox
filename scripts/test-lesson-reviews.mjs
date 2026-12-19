@@ -32,6 +32,14 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const workspaces = page.locator('.panel-collections');
   const menu = page.locator('.context-menu[data-depth="0"]');
+  const panel = page.getByRole('dialog', {name: 'Lessons', exact: true});
+  const dismiss = async () => {
+    await panel.getByRole('button', {name: 'Close Lessons', exact: true}).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.panel-agents')).not.toContainText('Lessons from');
+    await expect(workspaces.locator('.conversation-row').filter({hasText:'Lessons from'})).toHaveCount(0);
+    await expect(page.locator('.panel-chat').filter({hasText:'Lessons from'})).toHaveCount(0);
+  };
   const offer = dialog => dialog.getByRole('checkbox', {name: /Compound Engineering/});
   const chooseReview = async dialog => {
     await expect(offer(dialog)).not.toBeChecked();
@@ -79,7 +87,8 @@ try {
   await palette.getByRole('combobox', {name: 'Search commands'}).fill('>Compound Engineering Session');
   await palette.getByRole('option', {name: /Compound Engineering Session/}).click();
   await expect.poll(() => started().at(-1)).toEqual({collectionId: 'alpha', sessionId: 'alpha-session', close: ''});
-  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from'}).first()).toBeVisible();
+  await expect(panel).toContainText('Lessons from');
+  await dismiss();
   await workspaceAction('Beta release', 'Delete workspace…');
   await expect(offer(deleteWorkspace)).toBeVisible();
   await deleteWorkspace.getByRole('button', {name:'Check all'}).click();
@@ -94,7 +103,7 @@ try {
   const bar = page.getByRole('region', {name: 'Finish closing the reviewed work'}).filter({visible: true});
   await expect(bar).toContainText('Finish closing “Beta release”');
   await reviewShot(page, {path: '.cache/lesson-review-bar.png'});
-  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from Beta release'}).first()).toBeVisible();
+  await expect(panel).toContainText('Lessons from Beta release');
   await expect(workspaces.locator('.workspace-row', {hasText: 'Beta release'})).toBeVisible();
   assert.equal(f.mutations.some(m => m.method === 'ScheduleDeletion'), false, 'the workspace waits for the review');
   // The bar finishes the close: the same dialog, without offering the review again.
@@ -103,6 +112,38 @@ try {
   await expect(offer(deleteWorkspace)).toHaveCount(0);
   await deleteWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 
+  await dismiss();
+  const savedReview = f.sessions.find(s => s.lessonReview?.collectionId === 'beta');
+  // An actionable Lessons row may surface in Agents, but must not
+  // create a regular chat tab or split from its context menu.
+  const tabsBefore = await page.locator('.panel-chat').count();
+  Object.assign(savedReview, {status:'failed', busy:false});
+  const lessonRow = page.locator('.panel-agents .agent-row', {hasText:'Lessons from Beta release'});
+  await lessonRow.click({button:'right',timeout:15000});
+  await expect(menu.getByRole('menuitem',{name:/^Open beside|^Open below|^Open in new tab/})).toHaveCount(0);
+  await menu.getByRole('menuitem',{name:/^Open( |$)/}).first().click();
+  await expect(panel).toContainText('Lessons from Beta release');
+  await panel.getByRole('button',{name:'Close Lessons',exact:true}).click();
+  await expect(page.locator('.panel-chat')).toHaveCount(tabsBefore);
+  Object.assign(savedReview, {closed:true, busy:false, status:'done'});
+  // Simulate a restarted Runner that only lists the review in saved history.
+  await page.route('**/Info', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({response, json:{...data,sessions:data.sessions.filter(s => s.id !== savedReview.id)}});
+  });
+  await page.reload();
+  await expect(parser).toBeVisible();
+  // The ordinary workspace menu must also remember the review across closes.
+  await workspaceAction('Beta release', 'Delete workspace…');
+  await expect(deleteWorkspace).toContainText('running session');
+  await expect(offer(deleteWorkspace)).toHaveCount(0);
+  await expect(deleteWorkspace.getByRole('button', {name:'Delete workspace', exact:true})).toBeDisabled();
+  await deleteWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+  await workspaceAction('Beta release', 'Archive workspace…');
+  await expect(archiveWorkspace).toBeVisible();
+  await expect(offer(archiveWorkspace)).toHaveCount(0);
+  await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
   // ---- Archive conversation: the review of that conversation, and its bar archives it.
   await parserMenu();
   await menu.getByRole('menuitem', {name: /^Archive…/}).click();
@@ -118,6 +159,8 @@ try {
   await expect(archiveConversation).toHaveCount(0);
   assert.deepEqual(f.pins.filter(p => p.method === 'ArchiveConversation').map(p => p.body), [{sessionId: 'parser-session', archived: true}]);
 
+  await expect(panel).toHaveCount(0);
+  await expect(parser).toHaveCount(0);
   // ---- Archive workspace offers it too; its bar reopens the archive, which ends the review first.
   await workspaceAction('Alpha feature', 'Archive workspace…');
   await chooseReview(archiveWorkspace);
@@ -129,10 +172,13 @@ try {
   await expect(offer(archiveWorkspace)).toHaveCount(0);
   await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 
+  await dismiss();
   // ---- The menus start a review at any time, without a close to finish: the workspace's, and a conversation's.
   await workspaces.locator('.workspace-row', {hasText: 'Beta release'}).click({button: 'right'});
-  await expect(menu.getByRole('menuitem', {name: 'Compound Engineering Session'})).toBeVisible();
-  await page.keyboard.press('Escape');
+  await menu.getByRole('menuitem', {name: 'Compound Engineering Session'}).click();
+  await expect(panel).toContainText('Lessons from Beta release');
+  assert.deepEqual(f.sessions.filter(s => s.lessonReview?.collectionId === 'beta').map(s => s.id), [savedReview.id]);
+  await dismiss();
   await expect(menu).toHaveCount(0);
   f.sessions.push({id: 'docs-session', collectionId: 'beta', workId: 'beta', profileId: 'claude-default', workingDirectory: '/fixture/collections/beta', title: 'Write the docs', status: 'done', capabilities: {files: true}, pending: [], permission: 'ask', createdAtUnixMillis: String(now - 1_800_000)});
   const docs = workspaces.locator('.workspace-conversations .conversation-row').filter({hasText: 'Write the docs'});
@@ -140,9 +186,10 @@ try {
   await docs.locator('.conversation-link').click({button: 'right'});
   await menu.getByRole('menuitem', {name: 'Compound Engineering Session'}).click();
   await expect.poll(() => started().at(-1)).toEqual({collectionId: 'beta', sessionId: 'docs-session', close: ''});
-  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from Write the docs'}).first()).toBeVisible();
+  await expect(panel).toContainText('Lessons from Write the docs');
   await expect(bar).toHaveCount(0);
 
+  await dismiss();
   // ---- The report of a review stays listed once its workspace is deleted (its artifacts kept).
   Object.assign(f.collections.find(c => c.id === 'beta'), {state: 'deleted', keepArtifacts: true});
   await page.keyboard.press('Meta+,');

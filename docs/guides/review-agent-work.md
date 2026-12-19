@@ -61,7 +61,7 @@ kept by the Runner, so every window sees them and they survive restarts.
 While work is in review, a notice above the message box shows the scope, reviewer, and **View review**. You can keep typing. A workspace comparison or repository PR can have one active review at a time, even across windows. Turn reviews are scoped to the conversation and turn. Once the review loop ends or is cancelled, you can review that scope again.
 
 **Review** in the conversation's header — or **Review with Codex** in the
-Changes header — starts a second agent on the work, **read-only**. By default
+Changes header — starts a second agent on the work. By default
 it is the other agent than the one that did the work: Codex reviews Claude's
 work, Claude reviews Codex's. It is a conversation of its own in the
 workspace, briefed with the goal, the plan, the diff and the test runs; you
@@ -77,8 +77,10 @@ Standard reviews send findings to the author conversation automatically, includi
   picks another reviewer for one run.
 - **It opens as a tab** beside the conversation it reviews, in the same panel
   group, and you stay in your message box. The tab reads *Review · Codex*,
-  with a live dot while it works, then *3 findings* (or *done*). Its row in
-  the sidebar brings the tab to the front.
+  with a dot while it works, then *3 findings* (or *done*). The badge briefly
+  highlights the change unless you prefer reduced motion. Opening a background
+  tab leaves the keyboard focus indicator where it was. Select the review in
+  the sidebar to bring its tab to the front.
 
 ![Changes with Codex's findings: the Review tray lists them to triage, each with its severity, and a finding's card sits on its lines in the diff](../images/agent-review.webp)
 
@@ -128,7 +130,9 @@ back; choosing it starts nothing.
 
 ### The reviewer runs the tests
 
-Review conversations start in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
+When you use `/review` from a reviewer chat, the original author’s current permissions determine access. If Lazybox cannot confirm those permissions, the reviewer may inherit Full access.
+
+Standard reviews you start on changes, turns or pull requests inherit **Full access** from a Full access coding conversation. This permits commands and file writes. The brief asks reviewers to leave your files alone and run tests in disposable checkouts. Use **Read-only** on the source before launch if you need enforced isolation. Other permissions, plan mode, automatic reviews, artifact reviews, Factory assignments and review templates start the reviewer in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
 
 Reviewers can inspect the Git patch directly with the managed command tool’s `review_diff` action. The review brief supplies the comparison. The action accepts a workspace member and an optional relative file path for large diffs.
 

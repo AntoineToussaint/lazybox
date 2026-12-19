@@ -105,6 +105,14 @@ try{
   await expect(reviewTabs()).toHaveCount(1);
   await expect(pending).toHaveCount(0);
   await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','busy');
+  await expect(page.getByTestId('dock-announcer')).toContainText('in a tab next to');
+  const arrival=()=>reviewTabs().first().locator('.dock-tab-badge').evaluate(el=>getComputedStyle(el,'::before').animationName);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect.poll(arrival).toBe('review-arrival');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect.poll(arrival).toBe('none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(page.locator('.dock-focus-ring'),'a background review did not move keyboard focus').toHaveCount(0,{timeout:800});
   await expect(box()).toBeFocused();
  } finally {startGate.release();listGate.release();}
  await expect.poll(()=>starts().length).toBe(1);
@@ -153,6 +161,7 @@ try{
  fixture.finishReview(run.id);
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveText('3 findings',{timeout:15000});
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','warn');
+ await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveCSS('animation-name','review-result');
  assert.equal(fixture.reviewOf('alpha').comments.filter(c=>c.reviewId===run.id).length,3);
  await reviewShot(page, {path:'.cache/review-from-chat-findings.png'});
 
@@ -346,8 +355,18 @@ try{
  await expect(lastCard()).toContainText('Review cancelled · 0 findings kept');
 
  // 8e. Ending the reviewer by hand (its ⋯ End session) moves the card out of "reviewing": Review stopped.
+ author.permission='yolo';
+ await expect(chat().locator('.chat-heading .chat-review-button')).toHaveAttribute('title',/Inherits Full access/,{timeout:15000});
  const ended=await another(9);
  await openReviewer(ended);
+ await expect(chat().getByRole('note',{name:'Review permissions'})).toContainText('Full access');
+ // The next review uses the author even when the reviewer has been restricted.
+ const reviewSession=fixture.sessions.find(s=>s.id===ended.reviewerSessionId);
+ reviewSession.permission='read-only';
+ await expect(chat().getByRole('note',{name:'Review permissions'})).toContainText('Read only',{timeout:15000});
+ await box().fill('/rev');
+ await expect(chat().getByRole('option').filter({hasText:'reviews this conversation'}).first()).toContainText('Full access');
+ await page.keyboard.press('Escape');await box().fill('');
  await page.getByRole('button',{name:'End session',exact:true}).click();
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='StopSessionResources'&&m.body.sessionId===ended.reviewerSessionId).length).toBe(1);
  await backToWork();
@@ -369,6 +388,8 @@ try{
  await expect.poll(()=>starts().length).toBe(10);
  assert.equal(starts()[9].sourceSessionId,author.id);
  assert.equal(starts()[9].templateId,'code-review-v1');
+ assert.equal(fixture.sessions.find(s=>s.id===newest().reviewerSessionId).permission,'read-only');
+ author.permission='ask';
  assert.deepEqual(pick(starts()[9]),{provider:'',profileId:'',focus:'',scope:'changes',compare:''});
  await expect(lastCard()).toContainText('Codex is reviewing changes');
  assert.notEqual(newest().reviewerSessionId,author.id);

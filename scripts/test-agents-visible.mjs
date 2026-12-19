@@ -503,8 +503,12 @@ try {
     {id:'docs', title:'Document search', dependsOn:['api']},
   ]});
   await page.goto(origin + '/?view=workspace#token=' + f.token);
-  await page.getByRole('navigation', {name:'Pages'}).getByRole('button', {name:'Factory', exact:true}).click();
+  const factoryButton = page.getByRole('navigation', {name:'Pages'}).getByRole('button', {name:'Factory', exact:true});
+  await expect(factoryButton).toContainText('Experimental');
+  await factoryButton.click();
+  await expect(page.locator('.missions-heading')).toContainText('Experimental');
   await page.locator('.mission-directory-row', {hasText:'Search rollout'}).click();
+  await expect(page.locator('.missions-header .factory-stage')).toBeVisible();
   const jump = page.getByRole('button', {name:'2 tasks wait on Build search API'});
   await jump.press('Enter');
   const prerequisite = page.getByRole('heading', {name:'Build search API', exact:true});

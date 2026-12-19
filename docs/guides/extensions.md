@@ -21,8 +21,12 @@ If a stop fails, some sessions may already have ended. The workspace stays open.
 
 When Lessons is enabled, **Review lessons first (Compound Engineering)** is
 optional and starts unchecked. Select it and choose **Start review** to keep
-the workspace open for discussion. When you finish, use the review bar to
-archive or delete. The same option appears when archiving a conversation.
+the workspace open for discussion in a separate Lessons panel. Dismiss the
+panel to return to your work. The panel stays connected to the Runner
+that owns the review, even when you open it from another Runner’s Agents list.
+**Compound Engineering Session** reopens it.
+Archive and Delete skip the checkbox once a workspace review exists. A
+conversation has its own review when you archive it.
 Deleting files always requires its own confirmation.
 
 The **Know Me** page holds, in one place:

@@ -520,11 +520,17 @@ comments in the Editor (it has no diff view), and replies within a thread.
 
 ## Agent review
 
-Another agent reviews a conversation's work in one click, read-only, and its
+Another agent reviews a conversation's work in one click, and its
 findings land in the same Review tray as your comments. It is the first,
 person-triggered step of the reviewer loop.
 
-Review conversations are read-only. Use **Open author conversation** on
+Manual reviews of a turn, changes or a pull request inherit **Full access**
+from a Full access coding conversation. Reviewers can then run commands and
+write files, though their brief directs them to leave the workspace unchanged.
+Automatic reviews, templates, artifact reviews and reviews of Factory tasks
+stay read-only, as do reviews from plan mode or Check in first.
+
+Use **Open author conversation** on
 the review banner to ask for implementation or merging. Reviewers file
 findings through the Runner's dedicated tool, which returns a saved finding
 ID without needing the review shell to reach the Runner over the network.
@@ -621,8 +627,8 @@ conversation shown in a pinned tab brings that tab to the front and focuses
 it, rather than switching the page's conversation.
 
 **What starting does** (`StartReview`, owner only). The Runner opens a
-conversation in the same workspace with permission **read-only** (Codex's
-read-only sandbox; Claude's plan mode), titled `Review · <scope> · Codex`
+conversation in the same workspace with the permissions above,
+titled `Review · <scope> · Codex`
 (`Turn 3`, `Changes vs main`, `PR #12`), linked to the source conversation,
 and sends it a brief generated from what it already records:
 
@@ -633,7 +639,7 @@ and sends it a brief generated from what it already records:
   `diff origin/<base>...HEAD` for a pull request (with its number, title, URL);
 - the files in scope with their status;
 - the source's `lazybox run` reports (command, exit status, full-output path);
-- how to report (below), that it is read-only, and to end with a summary.
+- how to report (below), the reviewer's access and the request for a summary.
 
 The brief is a template (**Review brief** in the same settings; Reset returns
 to the built-in one, stored as empty so it improves with Lazybox).
@@ -799,7 +805,7 @@ records it (`review_finished` with the state, who and when), and a mission task
 it was evidence on gets no verdict from it (a blocker it filed still fails it).
 The card then reads **Review cancelled · 2 findings kept**, *You cancelled it in
 round 2*, with **Review again**: the same scope by the same reviewer, with the
-same focus, in a new read-only conversation.
+same focus, in a new reviewer conversation.
 
 **Ending the reviewer by hand** stops its review too, so a card never stays
 *reviewing* on a reviewer that will not report: **Stop** while it reviews (an
@@ -918,7 +924,7 @@ gates the same way: `lazybox review test --member <repository> -- <command>`
 (the `test` command tool action) runs the command in a disposable, writable
 checkout of the captured candidate, with loopback network for the servers a
 gate starts, never in the author's worktree and never in the reviewer's own
-read-only shell. The result is recorded in the review: the author's
+shell. The result is recorded in the review: the author's
 conversation hears it with the review's outcome ("2 tests: 2 passed"), the
 Review tray lists each test with its output, and the report keeps them. A test is evidence,
 not an acceptance check: it never makes a verification review clean.

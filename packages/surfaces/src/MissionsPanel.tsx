@@ -18,7 +18,7 @@ export function MissionsPanel({ collections, pinned, viewState }: Pick<ModulePro
   if (planned || selectedPlanned) return <PlannedMissions viewState={viewState} key={selectedPlanned?.id || 'directory'} catalog={catalog} initialMission={selectedPlanned?.id} collections={collections} onBack={pinned ? undefined : () => { setPlanned(false); setSelected(''); }}/>;
   return <section className="missions-panel" aria-label="Factory">
     <header className="missions-header">
-      <strong className="missions-heading">Factory</strong>
+      <strong className="missions-heading">Factory <span className="factory-stage">Experimental</span></strong>
       {pinned === undefined && <div className="missions-tools"><button type="button" onClick={() => setPlanned(true)}>New project</button></div>}
     </header>
     <div className="missions-body">

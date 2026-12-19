@@ -1,6 +1,6 @@
 # Factory
 
-> **Preview.** Factory projects work end to end on one Runner. The design,
+> **Experimental.** Factory projects work end to end on one Runner. The design,
 > scheduling rules and rollout are in [Missions](../../MISSIONS.md).
 
 An agent saying "done" is a claim. A **Factory project** turns a goal into a plan you

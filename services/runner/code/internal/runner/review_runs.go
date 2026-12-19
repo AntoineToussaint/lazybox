@@ -25,7 +25,7 @@ import (
 
 // One-click cross-agent review (GITHUB.md, "Agent review"). A person asks
 // for a review of a conversation's work (its changes, one turn, its pull
-// request); the Runner opens a read-only conversation in the same workspace
+// request); the Runner opens a reviewer conversation in the same workspace
 // on another agent (the other provider by default), names it, links it to the
 // source, and sends it a brief built from what the Runner already records.
 // The reviewer files findings with `lazybox review add`: they land in the
@@ -690,6 +690,24 @@ func (b *Bench) StartReview(ctx context.Context, req ReviewRequest) (*Execution,
 	return nil, reviews.Run{}, errors.New("the review already started and its record is no longer retained")
 }
 
+// Only a person starting a standard code review can carry Full access
+// across. Automation, isolated templates and non-code reviews stay restricted.
+func (b *Bench) reviewerOptions(source *Execution, req ReviewRequest, model string) accounts.Options {
+	options := accounts.Options{Permission: "read-only", Model: model}
+	if req.Auto || req.TemplateID != "" || req.MissionID != "" || agent.TypeOf(source.Purpose).Name != agent.Coding ||
+		(req.Scope != reviews.ScopeTurn && req.Scope != reviews.ScopeChanges && req.Scope != reviews.ScopePR) {
+		return options
+	}
+	source.activity.Lock()
+	settings := source.Options
+	source.activity.Unlock()
+	if settings.Permission == "yolo" && settings.Workflow != "plan" && settings.BehaviorProfile != accounts.CheckInFirst && b.MissionPermissionCeiling(source.ID) == "" {
+		options.Permission = "yolo"
+		options.Workflow = "execute"
+	}
+	return options
+}
+
 func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted func()) (*Execution, reviews.Run, error) {
 	if b.Reviews == nil || b.Collections == nil {
 		return nil, reviews.Run{}, errors.New("reviews are not available on this Runner")
@@ -812,7 +830,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 	}
 	markStarted()
-	e, err := b.OpenReviewer(profile.ID, workspace.ID, accounts.Options{Permission: "read-only", Model: chosen.model})
+	e, err := b.OpenReviewer(profile.ID, workspace.ID, b.reviewerOptions(source, req, chosen.model))
 	if err != nil {
 		return nil, reviews.Run{}, err
 	}
@@ -848,7 +866,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	run.MissionPlan = req.MissionPlan
 	run.MissionIntent = req.MissionIntent
 	workspacePlan := b.reviewPlan(workspace.ID)
-	brief := reviews.Brief(reviews.BriefInput{Reviewer: label, Author: authorLabel, Conversation: sourceTitle, Goal: b.reviewGoal(source), Plan: workspacePlan,
+	brief := reviews.Brief(reviews.BriefInput{FullAccess: e.Options.Permission == "yolo", Reviewer: label, Author: authorLabel, Conversation: sourceTitle, Goal: b.reviewGoal(source), Plan: workspacePlan,
 		Scope: scope.label, Diff: scope.diff, Files: scope.files, Evidence: b.reviewEvidence(source), Template: template, Focus: focus, Guidance: preset.Guidance + reviewCompletionInstructions(req.TemplateID)})
 	if artifactScope {
 		brief = "Review this version of the planner's artifact against the issue and the repositories. File findings with lazybox review add --anchor criterion:<id> or --anchor task:<key>, --severity, --title and --body. A missing requirement can use its proposed criterion ID.\n\n" + scope.diff

@@ -267,7 +267,7 @@ export function noticeFor(previous: Attention | undefined, next: Attention, pref
     if (follow.state !== 'done' || !preferences.review || !progress?.artifactId || !progress.version ||
         follow.artifactId !== progress.artifactId || follow.version !== progress.version) return undefined;
     if (prior?.state === 'done' && prior.artifactId === follow.artifactId && prior.version === follow.version &&
-        previous.session.checklistProgress?.version === follow.version) return undefined;
+        previous.session.checklistProgress?.artifactId === follow.artifactId && previous.session.checklistProgress.version === follow.version) return undefined;
     return { ...target, kind: 'review', title: `Checklist complete · ${title}`, body: where + 'Ordinary steps are self-reported. Open to review the evidence.' };
   }
   if (next.state === 'review') {

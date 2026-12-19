@@ -226,6 +226,10 @@ test('follow-through waits quietly, alerts once for actionable pauses and only c
   assert.equal(noticeFor(waiting, row('done', '', 1), prefs, false), undefined);
   assert.equal(noticeFor(waiting, done, defaultNotificationPreferences, false), undefined);
   assert.match(noticeFor(waiting, done, prefs, false)!.body, /self-reported/);
+  const stale = row('done');
+  stale.session.checklistProgress!.artifactId = 'other';
+  assert.equal(noticeFor(waiting, stale, prefs, false), undefined);
+  assert.equal(noticeFor(stale, done, prefs, false)?.kind, 'review');
   assert.equal(noticeFor(done, done, prefs, false), undefined);
   done.session.pending = [question];
   assert.match(noticeFor(waiting, deriveAttention(done.session), prefs, false)!.title, /Question/);

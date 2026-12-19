@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Alert, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import type { Session } from '@lazybox/protocol';
+import type { AgentEvent, Session } from '@lazybox/protocol';
 import { humanError } from '@lazybox/surfaces/models';
 import { agentTitle, conversationName, conversationReader, deriveAttention, liveStatus, queuedMessages, seenMark, sessionStatus } from '@lazybox/surfaces/models';
 import { randomUUID } from 'expo-crypto';
@@ -69,23 +69,23 @@ export default function ConversationScreen() {
     catch (e) { haptic.error(); setError(humanError(e)); }
     finally { setDelivering(undefined); }
   }, [api, session, refresh]);
-  const requests = session && !session.closed ? session.pending.map(requestView) : [];
-  const decide = useCallback(async (requestId: string, accept: boolean, what: string, risks: Parameters<typeof confirmAllow>[0]['risks'], defaultToNo: boolean, confirm: boolean) => {
+  const requests = session && !session.closed ? session.pending.map(request => ({ request, view: requestView(request) })) : [];
+  const decide = useCallback(async (request: AgentEvent, accept: boolean, what: string, risks: Parameters<typeof confirmAllow>[0]['risks'], defaultToNo: boolean, confirm: boolean) => {
     if (!api || !session) return;
     let reason = '';
     if (accept && confirm && !(await confirmAllow({ what, risks, defaultToNo, agentName }))) return;
     if (!accept) { const given = await askDenyReason(what, agentName); if (given === undefined) return; reason = given; }
-    try { await applyOperation(api, session.id, approval(requestId, accept, reason)); haptic.success(); setError(''); void refresh(); }
+    try { await applyOperation(api, session.id, approval(request.requestId, accept, reason), request); haptic.success(); setError(''); void refresh(); }
     catch (e) { haptic.error(); setError(e instanceof Error ? e.message : String(e)); }
   }, [api, session, agentName, refresh]);
 
   const header = <>
-    {requests.map(view => <RequestCard key={view.requestId} view={view} agentName={agentName} respond={respond}
-      onAllow={() => view.kind === 'approval' ? decide(view.requestId, true, view.what, view.risks, view.defaultToNo, view.confirm) : Promise.resolve()}
-      onDeny={() => view.kind === 'approval' ? decide(view.requestId, false, view.what, view.risks, view.defaultToNo, view.confirm) : Promise.resolve()}
+    {requests.map(({ request, view }) => <RequestCard key={view.requestId} view={view} agentName={agentName} respond={respond}
+      onAllow={() => view.kind === 'approval' ? decide(request, true, view.what, view.risks, view.defaultToNo, view.confirm) : Promise.resolve()}
+      onDeny={() => view.kind === 'approval' ? decide(request, false, view.what, view.risks, view.defaultToNo, view.confirm) : Promise.resolve()}
       onAnswer={async answers => {
         if (!api || !session) return;
-        try { await applyOperation(api, session.id, answer(view.requestId, answers)); haptic.success(); setError(''); void refresh(); }
+        try { await applyOperation(api, session.id, answer(view.requestId, answers), request); haptic.success(); setError(''); void refresh(); }
         catch (e) { haptic.error(); setError(e instanceof Error ? e.message : String(e)); }
       }}/>)}
     {session && !session.closed && busy && status.tone === 'busy' && <View style={styles.status} testID="live-status">

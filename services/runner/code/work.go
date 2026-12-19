@@ -12,6 +12,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/diagnostics"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/remote"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/restart"
@@ -270,7 +271,7 @@ func startRemote(ctx context.Context, state string, service *transport.Service, 
 	if keys, err := webpush.LoadOrCreateKey(filepath.Join(state, "vapid.key")); err != nil {
 		fmt.Fprintf(os.Stderr, "V2 Runner: phone notifications are unavailable: %v\n", err)
 	} else {
-		notifier := &remote.Notifier{Devices: manager, Sender: webpush.NewSender(keys), Sessions: service.Sessions, Keys: keys}
+		notifier := &remote.Notifier{Native: nativepush.Configured(), Devices: manager, Sender: webpush.NewSender(keys), Sessions: service.Sessions, Keys: keys}
 		notifier.Start(ctx)
 		service.Push, stopPush = notifier, notifier.Stop
 		// A tracked pull request's transitions, under the same settings.

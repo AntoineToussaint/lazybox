@@ -28938,9 +28938,12 @@ type PushSettings struct {
 	Service              string `protobuf:"bytes,4,opt,name=service,proto3" json:"service,omitempty"`
 	LastSentAtUnixMillis int64  `protobuf:"varint,5,opt,name=last_sent_at_unix_millis,json=lastSentAtUnixMillis,proto3" json:"last_sent_at_unix_millis,omitempty"`
 	// Why the last delivery failed, if it did.
-	LastError     string `protobuf:"bytes,6,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LastError string `protobuf:"bytes,6,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	// Enabled only for a configured native gateway. Ed25519, base64.
+	NativeRunnerKey          string `protobuf:"bytes,7,opt,name=native_runner_key,json=nativeRunnerKey,proto3" json:"native_runner_key,omitempty"`
+	NativeRegistrationTicket string `protobuf:"bytes,8,opt,name=native_registration_ticket,json=nativeRegistrationTicket,proto3" json:"native_registration_ticket,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *PushSettings) Reset() {
@@ -29015,6 +29018,20 @@ func (x *PushSettings) GetLastError() string {
 	return ""
 }
 
+func (x *PushSettings) GetNativeRunnerKey() string {
+	if x != nil {
+		return x.NativeRunnerKey
+	}
+	return ""
+}
+
+func (x *PushSettings) GetNativeRegistrationTicket() string {
+	if x != nil {
+		return x.NativeRegistrationTicket
+	}
+	return ""
+}
+
 type SetPushSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Replaces the phone's subscription.
@@ -29022,9 +29039,12 @@ type SetPushSettingsRequest struct {
 	// Removes the subscription: notifications off on this phone.
 	Unsubscribe bool `protobuf:"varint,2,opt,name=unsubscribe,proto3" json:"unsubscribe,omitempty"`
 	// Absent keeps the current preferences.
-	Preferences   *PushPreferences `protobuf:"bytes,3,opt,name=preferences,proto3" json:"preferences,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Preferences *PushPreferences `protobuf:"bytes,3,opt,name=preferences,proto3" json:"preferences,omitempty"`
+	// Mutually exclusive with subscription and unsubscribe. No APNs token.
+	NativeHandle    string `protobuf:"bytes,4,opt,name=native_handle,json=nativeHandle,proto3" json:"native_handle,omitempty"`
+	NativePublicKey string `protobuf:"bytes,5,opt,name=native_public_key,json=nativePublicKey,proto3" json:"native_public_key,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SetPushSettingsRequest) Reset() {
@@ -29076,6 +29096,20 @@ func (x *SetPushSettingsRequest) GetPreferences() *PushPreferences {
 		return x.Preferences
 	}
 	return nil
+}
+
+func (x *SetPushSettingsRequest) GetNativeHandle() string {
+	if x != nil {
+		return x.NativeHandle
+	}
+	return ""
+}
+
+func (x *SetPushSettingsRequest) GetNativePublicKey() string {
+	if x != nil {
+		return x.NativePublicKey
+	}
+	return ""
 }
 
 type SendTestPushRequest struct {
@@ -47815,7 +47849,7 @@ const file_api_proto_rawDesc = "" +
 	"\vquiet_start\x18\x04 \x01(\tR\n" +
 	"quietStart\x12\x1b\n" +
 	"\tquiet_end\x18\x05 \x01(\tR\bquietEnd\x12\x1b\n" +
-	"\ttime_zone\x18\x06 \x01(\tR\btimeZone\"\x9a\x02\n" +
+	"\ttime_zone\x18\x06 \x01(\tR\btimeZone\"\x84\x03\n" +
 	"\fPushSettings\x124\n" +
 	"\x16application_server_key\x18\x01 \x01(\tR\x14applicationServerKey\x12\x1e\n" +
 	"\n" +
@@ -47825,11 +47859,15 @@ const file_api_proto_rawDesc = "" +
 	"\aservice\x18\x04 \x01(\tR\aservice\x126\n" +
 	"\x18last_sent_at_unix_millis\x18\x05 \x01(\x03R\x14lastSentAtUnixMillis\x12\x1d\n" +
 	"\n" +
-	"last_error\x18\x06 \x01(\tR\tlastError\"\xc7\x01\n" +
+	"last_error\x18\x06 \x01(\tR\tlastError\x12*\n" +
+	"\x11native_runner_key\x18\a \x01(\tR\x0fnativeRunnerKey\x12<\n" +
+	"\x1anative_registration_ticket\x18\b \x01(\tR\x18nativeRegistrationTicket\"\x98\x02\n" +
 	"\x16SetPushSettingsRequest\x12F\n" +
 	"\fsubscription\x18\x01 \x01(\v2\".lazybox.bench.v1.PushSubscriptionR\fsubscription\x12 \n" +
 	"\vunsubscribe\x18\x02 \x01(\bR\vunsubscribe\x12C\n" +
-	"\vpreferences\x18\x03 \x01(\v2!.lazybox.bench.v1.PushPreferencesR\vpreferences\"2\n" +
+	"\vpreferences\x18\x03 \x01(\v2!.lazybox.bench.v1.PushPreferencesR\vpreferences\x12#\n" +
+	"\rnative_handle\x18\x04 \x01(\tR\fnativeHandle\x12*\n" +
+	"\x11native_public_key\x18\x05 \x01(\tR\x0fnativePublicKey\"2\n" +
 	"\x13SendTestPushRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"J\n" +
 	"\x14SendTestPushResponse\x122\n" +

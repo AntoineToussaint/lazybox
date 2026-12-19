@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@lazybox/protocol';
 import { conversationOpeners } from './conversation-requests';
 import { extensionHasGrant } from './extension-grants';
+import { useRunnerIdentity } from './RunnerDirectory';
 import { useRunner } from './RunnerContext';
 import { useExtensions } from './useExtensions';
 
@@ -23,6 +24,7 @@ export const REVIEW_FOR_LESSONS = 'Compound Engineering Session';
 
 /** Whether Lessons (Compound Engineering) is on, and starting a review: it opens beside the work in its own dialog. */
 export function useLessonReviews() {
+  const { id: runner } = useRunnerIdentity();
   const { api, refresh } = useRunner();
   const { value } = useExtensions();
   const available = !!value?.extensions.some(extension => extensionHasGrant(extension, 'review:archives'));
@@ -32,9 +34,9 @@ export function useLessonReviews() {
     const { session } = await api.startLessonReview({ collectionId: work.collectionId, sessionId: work.sessionId || '', close }, { timeoutMs: 120_000 });
     if (!session) throw new Error('The Runner did not start the review.');
     refresh();
-    host.lessons(session);
+    host.lessons(session, runner);
     return session;
-  }, [api, refresh]);
+  }, [api, refresh, runner]);
   return { available, start };
 }
 

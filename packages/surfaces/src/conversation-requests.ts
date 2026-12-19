@@ -13,7 +13,7 @@ import { isMac } from './actions';
  * has none, and the menus say so instead of offering a dead item.
  */
 export type ConversationOpeners = {
-  lessons(session: Session): void;
+  lessons(session: Session, runner: string): void;
   /** A second chat panel showing this conversation, beside the page's conversation (split right). */
   beside(target: ViewTarget): void;
   /** The same, below it (split down). */
@@ -79,7 +79,7 @@ export function useProvideConversationOpeners(openers: ConversationOpeners) {
   const latest = useRef(openers); latest.current = openers;
   useEffect(() => {
     const proxy: ConversationOpeners = {
-      lessons: session => latest.current.lessons(session),
+      lessons: (session, runner) => latest.current.lessons(session, runner),
       beside: target => latest.current.beside(target),
       below: target => latest.current.below(target),
       open: (target, mode) => latest.current.open(target, mode),

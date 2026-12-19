@@ -24,6 +24,8 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const dev = await startRunnerFixture(), working = await startRunnerFixture();
+await working.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});
+await working.extensions.handle('ApproveExtension', {id: 'compound-engineering', grants: ['review:archives']});
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated, extra = {}) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated), ...extra }];
@@ -168,6 +170,17 @@ try {
     await page.locator('.panel-collections').screenshot({ path: `.cache/multi-runner-sidebar-${scheme}.png` }).catch(() => {});
 
     if (scheme === 'dark') {
+      // Open Lessons on Working without changing the active Dev workspace.
+      await migrate.locator('.agent-row').click({button:'right'});
+      await page.getByRole('menuitem', {name:/Compound Engineering Session/}).click();
+      const lessonDialog = page.getByRole('dialog', {name:'Lessons', exact:true});
+      await expect(lessonDialog).toContainText('Lessons from Migrate the invoices table');
+      const lesson = working.sessions.find(s => s.lessonReview);
+      assert.ok(lesson);
+      assert.equal(calls(dev,'StartLessonReview').length,0);
+      assert.equal(calls(dev,'WatchEvents').filter(c => c.body.sessionId === lesson.id).length,0);
+      await lessonDialog.getByRole('button',{name:'Close Lessons'}).click();
+
       // A pin goes to the Runner the row is on, and only there.
       const devPins = calls(dev, 'PinConversation').length;
       await migrate.hover();

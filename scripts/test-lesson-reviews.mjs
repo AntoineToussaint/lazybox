@@ -114,6 +114,17 @@ try {
 
   await dismiss();
   const savedReview = f.sessions.find(s => s.lessonReview?.collectionId === 'beta');
+  // An actionable Lessons row may surface in Agents, but must not
+  // create a regular chat tab or split from its context menu.
+  const tabsBefore = await page.locator('.panel-chat').count();
+  Object.assign(savedReview, {status:'failed', busy:false});
+  const lessonRow = page.locator('.panel-agents .agent-row', {hasText:'Lessons from Beta release'});
+  await lessonRow.click({button:'right',timeout:15000});
+  await expect(menu.getByRole('menuitem',{name:/^Open beside|^Open below|^Open in new tab/})).toHaveCount(0);
+  await menu.getByRole('menuitem',{name:/^Open( |$)/}).first().click();
+  await expect(panel).toContainText('Lessons from Beta release');
+  await panel.getByRole('button',{name:'Close Lessons',exact:true}).click();
+  await expect(page.locator('.panel-chat')).toHaveCount(tabsBefore);
   Object.assign(savedReview, {closed:true, busy:false, status:'done'});
   // Simulate a restarted Runner that only lists the review in saved history.
   await page.route('**/Info', async route => {

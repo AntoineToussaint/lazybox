@@ -175,10 +175,12 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
   const open = useRef(onOpen); open.current = onOpen;
   const latest = useRef({ collections, selection, preferences, viewing, keymap }); latest.current = { collections, selection, preferences, viewing, keymap };
   useEffect(() => {
-    if (!host?.notifyAttention) return;
+    // Before Info arrives the empty Inbox is a loading state. Keep the
+    // last real snapshot across reconnects and baseline the first one.
+    if (!host?.notifyAttention || !info) return;
     const before = previous.current, { collections, selection, preferences, viewing } = latest.current;
     previous.current = new Map(inbox.rows.map(row => [row.key, row]));
-    if (!before || !info) return;
+    if (!before) return;
     const focused = attentionWindowFocused();
     const here = focused ? inbox.rows.find(row => row.runner === inbox.here && row.session.id === selection.sessionId)?.key : '';
     // Initial snapshots (including already busy sessions) are only a baseline.
@@ -240,7 +242,7 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
       }).catch(() => {});
     }
     deliverAttention(immediate, preferences, options);
-  }, [host, inbox.rows]);
+  }, [host, inbox.rows, info]);
   const badge = preferences.badge ? count : 0;
   useEffect(() => {
     if (!host?.setAttentionBadge) return;

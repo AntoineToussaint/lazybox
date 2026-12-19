@@ -36,12 +36,12 @@ try {
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
   const errors = []; await collectPageErrors(page, errors);
-  // A recording stand-in for the browser's Notification API, already allowed.
+  // A recording stand-in for the browser's Notification API, undecided on launch.
   await page.addInitScript(() => {
     window.__notices = [];
     // Whether Lazybox is the app in front: a window in front shows a toast instead of a banner.
     window.__focused = true; document.hasFocus = () => window.__focused;
-    window.Notification = class { static permission = 'granted'; static async requestPermission() { return 'granted'; }
+    window.Notification = class { static permission = 'default'; static async requestPermission() { window.__asked = true; return 'granted'; }
       constructor(title, options) { if (window.__refuse) { const why = window.__refuse; window.__refuse = ''; throw new Error(why); } this.title = title; this.body = options?.body; this.tag = options?.tag; window.__notices.push(this); } close() {} };
   });
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
@@ -53,6 +53,10 @@ try {
   await expect.poll(() => page.title()).toMatch(/^\(1\) /);
   await page.waitForTimeout(3500);
   assert.deepEqual(await page.evaluate(() => window.__notices.map(n => n.title)), [], 'what was already waiting at load is a baseline, not news');
+
+  assert.equal(await page.getByText('Your task is running', { exact: true }).count(), 0, 'an already-running conversation must not trigger an offer at launch');
+  assert.equal(await page.evaluate(() => !!window.__asked), false, 'launch must not request system permission');
+  await page.evaluate(() => { Notification.permission = 'granted'; });
 
   // Three agents move while the person is in another app: one finishes, one fails, one asks.
   await page.evaluate(() => { window.__focused = false; });

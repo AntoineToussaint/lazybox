@@ -210,3 +210,14 @@ test('reading a finished turn leaves its open checklist visible without another 
   assert.equal(deriveAttention({...s,status:'waiting_input'}).state,'needs-input');
   assert.equal(deriveAttention({...s,closed:true},3000).state,'idle');
 });
+
+test('Agents shows the Runner wait and next action after review, with approval taking precedence', () => {
+  const waiting = create(SessionSchema,{id:'s',status:'ready',followThrough:{
+    enabled:true,state:'waiting',reason:'PR status unavailable',nextAction:'Verify the current head'}});
+  const row = deriveAttention(waiting,Date.now());
+  assert.equal(row.state,'review');
+  assert.equal(row.reason,'PR status unavailable');
+  assert.equal(row.line,'Verify the current head');
+  waiting.pending.push(approval);
+  assert.equal(deriveAttention(waiting,Date.now()).state,'needs-input');
+});

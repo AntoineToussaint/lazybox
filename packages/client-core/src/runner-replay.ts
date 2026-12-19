@@ -242,6 +242,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   SetReviewAutoResolve: ['reviews', 'once'],
   SetReviewDisposition: ['reviews', 'once'],
   SetReviewFindingState: ['reviews', 'once'],
+  SetFollowThrough: ['bench', 'once'],
   SetSessionRotation: ['bench', 'once'],
   SetTerminalControl: ['terminals', 'once'],
   SetWorkflowReviewSchedule: ['snippets', 'once'],

@@ -169,7 +169,7 @@ function browserAttention(): AttentionHost {
   const permission = (): NotificationPermission => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   return {
     async notifyAttention(notice) {
-      if (permission() !== 'granted') return;
+      if (permission() !== 'granted') throw new Error('Check notification permission in site settings.');
       const shown = new Notification(notice.title, { body: notice.body, tag: `lazybox:${notice.key}` });
       shown.onclick = () => {
         window.focus(); shown.close();

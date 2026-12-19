@@ -1,3 +1,4 @@
+import { showToast } from './toasts';
 import { NoteInbox } from './WorkspaceNote';
 import { useNoteInbox } from './workspace-notes';
 import { useTrackedItems } from './useTrackedPulls';
@@ -167,6 +168,7 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
   const others = useRef(directory?.runners); others.current = directory?.runners;
   const [preferences] = useNotificationPreferences();
   const viewing = useViewingReader();
+  const offered = useRef(false);
   const previous = useRef<Map<string, Attention>>(undefined);
   const open = useRef(onOpen); open.current = onOpen;
   const latest = useRef({ collections, selection, preferences, viewing, keymap }); latest.current = { collections, selection, preferences, viewing, keymap };
@@ -174,9 +176,27 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
     if (!host?.notifyAttention) return;
     const before = previous.current, { collections, selection, preferences, viewing } = latest.current;
     previous.current = new Map(inbox.rows.map(row => [row.key, row]));
-    if (!before) return;
+    if (!before || !info) return;
     const focused = attentionWindowFocused();
     const here = focused ? inbox.rows.find(row => row.runner === inbox.here && row.session.id === selection.sessionId)?.key : '';
+    // Initial snapshots (including already busy sessions) are only a baseline.
+    if (!offered.current && focused && host.requestNotificationPermission && host.notificationPermission &&
+        (preferences.needsInput || preferences.failed || preferences.review) &&
+        inbox.rows.some(row => row.key === here && row.state === 'working' && before.get(row.key)?.state !== 'working')) {
+      offered.current = true;
+      void host.notificationPermission().then(permission => {
+        if (permission !== 'default') { offered.current = false; return; }
+        showToast({
+          id: 'offer-alerts', tone: 'info', timeout: 15000, title: 'Your task is running',
+          body: 'Get alerts for questions and failures while you’re away. Change this in Settings → Notifications.',
+          button: { label: 'Allow notifications', run: () => {
+            void host.requestNotificationPermission!().then(result => {
+              if (result !== 'granted') showToast({ tone: 'info', timeout: 10000, title: 'Notifications are off', body: host.systemSettings || 'Check site permissions, then retry in Settings → Notifications.' });
+            }).catch(() => showToast({ tone: 'info', title: 'Could not ask for permission', body: 'Retry in Settings → Notifications.' }));
+          } },
+        });
+      }).catch(() => { offered.current = false; });
+    }
     const elsewhere = viewing();
     const runnerOf = (row: Attention) => row.runner && row.runner !== inbox.here ? others.current?.find(value => value.id === row.runner) : undefined;
     const notices = attentionChanges(before, inbox.rows, () => false, row => { const other = runnerOf(row); const name = (other ? other.collections : collections).find(value => value.id === row.session.collectionId)?.name; return other ? [other.label, name].filter(Boolean).join(' · ') : name; })
@@ -202,10 +222,5 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
     void host.setAttentionBadge(badge).catch(() => {});
   }, [host, badge]);
   useEffect(() => () => { void host?.setAttentionBadge?.(0).catch(() => {}); }, [host]);
-  // A system that asks once (macOS): ask at start, while undecided, so the first notification is not lost.
-  useEffect(() => {
-    if (!host?.askAtStart || !host.requestNotificationPermission) return;
-    void host.notificationPermission?.().then(state => state === 'default' ? host.requestNotificationPermission!() : state).catch(() => {});
-  }, [host]);
   useEffect(() => host?.onAttentionOpen?.(destination => open.current({ collectionId: destination.collectionId, sessionId: destination.sessionId, commandId: '', ...(destination.runner ? { runner: destination.runner } : {}) })), [host]);
 }

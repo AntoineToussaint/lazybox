@@ -20,6 +20,15 @@ export function usePush() {
   const [settings, setSettings] = useState<PushSettings>();
   const [support] = useState<PushSupport>(() => pushSupport(currentEnvironment()));
   const [permission, setPermission] = useState(permissionNow);
+  useEffect(() => {
+    const refresh = () => setPermission(permissionNow());
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [errorKind, setErrorKind] = useState<'denied' | 'unsupported' | 'failed' | ''>('');

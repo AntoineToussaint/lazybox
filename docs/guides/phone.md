@@ -147,3 +147,15 @@ minutes and its key cannot be copied out of the phone's browser.
 
 Not yet: access from outside your tailnet, reviewing diffs on the phone, and
 starting a conversation from the phone.
+
+### Recover a missed alert
+
+On the Mac, start a task and choose **Allow notifications** when offered, or
+use **Settings → Notifications** at any time. After a denial, enable Lazybox
+in **System Settings → Notifications**, return to Lazybox and send a test.
+Enable **Ready for review** separately for finished turns.
+
+On iPhone, launch the Home Screen app. A dismissed prompt can be tried again.
+After a denial, allow the Home Screen app in **Settings → Notifications**,
+return to the app and turn alerts back on. A denied subscription is removed
+from the Runner when the phone reconnects. Test each paired device separately.

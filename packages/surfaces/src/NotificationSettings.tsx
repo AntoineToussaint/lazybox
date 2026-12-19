@@ -54,7 +54,7 @@ export function NotificationSettings() {
     {!supported && <p className="settings-error tone-note" role="note">This window does not send notifications; the main Lazybox window does.</p>}
     {permission === 'denied' && <p className="settings-error" role="alert">{host?.systemSettings ? `Lazybox is not allowed to notify you. Allow it in ${host.systemSettings}, then come back.` : 'Notifications are blocked for this site. Allow them in your browser’s site settings, then come back.'}</p>}
     {permission !== 'denied' && refusal && <p className="settings-error" role="alert">The last notification was not shown: {refusal}{host?.systemSettings ? ` Check ${host.systemSettings}.` : ''}</p>}
-    {permission === 'default' && host?.requestNotificationPermission && <p className="settings-error tone-note">{host.systemSettings ? 'macOS asks once before Lazybox can notify you.' : 'Your browser asks before showing notifications.'} <button onClick={() => void host.requestNotificationPermission!().then(setPermission)}>Allow notifications</button></p>}
+    {permission === 'default' && host?.requestNotificationPermission && <p className="settings-error tone-note">{host.systemSettings ? 'macOS asks once before Lazybox can notify you.' : 'Your browser asks before showing notifications.'} <button onClick={() => void host.requestNotificationPermission!().then(next => { setPermission(next); setStatus(next === 'default' ? 'Permission unchanged. You can try again.' : ''); }).catch(error => setStatus(String(error)))}>Allow notifications</button></p>}
     <SettingsGroup title="Notify me when">
       {notificationOptions.map(option => <label key={option.key} className="settings-row notification-option">
         <span className="settings-row-text"><span className="settings-row-label">{option.label}</span><small>{option.detail}</small></span>
@@ -63,7 +63,7 @@ export function NotificationSettings() {
     </SettingsGroup>
     <SoundSettingsGroup preferences={preferences} save={save}/>
     <div className="notification-test">
-      <button disabled={!supported || permission === 'denied'} onClick={() => void test()}><Icon name="bell" size={14}/>Send a test notification</button>
+      <button disabled={!supported || (!!host?.notificationPermission && permission !== 'granted')} onClick={() => void test()}><Icon name="bell" size={14}/>Send a test notification</button>
       {status && <small role="status">{status}</small>}
     </div>
   </section>;

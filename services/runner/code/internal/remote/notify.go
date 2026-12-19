@@ -373,7 +373,7 @@ func (n *Notifier) Observe(ctx context.Context) error {
 			continue
 		}
 		for _, found := range wanted {
-			n.deliver(d, *push.Subscription, payloadFor(found), optionsFor(found), now)
+			n.deliver(d, *push.Subscription, payloadFor(found), optionsFor(found), now, current[found.key])
 		}
 	}
 	return nil
@@ -436,7 +436,7 @@ func (n *Notifier) allow(device string, now time.Time) bool {
 
 // deliver sends off the observation loop, a few at a time, so a slow push
 // service never delays the next observation.
-func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload Payload, opts webpush.Options, now time.Time) {
+func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload Payload, opts webpush.Options, now time.Time, observed ...attention) {
 	if !n.allow(d.ID, now) {
 		return
 	}
@@ -456,7 +456,27 @@ func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload P
 			return
 		}
 		defer func() { <-slots }()
-		err := n.Sender.Send(ctx, sub, body, opts)
+		// A slow push service can leave this job queued across observations,
+		// device revocation, subscription rotation or a quiet-hours boundary.
+		if len(observed) > 0 {
+			n.mu.Lock()
+			current, ok := n.last[payload.Tag]
+			n.mu.Unlock()
+			was := observed[0]
+			if !ok || current.state != was.state || current.session.Id != was.session.Id ||
+				current.turnEnded != was.turnEnded || !slices.Equal(current.requests, was.requests) {
+				return
+			}
+		}
+		device, err := n.Devices.Device(d.ID)
+		if err != nil {
+			return
+		}
+		push := device.PushSettings()
+		if push.Subscription == nil || *push.Subscription != sub || !push.Wants(payload.Kind) || push.Quiet(n.now()) {
+			return
+		}
+		err = n.Sender.Send(ctx, sub, body, opts)
 		if ctx.Err() != nil {
 			return
 		}

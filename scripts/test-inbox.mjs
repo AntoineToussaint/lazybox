@@ -183,6 +183,17 @@ try {
   // Settings → Notifications: toggles persist for every window; a test notification is sent.
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
   await page.getByRole('tab', {name: 'Notifications', exact: true}).click();
+  await page.evaluate(() => {
+    Notification.permission = 'default';
+    Notification.requestPermission = async () => Notification.permission = 'denied';
+    window.dispatchEvent(new Event('focus'));
+  });
+  const testNotice = page.getByRole('button', {name: 'Send a test notification'});
+  await expect(testNotice).toBeDisabled();
+  await page.getByRole('button', {name: 'Allow notifications'}).click();
+  await expect(page.getByText(/Notifications are blocked for this site/)).toBeVisible();
+  await page.evaluate(() => { Notification.permission = 'granted'; window.dispatchEvent(new Event('focus')); });
+  await expect(testNotice).toBeEnabled();
   const reviewToggle = page.getByRole('switch', {name: /Ready for review/});
   await expect(reviewToggle).not.toBeChecked();
   await expect(page.getByRole('switch', {name: /Needs input/})).toBeChecked();
@@ -220,6 +231,19 @@ try {
   assert.equal(badge, shown, 'the badge is the Inbox button\'s number');
   await page.locator('.toast[data-tone="review"]').getByRole('button', {name: /Ready for review/}).click();
   await expect(page.getByRole('combobox', {name: 'Session', exact: true})).toHaveValue('alpha-session');
+
+  // Only an explicit click after work starts may ask for permission.
+  await page.evaluate(() => {
+    Notification.permission = 'default';
+    window.__asked = 0;
+    Notification.requestPermission = async () => { window.__asked++; return Notification.permission = 'granted'; };
+  });
+  Object.assign(session('alpha-session'), {status: 'running', busy: true, agents: root('running', Date.now())});
+  const offer = page.getByRole('button', {name: 'Allow notifications', exact: true});
+  await expect(offer).toBeVisible({timeout: 10000});
+  assert.equal(await page.evaluate(() => window.__asked), 0);
+  await offer.click();
+  assert.equal(await page.evaluate(() => window.__asked), 1);
 
   // Phone: the entry stays in the header as an icon with its count; the list fills the screen.
   await page.setViewportSize({width: 390, height: 844});

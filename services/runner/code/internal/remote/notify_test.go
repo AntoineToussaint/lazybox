@@ -333,3 +333,35 @@ func TestNotifierSendsEncryptedVAPIDPushes(t *testing.T) {
 		t.Fatal(msgs[1].Header)
 	}
 }
+
+func TestQueuedPushRechecksRequestAndDevice(t *testing.T) {
+	for _, revoke := range []bool{true, false} {
+		f := newNotifier(t)
+		d := f.phone(t, apple, nil)
+		s := &pb.Session{Id: "session", Status: "running", Busy: true}
+		f.sessions = []*pb.Session{s}
+		f.observe(t)
+		f.n.slots = make(chan struct{}, 1)
+		f.n.slots <- struct{}{}
+		s.Status, s.Busy = "waiting_approval", false
+		s.Pending = []*pb.AgentEvent{{Type: "approval", RequestId: "request"}}
+		if err := f.n.Observe(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if revoke {
+			if err := f.m.Revoke(d.ID); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			s.Status, s.Busy, s.Pending = "running", true, nil
+			if err := f.n.Observe(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		<-f.n.slots
+		f.n.Flush()
+		if got := f.sender.take(); len(got) != 0 {
+			t.Fatalf("stale delivery %+v", got)
+		}
+	}
+}

@@ -306,7 +306,12 @@ try{
    ]})});
  next.followThrough={};
  next.checklistProgress={artifactId:task.id,version:4,open:3,manual:1};
+ let failSave=true;
  await page.route('**/SetFollowThrough', route=>{
+   if(failSave){
+     failSave=false;
+     return route.fulfill({status:400,json:{code:'failed_precondition',message:'context deadline exceeded'}});
+   }
    next.followThrough={enabled:route.request().postDataJSON().enabled || false,state:'waiting',reason:'PR status unavailable'};
    return route.fulfill({json:{session:next}});
  });
@@ -317,6 +322,8 @@ try{
  await progress.getByRole('button',{name:'Remaining only'}).click();
  await expect(progress.locator('li')).toHaveCount(5);
  await reviewShot(page,{path:'.cache/completion-thirteen.png'});
+ await progress.getByRole('button',{name:'Continue until done'}).click();
+ await expect(progress).toContainText('The Runner did not answer in time. Try again.');
  await progress.getByRole('button',{name:'Continue until done'}).click();
  await progress.getByRole('button',{name:'Stop automatic continuation'}).click();
  await expect(progress.getByRole('button',{name:'Continue until done'})).toBeVisible();

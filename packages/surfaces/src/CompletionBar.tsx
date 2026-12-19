@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { currentPlan } from './tool-lines';
 import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryOutcome, Session } from '@lazybox/protocol';
@@ -32,7 +33,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
       const result = await api.setFollowThrough({sessionId:session.id, enabled:!follow?.enabled});
       if (result.session) onSession(result.session);
       refresh();
-    } catch (error) { setProblem(String(error)); }
+    } catch (error) { setProblem(humanError(error)); }
     finally { setSaving(false); }
   }
   const [expanded, setExpanded] = useState(false);

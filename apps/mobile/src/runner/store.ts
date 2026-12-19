@@ -1,3 +1,4 @@
+import { forgetAlerts } from './alert-store';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import type { DeviceRecord, DeviceStore, StoredDevice } from '@lazybox/client-core';
@@ -30,6 +31,7 @@ export async function loadPairing(): Promise<Pairing | undefined> {
 }
 
 export async function clearPairing(): Promise<void> {
+  await forgetAlerts();
   await SecureStore.deleteItemAsync(KEY, OPTIONS);
 }
 

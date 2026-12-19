@@ -1,0 +1,22 @@
+import type { RunnerClient } from '@lazybox/client-core';
+
+// A banner can only lead to this pairing's conversation. No arbitrary deep
+// links, and no mutation from an OS callback, including on a cold start.
+export async function alertSession(api: Pick<RunnerClient, 'getSession' | 'getPushSettings'>, device: string, data: Record<string, unknown>) {
+  if (data.device !== device || typeof data.runner !== 'string' || !data.runner || typeof data.url !== 'string') return;
+  const match = /^\/\?view=remote&session=([^&#]+)$/.exec(data.url);
+  if (!match) return;
+  const sessionId = decodeURIComponent(match[1].replace(/\+/g, ' '));
+  const settings = await api.getPushSettings({}, { timeoutMs: 8000 });
+  if (!settings.subscribed || settings.nativeRunnerKey !== data.runner) return;
+  const { session } = await api.getSession({ sessionId }, { timeoutMs: 8000 });
+  return session?.id === sessionId ? sessionId : undefined;
+}
+
+export async function requirePending(api: Pick<RunnerClient, 'getSession'>, sessionId: string, requestId: string, type: 'approval' | 'question') {
+  const { session } = await api.getSession({ sessionId }, { timeoutMs: 8000 });
+  if (!requestId || session?.id !== sessionId || session.closed ||
+      !session.pending.some(item => item.requestId === requestId && item.type === type)) {
+    throw new Error('This request is no longer waiting. Refresh the conversation.');
+  }
+}

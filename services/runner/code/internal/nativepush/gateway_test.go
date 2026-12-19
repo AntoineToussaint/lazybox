@@ -1,0 +1,101 @@
+package nativepush
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"crypto/hpke"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
+)
+
+func TestNativeRoundTrip(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sk, err := hpke.NewDHKEMPrivateKey(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload []byte
+	status := 204
+	gateway := &Gateway{Runner: pub, Deliver: func(_ context.Context, token string, body []byte, collapse, urgency string) int {
+		if collapse != "opaque" || urgency != "high" {
+			t.Error("lost options")
+		}
+		payload = body
+		return status
+	}}
+	server := httptest.NewTLSServer(gateway)
+	defer server.Close()
+	c := &Client{server.URL, priv, server.Client()}
+	register := func(token string) Target {
+		_, ticket := c.Registration("phone")
+		data, _ := json.Marshal(envelope{Signed: ticket, Token: strings.Repeat(token, 32)})
+		post := func() *http.Response {
+			resp, err := server.Client().Post(server.URL+"/register", "application/json", bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return resp
+		}
+		resp := post()
+		defer resp.Body.Close()
+		target := Target{PublicKey: b64.EncodeToString(device.PublicKey().Bytes())}
+		if json.NewDecoder(resp.Body).Decode(&target) != nil || target.Validate() != nil {
+			t.Fatal("registration failed")
+		}
+		replay := post()
+		replay.Body.Close()
+		if replay.StatusCode != 429 {
+			t.Fatal("replayed ticket")
+		}
+		return target
+	}
+	target := register("aa")
+	plaintext := []byte(`{"title":"private conversation","url":"/?view=remote&session=abc"}`)
+	send := func(to Target) error {
+		return c.Send(t.Context(), "phone", to, plaintext, webpush.Options{Topic: "opaque", Urgency: "high"})
+	}
+	if err := send(target); err != nil {
+		t.Fatal(err)
+	}
+	var alert struct{ Signed string }
+	if json.Unmarshal(payload, &alert) != nil || bytes.Contains(payload, []byte("private")) || !bytes.Contains(payload, []byte("Open Lazybox")) {
+		t.Fatal("unsafe fallback")
+	}
+	signed, err := raw.DecodeString(alert.Signed)
+	var m message
+	if err != nil || len(signed) <= 64 || !ed25519.Verify(pub, signed[64:], signed[:64]) || json.Unmarshal(signed[64:], &m) != nil {
+		t.Fatal("signature")
+	}
+	opened, err := hpke.Open(sk, hpke.HKDFSHA256(), hpke.AES128GCM(), []byte(domain), m.Ciphertext)
+	if err != nil || !bytes.Equal(opened, plaintext) {
+		t.Fatal("decryption")
+	}
+	rotated := register("bb")
+	if !errors.Is(send(target), webpush.ErrGone) {
+		t.Fatal("old handle accepted")
+	}
+	status = 410
+	if !errors.Is(send(rotated), webpush.ErrGone) {
+		t.Fatal("missing invalidation")
+	}
+	status = 204
+	if !errors.Is(send(rotated), webpush.ErrGone) {
+		t.Fatal("invalid handle reused")
+	}
+}

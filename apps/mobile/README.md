@@ -141,13 +141,34 @@ notifications, TestFlight and App Store distribution are not available.
 the bundle id can be the project's, and builds can go to TestFlight. Push
 needs it (APNs keys belong to a team).
 
+## Native alerts (opt-in, pending hardware qualification)
+
+The default build has no APNs entitlement or gateway. The iOS 17+ integration
+uses the existing paired connection and the Runner notification preferences.
+The separate [gateway](../../services/runner/code/cmd/push-gateway/README.md)
+owns the Apple identity. An authorized build sets all of the following before
+Expo prebuild and bundling.
+
+- `LAZYBOX_MOBILE_PUSH_GATEWAY` is the approved HTTPS origin, without a trailing slash.
+- `LAZYBOX_MOBILE_PUSH_KEYCHAIN_GROUP` is the provisioned App Identifier Prefix
+  followed by `.ai.lazybox.mobile.alerts`. Only the push key and routing identity
+  are shared with LazyboxAlerts. The device signing key stays app-only.
+- `LAZYBOX_MOBILE_APNS_ENVIRONMENT` is `development` or `production`, matching
+  the app profile and gateway.
+
+The Expo plugin adds the service extension. The workspace override keeps its
+prebuild tooling on Expo SDK 58, matching the app and TypeScript toolchain.
+Both targets need provisioning on the same team. Check that the extension's
+bundle ID ends in `.notification-service`. In This phone, enable alerts and
+send a test. Record iOS and app builds, foreground, background, cold and
+locked launch, permission denial and retry, token rotation, stale decisions,
+offline behavior and revocation before enabling distribution. No signed or
+live delivery is established by the simulator build.
+
 ## Next
 
 Not in this slice, in rough order:
 
-- **Push** through APNs with encrypted payloads and a Notification Service
-  Extension, and **notification actions** (Allow, Deny, Reply). Needs the paid
-  program and the push gateway (MOBILE_CLOUD_HUB.md §3.4).
 - **The Secure Enclave key** (spike S2): the device key moves from the Keychain
   into the Secure Enclave through a small Swift module, as another `KeyProvider`.
 - **Live Activities** for a running turn, **App Intents** (Shortcuts and Siri:

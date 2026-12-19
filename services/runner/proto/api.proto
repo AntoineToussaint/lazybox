@@ -3780,6 +3780,9 @@ message PushSettings {
   int64 last_sent_at_unix_millis = 5;
   // Why the last delivery failed, if it did.
   string last_error = 6;
+  // Enabled only for a configured native gateway. Ed25519, base64.
+  string native_runner_key = 7;
+  string native_registration_ticket = 8;
 }
 message SetPushSettingsRequest {
   // Replaces the phone's subscription.
@@ -3788,6 +3791,9 @@ message SetPushSettingsRequest {
   bool unsubscribe = 2;
   // Absent keeps the current preferences.
   PushPreferences preferences = 3;
+  // Mutually exclusive with subscription and unsubscribe. No APNs token.
+  string native_handle = 4;
+  string native_public_key = 5;
 }
 message SendTestPushRequest {
   // The owner names a device; a phone may only test itself (empty or its own id).

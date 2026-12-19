@@ -159,3 +159,13 @@ On iPhone, launch the Home Screen app. A dismissed prompt can be tried again.
 After a denial, allow the Home Screen app in **Settings → Notifications**,
 return to the app and turn alerts back on. A denied subscription is removed
 from the Runner when the phone reconnects. Test each paired device separately.
+
+### Native iPhone builds
+
+On a provisioned iOS 17 or newer build, open **This phone** and choose
+**Enable or repair notifications**. The controls appear only in builds
+configured for the native gateway. Use **Send a test notification** to check
+delivery. **Allow…**, **Deny…** and **Reply…** open the conversation for review.
+Confirm the current request in the app. A tap alone never sends an answer.
+If the phone cannot refresh the request, reconnect and check the Inbox.
+Turn alerts off before forgetting a pairing, or revoke the phone on the Mac.

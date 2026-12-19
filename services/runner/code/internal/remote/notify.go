@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -30,6 +31,7 @@ import (
 type Notifier struct {
 	Devices *devices.Manager
 	Sender  Sender
+	Native  *nativepush.Client
 	// Sessions lists the Runner's conversations, as Info does.
 	Sessions func(ctx context.Context) ([]*pb.Session, error)
 	Keys     *webpush.Keys
@@ -369,11 +371,11 @@ func (n *Notifier) Observe(ctx context.Context) error {
 					opts.Urgency = "high"
 				}
 			}
-			n.deliver(d, *push.Subscription, payload, opts, now)
+			n.deliver(d, push, payload, opts, now)
 			continue
 		}
 		for _, found := range wanted {
-			n.deliver(d, *push.Subscription, payloadFor(found), optionsFor(found), now, current[found.key])
+			n.deliver(d, push, payloadFor(found), optionsFor(found), now, current[found.key])
 		}
 	}
 	return nil
@@ -436,7 +438,7 @@ func (n *Notifier) allow(device string, now time.Time) bool {
 
 // deliver sends off the observation loop, a few at a time, so a slow push
 // service never delays the next observation.
-func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload Payload, opts webpush.Options, now time.Time, observed ...attention) {
+func (n *Notifier) deliver(d devices.Device, target devices.Push, payload Payload, opts webpush.Options, now time.Time, observed ...attention) {
 	if !n.allow(d.ID, now) {
 		return
 	}
@@ -473,14 +475,14 @@ func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload P
 			return
 		}
 		push := device.PushSettings()
-		if push.Subscription == nil || *push.Subscription != sub || !push.Wants(payload.Kind) || push.Quiet(n.now()) {
+		if push.Destination() != target.Destination() || push.Native != target.Native || (target.Subscription != nil && (push.Subscription == nil || *push.Subscription != *target.Subscription)) || !push.Wants(payload.Kind) || push.Quiet(n.now()) {
 			return
 		}
-		err = n.Sender.Send(ctx, sub, body, opts)
+		err = n.send(ctx, d.ID, push, body, opts)
 		if ctx.Err() != nil {
 			return
 		}
-		n.Devices.RecordPush(d.ID, sub.Endpoint, n.now(), err)
+		n.Devices.RecordPush(d.ID, push.Destination(), n.now(), err)
 	}()
 }
 
@@ -536,7 +538,7 @@ func (n *Notifier) PullRequest(notice PullRequestNotice) {
 		if push.Quiet(now) || !push.Wants(kind) {
 			continue
 		}
-		n.deliver(d, *push.Subscription, payload, opts, now)
+		n.deliver(d, push, payload, opts, now)
 	}
 }
 
@@ -548,7 +550,7 @@ func (n *Notifier) Test(ctx context.Context, deviceID string) error {
 		return err
 	}
 	push := d.PushSettings()
-	if push.Subscription == nil {
+	if push.Destination() == "" {
 		return ErrNotSubscribed
 	}
 	// A test is a notification like any other: it spends the phone's
@@ -560,7 +562,16 @@ func (n *Notifier) Test(ctx context.Context, deviceID string) error {
 	if err != nil {
 		return err
 	}
-	err = n.Sender.Send(ctx, *push.Subscription, body, webpush.Options{TTL: time.Minute, Urgency: "normal", Topic: "test"})
-	n.Devices.RecordPush(d.ID, push.Subscription.Endpoint, n.now(), err)
+	err = n.send(ctx, d.ID, push, body, webpush.Options{TTL: time.Minute, Urgency: "normal", Topic: "test"})
+	n.Devices.RecordPush(d.ID, push.Destination(), n.now(), err)
 	return err
+}
+
+func (n *Notifier) NativeRegistration(id string) (string, string) { return n.Native.Registration(id) }
+
+func (n *Notifier) send(ctx context.Context, id string, p devices.Push, body []byte, o webpush.Options) error {
+	if p.Subscription != nil {
+		return n.Sender.Send(ctx, *p.Subscription, body, o)
+	}
+	return n.Native.Send(ctx, id, p.Native, body, o)
 }

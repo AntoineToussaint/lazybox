@@ -1,3 +1,4 @@
+import { requirePending } from '../models/alerts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert } from 'react-native';
 import { randomUUID } from 'expo-crypto';
@@ -10,6 +11,9 @@ type Operation = Parameters<RunnerClient['apply']>[0]['operation'];
 
 /** Apply one operation to a conversation; a fresh operation id each time (an answer is not a message). */
 export async function applyOperation(api: RunnerClient, sessionId: string, operation: Operation): Promise<void> {
+  if (operation?.case === 'approval' || operation?.case === 'answer') {
+    await requirePending(api, sessionId, operation.value.requestId || '', operation.case === 'answer' ? 'question' : 'approval');
+  }
   try { await api.apply({ sessionId, operationId: randomUUID(), operation }, { timeoutMs: 30000 }); }
   catch (error) { throw new Error(humanError(ConnectError.from(error))); }
 }

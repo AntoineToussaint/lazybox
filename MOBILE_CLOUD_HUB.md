@@ -337,7 +337,7 @@ gateway handler, allowlist and credential checks.
 5. WebSockets over 443 rather than V1's raw TCP 9443: they cross mobile
    carriers, captive portals and corporate proxies. Most hosts can run them.
 
-**Push.** Native push requires an APNs auth key that belongs to our Apple
+**Push.** The [opt-in gateway](services/runner/code/cmd/push-gateway/README.md) uses a provider certificate for APNs authentication. Its private key belongs to our Apple
 developer team, so it cannot ship inside every Runner. A small push gateway
 holds it:
 

@@ -216,3 +216,25 @@ test('a superseded Keychain mutation finishes before the new save and stale queu
   await life.write(second, async () => { calls.push('retry'); });
   assert.equal(calls.at(-1), 'retry');
 });
+
+import { alertSession, requirePending } from '../apps/mobile/src/models/alerts.ts';
+import { PushSettingsSchema, SessionResponseSchema } from '@lazybox/protocol';
+
+test('native alerts stay on this pairing and current Runner, stale or offline decisions fail closed', async () => {
+  const session = create(SessionSchema, { id: 's 1', pending: [{ requestId: 'new', type: 'approval' }] });
+  const api = {
+    getPushSettings: async () => create(PushSettingsSchema, { nativeRunnerKey: 'key', subscribed: true }),
+    getSession: async () => create(SessionResponseSchema, { session }),
+  };
+  const data = { device: 'd', runner: 'key', url: '/?view=remote&session=s+1' };
+  assert.equal(await alertSession(api, 'd', data), session.id);
+  assert.equal(await alertSession(api, 'other', data), undefined);
+  assert.equal(await alertSession(api, 'd', { ...data, runner: 'other' }), undefined);
+  assert.equal(await alertSession(api, 'd', { ...data, url: 'https://outside.invalid/' }), undefined);
+  await requirePending(api, session.id, 'new', 'approval');
+  await assert.rejects(requirePending(api, session.id, 'old', 'approval'));
+  await assert.rejects(requirePending(api, session.id, 'new', 'question'));
+  api.getSession = async () => { throw new Error('offline'); };
+  await assert.rejects(requirePending(api, session.id, 'new', 'approval'), /offline/);
+  await assert.rejects(alertSession(api, 'd', data), /offline/);
+});

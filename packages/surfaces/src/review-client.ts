@@ -121,7 +121,7 @@ export function blockedReviewer(choice: Pick<ReviewerChoice, 'label' | 'blocked'
   return `${choice.label} ${choice.blocked}${when ? ` (${when})` : ''}`;
 }
 
-export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'id' | 'profileId' | 'provider'>) {
+export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'id' | 'profileId' | 'provider'> & Partial<Pick<Session, 'permission' | 'workflow' | 'purpose' | 'lineage'>>) {
   const { api, info } = useRunner();
   // No conversation to review (a transcript on the phone, Peek): nothing to choose a reviewer for.
   const { settings } = useRunnerSettings(!!source);
@@ -178,6 +178,9 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
     } catch (e) { setError(humanError(e)); }
     finally { starting.current = false; setBusy(''); }
   };
-  return { choices, start, busy, error, setError, unavailable, activeFor };
+  const author = source?.permission ? source : info?.sessions.find(s => s.id === source?.id);
+  const fullAccess = author?.permission === 'yolo' && author.workflow !== 'plan' &&
+    (!author.purpose || author.purpose === 'coding') && !author.lineage?.missionId;
+  return { fullAccess, choices, start, busy, error, setError, unavailable, activeFor };
 }
 export type ReviewLauncher = ReturnType<typeof useReviewLauncher>;

@@ -346,8 +346,11 @@ try{
  await expect(lastCard()).toContainText('Review cancelled · 0 findings kept');
 
  // 8e. Ending the reviewer by hand (its ⋯ End session) moves the card out of "reviewing": Review stopped.
+ author.permission='yolo';
+ await expect(chat().locator('.chat-heading .chat-review-button')).toHaveAttribute('title',/Inherits Full access/,{timeout:15000});
  const ended=await another(9);
  await openReviewer(ended);
+ await expect(chat().getByRole('note',{name:'Review permissions'})).toContainText('Full access');
  await page.getByRole('button',{name:'End session',exact:true}).click();
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='StopSessionResources'&&m.body.sessionId===ended.reviewerSessionId).length).toBe(1);
  await backToWork();
@@ -369,6 +372,8 @@ try{
  await expect.poll(()=>starts().length).toBe(10);
  assert.equal(starts()[9].sourceSessionId,author.id);
  assert.equal(starts()[9].templateId,'code-review-v1');
+ assert.equal(fixture.sessions.find(s=>s.id===newest().reviewerSessionId).permission,'read-only');
+ author.permission='ask';
  assert.deepEqual(pick(starts()[9]),{provider:'',profileId:'',focus:'',scope:'changes',compare:''});
  await expect(lastCard()).toContainText('Codex is reviewing changes');
  assert.notEqual(newest().reviewerSessionId,author.id);

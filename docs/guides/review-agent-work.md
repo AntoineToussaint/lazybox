@@ -61,7 +61,7 @@ kept by the Runner, so every window sees them and they survive restarts.
 While work is in review, a notice above the message box shows the scope, reviewer, and **View review**. You can keep typing. A workspace comparison or repository PR can have one active review at a time, even across windows. Turn reviews are scoped to the conversation and turn. Once the review loop ends or is cancelled, you can review that scope again.
 
 **Review** in the conversation's header — or **Review with Codex** in the
-Changes header — starts a second agent on the work, **read-only**. By default
+Changes header — starts a second agent on the work. By default
 it is the other agent than the one that did the work: Codex reviews Claude's
 work, Claude reviews Codex's. It is a conversation of its own in the
 workspace, briefed with the goal, the plan, the diff and the test runs; you
@@ -128,7 +128,7 @@ back; choosing it starts nothing.
 
 ### The reviewer runs the tests
 
-Review conversations start in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
+Standard reviews you start on changes, turns or pull requests inherit **Full access** from a Full access coding conversation. This permits commands and file writes. The brief asks reviewers to leave your files alone and run tests in disposable checkouts. Use **Read-only** on the source before launch if you need enforced isolation. Other permissions, plan mode, automatic reviews, artifact reviews, Factory assignments and review templates start the reviewer in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
 
 Reviewers can inspect the Git patch directly with the managed command tool’s `review_diff` action. The review brief supplies the comparison. The action accepts a workspace member and an optional relative file path for large diffs.
 

@@ -1,5 +1,4 @@
 import { humanError } from './human-error';
-import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { NotificationPermission } from '@lazybox/platform';
 import type { NotificationPreferences } from './attention';

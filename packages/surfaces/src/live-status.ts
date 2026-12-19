@@ -156,8 +156,13 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     }
     const status = timed(phaseLabel(step.phase, step.tool), step.at, now);
     // Outside a tool call the agent reports as it goes; a long silence is worth saying.
-    const last = events ? lastReportAt(events) : 0, quietFor = last ? now - last : 0;
-    return quietFor >= SILENT_MS ? { ...status, text: `${status.text} · nothing new for ${elapsedLabel(quietFor)}`, quietFor } : status;
+    const reported = events ? lastReportAt(events) : 0;
+    const last = reported ? Math.max(reported, millis(root?.turnStartedAtUnixMillis) || 0) : 0;
+    const quietFor = last ? now - last : 0;
+    if (quietFor < SILENT_MS) return status;
+    // Keep the Runner's busy state for Stop, Steer and delivery.
+    const label = 'No recent activity';
+    return { ...status, label, text: `${label} · last update ${elapsedLabel(quietFor)} ago`, quietFor };
   }
   // Its turn ended. Sub-agents are work, and the ring turns for them. Background
   // commands are not the agent working: it does nothing until one ends (or the

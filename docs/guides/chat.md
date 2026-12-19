@@ -425,6 +425,9 @@ reload its history to restore the message you were reading.
   The live bar shows the inner command and keeps the full
   invocation in its tooltip. It suggests `lazybox run` for recognizable foreground
   servers and watchers. Long builds and tests can continue quietly.
+  Outside a tool call, two minutes without a new report changes the live bar
+  to **No recent activity** and shows the age of the last update. The Runner
+  still considers the turn active. You can steer or interrupt it as usual.
 - **What Lazybox tells the agent** is an event, never a message from you: one
   line with an icon — *Added authority to this workspace* `feature/revenge`
   (its path on hover and behind the copy button), *Codex review · 3 findings

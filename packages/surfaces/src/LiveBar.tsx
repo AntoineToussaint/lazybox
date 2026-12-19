@@ -103,7 +103,6 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
 }) {
   // In a turn: working (busy), or in a call that only waits on something else (external).
   const rootBusy = !!session?.busy && !session.closed && (live.tone === 'busy' || live.tone === 'external');
-  const tone = live.tone === 'external' ? 'external' : 'busy';
   const background = useBackgroundRunning();
   const candidate = useMemo(() => rootBusy ? rootStep(activity) : undefined, [rootBusy, activity]);
   const commands = useSessionCommands(api, sessionID, rootBusy);
@@ -156,6 +155,8 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   const canMove = managed?.canBackground && (eligible || offeredFor === managed.id);
   // Fast tool calls stay in history. Only sustained work needs to change the live row.
   const step = candidate?.startedAt !== undefined && now - candidate.startedAt < 250 ? undefined : candidate;
+  const quiet = live.quietFor !== undefined && !managed && !step;
+  const tone = quiet ? 'idle' : live.tone === 'external' ? 'external' : 'busy';
   const label = live.toolPhase && live.since !== undefined && now - live.since < 250 && !managed ? 'Working' : live.label;
   useEffect(() => { setStopping(''); setMoving(''); setError(''); }, [managed?.id]);
   useEffect(() => { if (!moved) return; const timer = setTimeout(() => setMoved(''), 8000); return () => clearTimeout(timer); }, [moved]);
@@ -214,7 +215,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     }}>
       <LiveIndicator tone={tone}/>
       {/* The step and its time, as the status line says them. A step that only waits says what it waits on, not the tool. */}
-      <span className="live-activity" data-tone={tone} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
+      <span className="live-activity" data-tone={tone} title={quiet ? 'The Runner still reports this turn as active.' : undefined} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
       {detail.code && (openOutput
         ? <button type="button" className="live-bar-code live-bar-command" aria-label={`View command output: ${detail.code}`} title={detail.full} onClick={openOutput}>{detail.code}</button>
         : <code className="live-bar-code" title={detail.full}>{detail.code}</code>)}

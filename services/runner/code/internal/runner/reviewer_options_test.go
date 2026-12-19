@@ -9,6 +9,10 @@ import (
 )
 
 func TestRestrictedReviewerOptions(t *testing.T) {
+	source := &Execution{Options: accounts.Options{Permission: "yolo", BehaviorProfile: accounts.CheckInFirst}}
+	if got := new(Bench).reviewerOptions(source, ReviewRequest{Scope: reviews.ScopeChanges}, "test"); got.Permission != "read-only" {
+		t.Errorf("check in first: got %+v", got)
+	}
 	for _, tc := range []struct {
 		name                    string
 		req                     ReviewRequest

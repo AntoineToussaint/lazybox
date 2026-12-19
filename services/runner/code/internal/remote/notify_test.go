@@ -393,3 +393,52 @@ func TestNotifierFollowThrough(t *testing.T) {
 	s.Pending = []*pb.AgentEvent{{Type: "approval", RequestId: "a"}}
 	check("paused", "", 2, "approval")
 }
+
+// A phone can remain subscribed while all windows are closed. Reopen the
+// persisted device store and recreate the notifier at each restart.
+func TestNotifierRestartDuringFollowThrough(t *testing.T) {
+	state := t.TempDir()
+	f := newNotifier(t)
+	restart := func() {
+		t.Helper()
+		f.n.Stop()
+		m, err := devices.Open(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.m = m
+		f.n = &Notifier{Devices: m, Sender: f.sender, Sessions: f.n.Sessions, Now: f.n.Now}
+	}
+	restart()
+	f.phone(t, apple, &devices.PushPreferences{NeedsInput: true, Review: true})
+	s := &pb.Session{Id: "exec", ConversationId: "chat", Status: "done", ChecklistProgress: &pb.ChecklistProgress{ArtifactId: "list", Version: 2},
+		FollowThrough: &pb.FollowThrough{State: "waiting", Reason: "Checks pending", ArtifactId: "list", Version: 2}}
+	f.sessions = []*pb.Session{s}
+	expect := func(kind string) {
+		t.Helper()
+		got := f.observe(t)
+		if kind == "" && len(got) == 0 {
+			return
+		}
+		if len(got) != 1 || got[0].payload.Kind != kind || got[0].payload.Tag != "chat" || got[0].payload.URL != "/?view=remote&session=exec" {
+			t.Fatalf("wanted %q for chat, got %+v", kind, got)
+		}
+	}
+	expect("")
+	restart()
+	expect("")
+	s.Pending = []*pb.AgentEvent{{Type: "approval", RequestId: "decision"}}
+	expect(devices.KindApproval)
+	restart()
+	expect("")
+	s.Pending = nil
+	expect("")
+	s.FollowThrough.State = "done"
+	expect(devices.KindComplete)
+	restart()
+	expect("")
+	s.FollowThrough.State, s.FollowThrough.Reason = "paused", "Stopped by you"
+	expect("")
+	restart()
+	expect("")
+}

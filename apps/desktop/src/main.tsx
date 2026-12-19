@@ -37,7 +37,6 @@ const desktopAttention: AttentionHost = {
   notificationPermission: () => invoke<NotificationPermission>('notification_permission'),
   requestNotificationPermission: () => invoke<NotificationPermission>('request_notification_permission'),
   systemSettings: 'System Settings → Notifications → Lazybox',
-  askAtStart: true,
   onAttentionOpen(listener) {
     let disposed = false, stop: (() => void) | undefined;
     const take = async () => {

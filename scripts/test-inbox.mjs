@@ -36,12 +36,12 @@ try {
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
   const errors = []; await collectPageErrors(page, errors);
-  // A recording stand-in for the browser's Notification API, already allowed.
+  // A recording stand-in for the browser's Notification API, undecided on launch.
   await page.addInitScript(() => {
     window.__notices = [];
     // Whether Lazybox is the app in front: a window in front shows a toast instead of a banner.
     window.__focused = true; document.hasFocus = () => window.__focused;
-    window.Notification = class { static permission = 'granted'; static async requestPermission() { return 'granted'; }
+    window.Notification = class { static permission = 'default'; static async requestPermission() { window.__asked = true; return 'granted'; }
       constructor(title, options) { if (window.__refuse) { const why = window.__refuse; window.__refuse = ''; throw new Error(why); } this.title = title; this.body = options?.body; this.tag = options?.tag; window.__notices.push(this); } close() {} };
   });
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
@@ -53,6 +53,10 @@ try {
   await expect.poll(() => page.title()).toMatch(/^\(1\) /);
   await page.waitForTimeout(3500);
   assert.deepEqual(await page.evaluate(() => window.__notices.map(n => n.title)), [], 'what was already waiting at load is a baseline, not news');
+
+  assert.equal(await page.getByText('Your task is running', { exact: true }).count(), 0, 'an already-running conversation must not trigger an offer at launch');
+  assert.equal(await page.evaluate(() => !!window.__asked), false, 'launch must not request system permission');
+  await page.evaluate(() => { Notification.permission = 'granted'; });
 
   // Three agents move while the person is in another app: one finishes, one fails, one asks.
   await page.evaluate(() => { window.__focused = false; });
@@ -183,6 +187,17 @@ try {
   // Settings → Notifications: toggles persist for every window; a test notification is sent.
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
   await page.getByRole('tab', {name: 'Notifications', exact: true}).click();
+  await page.evaluate(() => {
+    Notification.permission = 'default';
+    Notification.requestPermission = async () => Notification.permission = 'denied';
+    window.dispatchEvent(new Event('focus'));
+  });
+  const testNotice = page.getByRole('button', {name: 'Send a test notification'});
+  await expect(testNotice).toBeDisabled();
+  await page.getByRole('button', {name: 'Allow notifications'}).click();
+  await expect(page.getByText(/Notifications are blocked for this site/)).toBeVisible();
+  await page.evaluate(() => { Notification.permission = 'granted'; window.dispatchEvent(new Event('focus')); });
+  await expect(testNotice).toBeEnabled();
   const reviewToggle = page.getByRole('switch', {name: /Ready for review/});
   await expect(reviewToggle).not.toBeChecked();
   await expect(page.getByRole('switch', {name: /Needs input/})).toBeChecked();
@@ -221,6 +236,19 @@ try {
   await page.locator('.toast[data-tone="review"]').getByRole('button', {name: /Ready for review/}).click();
   await expect(page.getByRole('combobox', {name: 'Session', exact: true})).toHaveValue('alpha-session');
 
+  // Only an explicit click after work starts may ask for permission.
+  await page.evaluate(() => {
+    Notification.permission = 'default';
+    window.__asked = 0;
+    Notification.requestPermission = async () => { window.__asked++; return Notification.permission = 'granted'; };
+  });
+  Object.assign(session('alpha-session'), {status: 'running', busy: true, agents: root('running', Date.now())});
+  const offer = page.getByRole('button', {name: 'Allow notifications', exact: true});
+  await expect(offer).toBeVisible({timeout: 10000});
+  assert.equal(await page.evaluate(() => window.__asked), 0);
+  await offer.click();
+  assert.equal(await page.evaluate(() => window.__asked), 1);
+
   // Phone: the entry stays in the header as an icon with its count; the list fills the screen.
   await page.setViewportSize({width: 390, height: 844});
   await expect(inboxButton).toBeVisible();
@@ -253,6 +281,16 @@ try {
   await late.evaluate(() => { window.__focused = true; window.dispatchEvent(new Event('focus')); });
   await expect(reviewRow).not.toHaveAttribute('data-unread', /.+/);
   await late.close();
+
+  // A verdict may arrive much later than the turn. Recheck this Runner
+  // before displaying the checklist outcome, even with no new agent event.
+  await page.evaluate(() => { window.__focused = false; });
+  Object.assign(session('review-session'), {
+    checklistProgress: {artifactId: 'list', version: 3},
+    followThrough: {state: 'done', artifactId: 'list', version: 3},
+  });
+  await expect.poll(() => page.evaluate(() => window.__notices.filter(n => n.title.startsWith('Checklist complete')).map(n => n.title)), {timeout: 10000})
+    .toEqual(['Checklist complete · Refactor the parser']);
 
   // Settings → Notifications saves to settings.yaml (UpdateConfigFile, package C): a preference, not an agent action.
   assert.deepEqual(f.mutations.filter(m => m.method !== 'UpdateConfigFile'), [], 'the inbox never starts, stops or answers an agent');

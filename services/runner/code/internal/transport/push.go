@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
@@ -19,6 +20,8 @@ type PushNotifier interface {
 	// Test sends one phone a test notification and waits for the push service.
 	Test(ctx context.Context, deviceID string) error
 }
+
+type nativeRegistration interface{ NativeRegistration(string) (string, string) }
 
 var errNoPush = status.Error(codes.Unimplemented, "this Runner does not send push notifications")
 
@@ -37,11 +40,14 @@ func (s *Service) Sessions(ctx context.Context) ([]*pb.Session, error) {
 }
 
 func wirePush(p devices.Push) *pb.PushSettings {
-	out := &pb.PushSettings{Subscribed: p.Subscription != nil, LastError: p.LastError, Preferences: &pb.PushPreferences{
+	out := &pb.PushSettings{Subscribed: p.Destination() != "", LastError: p.LastError, Preferences: &pb.PushPreferences{
 		NeedsInput: p.NeedsInput, Failed: p.Failed, Review: p.Review, QuietStart: p.QuietStart, QuietEnd: p.QuietEnd, TimeZone: p.TimeZone,
 	}}
 	if !p.LastSentAt.IsZero() {
 		out.LastSentAtUnixMillis = p.LastSentAt.UnixMilli()
+	}
+	if p.Native.Handle != "" {
+		out.Service = "APNs"
 	}
 	if p.Subscription != nil {
 		if u, err := url.Parse(p.Subscription.Endpoint); err == nil {
@@ -80,6 +86,9 @@ func (s *Service) GetPushSettings(ctx context.Context, _ *pb.GetPushSettingsRequ
 	}
 	out := wirePush(d.PushSettings())
 	out.ApplicationServerKey = s.Push.PublicKey()
+	if native, ok := s.Push.(nativeRegistration); ok {
+		out.NativeRunnerKey, out.NativeRegistrationTicket = native.NativeRegistration(caller.ID)
+	}
 	return out, nil
 }
 
@@ -91,6 +100,16 @@ func (s *Service) SetPushSettings(ctx context.Context, r *pb.SetPushSettingsRequ
 		return nil, err
 	}
 	change := devices.PushChange{Unsubscribe: r.Unsubscribe}
+	if r.NativeHandle != "" || r.NativePublicKey != "" {
+		native, ok := s.Push.(nativeRegistration)
+		if !ok {
+			return nil, errNoPush
+		}
+		if key, _ := native.NativeRegistration(caller.ID); key == "" {
+			return nil, errNoPush
+		}
+		change.Native = nativepush.Target{Handle: r.NativeHandle, PublicKey: r.NativePublicKey}
+	}
 	if r.Subscription != nil {
 		change.Subscription = &webpush.Subscription{Endpoint: r.Subscription.Endpoint, P256dh: r.Subscription.P256Dh, Auth: r.Subscription.Auth}
 	}
@@ -109,6 +128,9 @@ func (s *Service) SetPushSettings(ctx context.Context, r *pb.SetPushSettingsRequ
 	}
 	out := wirePush(push)
 	out.ApplicationServerKey = s.Push.PublicKey()
+	if native, ok := s.Push.(nativeRegistration); ok {
+		out.NativeRunnerKey, out.NativeRegistrationTicket = native.NativeRegistration(caller.ID)
+	}
 	return out, nil
 }
 

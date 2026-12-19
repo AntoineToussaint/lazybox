@@ -79,19 +79,19 @@ function Inbox() {
       const plan = row.plan;
       if (plan.kind !== 'approval' || !api) return;
       if (plan.confirm && !(await confirmAllow({ what: plan.what, risks: plan.risks, defaultToNo: plan.confirm && !plan.risks.length, agentName: agentNameOf(row) }))) return;
-      deferred.schedule(plan.request.requestId, `Allowed · ${row.title}`, () => applyOperation(api, row.sessionId, approval(plan.request.requestId, true)));
+      deferred.schedule(plan.request.requestId, `Allowed · ${row.title}`, () => applyOperation(api, row.sessionId, approval(plan.request.requestId, true), plan.request));
     },
     deny: async row => {
       const plan = row.plan;
       if (plan.kind !== 'approval' || !api) return;
       const reason = await askDenyReason(plan.what, agentNameOf(row));
       if (reason === undefined) return;
-      deferred.schedule(plan.request.requestId, `Denied · ${row.title}`, () => applyOperation(api, row.sessionId, approval(plan.request.requestId, false, reason)), 0);
+      deferred.schedule(plan.request.requestId, `Denied · ${row.title}`, () => applyOperation(api, row.sessionId, approval(plan.request.requestId, false, reason), plan.request), 0);
     },
     answer: (row, labels) => {
       const plan = row.plan;
       if (plan.kind !== 'question' || !api) return;
-      deferred.schedule(plan.request.requestId, `Answered “${labels.join(', ')}”`, () => applyOperation(api, row.sessionId, answer(plan.request.requestId, chipAnswer(plan.question, labels))));
+      deferred.schedule(plan.request.requestId, `Answered “${labels.join(', ')}”`, () => applyOperation(api, row.sessionId, answer(plan.request.requestId, chipAnswer(plan.question, labels)), plan.request));
     },
     undo: row => { if ('request' in row.plan) deferred.cancel(row.plan.request.requestId); },
   }), [api, router, respond, deferred.schedule, deferred.cancel, deferred.states, refresh, stop]);

@@ -205,6 +205,8 @@ try {
       await expect(prompt).toBeFocused();
       await page.evaluate(() => { window.requestAnimationFrame = window.keptFrame; });
       // Escape keeps an unsent message for next time.
+      await sheet.getByLabel('Personality').selectOption({ label: 'Parallel' });
+      await expect(sheet.getByText(/Asks for sub-agents/)).toBeVisible();
       await prompt.fill('Write the migration notes');
       await page.keyboard.press('Escape');
       await expect(sheet).toHaveCount(0);
@@ -218,6 +220,7 @@ try {
       await expect(sheet).toHaveCount(0);
       await expect(page.getByText('Started “Write the migration notes”')).toBeVisible();
       await expect.poll(() => since('Apply').length).toBe(applied + 1);
+      assert.equal(since('OpenSession').at(-1).body.options.behaviorProfile, 'parallel-v1');
       assert.equal(since('Apply').at(-1).body.message.text, 'Write the migration notes');
       assert.notEqual(since('PrepareWorkspace').at(-1).body.requestKey, prepare.requestKey, 'a second task is a second workspace');
       await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toHaveValue(shown);

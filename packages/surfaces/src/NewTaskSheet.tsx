@@ -1,4 +1,4 @@
-import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, PARALLEL, PARALLEL_HINT, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -492,6 +492,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       <div className="new-task-field">
         <label className="new-task-label" htmlFor={`${id}-behavior`}><Icon name="agent" size={13}/>Personality</label>
         <div className="new-task-controls"><select id={`${id}-behavior`} value={behaviorProfile} disabled={busy} onChange={event => change({ behaviorProfile: event.target.value })}><BehaviorOptions provider={draft.provider}/></select></div>
+        {behaviorProfile === PARALLEL && <p className="new-task-hint">{PARALLEL_HINT}</p>}
         {behaviorProfile === CHECK_IN_FIRST && <p className="new-task-hint">Starts read only so you can review the plan before edits.</p>}
       </div>
       <div className="new-task-field">

@@ -1,4 +1,4 @@
-import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, PARALLEL, PARALLEL_HINT, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -175,6 +175,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
       {!assistant && <label>Behavior profile<select disabled={opening} value={behaviorProfile} onChange={event => setBehaviorProfile(event.target.value)}>
         <BehaviorOptions provider={provider}/>
       </select></label>}
+      {!assistant && behaviorProfile === PARALLEL && <small>{PARALLEL_HINT}</small>}
       {checkInFirst && <small>Starts read only. Approve the plan when you’re ready. Use the session menu to change permissions if it stays read only.</small>}
       <details className="session-options" open={copy ? true : undefined}>
         <summary>Model & context</summary>

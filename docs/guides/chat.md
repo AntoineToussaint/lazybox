@@ -683,6 +683,13 @@ supported harnesses. The session menu shows the selected profile.
   and asks about decisions that materially change the outcome.
 - **Hands-on** makes reversible decisions and carries requested steps through
   verification, including recovery from routine failures.
+- **Parallel** adds a standing request to Hands-on. Use native sub-agents
+  whenever independent investigation, testing, review or separate edits can
+  save time or improve correctness. The lead keeps working and verifies the
+  combined result. Small or sequential tasks stay local. Parallel work can
+  use more tokens. Provider and repository rules still apply. If Codex
+  requires a direct request, include “Use sub-agents for independent work”
+  in your message or in the applicable `AGENTS.md`.
 - **Autonomous** follows through on the authorized objective without asking
   for another “go”. For example, if you approve applying a plan only if it
   still matches, the agent checks it and proceeds on a match. A material
@@ -708,7 +715,7 @@ none is saved until you add it. After six months without a change, Settings
 asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
-`hands-on-v2`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
+`hands-on-v2`, `parallel-v1`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 

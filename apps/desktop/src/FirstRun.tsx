@@ -37,21 +37,21 @@ export function FirstRun() {
 
   const finish = async () => {
     setPhase({ kind: 'working', text: 'Opening Lazybox…' });
-    try { await invoke('setup_finish'); } catch (e) { setPhase({ kind: 'failed', message: String(e) }); }
+    try { await invoke('setup_finish'); } catch (e) { await load(); setPhase({ kind: 'failed', message: String(e) }); }
   };
   const install = async () => {
     setChecks(undefined);
     setPhase({ kind: 'working', text: state?.status.installed ? 'Reinstalling the Runner…' : 'Setting up the Runner…' });
     try {
       const result = await invoke<{ service?: InstallReport; link?: LinkReport | null }>('setup_install', { linkCli: linkCli && !state?.status.installed });
-      setPhase({ kind: 'done', link: result.link || undefined, shellProblem: result.service?.shellProblem });
       await load();
+      setPhase({ kind: 'done', link: result.link || undefined, shellProblem: result.service?.shellProblem });
     } catch (e) { setPhase({ kind: 'failed', message: String(e) }); }
   };
   const start = async () => {
     setChecks(undefined);
     setPhase({ kind: 'working', text: 'Starting the Runner…' });
-    try { await invoke('setup_start'); setPhase({ kind: 'done' }); await load(); }
+    try { await invoke('setup_start'); await load(); setPhase({ kind: 'done' }); }
     catch (e) { setPhase({ kind: 'failed', message: String(e) }); }
   };
   const diagnose = async () => {
@@ -68,7 +68,8 @@ export function FirstRun() {
   if (loadError) return <main className="first-run"><Header version=""/><p className="first-run-error" role="alert">{loadError}</p><div className="first-run-actions"><button onClick={() => void load()}>Try again</button><button onClick={quit}>Quit</button></div></main>;
   if (!state) return <main className="first-run" aria-busy="true"><Header version=""/><p role="status">Checking for the Runner…</p></main>;
   const { status } = state;
-  const repairing = status.installed;
+  const ready = status.reachable && !status.unstable;
+  const repairing = status.installed && !ready;
   const busy = phase.kind === 'working';
 
   return <main className="first-run">
@@ -76,12 +77,12 @@ export function FirstRun() {
     {status.unstable ? <section className="first-run-warning" role="alert">
       <h2>Move Lazybox to Applications first</h2>
       <p>{status.unstable}</p>
-    </section> : repairing ? <section>
+    </section> : ready ? <section><h2>Runner connected</h2><p>Open Lazybox to check your agents and start a task.</p></section> : repairing ? <section>
       <h2>Lazybox can't reach its Runner</h2>
       <p>The background service is installed{status.running ? ' and running' : ''}, but it is not answering{status.problem ? `: ${status.problem}` : '.'}</p>
       <p className="first-run-muted">Your agents, conversations and settings are safe. Starting the Runner again re-attaches agents that are still running.</p>
     </section> : <section>
-      <h2>One thing before you start</h2>
+      <h2>Set up the Runner to start your first task</h2>
       <p>Lazybox runs your agents in a small background service, the <strong>Runner</strong>.</p>
       <ul className="first-run-points">
         <li><strong>Agents keep working</strong> when you close this window or quit Lazybox.</li>
@@ -97,7 +98,7 @@ export function FirstRun() {
     {phase.kind === 'working' && <p className="first-run-progress" role="status"><span className="first-run-spinner" aria-hidden="true"/>{phase.text}</p>}
     {phase.kind === 'failed' && <p className="first-run-error" role="alert">{phase.message}</p>}
     {phase.kind === 'done' && <section className="first-run-done" role="status">
-      <p>✓ The Runner is running.</p>
+      {!ready && <p>Setup finished. The Runner is not reachable yet. Try starting it again.</p>}
       {phase.link && (phase.link.error ? <p className="first-run-muted">The lazybox command was not linked: {phase.link.error}</p> : <LinkDone link={phase.link}/>)}
       {phase.shellProblem && <p className="first-run-hint">Lazybox could not read your shell's PATH ({phase.shellProblem}), so agents get a standard one and may not find your tools. <code>lazybox doctor</code> says more.</p>}
     </section>}
@@ -106,8 +107,8 @@ export function FirstRun() {
     </li>)}</ul>}
 
     <div className="first-run-actions">
-      {phase.kind === 'done'
-        ? <button className="primary" autoFocus onClick={() => void finish()}>Open Lazybox</button>
+      {ready
+        ? <button key={busy ? "opening" : "open"} className="primary" disabled={busy} autoFocus onClick={() => void finish()}>Open Lazybox</button>
         : status.unstable ? null
         : repairing ? <>
           <button className="primary" disabled={busy} onClick={() => void start()}>Start the Runner</button>

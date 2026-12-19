@@ -59,7 +59,7 @@ function Explorer({ workbench, members: names, root }: { workbench: Workbench; m
   walk('.', 0);
   return out;
  }, [state.folders, expanded, members]);
- const entries = rows.filter((row): row is Extract<Row, { kind: 'entry' }> => row.kind === 'entry');
+ const entries = useMemo(() => rows.filter((row): row is Extract<Row, { kind: 'entry' }> => row.kind === 'entry'), [rows]);
  const dirty = useMemo(() => new Set(Object.values(state.docs).filter(isDirty).map(doc => doc.path)), [state.docs]);
  const active = activePath(state.layout);
  const cursor = entries.some(row => row.path === state.selected) ? state.selected : entries[0]?.path;
@@ -77,14 +77,20 @@ function Explorer({ workbench, members: names, root }: { workbench: Workbench; m
   focused.current = state.treeFocus;
   focusWhenShown(tree.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(cursor)}"]`));
  }, [state.treeFocus, cursor]);
- const descend = useRef('');
+ const descend = useRef<{ folder: string; nextIfEmpty: boolean } | null>(null);
  useEffect(() => {
-  const folder = descend.current;
-  if (!folder || state.folders[folder]?.status !== 'ready') return;
-  descend.current = '';
-  const child = state.folders[folder].entries[0];
-  if (child && cursor === folder) focusRow(child.path);
- }, [state.folders]);
+  const pending = descend.current;
+  if (!pending) return;
+  const { folder, nextIfEmpty } = pending;
+  const loaded = state.folders[folder];
+  if (cursor !== folder || !expanded.has(folder)) { descend.current = null; return; }
+  if (!loaded || loaded.status === 'loading') return;
+  descend.current = null;
+  if (!tree.current?.contains(document.activeElement)) return;
+  if (!nextIfEmpty && !loaded.entries.length) return;
+  const next = entries[entries.findIndex(entry => entry.path === folder) + 1];
+  if (next) focusRow(next.path);
+ }, [state.folders, cursor, expanded, entries]);
  const focusRow = (path: string) => { workbench.select(path); requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus({ preventScroll: false })); };
  const activate = (row: Extract<Row, { kind: 'entry' }>, how: { preview?: boolean; side?: boolean; quick?: boolean; focus?: boolean }) => {
   workbench.select(row.path);
@@ -101,8 +107,17 @@ function Explorer({ workbench, members: names, root }: { workbench: Workbench; m
   const index = entries.findIndex(row => row.path === cursor), row = entries[index];
   const move = (to: number) => { event.preventDefault(); const next = entries[Math.max(0, Math.min(entries.length - 1, to))]; if (next) focusRow(next.path); };
   const open = row?.directory && expanded.has(row.path);
+  const folder = open ? state.folders[row.path] : undefined;
+  const loading = open && (!folder || (folder.status === 'loading' && !folder.entries.length));
+  descend.current = null;
   switch (event.key) {
-   case 'ArrowDown': case 'j': move(index + 1); break;
+   case 'ArrowDown': case 'j':
+    // The next visible row can still be arriving from the Runner.
+    if (loading) {
+     event.preventDefault();
+     descend.current = { folder: row.path, nextIfEmpty: true };
+    } else move(index + 1);
+    break;
    case 'ArrowUp': case 'k': move(index - 1); break;
    case 'Home': move(0); break;
    case 'End': move(entries.length - 1); break;
@@ -112,7 +127,7 @@ function Explorer({ workbench, members: names, root }: { workbench: Workbench; m
     if (!row) return; event.preventDefault();
     if (row.directory && !open) workbench.expand(row.path);
     // Into a folder still loading: step in once its entries arrive.
-    else if (open && state.folders[row.path]?.status !== 'ready') descend.current = row.path;
+    else if (loading) descend.current = { folder: row.path, nextIfEmpty: false };
     else if (open) move(index + 1);
     else activate(row, { preview: true });
     break;

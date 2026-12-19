@@ -805,6 +805,9 @@ const (
 	// RunnerServiceDeclineRepositoryRequestProcedure is the fully-qualified name of the RunnerService's
 	// DeclineRepositoryRequest RPC.
 	RunnerServiceDeclineRepositoryRequestProcedure = "/lazybox.bench.v1.RunnerService/DeclineRepositoryRequest"
+	// RunnerServiceListConversationPeersProcedure is the fully-qualified name of the RunnerService's
+	// ListConversationPeers RPC.
+	RunnerServiceListConversationPeersProcedure = "/lazybox.bench.v1.RunnerService/ListConversationPeers"
 	// RunnerServiceRequestConversationStartProcedure is the fully-qualified name of the RunnerService's
 	// RequestConversationStart RPC.
 	RunnerServiceRequestConversationStartProcedure = "/lazybox.bench.v1.RunnerService/RequestConversationStart"
@@ -1482,6 +1485,8 @@ type RunnerServiceClient interface {
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *connect.Request[gen.DeclineRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -3102,6 +3107,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("DeclineRepositoryRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		listConversationPeers: connect.NewClient[gen.ListConversationPeersRequest, gen.ListConversationPeersResponse](
+			httpClient,
+			baseURL+RunnerServiceListConversationPeersProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListConversationPeers")),
+			connect.WithClientOptions(opts...),
+		),
 		requestConversationStart: connect.NewClient[gen.RequestConversationStartRequest, gen.ConversationStartRequest](
 			httpClient,
 			baseURL+RunnerServiceRequestConversationStartProcedure,
@@ -3469,6 +3480,7 @@ type runnerServiceClient struct {
 	requestRepository            *connect.Client[gen.RequestRepositoryRequest, gen.RepositoryRequest]
 	waitRepositoryRequest        *connect.Client[gen.WaitRepositoryRequestRequest, gen.RepositoryRequest]
 	declineRepositoryRequest     *connect.Client[gen.DeclineRepositoryRequestRequest, gen.RepositoryRequest]
+	listConversationPeers        *connect.Client[gen.ListConversationPeersRequest, gen.ListConversationPeersResponse]
 	requestConversationStart     *connect.Client[gen.RequestConversationStartRequest, gen.ConversationStartRequest]
 	waitConversationStart        *connect.Client[gen.WaitConversationStartRequest, gen.ConversationStartRequest]
 	answerConversationStart      *connect.Client[gen.AnswerConversationStartRequest, gen.ConversationStartRequest]
@@ -4788,6 +4800,11 @@ func (c *runnerServiceClient) DeclineRepositoryRequest(ctx context.Context, req 
 	return c.declineRepositoryRequest.CallUnary(ctx, req)
 }
 
+// ListConversationPeers calls lazybox.bench.v1.RunnerService.ListConversationPeers.
+func (c *runnerServiceClient) ListConversationPeers(ctx context.Context, req *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error) {
+	return c.listConversationPeers.CallUnary(ctx, req)
+}
+
 // RequestConversationStart calls lazybox.bench.v1.RunnerService.RequestConversationStart.
 func (c *runnerServiceClient) RequestConversationStart(ctx context.Context, req *connect.Request[gen.RequestConversationStartRequest]) (*connect.Response[gen.ConversationStartRequest], error) {
 	return c.requestConversationStart.CallUnary(ctx, req)
@@ -5497,6 +5514,8 @@ type RunnerServiceHandler interface {
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *connect.Request[gen.DeclineRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -7113,6 +7132,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("DeclineRepositoryRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceListConversationPeersHandler := connect.NewUnaryHandler(
+		RunnerServiceListConversationPeersProcedure,
+		svc.ListConversationPeers,
+		connect.WithSchema(runnerServiceMethods.ByName("ListConversationPeers")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceRequestConversationStartHandler := connect.NewUnaryHandler(
 		RunnerServiceRequestConversationStartProcedure,
 		svc.RequestConversationStart,
@@ -7737,6 +7762,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceWaitRepositoryRequestHandler.ServeHTTP(w, r)
 		case RunnerServiceDeclineRepositoryRequestProcedure:
 			runnerServiceDeclineRepositoryRequestHandler.ServeHTTP(w, r)
+		case RunnerServiceListConversationPeersProcedure:
+			runnerServiceListConversationPeersHandler.ServeHTTP(w, r)
 		case RunnerServiceRequestConversationStartProcedure:
 			runnerServiceRequestConversationStartHandler.ServeHTTP(w, r)
 		case RunnerServiceWaitConversationStartProcedure:
@@ -8818,6 +8845,10 @@ func (UnimplementedRunnerServiceHandler) WaitRepositoryRequest(context.Context, 
 
 func (UnimplementedRunnerServiceHandler) DeclineRepositoryRequest(context.Context, *connect.Request[gen.DeclineRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DeclineRepositoryRequest is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListConversationPeers is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) RequestConversationStart(context.Context, *connect.Request[gen.RequestConversationStartRequest]) (*connect.Response[gen.ConversationStartRequest], error) {

@@ -114,6 +114,8 @@ Agents in Lazybox use these on their own; you rarely type them.
 | --- | --- |
 | `lazybox review add --file F --line N[-M] --severity blocker\|major\|minor\|nit --title T [--body B]` · `list` · `resolve ID` · `reopen ID` · `cancel [ID]` | A reviewer agent files its findings in your [Review tray](../guides/review-agent-work.md) and settles them in later rounds. `review cancel` is yours: it stops a review under way. |
 | `lazybox ask author\|reviewer "question" [--timeout 90s] [--no-wait]` | The author and the reviewer of a review ask each other; the reply comes back. |
+| `lazybox conversation peers` | List the original conversations this conversation started, including their workspace and start IDs. |
+| `lazybox conversation ask [--no-wait] START_ID MESSAGE` | Ask the person to send follow-up work to that peer. Its reply returns here. |
 | `lazybox conversation new --title T (--brief B\|-\|--brief-artifact ID) [--workspace same\|new [--start-from B]] [--provider P] [--model M]` | Full access can start a peer directly in the same workspace. Other requests show an approval card. |
 | `lazybox mission status\|board\|findings` · `plan put FILE\|-` · `task start\|stop\|retry TASK` · `post [--to TASK\|coordinator\|all] TEXT` · `report TEXT` · `check CRITERION` · `signoff CRITERION --note T` | Inside a [planned mission](../guides/missions.md)'s coordinator or worker: publish the plan, run tasks, talk on the board, report and check. |
 | `lazybox delivery bind <spec-id>@<version>` · `status` · `publish` · `review <criterion> passed\|failed` | Bind a delivery spec to a conversation, so `lazybox run --check <criterion> -- cmd` records evidence against it; see or publish the verdict. |

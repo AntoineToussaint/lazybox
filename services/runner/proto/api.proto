@@ -626,6 +626,8 @@ service RunnerService {
   rpc WaitRepositoryRequest(WaitRepositoryRequestRequest) returns (RepositoryRequest);
   // Owner only. Declines a request; the agent is told the reason.
   rpc DeclineRepositoryRequest(DeclineRepositoryRequestRequest) returns (RepositoryRequest);
+  // Only peers started by this conversation, across execution restarts.
+  rpc ListConversationPeers(ListConversationPeersRequest) returns (ListConversationPeersResponse);
   // Agents ask the person to start a conversation (docs/guides/orchestrator.md,
   // "Ask an agent to start another conversation"). An agent credential may
   // ask for its own execution and wait for its own requests: it never starts
@@ -4284,7 +4286,19 @@ message DeclineRepositoryRequestRequest {
   string reason = 2;
 }
 
-// An agent's request that the person start a conversation.
+message ListConversationPeersRequest {
+  string session_id = 1;
+}
+message ListConversationPeersResponse {
+  repeated ConversationPeer peers = 1;
+}
+message ConversationPeer {
+  string start_id = 1;
+  string conversation_id = 2;
+  string collection_id = 3;
+  string title = 4;
+}
+// Request a new conversation or an approved follow-up to an existing peer.
 message RequestConversationStartRequest {
   // The asking execution; an agent may only name its own.
   string session_id = 1;
@@ -4296,7 +4310,7 @@ message RequestConversationStartRequest {
   // conversation's first message names it.
   string brief_artifact_id = 4;
   // same (default): the asking conversation's workspace; new: a workspace of
-  // its own, with new branches from this one's.
+  // its own, with new branches from this one's. Use follow-up with peer_start_id.
   string workspace = 5;
   // claude, codex or an ACP agent's provider; empty: the asking agent's.
   string provider = 6;
@@ -4310,6 +4324,8 @@ message RequestConversationStartRequest {
   // fetched first, instead of this workspace's branches.
   string start_from = 10;
   string repository = 11;
+  // With workspace "follow-up", ask this original peer instead of opening a session.
+  string peer_start_id = 12;
 }
 message ConversationStartRequest {
   string id = 1;
@@ -4355,6 +4371,8 @@ message ConversationStartRequest {
   string repository = 30;
   // Current parent members shown on an inherited workspace approval.
   repeated string inherited_repositories = 31;
+  // Present only when the brief is a follow-up to an existing peer.
+  ConversationPeer peer = 32;
 }
 message WaitConversationStartRequest {
   string request_id = 1;
@@ -4376,6 +4394,8 @@ message AnswerConversationStartRequest {
   string model = 8;
   optional string repository = 9;
   optional string start_from = 10;
+  // Required on follow-up approval so older clients cannot approve a different action.
+  string confirm_peer_start_id = 11;
 }
 
 // One conversation's agent browser (BROWSER.md).

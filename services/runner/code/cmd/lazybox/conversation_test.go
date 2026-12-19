@@ -85,6 +85,20 @@ func TestAnAgentStartsAConversationThePersonApproves(t *testing.T) {
 		t.Fatal("a peer in the same workspace works elsewhere")
 	}
 
+	listed := r.cli(env, "", "conversation", "peers")
+	if listed.code != 0 || !strings.Contains(listed.stdout, "Review all modules") {
+		t.Fatalf("listing: %+v", listed)
+	}
+	startID := strings.Fields(listed.stdout)[0]
+	follow := r.cli(env, "Ask Claude for a second opinion.", "conversation", "ask", "--no-wait", startID, "-")
+	pending := r.pendingStart(asker.Id)
+	if follow.code != 0 || pending == nil || !strings.Contains(follow.stdout, "send a follow-up") {
+		t.Fatalf("ask: %+v", follow)
+	}
+	if result := r.cli(r.owner(), "", "approve", pending.RequestId); result.code != 0 || !strings.Contains(result.stdout, "Sent follow-up") {
+		t.Fatalf("confirm: %+v", result)
+	}
+
 	// Declined: exit 4 with the reason, read from stdin this time.
 	go func() {
 		done <- r.cli(env, "Rewrite the parser from scratch.", "conversation", "new", "--title", "Rewrite the parser", "--brief", "-", "--timeout", "15s")

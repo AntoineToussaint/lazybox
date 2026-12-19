@@ -1,3 +1,4 @@
+import { startRequestOf } from './conversation-request-model';
 import type { JournalEvent, Session } from '@lazybox/protocol';
 import { awaitingFirstMessage, backgroundWork, finishedRootStatus, statusLabel } from './agent-status';
 import { limitStatus } from './subscription-model';
@@ -130,7 +131,7 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     if (session.pending[0]?.type === 'terminal_handoff') return fixed('waiting', 'Waiting for terminal approval' + more);
     if (session.pending[0]?.type === 'repository_request') return fixed('waiting', 'Waiting for a repository' + more);
     if (session.pending[0]?.type === 'browser_request') return fixed('waiting', 'Waiting for you' + more);
-    if (session.pending[0]?.type === 'conversation_request') return fixed('waiting', 'Waiting to start a conversation' + more);
+    if (session.pending[0]?.type === 'conversation_request') return fixed('waiting', (startRequestOf(session.pending[0]).peer ? 'Waiting to send a follow-up' : 'Waiting to start a conversation') + more);
     if (session.pending[0]?.type === 'profile_proposal') return fixed('waiting', 'Suggests a profile entry' + more);
     return fixed('waiting', (question ? 'Waiting for your answer' : 'Waiting for approval') + more);
   }

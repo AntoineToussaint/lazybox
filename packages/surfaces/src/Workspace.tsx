@@ -806,7 +806,13 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     open: (target, mode) => inWorkspace({ how: mode, target }),
     related: (parent, target, options) => tabs.related(parent, target, options),
     newPage: (target, title) => inWorkspace({ how: 'page', target, title }),
-    forget: sessionId => tabs.forget(sessionId),
+    forget: sessionId => {
+      // The deletion receipt arrives before the next Info snapshot. Back
+      // must skip the deleted chat even in that interval.
+      setTrail(previous => previous.filter(entry => entry.sessionId !== sessionId));
+      if (lastPlace.current?.sessionId === sessionId) lastPlace.current = undefined;
+      tabs.forget(sessionId);
+    },
     tabOf: target => tabs.tabOf(target),
     closeTabs: (target, which) => { const tab = tabs.tabOf(target)?.panel; if (tab) tabs.closeTabs(tab, which); },
     window: chatHost ? target => {

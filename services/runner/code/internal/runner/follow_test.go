@@ -67,11 +67,11 @@ func TestFollowThirteenOfEighteen(t *testing.T) {
 	if op := applied(t, fake.Session); op.Origin == nil || op.Origin.Kind != "follow_through" {
 		t.Fatal(op)
 	}
-	put.ID = doc.ID
 	for i := 0; i < 2; i++ {
-		put.Content += " "
-		if _, err = b.Artifacts.Put(ws.ID, put); err != nil {
-			t.Fatal(err)
+		// No artifact write between automatic turns. The Runner's own
+		// reminder must not invalidate the person's checklist.
+		if !currentList(e, e.spool.Count(), doc.UpdatedAt) {
+			t.Fatal("automatic turn invalidated the checklist")
 		}
 		finishTurn(t, e, fake)
 		b.supervise(e, b.Follow(e))
@@ -94,7 +94,7 @@ func TestFollowThirteenOfEighteen(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.supervise(e, old)
-	if s := b.Follow(e); s.Enabled || s.Reason != "Stopped by you" {
+	if s := b.Follow(e); s.Enabled || s.State != "" {
 		t.Fatal(s)
 	}
 }
@@ -167,6 +167,9 @@ func TestFollowRecoverMissingTracking(t *testing.T) {
 		row := b.WorkItems().Tracked()[0]
 		if result := trackedOutcome(row, "a", "feature", false, now); result.gap != failed {
 			t.Fatal(result, row)
+		}
+		if result := trackedOutcome(row, "a", "feature", false, row.Tracking.CheckedAt.Add(items.OpenUnfocused+5*time.Second)); result.gap != failed {
+			t.Fatal("scheduled refresh is not a failed read", result)
 		}
 		if result := trackedOutcome(row, "a", "feature", false, now.Add(time.Hour)); !result.gap {
 			t.Fatal("stale success")
@@ -256,5 +259,13 @@ func TestFollowPendingAndRecoveredEvidence(t *testing.T) {
 	}
 	if s.decideAt("turn", followPlan{done: 1}, now.Add(time.Hour)) || s.State != "done" {
 		t.Fatal(s)
+	}
+}
+
+func TestFollowWaitReasons(t *testing.T) {
+	for input, want := range map[string]string{"auth_required": "Sign in to continue", "exhausted": "Account usage limit reached", "active or unconfirmed child": "Waiting for subagents", "root completion unconfirmed": "Waiting for the current turn to finish"} {
+		if got := followWaitReason(input); got != want {
+			t.Errorf("%s: %s", input, got)
+		}
 	}
 }

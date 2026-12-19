@@ -53,7 +53,16 @@ func (f *followStore) load(root string) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(data, &f.states)
+	if err := json.Unmarshal(data, &f.states); err != nil {
+		return err
+	}
+	// Previous versions persisted manual Stop as a system pause.
+	for id, state := range f.states {
+		if !state.Enabled && state.State == "paused" && state.Reason == "Stopped by you" {
+			delete(f.states, id)
+		}
+	}
+	return nil
 }
 
 func (f *followStore) save(id string, s FollowState) error {
@@ -87,9 +96,7 @@ func (b *Bench) SetFollow(e *Execution, on bool) error {
 		if !old.Enabled {
 			return nil
 		}
-		old.Enabled = false
-		old.State, old.Reason, old.Next = "paused", "Stopped by you", "Resume when ready"
-		return b.follow.save(id, old)
+		return b.follow.save(id, FollowState{})
 	}
 	if old.Enabled {
 		return nil
@@ -222,7 +229,7 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 	s.RetryAt = 0
 	s.Next = ""
 	s.Verified = nil
-	s.State, s.Reason = "waiting", obs.Reason
+	s.State, s.Reason = "waiting", followWaitReason(obs.Reason)
 	var wake bool
 	switch {
 	case e.RecoveryRequired || snap.Fault != "" || obs.Reason == "stopped":
@@ -303,12 +310,12 @@ func currentList(e *Execution, n uint64, updated int64) bool {
 			}
 			var ev struct {
 				Type, Kind string
-				Origin     *agent.Origin
+				Data       struct{ Origin *agent.Origin }
 			}
 			if json.Unmarshal(r.Value, &ev) != nil {
 				return false
 			}
-			if ev.Type == "operation_accepted" && ev.Origin == nil && (ev.Kind == "message" || ev.Kind == "steer") {
+			if ev.Type == "operation_accepted" && ev.Data.Origin == nil && (ev.Kind == "message" || ev.Kind == "steer") {
 				return false
 			}
 		}
@@ -425,7 +432,9 @@ func (b *Bench) checkPull(e *Execution, m []string) pullResult {
 }
 
 func trackedOutcome(t items.TrackedItem, head, branch string, merge bool, now time.Time) pullResult {
-	due, _ := items.Due(t, now, false)
+	// Allow the scheduled poll to finish. A failed or missing read and a
+	// different head still invalidate the evidence immediately.
+	due, _ := items.Due(t, now.Add(-time.Minute), false)
 	if !t.Known || due || t.Tracking.Failures > 0 || t.Tracking.LastError != "" {
 		return pullResult{wait: "PR status unavailable", gap: true}
 	}
@@ -455,5 +464,22 @@ func pullOutcome(item items.Item, head, branch string, merge bool) pullResult {
 		return pullResult{wait: "Checks failed on closed PR"}
 	default:
 		return pullResult{wait: "Check results incomplete", gap: true}
+	}
+}
+
+func followWaitReason(reason string) string {
+	switch reason {
+	case "auth_required":
+		return "Sign in to continue"
+	case "exhausted":
+		return "Account usage limit reached"
+	case "active or unconfirmed child":
+		return "Waiting for subagents"
+	case "pending approval or question":
+		return "Waiting for your response"
+	case "queued message":
+		return "Waiting for queued messages"
+	default:
+		return "Waiting for the current turn to finish"
 	}
 }

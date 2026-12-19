@@ -33,7 +33,7 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     const list = session.checklistProgress;
     const verified = !follow?.state && !follow?.enabled || (list && follow.artifactId === list.artifactId &&
       follow.version === list.version && follow.verifiedRows.includes(text.trim()));
-    const revision = {text, done:false, unknown:true, detail:'Waiting for current PR revision'};
+    const revision = {text, done:false, unknown:true, detail:follow?.state === 'paused' ? 'PR revision not rechecked while paused' : 'Waiting for current PR revision'};
     const state = pullStatus(link);
     // A merged PR can still have pending or failed checks. Use the evidence
     // named by the step, independent of the overall pull request badge.

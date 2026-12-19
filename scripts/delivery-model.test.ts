@@ -150,6 +150,7 @@ test('merge requires the exact tracked repository and PR, even with green CI and
   assert.equal(supervised(1,[work.tasks[0].text]).label,'Unconfirmed');
   assert.equal(supervised(2,[]).label,'Unconfirmed');
   assert.equal(supervised(2,[],true).label,'Unconfirmed');
+  assert.match(supervised(2,[],true).hint,/not rechecked while paused/);
   assert.equal(supervised(2,[work.tasks[0].text]).label,'Done');
   assert.notEqual(completion({...work,links:[merged],trackingError:true}).label,'Done');
 });

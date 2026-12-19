@@ -51,6 +51,7 @@ export type Subagent = {
   toolUseId: string;
   status: SubagentStatus;
   error: string;
+  hostFailure?: string;
   startedAt?: number;
   endedAt?: number;
   /** Its last own event: an end nobody reported is put here, never later. */
@@ -400,6 +401,12 @@ export class SubagentFold {
   }
 
   private settle(agent: Subagent, status: SubagentStatus, at: number | undefined) {
+    // Providers can send a shutdown after reporting a failure.
+    if (agent.hostFailure && (status === 'done' || status === 'stopped' || status === 'failed')) {
+      agent.error ||= agent.hostFailure;
+      status = 'failed';
+    }
+    if (agent.status === 'failed' && agent.error && (status === 'stopped' || status === 'done')) return;
     agent.status = status;
     if (activeSubagent(status)) { agent.endedAt = undefined; return; }
     agent.endedAt ??= at;
@@ -567,6 +574,8 @@ export class SubagentFold {
         agent = this.edit(id);
         if (agent.status === 'starting') agent.status = 'running';
         const status = ({ running: 'Running', completed: 'Completed', failed: 'Failed' } as Record<string, string>)[data.status] || 'Result not reported';
+        if (status === 'Failed' && /^(?:attempt-\d+:)?codex:/.test(id) && missingCommandHost(text(data.output))) agent.hostFailure = text(data.output).slice(0, 8000);
+        if (status === 'Completed' && data.name === 'Shell command') agent.hostFailure = undefined;
         const items = agent.items;
         let index = -1;
         for (let i = items.length - 1; i >= 0 && i >= items.length - 64; i--) { const item = items[i]; if (item.kind === 'tool' && item.call.id === data.id) { index = i; break; } }
@@ -610,6 +619,8 @@ export class SubagentFold {
         if (agent.status === 'waiting') agent.status = 'running';
         return;
       case 'turn_started':
+        agent.error = '';
+        agent.hostFailure = undefined;
         if (agent.status !== 'waiting') { agent.status = 'running'; agent.endedAt = undefined; }
         return;
       case 'turn_ended': {
@@ -618,7 +629,7 @@ export class SubagentFold {
         return;
       }
       case 'failure':
-        agent.error = e.text || e.status || 'Failed';
+        agent.error = e.text || text(payload(e.providerDataJson)?.message) || agent.error || e.status || 'Failed';
         this.settle(agent, 'failed', at);
         return;
     }
@@ -690,7 +701,7 @@ export class SubagentFold {
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {
-      if (e.status && !['running', 'starting'].includes(e.status) && !e.name) return;
+      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && e.status !== 'failed') return;
       const command = COMMAND_TASKS.has(e.agentKind) || COMMAND_TASKS.has(text(data.taskType));
       if (!this.create(id, e.parentAgentId || 'root', at, command ? 'command' : 'agent')) return;
       if (toolUseId) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
@@ -733,7 +744,8 @@ export class SubagentFold {
     const lastTool = text(data.lastTool);
     if (lastTool && !agent.runningTool && activeSubagent(agent.status)) this.phase(agent, 'tool', lastTool, at);
     if (text(data.error)) agent.error = data.error;
-    if (text(data.message) && !agent.result) agent.progress = data.message;
+    else if (e.status === 'failed') agent.error = text(data.message) || e.text || agent.error;
+    else if (text(data.message) && !agent.result) agent.progress = data.message;
     // The worker's word that the turn it belonged to ended without its end reported.
     const status = e.status === 'unknown' && data.reason === 'turn_ended' ? (activeSubagent(agent.status) ? 'unreported' : undefined) : mapStatus(e.status, agent.status);
     if (status) {
@@ -1114,4 +1126,9 @@ export function commandTitle(script: string): string {
     }
   }
   return clip(lines[0] || script.trim() || 'Background command');
+}
+
+export function missingCommandHost(message: string) {
+  return /(?:codex-code-mode-host|codex-command-host|codex-exec-server|command[- ]host)/i.test(message) &&
+    /(?:no such file|not found|missing|enoent|version mismatch|failed to (?:spawn|start))/i.test(message);
 }

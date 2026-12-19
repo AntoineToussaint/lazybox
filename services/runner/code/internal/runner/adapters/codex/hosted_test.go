@@ -544,6 +544,9 @@ func TestEventsFromOneLineAreMarkedPartialUntilTheLast(t *testing.T) {
 	}
 	failure := receive(t, s, "failure")
 	ended := receive(t, s, "turn_ended")
+	if failure.Text != "usage limit" {
+		t.Fatalf("lost failure message: %q", failure.Text)
+	}
 	if failure.Cursor == 0 || failure.Cursor != ended.Cursor {
 		t.Fatalf("events of one line carry cursors %d and %d", failure.Cursor, ended.Cursor)
 	}

@@ -518,6 +518,11 @@ first.
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
+If a command host is missing after a Codex upgrade, the failed child’s card
+shows the provider message. Check for partial changes before retrying the
+failed work in a fresh Codex session. A returned explanation alone does not
+verify that a command ran.
+
 A sub-agent’s card appears where its parent started it. It shows the assigned task
 and, when available, the agent’s name and role. When Claude asks permission
 to fetch a page, the same card shows the wait. The request adds no extra

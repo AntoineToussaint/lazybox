@@ -165,6 +165,16 @@ locked launch, permission denial and retry, token rotation, stale decisions,
 offline behavior and revocation before enabling distribution. No signed or
 live delivery is established by the simulator build.
 
+On macOS 14 or later, this offline check passes a fresh encrypted Runner
+fixture to the extension decoder. It exercises signature rejection too.
+
+```sh
+mkdir -p .cache
+xcrun swiftc -target "$(uname -m)-apple-macos14.0" apps/mobile/targets/alerts/NotificationService.swift apps/mobile/e2e/AlertInterop.swift -o .cache/alert-interop
+export LAZYBOX_TEST_ALERT_DECODER="$PWD/.cache/alert-interop"
+(cd services/runner/code && node ../../../scripts/go-test-guard.mjs -count=1 ./internal/nativepush)
+```
+
 ## Next
 
 Not in this slice, in rough order:

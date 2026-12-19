@@ -11,6 +11,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -66,7 +68,7 @@ func TestNativeRoundTrip(t *testing.T) {
 		return target
 	}
 	target := register("aa")
-	plaintext := []byte(`{"title":"private conversation","url":"/?view=remote&session=abc"}`)
+	plaintext := []byte(`{"title":"private conversation","kind":"approval","url":"/?view=remote&session=abc"}`)
 	send := func(to Target) error {
 		return c.Send(t.Context(), "phone", to, plaintext, webpush.Options{Topic: "opaque", Urgency: "high"})
 	}
@@ -85,6 +87,15 @@ func TestNativeRoundTrip(t *testing.T) {
 	opened, err := hpke.Open(sk, hpke.HKDFSHA256(), hpke.AES128GCM(), []byte(domain), m.Ciphertext)
 	if err != nil || !bytes.Equal(opened, plaintext) {
 		t.Fatal("decryption")
+	}
+	// Optional Apple SDK check, using only keys created in this test.
+	if decoder := os.Getenv("LAZYBOX_TEST_ALERT_DECODER"); decoder != "" {
+		fixture, _ := json.Marshal(map[string]any{"signed": alert.Signed, "keys": map[string]string{"secret": b64.EncodeToString(device.Bytes()), "runner": b64.EncodeToString(pub), "device": "phone"}})
+		cmd := exec.CommandContext(t.Context(), decoder)
+		cmd.Stdin = bytes.NewReader(fixture)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("Swift decoder: %v %s", err, out)
+		}
 	}
 	rotated := register("bb")
 	if !errors.Is(send(target), webpush.ErrGone) {

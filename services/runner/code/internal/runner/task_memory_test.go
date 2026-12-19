@@ -1,0 +1,145 @@
+package runner
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+)
+
+func TestStructuredMemoryDispatch(t *testing.T) {
+	for _, provider := range []string{"codex", "claude"} {
+		for _, mode := range []string{"", "shadow", "recall"} {
+			t.Run(provider+"/"+mode, func(t *testing.T) {
+				b, err := New(Config{State: t.TempDir()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer b.Close()
+				settings := b.Preferences.Snapshot()
+				settings.StructuredMemory = mode
+				if err := b.Preferences.Save(settings); err != nil {
+					t.Fatal(err)
+				}
+				fake := &agenttest.Adapter{}
+				b.Adapters[provider] = fake
+				e, err := b.OpenEmptyWorkspace(provider+"-default", accounts.Options{}, "direct")
+				if err != nil {
+					t.Fatal(err)
+				}
+				submit := func(id, text string) {
+					t.Helper()
+					if _, err := e.Engine.Apply(t.Context(), agent.Operation{ID: id, Kind: agent.Message, Text: text, Context: "existing"}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				finish := func(answer string) {
+					fake.Session.Events <- agent.Event{Type: "turn_started"}
+					fake.Session.Events <- agent.Event{Type: "message_delta", Text: answer}
+					fake.Session.Events <- agent.Event{Type: "message_delta", AgentID: "child", Text: "private child"}
+					fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+				}
+				submit("a", "Investigate runner restart")
+				_ = applied(t, fake.Session)
+				finish("Inspect the host journal.")
+				submit("b", "Update sidebar colors")
+				_ = applied(t, fake.Session)
+				submit("c", "Back to runner restart")
+				finish("Blue icons.")
+				op := applied(t, fake.Session)
+				if op.Text != "Back to runner restart" || !strings.HasPrefix(op.Context, "existing") || (mode != "recall" && op.Context != "existing") {
+					t.Fatalf("unexpected delivery %+v", op)
+				}
+				finish("Done")
+				waitHistory(t, func() bool { return !e.Engine.Snapshot().Busy })
+				records, err := e.spool.Range(0, e.spool.Count())
+				if err != nil {
+					t.Fatal(err)
+				}
+				routes := 0
+				for _, record := range records {
+					var event agent.Event
+					if err := json.Unmarshal(record.Value, &event); err != nil {
+						t.Fatal(err)
+					}
+					if event.Type != "memory_route" {
+						continue
+					}
+					routes++
+					if event.OperationID != "c" || event.Status != "memory_"+mode || !strings.Contains(event.Text, "host journal") || strings.Contains(event.Text, "Blue icons") || strings.Contains(event.Text, "private child") {
+						t.Fatalf("wrong route %+v", event)
+					}
+					if mode == "recall" && op.Context != "existing\n\n"+event.Text {
+						t.Fatalf("packet differed from sent context %q", op.Context)
+					}
+				}
+				if (mode == "" && routes != 0) || (mode != "" && routes != 1) {
+					t.Fatalf("%d routes", routes)
+				}
+			})
+		}
+	}
+}
+
+func TestTaskMemorySelection(t *testing.T) {
+	var m taskMemory
+	op := func(text string) agent.Operation { return agent.Operation{Text: text} }
+	m.Complete(op("Runner crash on restart"), "first")
+	m.Complete(op("Runner crash on launch"), "second")
+	m.Complete(op("Sidebar icons"), "third")
+	for _, q := range []string{"runner crash", "yes", "sidebar icons", "restart", "/runner crash restart", "runner crash restart password"} {
+		if packet, _ := m.Recall(op(q)); packet != "" {
+			t.Errorf("%q selected %s", q, packet)
+		}
+	}
+	m.Complete(op("runner crash restart investigation"), "new answer")
+	if len(m.slots) != 3 || m.slots[0].Goal != "Runner crash on restart" {
+		t.Fatal(m.slots)
+	}
+	m.Complete(op("Look in src/sidebar.ts"), "inspect")
+	m.Complete(op("Hidden credentials"), "never")
+	m.Complete(op("Login errors"), "password = secret")
+	if len(m.slots) != 4 {
+		t.Fatal(m.slots)
+	}
+	if packet, _ := m.Recall(op("runner crash restart")); !strings.Contains(packet, "new answer") {
+		t.Fatal(packet)
+	}
+	for i := range maxTaskSlots {
+		m.Complete(op(fmt.Sprintf("file%d.go", i)), "ok")
+	}
+	if len(m.slots) != maxTaskSlots {
+		t.Fatal(len(m.slots))
+	}
+	if packet, _ := m.Recall(op("file0.go")); packet == "" {
+		t.Fatal("missing exact file match")
+	}
+	if packet, _ := m.Recall(op("src/sidebar.ts")); packet != "" {
+		t.Fatal("evicted slot reused")
+	}
+}
+
+func TestTaskMemoryScope(t *testing.T) {
+	for _, e := range []*Execution{{Purpose: agent.Help, Profile: accounts.Profile{Provider: "claude"}}, {Purpose: agent.Coding, Profile: accounts.Profile{Provider: "acp"}}} {
+		if newTaskMemory("recall", e) != nil {
+			t.Fatal("unexpected memory")
+		}
+	}
+}
+
+func BenchmarkTaskMemoryRecall(b *testing.B) {
+	var m taskMemory
+	for i := range maxTaskSlots {
+		m.Complete(agent.Operation{Text: fmt.Sprintf("Investigate file%d.go", i)}, "The handler needs a regression test.")
+	}
+	op := agent.Operation{Text: "Back to file0.go, check the handler again"}
+	for b.Loop() {
+		if packet, _ := m.Recall(op); packet == "" {
+			b.Fatal("expected match")
+		}
+	}
+}

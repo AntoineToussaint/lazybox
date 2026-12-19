@@ -168,6 +168,31 @@ timestamp to see the exact date and time. Date dividers stay visible, and
 Command history shows when each run started. Select a run to inspect its exact
 time in the output toolbar.
 
+## Try structured memory
+
+In **Settings → Agents & workspaces → Conversations**, choose **Structured
+memory (experimental)** and save. It starts **Off**. Open a new Claude or
+Codex coding conversation after changing the setting.
+
+- **Preview only** shows a local match in the chat without adding it to the
+  provider request.
+- **Recall** also gives the agent the matching task’s first request, latest
+  request and an excerpt from the last answer. Expand the line above your
+  message to check exactly what matched.
+
+Try asking about “runner restart”, then “sidebar colors”, then “back to runner
+restart”. Let each answer finish. The Runner compares words and paths locally.
+Ties, weak matches and the most recent task add nothing. A match can be wrong
+or stale. Check the current files before acting on an old result.
+
+The index holds up to 32 tasks in one live execution. It skips requests over
+1,024 bytes, slash commands, attachments and suspected secrets. The answer
+excerpt uses the last 512 bytes at most. Filtering cannot detect every
+secret. A restart or new execution starts a fresh index. Matched excerpts in
+either mode remain in the conversation history and are visible to anyone
+who can read it, including authorized remote clients. This does not share
+memory across conversations or change provider history, access or approvals.
+
 ## Restart from an earlier prompt
 
 To try a prompt again another way, in a Claude or Codex conversation:

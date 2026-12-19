@@ -38,7 +38,7 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
   return <div className="system-event" data-kind={m.origin!.kind} data-tone={view.tone} data-open={open || undefined} data-message-id={m.id} role="note" aria-label={`${view.kind}: ${view.line}`} onContextMenu={onContextMenu}>
     <div className="system-event-line">
       <button type="button" className="system-event-toggle" aria-expanded={open} aria-controls={body}
-        title={[view.line, view.copy, open ? 'Hide the message' : `Show exactly what ${agentName} received`].filter(Boolean).join('\n')} onClick={() => setOpen(value => !value)}>
+        title={[view.line, view.copy, open ? 'Hide the message' : m.origin?.kind === 'memory_shadow' ? 'Preview local match' : `Show exactly what ${agentName} received`].filter(Boolean).join('\n')} onClick={() => setOpen(value => !value)}>
         <span className="system-event-icon" aria-hidden="true"><Icon name={view.icon} size={12}/></span>
         <span className="system-event-text">{view.line}</span>
         {view.detail && <span className="system-event-detail">{view.detail}</span>}

@@ -192,10 +192,16 @@ try {
       const generated = page.getByRole('switch', { name: 'Name conversations after their first turn' });
       await expect(generated).toBeChecked();
       await reviewShot(page.locator('.settings-row').filter({ has: generated }), { path: '.cache/chat-header-setting.png' });
+      const memory = page.getByLabel('Structured memory (experimental)');
+      await expect(memory).toHaveValue('off');
+      await memory.selectOption('shadow');
+      await expect(page.getByRole('button', { name: 'Save agent settings' })).toBeEnabled();
       await generated.uncheck();
       await page.getByRole('button', { name: 'Save agent settings' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Agent settings saved.' })).toBeVisible();
       assert.equal(f.mutations.findLast(m => m.method === 'SaveRunnerSettings').body.plainTitles, true);
+      assert.equal(f.mutations.findLast(m => m.method === 'SaveRunnerSettings').body.structuredMemory, 'shadow');
+      await expect(memory).toHaveValue('shadow');
     }
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     await context.close();

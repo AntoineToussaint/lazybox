@@ -76,6 +76,18 @@ try{
  await composer.fill('And keep the tests green.');await composer.press('Enter');
  await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply'&&m.body.message).length).toBe(2);
  await expect(update).toHaveCount(1);
+ // A local preview and a sent excerpt must never look alike.
+ for(const mode of ['shadow','recall']){
+   const text='Earlier parser task ('+mode+')';
+   ch.push({type:'operation_accepted',operationId:mode,text:'Return to the parser.'});
+   ch.push({type:'memory_route',operationId:mode,status:'memory_'+mode,text});
+   const row=messages.locator('.system-event[data-kind=memory_'+mode+']');
+   await expect(row).toContainText(mode==='shadow'?'Nothing was sent to Claude':'Lazybox sent Claude');
+   await row.getByRole('button').click();
+   await expect(row.locator('.system-event-caption')).toContainText(mode==='shadow'?'Local memory preview':'What Lazybox told Claude');
+   await expect(row.locator('pre')).toHaveText(text);
+   await expect(yours.filter({hasText:text})).toHaveCount(0);
+ }
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('briefing updates: one quiet event before the message it went with, opened to what the agent received');
 }finally{await browser?.close();await server.close();await f.close();}

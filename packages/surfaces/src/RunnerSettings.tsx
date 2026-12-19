@@ -36,7 +36,7 @@ function SettingsLoading({ error, what }: { error: string; what: string }) {
   return error ? <div className="settings-error" role="alert">{error} <button type="button" onClick={announce}>Try again</button></div> : <p className="settings-empty" role="status">Loading {what}…</p>;
 }
 
-const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
+const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.structuredMemory, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
 
 export function AgentSettings() {
   const { api, info } = useRunner();
@@ -73,6 +73,11 @@ export function AgentSettings() {
       {settings.permission === 'yolo' && <p className="settings-callout tone-warn" role="note"><Icon name="alert" size={14}/>New coding agents will run with unrestricted tool access and never ask first.</p>}
     </SettingsGroup>
     <SettingsGroup title="Conversations">
+      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Match earlier tasks in each new Claude or Codex session. Preview keeps matches in the chat history. Recall also sends the matched request and answer excerpt to the agent. The local index resets on Runner restart.">
+        <select id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
+          <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option>
+        </select>
+      </SettingsRow>
       <SettingsRow label="Name conversations after their first turn" htmlFor="setting-generated-titles" description={<>When a conversation’s first turn ends, its agent gives it a short title of what it is about, with a small request on the same subscription. Off: a conversation is titled after its first message. A name you give it (double-click the title) always wins.</>}>
         <span className="settings-switch"><input id="setting-generated-titles" type="checkbox" role="switch" checked={!settings.plainTitles} onChange={e => change({ plainTitles: !e.target.checked })}/></span>
       </SettingsRow>

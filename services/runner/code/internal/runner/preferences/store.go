@@ -36,6 +36,8 @@ type Data struct {
 	// PlainTitles keeps conversations titled by their first message: no
 	// title is generated after the first turn. Off by default.
 	PlainTitles bool `json:"plainTitles,omitempty"`
+	// StructuredMemory selects local task matching for new coding sessions.
+	StructuredMemory string `json:"structuredMemory,omitempty"`
 	// IgnoreLocalMCP gives agents only the MCP servers kept in Lazybox, not
 	// the ones of the person's own Claude Code and Codex configuration. Off
 	// by default.
@@ -336,6 +338,11 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	return s, nil
 }
 func validate(d Data) error {
+	switch d.StructuredMemory {
+	case "", "off", "shadow", "recall":
+	default:
+		return errors.New("structured memory must be off, shadow or recall")
+	}
 	if d.Revision == 0 || (d.Naming != "repositories" && d.Naming != "generated") {
 		return errors.New("invalid settings version or naming mode")
 	}

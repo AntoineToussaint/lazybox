@@ -730,6 +730,9 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // nothing is chosen by default. A save without it keeps the saved sources,
   // so an older client never clears them.
   SkillSources skill_sources = 21;
+  // Local task memory for new coding sessions. Off by default. An empty
+  // field from an older client preserves the saved mode.
+  string structured_memory = 22; // off, shadow or recall
 }
 message SkillSources {
   repeated SkillSource sources = 1;

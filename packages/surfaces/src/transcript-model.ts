@@ -443,7 +443,7 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     // What Lazybox told the agent of its own changes (runner/briefing.go): one
     // quiet event, opened to exactly what the agent received, just before the
     // message it went with. Never the person's words.
-    if (event.type === 'briefing_updated' && event.text) {
+    if ((event.type === 'briefing_updated' || event.type === 'memory_route') && event.text) {
       const message: TranscriptMessage = { id: record.cursor.toString(), type: 'briefing', text: event.text, turnId: event.turnId, origin: briefingOrigin(event.status) };
       const at = event.operationId ? lastWith(list(), event.operationId) : -1;
       if (at < 0) add(message);
@@ -617,6 +617,8 @@ function receiptOf(record: JournalEvent): { id: string; delivery: string } | und
 }
 /** A briefing update's event: Lazybox's new features, or only the person's changed instructions. */
 function briefingOrigin(status: string): MessageOrigin {
+  if (status === 'memory_recall' || status === 'memory_shadow')
+    return { kind: status, summary: '', detail: '', copy: '', from: '' };
   return { kind: status === 'instructions' ? 'instructions_update' : 'briefing_update', summary: '', detail: '', copy: '', from: '' };
 }
 /** The latest of the recent messages with this operation ID, or -1. */

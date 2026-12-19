@@ -200,6 +200,17 @@ try {
     await expect(tab).toBeInViewport();
     await expect(page.locator('.settings-content > .settings-panel:visible')).toBeVisible();
     assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${await tab.textContent()} scrolls sideways on a phone`);
+    if (await tab.getAttribute('id') === 'keyboard-tab') {
+      const menu = page.locator('.leader-menu-settings');
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(menu.getByRole('button', { name: 'Save menu' })).toBeVisible();
+        assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), `Keyboard scrolls sideways at ${width}px`);
+        await menu.getByRole('button', { name: 'Add command' }).click();
+        assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), `Command editor overflows at ${width}px`);
+        await menu.getByRole('button', { name: /Remove entry/ }).last().click();
+      }
+    }
     if (await tab.getAttribute('id') === 'appearance-tab') {
       const toggle = page.getByRole('button', { name: /Token reference/ });
       for (const width of [320, 390]) {

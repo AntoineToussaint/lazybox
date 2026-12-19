@@ -231,10 +231,22 @@ test('native alerts stay on this pairing and current Runner, stale or offline de
   assert.equal(await alertSession(api, 'other', data), undefined);
   assert.equal(await alertSession(api, 'd', { ...data, runner: 'other' }), undefined);
   assert.equal(await alertSession(api, 'd', { ...data, url: 'https://outside.invalid/' }), undefined);
-  await requirePending(api, session.id, 'new', 'approval');
-  await assert.rejects(requirePending(api, session.id, 'old', 'approval'));
-  await assert.rejects(requirePending(api, session.id, 'new', 'question'));
+  await requirePending(api, session.id, 'new', 'approval', session.pending[0]);
+  await assert.rejects(requirePending(api, session.id, 'old', 'approval', session.pending[0]));
+  await assert.rejects(requirePending(api, session.id, 'new', 'question', session.pending[0]));
   api.getSession = async () => { throw new Error('offline'); };
-  await assert.rejects(requirePending(api, session.id, 'new', 'approval'), /offline/);
+  await assert.rejects(requirePending(api, session.id, 'new', 'approval', session.pending[0]), /offline/);
   await assert.rejects(alertSession(api, 'd', data), /offline/);
+});
+
+test('native Undo rejects a replaced approval or question even when the Runner reuses its ID', async () => {
+  for (const type of ['approval', 'question'] as const) {
+    const displayed = create(AgentEventSchema, { type, requestId: 'same', providerDataJson: new TextEncoder().encode('{"value":"original"}') });
+    const session = create(SessionSchema, { id: 'chat', pending: [displayed] });
+    const api = { getSession: async () => create(SessionResponseSchema, { session }) };
+    const dispatch = () => requirePending(api, session.id, displayed.requestId, type, displayed);
+    await dispatch();
+    session.pending = [create(AgentEventSchema, { ...displayed, providerDataJson: new TextEncoder().encode('{"value":"replacement"}') })];
+    await assert.rejects(dispatch(), /no longer waiting/);
+  }
 });

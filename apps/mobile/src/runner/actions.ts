@@ -3,16 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { ConnectError, type RunnerClient } from '@lazybox/client-core';
-import { Decision } from '@lazybox/protocol';
+import { Decision, type AgentEvent } from '@lazybox/protocol';
 import { humanError, type Risk } from '@lazybox/surfaces/models';
 import { haptic } from '../ui/kit';
 
 type Operation = Parameters<RunnerClient['apply']>[0]['operation'];
 
 /** Apply one operation to a conversation; a fresh operation id each time (an answer is not a message). */
-export async function applyOperation(api: RunnerClient, sessionId: string, operation: Operation): Promise<void> {
+export async function applyOperation(api: RunnerClient, sessionId: string, operation: Operation, displayed?: AgentEvent): Promise<void> {
   if (operation?.case === 'approval' || operation?.case === 'answer') {
-    await requirePending(api, sessionId, operation.value.requestId || '', operation.case === 'answer' ? 'question' : 'approval');
+    await requirePending(api, sessionId, operation.value.requestId || '', operation.case === 'answer' ? 'question' : 'approval', displayed);
   }
   try { await api.apply({ sessionId, operationId: randomUUID(), operation }, { timeoutMs: 30000 }); }
   catch (error) { throw new Error(humanError(ConnectError.from(error))); }

@@ -167,6 +167,8 @@ On a provisioned iOS 17 or newer build, open **This phone** and choose
 configured for the native gateway. Use **Send a test notification** to check
 delivery. **Allow…**, **Deny…** and **Reply…** open the conversation for review.
 Confirm the current request in the app. A tap alone never sends an answer.
+If a command or question changes during Undo, Lazybox cancels the old
+response even when the request ID stays the same.
 If the phone cannot refresh the request, reconnect and check the Inbox.
 Turn alerts off before forgetting a pairing, or revoke the phone on the Mac.
 

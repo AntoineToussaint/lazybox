@@ -1,3 +1,5 @@
+import type { AgentEvent } from '@lazybox/protocol';
+import { stillPending } from '@lazybox/surfaces/models';
 import type { RunnerClient } from '@lazybox/client-core';
 
 // A banner can only lead to this pairing's conversation. No arbitrary deep
@@ -13,10 +15,10 @@ export async function alertSession(api: Pick<RunnerClient, 'getSession' | 'getPu
   return session?.id === sessionId ? sessionId : undefined;
 }
 
-export async function requirePending(api: Pick<RunnerClient, 'getSession'>, sessionId: string, requestId: string, type: 'approval' | 'question') {
+export async function requirePending(api: Pick<RunnerClient, 'getSession'>, sessionId: string, requestId: string, type: 'approval' | 'question', displayed: AgentEvent | undefined) {
   const { session } = await api.getSession({ sessionId }, { timeoutMs: 8000 });
-  if (!requestId || session?.id !== sessionId || session.closed ||
-      !session.pending.some(item => item.requestId === requestId && item.type === type)) {
+  if (!requestId || session?.id !== sessionId || displayed?.requestId !== requestId ||
+      displayed.type !== type || !stillPending(session, displayed)) {
     throw new Error('This request is no longer waiting. Refresh the conversation.');
   }
 }

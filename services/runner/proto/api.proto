@@ -210,6 +210,8 @@ service RunnerService {
   // Owner only. Turns automatic switching at a subscription limit on or off
   // for a conversation that already runs, or for every running one.
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
+  // Owner only. Opt in, resume after a pause, or stop automatic turns.
+  rpc SetFollowThrough(SetFollowThroughRequest) returns (SessionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
   // The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -1876,6 +1878,10 @@ message Session {
   // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
   string mission_permission_ceiling = 55;
   FollowThrough follow_through = 56;
+}
+message SetFollowThroughRequest {
+  string session_id = 1;
+  bool enabled = 2;
 }
 message FollowThrough {
   bool enabled = 1;

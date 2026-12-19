@@ -451,6 +451,9 @@ func (s *Service) CloseSession(ctx context.Context, r *pb.SessionRequest) (*pb.S
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	if err = s.Bench.SetFollow(e, false); err != nil {
+		return nil, rpcError(err)
+	}
 	if err = e.Engine.Close(); err != nil {
 		return nil, rpcError(err)
 	}
@@ -592,6 +595,9 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		prompt = o.Steer
 	case *pb.ApplyRequest_Interrupt:
 		op.Kind = agent.Interrupt
+		if err := s.Bench.SetFollow(e, false); err != nil {
+			return nil, rpcError(err)
+		}
 		if callerSession(ctx) == "" {
 			if mid, role := s.Bench.PlannedPrincipal(e.ID); mid != "" && role == "head" {
 				_, err := s.Bench.Planned.Change(mid, "owner", "interrupt/"+op.ID, op.ID, func(st missionv2.State) (missionv2.Event, error) {
@@ -1392,12 +1398,27 @@ func (s *Service) SetSessionRotation(ctx context.Context, r *pb.SetSessionRotati
 	return s.sessionResponse(ctx, e)
 }
 
+func (s *Service) SetFollowThrough(ctx context.Context, r *pb.SetFollowThroughRequest) (*pb.SessionResponse, error) {
+	e, err := s.Bench.Get(r.SessionId)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if err = s.Bench.SetFollow(e, r.Enabled); err != nil {
+		return nil, rpcError(err)
+	}
+	return s.sessionResponse(ctx, e)
+}
+
 func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Session, error) {
 	record, err := s.Bench.History.Get(ctx, e.ID)
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	view := wireSession(e)
+	if e.Purpose == agent.Coding && !view.Closed && e.CollectionID != "" {
+		f := s.Bench.Follow(e)
+		view.FollowThrough = &pb.FollowThrough{Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
+	}
 	view.MissionPermissionCeiling = s.Bench.MissionPermissionCeiling(e.ID)
 	if store := s.Bench.Artifacts; store != nil && !view.Closed {
 		if list := store.ChecklistFor(e.CollectionID, e.ID, firstNonEmpty(record.ConversationID, e.ID)); list.ID != "" {

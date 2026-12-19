@@ -87,7 +87,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     return result;
   }, [matches]);
   const unfinished = useMemo(() => new Set(matches.flatMap(section => section.rows
-    .filter(row => row.state === 'review' && row.session.checklistProgress?.open)
+    .filter(row => row.state === 'review' && (row.session.checklistProgress?.open || (row.session.followThrough?.state && row.session.followThrough.state !== 'done')))
     .map(row => row.key))), [matches]);
   const sections = useMemo(() => scope ? matches.map(section => ({
     ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : scope === 'unfinished' ? unfinished.has(row.key) : row.state === scope),
@@ -280,7 +280,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
                     <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
-                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
+                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : (grouping === 'recent' || (row.state === 'review' && row.session.followThrough?.nextAction)) && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>
                 </button>}

@@ -199,6 +199,7 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	follow           followStore
 	plannedGate      sync.RWMutex
 	Planned          *missionv2.Store
 	plannedDispatch  sync.Map
@@ -676,6 +677,10 @@ func New(cfg Config) (*Bench, error) {
 	}
 	b.watchPendingDeletions()
 	b.watchReviewWorkflows()
+	if err = b.startFollow(); err != nil {
+		_ = b.Detach()
+		return nil, err
+	}
 	// Every workspace's repositories, once: a broken one is shown before
 	// anyone works in it (workspace_health.go).
 	b.CheckWorkspaceHealth("")

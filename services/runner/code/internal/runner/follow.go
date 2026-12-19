@@ -25,6 +25,8 @@ import (
 // each completed turn on disk before submitting a wake. An ambiguous crash
 // leaves a visible pause instead of spending twice.
 type FollowState struct {
+	EvidenceRetries           int
+	EvidenceDue               int64
 	Verified                  []string
 	Artifact                  string
 	Version                   uint32
@@ -127,6 +129,7 @@ func (b *Bench) startFollow() error {
 }
 
 type followPlan struct {
+	gap          string
 	verified     []string
 	artifact     string
 	version      uint32
@@ -135,15 +138,38 @@ type followPlan struct {
 }
 
 func (s *FollowState) decide(turn string, p followPlan) bool {
+	return s.decideAt(turn, p, time.Now())
+}
+
+func (s *FollowState) decideAt(turn string, p followPlan, now time.Time) bool {
 	s.Verified, s.Artifact, s.Version = p.verified, p.artifact, p.version
 	s.Next = p.action
+	// Retry gaps independently of the agent turn budget. Re-reading the
+	// checklist or receiving journal events cannot advance the retry clock.
+	if p.gap == "" {
+		s.EvidenceRetries, s.EvidenceDue = 0, 0
+	} else if p.action == "" {
+		s.State, s.Reason = "waiting", p.gap
+		if now.Unix() >= s.EvidenceDue {
+			if s.EvidenceRetries >= 3 {
+				s.Enabled = false
+				s.State = "paused"
+				s.Next = "Check GitHub access, PR number and pushed revision, then resume"
+				return false
+			}
+			s.EvidenceDue = now.Add(time.Minute << s.EvidenceRetries).Unix()
+			s.EvidenceRetries++
+		}
+		s.RetryAt = s.EvidenceDue
+		return false
+	}
 	if p.action == "" {
 		if p.wait != "" {
 			s.State, s.Reason = "waiting", p.wait
-			s.RetryAt = time.Now().Add(time.Minute).Unix()
+			s.RetryAt = now.Add(time.Minute).Unix()
 		} else {
 			s.State, s.Reason = "done", "Checklist complete · ordinary steps are self-reported"
-			s.RetryAt = time.Now().Add(time.Minute).Unix()
+			s.RetryAt = now.Add(time.Minute).Unix()
 		}
 		return false
 	}
@@ -319,11 +345,14 @@ func (b *Bench) assess(e *Execution, n uint64) followPlan {
 				p.wait = text
 			}
 		case followPR.MatchString(text):
-			action, wait := b.checkPull(e, followPR.FindStringSubmatch(text))
-			if wait != "" {
-				p.wait = wait + " · " + text
-			} else if action != "" {
-				p.action = action + " · " + text
+			result := b.checkPull(e, followPR.FindStringSubmatch(text))
+			if result.wait != "" {
+				p.wait = result.wait + " · " + text
+				if result.gap {
+					p.gap = p.wait
+				}
+			} else if result.action != "" {
+				p.action = result.action + " · " + text
 			} else {
 				p.verified = append(p.verified, text)
 				p.done++
@@ -349,12 +378,17 @@ func (b *Bench) assess(e *Execution, n uint64) followPlan {
 	return p
 }
 
-func (b *Bench) checkPull(e *Execution, m []string) (string, string) {
+type pullResult struct {
+	action, wait string
+	gap          bool
+}
+
+func (b *Bench) checkPull(e *Execution, m []string) pullResult {
 	const missing = "PR status unavailable"
 	repo, key := m[2], m[2]+"#"+m[3]
 	w, err := b.Collections.Get(e.CollectionID)
 	if err != nil {
-		return "", missing
+		return pullResult{wait: missing, gap: true}
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
 	defer cancel()
@@ -368,58 +402,58 @@ func (b *Bench) checkPull(e *Execution, m []string) (string, string) {
 		}
 	}
 	if head == "" || branch == "" {
-		return "", missing
+		return pullResult{wait: missing, gap: true}
 	}
 	for _, l := range b.WorkItems().Links(items.Filter{Workspace: e.CollectionID, Live: true}) {
 		if l.Ref.Provider != "github" || !strings.EqualFold(l.Ref.Key, key) || l.Role == items.RoleMentions {
 			continue
 		}
 		if _, reason := b.ItemTrackingStatus(e.CollectionID); reason != "" {
-			return "", missing + " · " + reason
+			return pullResult{wait: missing + " · " + reason, gap: true}
 		}
 		for _, tracked := range b.WorkItems().Tracked() {
 			if tracked.Item.Ref == l.Ref {
 				return trackedOutcome(tracked, head, branch, strings.EqualFold(m[1], "Merge"), time.Now())
 			}
 		}
-		return "", missing
+		return pullResult{wait: missing, gap: true}
 	}
 	if _, err := b.LinkItemURL(e.ID, e.CollectionID, "https://github.com/"+repo+"/pull/"+m[3], items.RoleDelivers, items.SourceCLI); err != nil {
-		return "", missing + " · " + err.Error()
+		return pullResult{wait: missing + " · " + err.Error(), gap: true}
 	}
-	return "", missing
+	return pullResult{wait: missing, gap: true}
 }
 
-func trackedOutcome(t items.TrackedItem, head, branch string, merge bool, now time.Time) (string, string) {
+func trackedOutcome(t items.TrackedItem, head, branch string, merge bool, now time.Time) pullResult {
 	due, _ := items.Due(t, now, false)
 	if !t.Known || due || t.Tracking.Failures > 0 || t.Tracking.LastError != "" {
-		return "", "PR status unavailable"
+		return pullResult{wait: "PR status unavailable", gap: true}
 	}
 	return pullOutcome(t.Item, head, branch, merge)
 }
 
-func pullOutcome(item items.Item, head, branch string, merge bool) (string, string) {
+func pullOutcome(item items.Item, head, branch string, merge bool) pullResult {
 	pr := item.PR
 	if pr == nil || pr.HeadSHA == "" || pr.Head != branch || pr.HeadSHA != head {
-		return "", "Waiting for current PR revision"
+		return pullResult{wait: "Waiting for current PR revision", gap: true}
 	}
 	if merge {
 		if item.State == items.StateMerged {
-			return "", ""
+			return pullResult{}
 		}
-		return "", "Merge requires your decision"
+		return pullResult{wait: "Merge requires your decision"}
 	}
 	switch pr.Checks {
 	case "success":
-		return "", ""
+		return pullResult{}
 	case "pending":
-		return "", "Checks running"
+		return pullResult{wait: "Checks running"}
 	case "failure":
 		if !items.Ended(item.State) {
-			return "Review failed checks", ""
+			return pullResult{action: "Review failed checks"}
 		}
-		return "", "Checks failed on closed PR"
+		return pullResult{wait: "Checks failed on closed PR"}
 	default:
-		return "", "Check results incomplete"
+		return pullResult{wait: "Check results incomplete", gap: true}
 	}
 }

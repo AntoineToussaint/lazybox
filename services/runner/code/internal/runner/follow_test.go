@@ -116,7 +116,8 @@ func TestFollowPullEvidence(t *testing.T) {
 		{"success", "a", "open", false, false, false},
 	} {
 		pr.Checks, item.State = tc.checks, tc.state
-		action, wait := pullOutcome(item, tc.head, "feature", tc.merge)
+		result := pullOutcome(item, tc.head, "feature", tc.merge)
+		action, wait := result.action, result.wait
 		if (action != "") != tc.action || (wait != "") != tc.wait {
 			t.Errorf("%+v: %s %s", tc, action, wait)
 		}
@@ -139,8 +140,9 @@ func TestFollowRecoverMissingTracking(t *testing.T) {
 	b.workItems.origins[ws.Members[0].Path] = originEntry{github: "org/api", at: time.Now()}
 	b.workItems.mu.Unlock()
 	for _, repo := range []string{"other/api", "org/api", "org/api"} {
-		action, wait := b.checkPull(e, followPR.FindStringSubmatch("Checks pass on "+repo+"#42"))
-		if action != "" || wait == "" {
+		result := b.checkPull(e, followPR.FindStringSubmatch("Checks pass on "+repo+"#42"))
+		action, wait := result.action, result.wait
+		if action != "" || wait == "" || !result.gap {
 			t.Fatalf("%q %q", action, wait)
 		}
 	}
@@ -163,10 +165,10 @@ func TestFollowRecoverMissingTracking(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := b.WorkItems().Tracked()[0]
-		if _, wait := trackedOutcome(row, "a", "feature", false, now); (wait != "") != failed {
-			t.Fatal(wait, row)
+		if result := trackedOutcome(row, "a", "feature", false, now); result.gap != failed {
+			t.Fatal(result, row)
 		}
-		if _, wait := trackedOutcome(row, "a", "feature", false, now.Add(time.Hour)); wait == "" {
+		if result := trackedOutcome(row, "a", "feature", false, now.Add(time.Hour)); !result.gap {
 			t.Fatal("stale success")
 		}
 	}
@@ -196,6 +198,63 @@ func TestFollowCrashAndBudget(t *testing.T) {
 		}
 	}
 	if s.decide("seventh", followPlan{done: 7, action: "Verify"}) || s.Enabled || s.Attempts != 6 {
+		t.Fatal(s)
+	}
+}
+
+func TestFollowUnavailableOnlyPauses(t *testing.T) {
+	b := freshBench(t)
+	ws, err := b.Collections.Create(t.Context(), "fixture", collections.Spec{Name: "missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &agenttest.Adapter{}
+	b.Adapters["codex"] = fake
+	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{}, "direct", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send(t, b, e, fake, "request")
+	_, err = b.Artifacts.Put(ws.ID, artifacts.Put{Title: "Definition of done", Kind: "todo-list", Format: "json", Source: artifacts.Source{Kind: "agent", SessionID: e.ID}, Content: `{"schema":"todo-list.v1","items":[{"id":"ci","text":"Checks pass on org/api#42","status":"done"},{"id":"merge","text":"Merge org/api#42","status":"done"}]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishTurn(t, e, fake)
+	p := b.assess(e, e.spool.Count())
+	s := FollowState{Enabled: true}
+	now := time.Now()
+	for _, minutes := range []int{0, 0, 1, 3, 7} {
+		if s.decideAt("same", p, now.Add(time.Duration(minutes)*time.Minute)) {
+			t.Fatal("missing evidence spent a turn")
+		}
+	}
+	if s.Enabled || s.State != "paused" || s.Next == "" || s.Attempts != 0 {
+		t.Fatalf("expected actionable pause: %+v", s)
+	}
+}
+
+func TestFollowPendingAndRecoveredEvidence(t *testing.T) {
+	now := time.Now()
+	s := FollowState{Enabled: true}
+	gap := followPlan{gap: "PR status unavailable"}
+	for i := 0; i < 6; i++ {
+		gap.version++
+		s.decideAt("turn", gap, now)
+	}
+	if s.EvidenceRetries != 1 || !s.Enabled {
+		t.Fatal(s)
+	}
+	item := items.Item{PR: &items.PullRequest{Head: "feature", HeadSHA: "a", Checks: "pending"}}
+	result := pullOutcome(item, "a", "feature", false)
+	if result.gap || result.wait == "" {
+		t.Fatal(result)
+	}
+	for i := 1; i <= 10; i++ {
+		if s.decideAt("turn", followPlan{wait: result.wait}, now.Add(time.Duration(i)*time.Minute)) || s.State != "waiting" || !s.Enabled || s.EvidenceRetries != 0 {
+			t.Fatal(s)
+		}
+	}
+	if s.decideAt("turn", followPlan{done: 1}, now.Add(time.Hour)) || s.State != "done" {
 		t.Fatal(s)
 	}
 }

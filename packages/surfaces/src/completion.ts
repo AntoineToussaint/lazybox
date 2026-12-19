@@ -31,7 +31,7 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     if (!link || trackingError) return { text, done: false, unknown: true, detail: 'PR status unavailable' };
     const follow = session.followThrough;
     const list = session.checklistProgress;
-    const verified = !follow?.enabled || (list && follow.artifactId === list.artifactId &&
+    const verified = !follow?.state && !follow?.enabled || (list && follow.artifactId === list.artifactId &&
       follow.version === list.version && follow.verifiedRows.includes(text.trim()));
     const revision = {text, done:false, unknown:true, detail:'Waiting for current PR revision'};
     const state = pullStatus(link);

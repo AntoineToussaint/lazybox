@@ -70,7 +70,7 @@ export function ReviewChatButton({ review, keys }: { review: ChatReview; keys: s
   const [first] = launcher.choices;
   const busy = !!launcher.busy;
   const items: MenuItem[] = [
-    ...launcher.choices.map(choice => ({ label: `Review with ${choice.label}`, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : launcher.fullAccess ? 'Full access' : choice.isDefault ? 'Default' : undefined, disabled: running ? 'Review already in progress' : busy ? 'A review is starting' : choice.blocked ? blockedReviewer(choice) : false, run: () => start(choice) })),
+    ...launcher.choices.map(choice => ({ label: `Review with ${choice.label}`, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : launcher.accessLabel, disabled: running ? 'Review already in progress' : busy ? 'A review is starting' : choice.blocked ? blockedReviewer(choice) : false, run: () => start(choice) })),
     'separator',
     { label: 'Open the review tray', icon: 'eye', run: () => { requestReviewTray(workspaceId); if (!runAction('changes.show')) showMenuNotice('Open the Changes panel to see the review tray'); } },
   ];
@@ -79,7 +79,7 @@ export function ReviewChatButton({ review, keys }: { review: ChatReview; keys: s
       ? <button type="button" className="chat-review-button" title={`${running.reviewerLabel} is reviewing ${running.scopeLabel.toLowerCase()}: show its conversation`} onClick={() => showConversation({ collectionId: workspaceId, sessionId: running.reviewerSessionId })}>
         <LiveIndicator tone="busy"/><span>Reviewing</span>
       </button>
-      : <button type="button" className="chat-review-button" disabled={busy || !!first.blocked} title={first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : reviewButtonTitle(first, keys) + (launcher.fullAccess ? '\nInherits Full access · can run commands and write files' : '')} aria-label={`Review with ${first.label}`} onClick={() => start()}>
+      : <button type="button" className="chat-review-button" disabled={busy || !!first.blocked} title={first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : reviewButtonTitle(first, keys) + (launcher.fullAccess ? '\nInherits Full access · can run commands and write files' : launcher.accessLabel === 'Read only' ? '' : '\n' + launcher.accessLabel)} aria-label={`Review with ${first.label}`} onClick={() => start()}>
         <Icon name="review" size={14}/><span>{busy ? 'Starting…' : 'Review'}</span>
       </button>}
     <ActionMenu className="review-with-more chat-review-more" label="Choose the reviewer" title="Choose the reviewer for this run" summary={<Icon name="chevron" size={12}/>}>

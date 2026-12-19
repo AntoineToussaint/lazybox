@@ -46,7 +46,7 @@ export function ReviewWithButton({ launcher, scope, label = 'Review with', class
   // One that cannot take work now stays in the list, with why: it is neither hidden nor started.
   const items: MenuItem[] = launcher.choices.map((choice, index) => ({ label: choice.label, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : index === 0 ? 'Default' : undefined, disabled: choice.blocked ? blockedReviewer(choice) : false, run: () => void launcher.start(scope, choice) }));
   return <span className={`review-with ${className}`} role="group" aria-label="Review with another agent">
-    <button type="button" disabled={busy || !!launcher.unavailable || !!first.blocked} title={launcher.unavailable || (first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : `${first.label} reviews it in a new conversation · ${launcher.fullAccess ? 'Full access · can run commands and write files' : 'Read only'}`)} onClick={() => void launcher.start(scope, first)}>
+    <button type="button" disabled={busy || !!launcher.unavailable || !!first.blocked} title={launcher.unavailable || (first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : `${first.label} reviews it in a new conversation · ${launcher.fullAccess ? 'Full access · can run commands and write files' : launcher.accessLabel}`)} onClick={() => void launcher.start(scope, first)}>
       <Icon name="review" size={14}/>{busy ? `Starting ${launcher.choices.find(c => c.key === launcher.busy)?.label || 'the review'}…` : `${label} ${first.label}`}
     </button>
     {rest.length > 0 && !launcher.unavailable && <ActionMenu className="review-with-more" label="Choose the reviewer" summary={<Icon name="chevron" size={12}/>}>

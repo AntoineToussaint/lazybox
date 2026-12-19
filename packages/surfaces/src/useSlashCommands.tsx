@@ -143,6 +143,7 @@ export function useSlashCommands(o: Options) {
     missionPermissionCeiling: session?.missionPermissionCeiling,
     model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models,
     agentMessage: !!lastAgentMessage, shellBlock: o.shellBlock, compact: provider === 'claude' || provider === 'codex', detail: o.detail, subscriptions: o.subscriptions,
+    reviewAccess: reviewLauncher.accessLabel,
     reviewers: workspaceId && !reviewLauncher.unavailable ? reviewLauncher.choices : [],
     browser: session?.browserAccess || '',
   };

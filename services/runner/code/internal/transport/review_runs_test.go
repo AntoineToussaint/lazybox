@@ -738,19 +738,27 @@ func TestMissingReviewerDoesNotPreventNewReview(t *testing.T) {
 }
 
 func TestManualReviewInheritsLiveFullAccess(t *testing.T) {
-	f := newReviewFixture(t)
-	if _, err := f.bench.SetPermission(f.owner, f.conversation, "allow-work", "yolo", ""); err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		scope string
+		turn  uint32
+	}{{"turn", 1}, {"changes", 0}} {
+		t.Run(tc.scope, func(t *testing.T) {
+			f := newReviewFixture(t)
+			if _, err := f.bench.SetPermission(f.owner, f.conversation, "allow-work", "yolo", ""); err != nil {
+				t.Fatal(err)
+			}
+			started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: tc.scope, Turn: tc.turn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if started.Session.Permission != "yolo" || f.codex.Session.Open.Permission != "yolo" {
+				t.Fatalf("review permission %q, provider received %q", started.Session.Permission, f.codex.Session.Open.Permission)
+			}
+			brief := <-f.codex.Session.Applied
+			if !strings.Contains(brief.Text, "Full access") || strings.Contains(brief.Text, "You are read-only") || !strings.Contains(brief.Text, "lazybox review test") {
+				t.Fatalf("incorrect reviewer instructions: %s", brief.Text)
+			}
+		})
 	}
-	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if started.Session.Permission != "yolo" || f.codex.Session.Open.Permission != "yolo" {
-		t.Fatalf("review permission %q, provider received %q", started.Session.Permission, f.codex.Session.Open.Permission)
-	}
-	brief := <-f.codex.Session.Applied
-	if !strings.Contains(brief.Text, "Full access") || strings.Contains(brief.Text, "You are read-only") || !strings.Contains(brief.Text, "lazybox review test") {
-		t.Fatalf("incorrect reviewer instructions: %s", brief.Text)
-	}
+
 }

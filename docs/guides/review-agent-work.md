@@ -128,6 +128,8 @@ back; choosing it starts nothing.
 
 ### The reviewer runs the tests
 
+When you use `/review` from a reviewer chat, the original author’s current permissions determine access. If Lazybox cannot confirm those permissions, the reviewer may inherit Full access.
+
 Standard reviews you start on changes, turns or pull requests inherit **Full access** from a Full access coding conversation. This permits commands and file writes. The brief asks reviewers to leave your files alone and run tests in disposable checkouts. Use **Read-only** on the source before launch if you need enforced isolation. Other permissions, plan mode, automatic reviews, artifact reviews, Factory assignments and review templates start the reviewer in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
 
 Reviewers can inspect the Git patch directly with the managed command tool’s `review_diff` action. The review brief supplies the comparison. The action accepts a workspace member and an optional relative file path for large diffs.

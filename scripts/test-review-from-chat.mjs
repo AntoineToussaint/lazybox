@@ -351,6 +351,13 @@ try{
  const ended=await another(9);
  await openReviewer(ended);
  await expect(chat().getByRole('note',{name:'Review permissions'})).toContainText('Full access');
+ // The next review uses the author even when the reviewer has been restricted.
+ const reviewSession=fixture.sessions.find(s=>s.id===ended.reviewerSessionId);
+ reviewSession.permission='read-only';
+ await expect(chat().getByRole('note',{name:'Review permissions'})).toContainText('Read only',{timeout:15000});
+ await box().fill('/rev');
+ await expect(chat().getByRole('option').filter({hasText:'reviews this conversation'}).first()).toContainText('Full access');
+ await page.keyboard.press('Escape');await box().fill('');
  await page.getByRole('button',{name:'End session',exact:true}).click();
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='StopSessionResources'&&m.body.sessionId===ended.reviewerSessionId).length).toBe(1);
  await backToWork();

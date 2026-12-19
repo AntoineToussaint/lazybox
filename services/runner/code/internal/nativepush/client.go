@@ -60,13 +60,16 @@ func Configured() *Client {
 
 type message struct {
 	Purpose, Device, Nonce    string
-	At                        int64
+	At, Expires               int64
 	Handle, Collapse, Urgency string
 	Ciphertext                []byte
 }
 
-func (c *Client) sign(m message) string {
+func (c *Client) sign(m message, ttl time.Duration) string {
 	m.At = time.Now().Unix()
+	if m.Purpose == "send" {
+		m.Expires = m.At + int64(ttl/time.Second)
+	}
 	m.Nonce = rand.Text()
 	body, _ := json.Marshal(m)
 	return raw.EncodeToString(append(ed25519.Sign(c.key, body), body...))
@@ -76,7 +79,7 @@ func (c *Client) Registration(device string) (string, string) {
 		return "", ""
 	}
 	id := sha256.Sum256([]byte(device))
-	return b64.EncodeToString(c.key.Public().(ed25519.PublicKey)), c.sign(message{Purpose: "register", Device: raw.EncodeToString(id[:])})
+	return b64.EncodeToString(c.key.Public().(ed25519.PublicKey)), c.sign(message{Purpose: "register", Device: raw.EncodeToString(id[:])}, 0)
 }
 
 func (c *Client) Send(ctx context.Context, device string, t Target, payload []byte, o webpush.Options) error {
@@ -100,7 +103,7 @@ func (c *Client) Send(ctx context.Context, device string, t Target, payload []by
 		return unavailable
 	}
 	id := sha256.Sum256([]byte(device))
-	signed := c.sign(message{Purpose: "send", Device: raw.EncodeToString(id[:]), Handle: t.Handle, Collapse: o.Topic, Urgency: o.Urgency, Ciphertext: encrypted})
+	signed := c.sign(message{Purpose: "send", Device: raw.EncodeToString(id[:]), Handle: t.Handle, Collapse: o.Topic, Urgency: o.Urgency, Ciphertext: encrypted}, o.TTL)
 	body, _ := json.Marshal(envelope{Signed: signed})
 	req, err := http.NewRequestWithContext(ctx, "POST", c.origin+"/send", bytes.NewReader(body))
 	if err != nil {

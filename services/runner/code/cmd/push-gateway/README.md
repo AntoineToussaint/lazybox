@@ -21,7 +21,10 @@ Keep clocks synchronized and exclude request bodies and tokens from logs.
 
 The Runner uses HPKE with X25519, HKDF-SHA256 and AES-128-GCM. It signs the
 encrypted envelope, including the device binding, opaque collapse ID and
-urgency. The gateway verifies it, enforces 120 requests per Runner and 8
+urgency and an absolute expiry. Deploy matching Runner and gateway versions
+together. Missing or expired deadlines and lifetimes over one hour are rejected.
+APNs can retain decisions for one hour and reviews for ten minutes. The extension
+checks the signed recipient and deadline before showing private text. The gateway verifies it, enforces 120 requests per Runner and 8
 deliveries per device per minute, and forwards a mutable alert with generic
 fallback text. The service extension checks the signature before decrypting.
 APNs invalidation drops only the affected registration. Revoking a pairing

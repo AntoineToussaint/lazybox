@@ -1,3 +1,4 @@
+import type { RunnerClient } from '@lazybox/client-core';
 import { forgetAlerts } from './alert-store';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
@@ -30,8 +31,8 @@ export async function loadPairing(): Promise<Pairing | undefined> {
   } catch { return undefined; }
 }
 
-export async function clearPairing(): Promise<void> {
-  await forgetAlerts();
+export async function clearPairing(api?: RunnerClient): Promise<void> {
+  await forgetAlerts(api);
   await SecureStore.deleteItemAsync(KEY, OPTIONS);
 }
 

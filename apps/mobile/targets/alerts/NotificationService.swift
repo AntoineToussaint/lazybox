@@ -29,8 +29,12 @@ struct Alert: Decodable {
     let url: String
 
     @available(iOS 17, *)
-    static func open(_ signed: String, keys: PushKeys) throws -> Self {
-        struct Envelope: Decodable { let Ciphertext: Data; let Purpose: String }
+    static func open(_ signed: String, keys: PushKeys, now: Date = Date()) throws -> Self {
+        struct Envelope: Decodable {
+            let Ciphertext: Data
+            let Purpose, Device: String
+            let At, Expires: Int64
+        }
         var base64 = signed.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while !base64.count.isMultiple(of: 4) { base64.append("=") }
         guard let data = Data(base64Encoded: base64), data.count > 64,
@@ -41,7 +45,14 @@ struct Alert: Decodable {
         guard verifier.isValidSignature(data.prefix(64), for: body) else { throw AlertError.unavailable }
         let envelope = try JSONDecoder().decode(Envelope.self, from: body)
         let box = envelope.Ciphertext
-        guard envelope.Purpose == "send", box.count >= 48 else { throw AlertError.unavailable }
+        let recipient = Data(SHA256.hash(data: Data(keys.device.utf8))).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let seconds = Int64(now.timeIntervalSince1970)
+        guard envelope.Purpose == "send", envelope.Device == recipient, box.count >= 48,
+              envelope.At <= seconds + 10, envelope.At >= seconds - 3600,
+              envelope.Expires > seconds, envelope.Expires > envelope.At,
+              envelope.Expires <= envelope.At + 3600 else { throw AlertError.unavailable }
         let key = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: secret)
         var receiver = try HPKE.Recipient(privateKey: key, ciphersuite: .init(kem: .Curve25519_HKDF_SHA256, kdf: .HKDF_SHA256, aead: .AES_GCM_128),
             info: Data("lazybox-push-v1".utf8), encapsulatedKey: box.prefix(32))

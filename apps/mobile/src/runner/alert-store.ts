@@ -1,3 +1,5 @@
+import type { RunnerClient } from '@lazybox/client-core';
+import { removeAlerts } from '../models/alerts';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -12,6 +14,6 @@ export function enqueue(job: () => Promise<void>) {
   pending = result.catch(() => {});
   return result;
 }
-export async function forgetAlerts() {
-  if (pushConfig) await enqueue(() => SecureStore.deleteItemAsync('push', options));
+export async function forgetAlerts(api?: RunnerClient) {
+  if (pushConfig) await enqueue(() => removeAlerts(api, () => SecureStore.deleteItemAsync('push', options)));
 }

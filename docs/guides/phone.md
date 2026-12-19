@@ -170,10 +170,13 @@ Confirm the current request in the app. A tap alone never sends an answer.
 If a command or question changes during Undo, Lazybox cancels the old
 response even when the request ID stays the same.
 If the phone cannot refresh the request, reconnect and check the Inbox.
-Turn alerts off before forgetting a pairing, or revoke the phone on the Mac.
+Forgetting a pairing tries to unsubscribe before deleting the local keys.
+If the phone is offline, revoke it on the Mac to stop generic notifications.
 
 With **Continue until done**, the Runner can finish the checklist after a
 turn ends. **Ready for review** alerts then wait for completion of the current
 checklist. Ordinary steps are self-reported. Open the conversation for evidence.
 **Needs input** includes a pause that needs review. Waiting for checks or
-choosing Stop does not trigger a pause alert.
+choosing Stop does not trigger a pause alert. After Stop, later manual turns
+can still trigger **Ready for review**. Rechecking the same completed checklist
+version does not send a second completion alert during observation.

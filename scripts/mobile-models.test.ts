@@ -217,7 +217,7 @@ test('a superseded Keychain mutation finishes before the new save and stale queu
   assert.equal(calls.at(-1), 'retry');
 });
 
-import { alertSession, requirePending } from '../apps/mobile/src/models/alerts.ts';
+import { alertSession, removeAlerts, requirePending } from '../apps/mobile/src/models/alerts.ts';
 import { PushSettingsSchema, SessionResponseSchema } from '@lazybox/protocol';
 
 test('native alerts stay on this pairing and current Runner, stale or offline decisions fail closed', async () => {
@@ -248,5 +248,17 @@ test('native Undo rejects a replaced approval or question even when the Runner r
     await dispatch();
     session.pending = [create(AgentEventSchema, { ...displayed, providerDataJson: new TextEncoder().encode('{"value":"replacement"}') })];
     await assert.rejects(dispatch(), /no longer waiting/);
+  }
+});
+
+test('forget unsubscribes before removing keys and still removes them offline', async () => {
+  for (const offline of [false, true]) {
+    const calls: string[] = [];
+    await removeAlerts({ setPushSettings: async request => {
+      calls.push(request.unsubscribe ? 'unsubscribe' : 'wrong');
+      if (offline) throw new Error('offline');
+      return {} as never;
+    } }, async () => { calls.push('clear'); });
+    assert.deepEqual(calls, ['unsubscribe', 'clear']);
   }
 });

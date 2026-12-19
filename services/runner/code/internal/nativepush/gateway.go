@@ -23,7 +23,7 @@ type registration struct {
 // requires the phone to reconnect. No ciphertext or plaintext is stored.
 type Gateway struct {
 	Runner  ed25519.PublicKey
-	Deliver func(context.Context, string, []byte, string, string) int
+	Deliver func(context.Context, string, []byte, string, string, int64) int
 	mu      sync.Mutex
 	devices map[string]*registration
 	used    map[string]int64
@@ -52,7 +52,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	blob, err := raw.DecodeString(e.Signed)
 	now := time.Now()
 	if err != nil || len(blob) <= 64 || len(g.Runner) != 32 || !ed25519.Verify(g.Runner, blob[64:], blob[:64]) ||
-		json.Unmarshal(blob[64:], &m) != nil || m.At < now.Unix()-60 || m.At > now.Unix()+10 || r.URL.Path != "/"+m.Purpose {
+		json.Unmarshal(blob[64:], &m) != nil || m.At < now.Unix()-60 || m.At > now.Unix()+10 || r.URL.Path != "/"+m.Purpose ||
+		m.Purpose == "send" && (m.Expires <= now.Unix() || m.Expires <= m.At || m.Expires > m.At+3600) {
 		w.WriteHeader(403)
 		return
 	}
@@ -114,7 +115,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	status := g.Deliver(r.Context(), token, payload, m.Collapse, m.Urgency)
+	status := g.Deliver(r.Context(), token, payload, m.Collapse, m.Urgency, m.Expires)
 	if status == 410 {
 		g.mu.Lock()
 		if current := g.devices[m.Device]; current != nil && current.handle == m.Handle {

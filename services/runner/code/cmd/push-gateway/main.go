@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
@@ -47,7 +48,7 @@ type apple struct {
 	client        *http.Client
 }
 
-func (a apple) send(ctx context.Context, token string, body []byte, collapse, urgency string) int {
+func (a apple) send(ctx context.Context, token string, body []byte, collapse, urgency string, expires int64) int {
 	req, err := http.NewRequestWithContext(ctx, "POST", a.origin+"/3/device/"+token, bytes.NewReader(body))
 	if err != nil {
 		return 502
@@ -59,7 +60,7 @@ func (a apple) send(ctx context.Context, token string, body []byte, collapse, ur
 	if urgency == "high" {
 		req.Header.Set("apns-priority", "10")
 	}
-	req.Header.Set("apns-expiration", "0")
+	req.Header.Set("apns-expiration", strconv.FormatInt(expires, 10))
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return 502

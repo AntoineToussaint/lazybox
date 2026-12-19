@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 )
@@ -34,8 +35,8 @@ func TestNativeRoundTrip(t *testing.T) {
 	}
 	var payload []byte
 	status := 204
-	gateway := &Gateway{Runner: pub, Deliver: func(_ context.Context, token string, body []byte, collapse, urgency string) int {
-		if collapse != "opaque" || urgency != "high" {
+	gateway := &Gateway{Runner: pub, Deliver: func(_ context.Context, token string, body []byte, collapse, urgency string, expires int64) int {
+		if expires < time.Now().Unix()+3590 || expires > time.Now().Unix()+3600 || collapse != "opaque" || urgency != "high" {
 			t.Error("lost options")
 		}
 		payload = body
@@ -70,7 +71,7 @@ func TestNativeRoundTrip(t *testing.T) {
 	target := register("aa")
 	plaintext := []byte(`{"title":"private conversation","kind":"approval","url":"/?view=remote&session=abc"}`)
 	send := func(to Target) error {
-		return c.Send(t.Context(), "phone", to, plaintext, webpush.Options{Topic: "opaque", Urgency: "high"})
+		return c.Send(t.Context(), "phone", to, plaintext, webpush.Options{TTL: time.Hour, Topic: "opaque", Urgency: "high"})
 	}
 	if err := send(target); err != nil {
 		t.Fatal(err)
@@ -83,6 +84,20 @@ func TestNativeRoundTrip(t *testing.T) {
 	var m message
 	if err != nil || len(signed) <= 64 || !ed25519.Verify(pub, signed[64:], signed[:64]) || json.Unmarshal(signed[64:], &m) != nil {
 		t.Fatal("signature")
+	}
+	if m.Expires-m.At != 3600 {
+		t.Fatal("expiry not signed")
+	}
+	for _, ttl := range []time.Duration{0, -time.Minute, time.Hour + time.Second} {
+		invalid, _ := json.Marshal(envelope{Signed: c.sign(m, ttl)})
+		resp, err := server.Client().Post(server.URL+"/send", "application/json", bytes.NewReader(invalid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 403 {
+			t.Fatalf("accepted invalid lifetime %s", ttl)
+		}
 	}
 	opened, err := hpke.Open(sk, hpke.HKDFSHA256(), hpke.AES128GCM(), []byte(domain), m.Ciphertext)
 	if err != nil || !bytes.Equal(opened, plaintext) {

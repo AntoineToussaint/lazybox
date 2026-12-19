@@ -22,3 +22,13 @@ export async function requirePending(api: Pick<RunnerClient, 'getSession'>, sess
     throw new Error('This request is no longer waiting. Refresh the conversation.');
   }
 }
+
+// An offline Runner must never prevent the user from deleting local keys.
+export async function removeAlerts(api: Pick<RunnerClient, 'setPushSettings'> | undefined, clear: () => Promise<void>) {
+  try {
+    await api?.setPushSettings({ unsubscribe: true }, { timeoutMs: 5000 });
+  } catch {
+    // The device can also be revoked from Settings → Devices on the Mac.
+  }
+  await clear();
+}

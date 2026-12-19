@@ -8,7 +8,7 @@ import (
 
 func TestAppleHeadersAndInvalidation(t *testing.T) {
 	service := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/3/device/abcd" || r.Header.Get("apns-topic") != "test" || r.Header.Get("apns-priority") != "10" || r.Header.Get("apns-collapse-id") != "opaque" || r.Header.Get("apns-push-type") != "alert" {
+		if r.Header.Get("apns-expiration") != "123456" || r.URL.Path != "/3/device/abcd" || r.Header.Get("apns-topic") != "test" || r.Header.Get("apns-priority") != "10" || r.Header.Get("apns-collapse-id") != "opaque" || r.Header.Get("apns-push-type") != "alert" {
 			t.Error("wrong APNs request")
 		}
 		w.WriteHeader(400)
@@ -16,7 +16,7 @@ func TestAppleHeadersAndInvalidation(t *testing.T) {
 	}))
 	defer service.Close()
 	a := apple{service.URL, "test", service.Client()}
-	if a.send(t.Context(), "abcd", nil, "opaque", "high") != 410 {
+	if a.send(t.Context(), "abcd", nil, "opaque", "high", 123456) != 410 {
 		t.Fatal("invalid token retained")
 	}
 }

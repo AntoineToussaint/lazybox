@@ -26,7 +26,15 @@ try{
  const scope=createHash('sha256').update(origin+'\0'+fixture.token).digest('hex');
  const welcomeKey=`${scope}:onboarding.welcome`,whatsNewKey=`${scope}:onboarding.whats-new`;
  const stored=(page,key)=>page.evaluate(key=>localStorage.getItem(key),key);
- const open=async context=>{const page=await context.newPage();page.setDefaultTimeout(10000);const errors=[];await collectPageErrors(page, errors);await page.goto(url);return {page,errors};};
+ const open=async(context,permission)=>{
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const errors=[];
+  await collectPageErrors(page, errors);
+  if(permission) await page.addInitScript(value=>Object.defineProperty(Notification,'permission',{get:()=>value}),permission);
+  await page.goto(url);
+  return {page,errors};
+ };
  const help=async(page,item)=>{await page.locator('summary[aria-label="Help"]').click();await page.getByRole('button',{name:item,exact:true}).click();};
  await mkdir('.cache',{recursive:true});
 
@@ -134,9 +142,8 @@ try{
  fixture.runner.journalMessages=true;
  for(const permission of ['default','denied']){
   const context=await browser.newContext({viewport:{width:460,height:700}});
-  await context.addInitScript(value=>Object.defineProperty(Notification,'permission',{get:()=>value}),permission);
   const start=performance.now();
-  const {page,errors}=await open(context);
+  const {page,errors}=await open(context,permission);
   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
   await expect(welcome.getByRole('button',{name:'New task'})).toBeFocused();
   assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth));

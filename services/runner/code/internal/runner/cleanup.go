@@ -21,6 +21,9 @@ func (b *Bench) StopExecution(ctx context.Context, id string) error {
 	if e.RecoveryRequired {
 		return errors.New("previous process ownership is unconfirmed; reconcile before cleanup")
 	}
+	if err = b.SetFollow(e, false); err != nil {
+		return err
+	}
 	if err = e.Engine.Close(); err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # Getting started
 
-Ten minutes from a clone to an agent working in its own workspace.
+Start a conversation with or without a repository.
 
 - [Install](#install)
 - [First launch](#first-launch)
@@ -47,14 +47,6 @@ work on Lazybox itself, see
 
 ## First launch
 
-The welcome checks your Runner and agent readiness, shows where to connect
-accounts, and takes you to an existing workspace or a new task. Preview
-**Focused**, **Standard**, or **Power user** to choose how much detail the app
-shows. Preview agent personalities against the same example prompt and pick
-the default for new tasks and conversations. Both choices can be changed
-later. Optional steps can be skipped and reopened from Help.
-
-
 **The installed app sets up its Runner first.** The first time it opens, a
 small *Welcome to Lazybox* window explains the Runner, the background service
 your agents run in (it starts when you log in, so agents keep working when the
@@ -66,19 +58,27 @@ offers to remove it (`brew uninstall --formula lazybox`, shown before it runs). 
 [Install → First run](install.md#first-run). `make install` has already
 done this, so the app opens straight to the welcome.
 
-![The first-run welcome: connect a subscription, start a task, five keys](images/welcome.webp)
+If setup finishes but the Runner is still unreachable, choose **Start the
+Runner**. Use **Run diagnostics** if it keeps failing.
 
-On a fresh install Lazybox greets you once with the three things it needs:
+### Get your first reply
 
-1. **Connect your agents.** **Add an API key** opens Settings → Agents &
-   workspaces → Claude, where an Anthropic API key is the way Anthropic
-   documents for apps like Lazybox; your own `claude` sign-in also works.
-   **Sign in to Codex** opens Settings → Subscriptions; your existing `codex`
-   sign-in already works as *Local CLI sign-in* (see [Subscriptions and limits](guides/subscriptions.md)).
-2. **Start a task.** Opens **New task**: repositories, an agent and what to
-   do, in one sheet (next section).
-3. **Five keys** — shown with *your* bindings. They are also
-   [below](#the-keys-that-matter).
+![Welcome checks the Runner and connected accounts before New task](images/welcome.webp)
+
+1. **Check your agent.** With an available account, go straight to **New task**.
+   Otherwise **Add an API key** opens the Claude settings, and **Sign in to
+   Codex** opens Subscriptions. Choose **Account options** to switch
+   paths. Close Settings to return. If sign-in failed or you cancelled, try
+   again in Subscriptions. For a missing tool, follow the instructions on the
+   Runner computer and choose **Check again**. See [Subscriptions and limits](guides/subscriptions.md).
+2. **Review the first message.** With no workspace yet, **New task** offers a
+   read-only example asking for coding ideas without a repository. The example leaves the mode and repository choices for your next task unchanged. Edit it or
+   choose your own repositories and task. An unfinished draft takes priority.
+3. **Choose Start** or press Return in the message box. The conversation opens
+   and the reply appears there. Escape before sending cancels the sheet.
+   Reopen **New task** to resume edits in this window.
+
+Expand **Appearance, personality and shortcuts** to preview optional settings. You can leave them for later.
 
 You can reopen the welcome any time from **Help (?) → Welcome and getting
 started**. After an update, a quiet card in the corner lists **What's new**.

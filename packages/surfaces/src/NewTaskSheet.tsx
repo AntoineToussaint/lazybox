@@ -42,7 +42,7 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
 type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
@@ -112,6 +112,7 @@ type RunnerChoice = { id: string; label: string; channel: string; health: Runner
  * repositories, agents and modes), and a started task opens on its page.
  */
 export function NewTaskHost({ viewState, onStarted }: { viewState?: ViewStateStore; onStarted(target: ViewTarget): void }) {
+  const [starter, setStarter] = useState('');
   const [open, setOpen] = useState(false);
   const [failure, setFailure] = useState('');
   const sheet = useRef<HTMLDialogElement | null>(null);
@@ -127,14 +128,16 @@ export function NewTaskHost({ viewState, onStarted }: { viewState?: ViewStateSto
     // Opened (or moved) by the person, not from the sheet's own Runner menu: the message has the focus.
     runnerPickedAt = 0;
     if (sheet.current?.open) { if (newTaskRunner(argument)) setRunner(asked(argument)); sheet.current.querySelector<HTMLTextAreaElement>('.new-task-prompt')?.focus(); }
-    else { setFailure(''); setRunner(asked(argument)); setPick(0); setOpen(true); }
+    else {
+      setStarter(argument && typeof argument === 'object' && 'starterProfile' in argument && typeof argument.starterProfile === 'string' ? argument.starterProfile : '');
+      setFailure(''); setRunner(asked(argument)); setPick(0); setOpen(true); }
   });
-  useAction('task.fromIssue', () => { if (!sheet.current?.open) { runnerPickedAt = 0; setFailure(''); setRunner(here); } setPick(n => n + 1); setOpen(true); });
+  useAction('task.fromIssue', () => { if (!sheet.current?.open) { runnerPickedAt = 0; setStarter(''); setFailure(''); setRunner(here); } setPick(n => n + 1); setOpen(true); });
   if (!open) return null;
   const choices: RunnerChoice[] | undefined = directory?.multi ? directory.shown.map(row => ({ id: row.id, label: row.label, channel: row.channel, health: row.health })) : undefined;
   const chosen = choices?.some(choice => choice.id === runner) ? runner : here;
   const started = (target: ViewTarget) => onStarted(chosen === here ? target : { ...target, runner: chosen } as ViewTarget);
-  const body = <NewTaskSheet key={chosen} ref={sheet} viewState={viewState} failure={failure} pickIssue={pick} onClose={() => setOpen(false)} runners={choices} runner={chosen} onRunner={setRunner}
+  const body = <NewTaskSheet starter={chosen === here ? starter : undefined} key={chosen} ref={sheet} viewState={viewState} failure={failure} pickIssue={pick} onClose={() => setOpen(false)} runners={choices} runner={chosen} onRunner={setRunner}
     onStarted={started} onFailed={message => { setFailure(message); setOpen(true); }}/>;
   return chosen === here ? body : <RunnerScope runner={chosen}>{body}</RunnerScope>;
 }
@@ -186,13 +189,18 @@ function RunnerPick({ runners, runner, disabled, onPick }: { runners: RunnerChoi
   </span>;
 }
 
-function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
+function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { starter?: string; ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
   const { api, info } = useRunner();
   const { settings } = useRunnerSettings();
   const { catalog, loading: catalogLoading, refreshing: catalogRefreshing, reload: reloadCatalog } = useRepositoryCatalog(api);
   const [remembered] = useState<TaskChoices>(() => { try { return parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)); } catch { return parseTaskChoices(null); } });
   const [draft, setDraft] = useState<Draft>(() => {
     if (unsent) return unsent;
+    const profile = starter && info?.profiles.find(p => p.id === starter);
+    if (profile) return {
+      example: true, prompt: 'Suggest three small coding tasks I can try with an agent. Do not use tools or change files.',
+      identities: [], empty: true, provider: profile.provider, profile: profile.id, mode: 'read-only',
+    };
     const last = conversationDefaults(viewState, info);
     return {
       prompt: '', identities: remembered.identities, empty: !!remembered.empty,
@@ -337,7 +345,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       }
       const target = await startTask(api, value, run, message => { if (!background.current) setProgress(message); });
       try {
-        writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
+        if (!draft.example) writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
         writeLaunchChoices(viewState, { provider: value.provider, profile: value.profileId, model: value.model, effort: value.effort, gateway: value.gateway, behaviorProfile: value.behaviorProfile });
       } catch { /* The task has already started. */ }
       unsent = undefined;

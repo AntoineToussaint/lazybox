@@ -26,7 +26,15 @@ try{
  const scope=createHash('sha256').update(origin+'\0'+fixture.token).digest('hex');
  const welcomeKey=`${scope}:onboarding.welcome`,whatsNewKey=`${scope}:onboarding.whats-new`;
  const stored=(page,key)=>page.evaluate(key=>localStorage.getItem(key),key);
- const open=async context=>{const page=await context.newPage();page.setDefaultTimeout(10000);const errors=[];await collectPageErrors(page, errors);await page.goto(url);return {page,errors};};
+ const open=async(context,permission)=>{
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const errors=[];
+  await collectPageErrors(page, errors);
+  if(permission) await page.addInitScript(value=>Object.defineProperty(Notification,'permission',{get:()=>value}),permission);
+  await page.goto(url);
+  return {page,errors};
+ };
  const help=async(page,item)=>{await page.locator('summary[aria-label="Help"]').click();await page.getByRole('button',{name:item,exact:true}).click();};
  await mkdir('.cache',{recursive:true});
 
@@ -37,8 +45,11 @@ try{
   const {page,errors}=await open(context);
   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
   await expect(welcome).toBeVisible();
-  await expect(welcome.getByRole('button',{name:'Get started'})).toBeFocused();
+  await expect(welcome.getByRole('button',{name:'New task'})).toBeFocused();
   await expect(welcome.getByRole('status').filter({hasText:'Runner connected and ready'})).toBeVisible();
+  await reviewShot(page, {path:'.cache/onboarding-welcome.png'});
+  await expect(welcome.getByLabel('Agent personality')).toBeHidden();
+  await welcome.getByText('Appearance, personality and shortcuts').click();
   await expect(welcome.getByRole('radio',{name:'Standard'})).toBeChecked();
   await welcome.getByRole('radio',{name:'Focused'}).check();
   await expect(welcome.getByLabel('Focused preview')).toContainText('Tests passed');
@@ -55,7 +66,6 @@ try{
   // The documentation ships with the app: a button, never a web link.
   await expect(welcome.getByRole('button',{name:/Read the documentation/})).toBeVisible();
   await expect(welcome.getByRole('link',{name:/Read the documentation/})).toHaveCount(0);
-  await reviewShot(page, {path:'.cache/onboarding-welcome.png'});
   // What's new is never shown on a first run: the newest release is recorded silently.
   await expect(page.getByRole('complementary',{name:"What's new"})).toHaveCount(0);
   assert.equal(await stored(page,whatsNewKey),releaseNotes[0].id);
@@ -63,6 +73,7 @@ try{
   // person's own sign-in said as unconfirmed; Codex signs in with its plan.
   await expect(welcome).toContainText('Claude: add an Anthropic API key. It is the way Anthropic documents for apps built on its Agent SDK');
   await expect(welcome).toContainText('Anthropic has not confirmed it for such apps');
+  await welcome.getByText('Account options').click();
   await expect(welcome.getByRole('button',{name:'Sign in to Codex'})).toBeVisible();
   await expect(welcome).not.toContainText('Lazybox switches when one reaches its limit');
   await welcome.getByRole('button',{name:'Add an API key'}).click();
@@ -108,6 +119,64 @@ try{
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   await context.close();
  }
+ // With no tools, retry after installation, then recover from a failed sign-in.
+ fixture.availability.claude.installed=false;
+ fixture.availability.codex.installed=false;
+ {
+  const context=await browser.newContext({viewport:{width:460,height:700}});
+  const {page,errors}=await open(context);
+  const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
+  await expect(welcome).toContainText('npm install -g @openai/codex');
+  fixture.availability.codex.installed=true;
+  for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state:'sign_in'};
+  await welcome.getByRole('button',{name:'Check again'}).click();
+  await expect(welcome.locator('button.primary')).toHaveText('Sign in to Codex');
+  delete fixture.availability.states['codex-default'];
+  await welcome.getByRole('button',{name:'Check again'}).click();
+  await expect(welcome.locator('button.primary')).toHaveText('New task');
+  await drainPageErrors(errors);assert.deepEqual(errors,[]);
+  await context.close();
+ }
+ // A fresh browser with one usable account. Exercise the real task submission
+ // and stream the fixture's answer on the session that received the prompt.
+ fixture.runner.journalMessages=true;
+ for(const permission of ['default','denied']){
+  const context=await browser.newContext({viewport:{width:460,height:700}});
+  const start=performance.now();
+  const {page,errors}=await open(context,permission);
+  const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
+  await expect(welcome.getByRole('button',{name:'New task'})).toBeFocused();
+  assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth));
+  await page.keyboard.press('Enter');
+  const prompt=page.getByLabel('First message',{exact:true});
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveValue(/Suggest three small coding tasks/);
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>fixture.sessions.length).toBe(1);
+  const session=fixture.sessions[0];
+  assert.equal(session.profileId,'codex-default');
+  assert.equal(session.permission,'read-only');
+  const stream=fixture.eventsOf(session.id);
+  await expect.poll(()=>stream.events.some(row=>row.event.type==='operation_accepted' && row.event.text.includes('Suggest three'))).toBe(true);
+  stream.push({type:'turn_started'});
+  stream.push({type:'message_delta',text:'Try adding a unit test for an empty input.'});
+  stream.push({type:'turn_ended',status:'completed'});
+  await expect(page.getByText('Try adding a unit test for an empty input.',{exact:true}).first()).toBeVisible();
+  console.log('First fixture reply, notifications',permission,Math.round(performance.now()-start),'ms');
+  await page.reload();
+  await expect(page.getByText('Try adding a unit test for an empty input.',{exact:true}).first()).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  await page.keyboard.press('Meta+n');
+  const nextTask=page.getByRole('dialog',{name:'New task'});
+  await expect(nextTask.getByLabel('Mode',{exact:true})).toHaveValue('default');
+  await expect(nextTask.getByRole('button',{name:'Choose repositories instead'})).toHaveCount(0);
+  await drainPageErrors(errors);assert.deepEqual(errors,[]);
+  await context.close();
+  fixture.collections.splice(0);fixture.sessions.splice(0);
+ }
+ fixture.runner.journalMessages=false;
+ fixture.availability.claude.installed=true;
+ delete fixture.availability.states['codex-saved'];
  fixture.collections.push(...savedCollections);fixture.sessions.push(...savedSessions);
 
  // (b) An existing user: workspaces already there. No welcome, recorded silently; nothing new to show.

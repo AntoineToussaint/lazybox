@@ -180,3 +180,5 @@ small{color:var(--text-muted);font-size:calc(11px * var(--text-scale));overflow-
 
 .outgoing-message{align-self:flex-end;max-width:90%;max-height:6em;overflow:auto;padding:6px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .outgoing-message small{opacity:.75}
+
+.factory-stage{display:inline-block;flex:none;vertical-align:middle;padding:2px 5px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:5px;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--text);font-size:calc(10px * var(--text-scale));font-weight:550;line-height:1.2;letter-spacing:0}

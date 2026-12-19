@@ -424,7 +424,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project</label>}
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project <span className="factory-stage">Experimental</span></label>}
       {itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}

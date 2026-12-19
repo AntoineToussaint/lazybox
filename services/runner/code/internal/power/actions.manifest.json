@@ -728,7 +728,7 @@
   },
   {
    "id": "missions.open",
-   "title": "Show Factory",
+   "title": "Show Factory (Experimental)",
    "group": "Go to",
    "scope": "global",
    "keys": "",
@@ -736,7 +736,7 @@
   },
   {
    "id": "missions.page",
-   "title": "Open Factory",
+   "title": "Open Factory (Experimental)",
    "group": "Go to",
    "scope": "global",
    "keys": "",

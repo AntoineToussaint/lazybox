@@ -63,8 +63,8 @@ Move between conversations and workspaces. Chords with ⌘ (Ctrl) work even whil
 | Focus the sidebar | `]]` | `]]` |
 | Show PR cost dashboard | — | — |
 | Open Know Me | — | — |
-| Show Factory | — | — |
-| Open Factory | — | — |
+| Show Factory (Experimental) | — | — |
+| Open Factory (Experimental) | — | — |
 
 ## Workspace
 

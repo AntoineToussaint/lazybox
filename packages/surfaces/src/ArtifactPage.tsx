@@ -498,7 +498,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         {roadmap && !artifact.retired && <button type="button" className="artifact-tool"
           disabled={!roadmap.milestones.some(m => m.status !== 'accepted')}
           onClick={() => setLaunch({ plan: roadmap, id: artifactId, version: shown, title: artifact.title, workspace: collectionId })}>
-          <Icon name="target"/>Start Factory project</button>}
+          <Icon name="target"/>Start Factory project <span className="factory-stage">Experimental</span></button>}
         <ActionMenu label="Export" className="artifact-export-menu" summary={<><Icon name="download" size={14}/><span className="artifact-tool-label">Export</span></>}>
           <button type="button" disabled={exportContent === undefined} onClick={() => void copy(exportContent ?? '', `Copied ${formatLabel}.`)}><Icon name="copy"/><span>{Preview ? 'Copy HTML source' : 'Copy as Markdown'}</span></button>
           <button type="button" disabled={exportContent === undefined} onClick={() => download()}><Icon name="download"/><span>Download .{extension}</span></button>

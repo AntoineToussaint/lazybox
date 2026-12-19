@@ -34,7 +34,9 @@ Ask Lazybox picks one by itself, and its header says which: *Help · using Claud
   looks for newly installed agents and new sign-ins.
 
 The same check powers the welcome: *Claude Code 2.1.311 installed · signed in*,
-*Codex not installed*.
+*Codex not installed*. Use **Check again** after installing a tool. If the
+check itself fails, retry or choose an agent manually. A subscription marked
+unverified may still need sign-in on the first request.
 
 ## When no agent is ready
 

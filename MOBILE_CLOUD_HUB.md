@@ -337,7 +337,13 @@ gateway handler, allowlist and credential checks.
 5. WebSockets over 443 rather than V1's raw TCP 9443: they cross mobile
    carriers, captive portals and corporate proxies. Most hosts can run them.
 
-**Push.** Native push requires an APNs auth key that belongs to our Apple
+**Proposed hosting.** Package the remote backend as a Lazybox Codefly
+module backed by Substrate. The current flat workspace declares only the
+Runner. The service configuration, storage and deployment remain open.
+Keep the APNs provider identity confined to the gateway and exclude message
+bodies from logs and persistent storage.
+
+**Push.** The [opt-in gateway](services/runner/code/cmd/push-gateway/README.md) uses a provider certificate for APNs authentication. Its private key belongs to our Apple
 developer team, so it cannot ship inside every Runner. A small push gateway
 holds it:
 

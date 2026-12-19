@@ -245,7 +245,24 @@ try {
 
     // The setup window: a strip under the buttons moves it; the content starts below.
     {
-      const page = await open('kind=setup');
+      const page = await context.newPage();
+      await collectPageErrors(page, errors, { label: 'setup' });
+      await page.addInitScript(() => {
+        let installed = false, reachable = false;
+        window.__TAURI_INTERNALS__ = { invoke: async command => {
+          if (command === 'setup_state') return { version: 'fixture', status: { installed, reachable } };
+          if (command === 'setup_install') { installed = true; return {}; }
+          if (command === 'setup_start') { reachable = true; return; }
+          throw new Error(command);
+        }};
+      });
+      await page.goto(origin + '/?kind=setup');
+      await page.getByRole('button', { name: 'Set up Lazybox' }).click();
+      await expect(page.getByRole('button', { name: 'Start the Runner' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Open Lazybox' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Start the Runner' }).click();
+      await expect(page.getByRole('button', { name: 'Open Lazybox' })).toBeFocused();
+      await expect(page.getByText("Lazybox can't reach its Runner")).toHaveCount(0);
       const strip = page.locator('.first-run-title-bar');
       await expect(strip).toBeVisible();
       const shown = await strip.evaluate(node => ({ height: node.getBoundingClientRect().height, top: node.getBoundingClientRect().top, drag: node.getAttribute('data-window-drag-region') }));

@@ -23,6 +23,8 @@ export const attentionOrder: readonly AttentionState[] = ['needs-input', 'failed
 export const attentionTitle: Record<AttentionState, string> = { 'needs-input': 'Needs input', failed: 'Failed', review: 'Ready for review', working: 'Working', idle: 'Done' };
 
 export type Attention = {
+  /** Last matching completion observed for this conversation, including across evidence waits. */
+  completed?: string;
   /** Stable across executions of one conversation (a resume keeps it). */
   key: string;
   state: AttentionState;
@@ -257,8 +259,23 @@ export function noticeFor(previous: Attention | undefined, next: Attention, pref
     const speech = { id: JSON.stringify([next.runner, next.key, 'failed', next.at]), at: next.at, text: [workspace, title, next.reason, next.line].filter(Boolean).join('. ') };
     return { ...target, speech, kind: 'failed', title: `${next.reason} · ${title}`, body: where + next.line };
   }
+  const follow = next.session.followThrough;
+  const stopped = follow?.state === 'paused' && follow.reason === 'Stopped by you';
+  if (follow?.state && !stopped) {
+    // A turn ending during a wait is not checklist completion. The Runner
+    // can finish a checklist later without advancing the turn timestamp.
+    if (next.session.closed || next.state === 'working') return undefined;
+    const prior = previous.session.followThrough;
+    if (follow.state === 'paused' && preferences.needsInput) {
+      if (prior?.state === 'paused' && prior.reason === follow.reason) return undefined;
+      return { ...target, kind: 'needs-input', title: `Continuation paused · ${title}`, body: where + [follow.reason, follow.nextAction].filter(Boolean).join(' · ') };
+    }
+    const completion = completionKey(next);
+    if (!preferences.review || !completion || completion === (previous.completed ?? completionKey(previous))) return undefined;
+    return { ...target, kind: 'review', title: `Checklist complete · ${title}`, body: where + 'Ordinary steps are self-reported. Open to review the evidence.' };
+  }
   if (next.state === 'review') {
-    if (!preferences.review || previous.state === 'review' || next.turnEndedAt <= previous.turnEndedAt) return undefined;
+    if (!preferences.review || next.session.closed || next.turnEndedAt <= previous.turnEndedAt) return undefined;
     return { ...target, kind: 'review', title: `Ready for review · ${title}`, body: where + (next.line || 'The agent finished its turn') };
   }
   return undefined;
@@ -275,4 +292,19 @@ export function ageLabel(at: number, now: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.round(hours / 24);
   return days < 30 ? `${days}d` : `${Math.round(days / 30)}mo`;
+}
+
+function completionKey(row: Attention) {
+  const { followThrough: follow, checklistProgress: progress } = row.session;
+  if (!row.session.closed && row.state !== 'working' && row.state !== 'needs-input' && row.state !== 'failed' &&
+      follow?.state === 'done' && progress?.artifactId && progress.version &&
+      progress.artifactId === follow.artifactId && progress.version === follow.version) {
+    return JSON.stringify([progress.artifactId, progress.version]);
+  }
+}
+
+/** A temporary wait for evidence must not rearm the same completion. */
+export function observeAttention(row: Attention, previous?: Attention): Attention {
+  const completed = completionKey(row) ?? previous?.completed;
+  return completed ? { ...row, completed } : row;
 }

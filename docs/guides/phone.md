@@ -147,3 +147,36 @@ minutes and its key cannot be copied out of the phone's browser.
 
 Not yet: access from outside your tailnet, reviewing diffs on the phone, and
 starting a conversation from the phone.
+
+### Recover a missed alert
+
+On the Mac, start a task and choose **Allow notifications** when offered, or
+use **Settings → Notifications** at any time. After a denial, enable Lazybox
+in **System Settings → Notifications**, return to Lazybox and send a test.
+Enable **Ready for review** separately for finished turns.
+
+On iPhone, launch the Home Screen app. A dismissed prompt can be tried again.
+After a denial, allow the Home Screen app in **Settings → Notifications**,
+return to the app and turn alerts back on. A denied subscription is removed
+from the Runner when the phone reconnects. Test each paired device separately.
+
+### Native iPhone builds
+
+On a provisioned iOS 17 or newer build, open **This phone** and choose
+**Enable or repair notifications**. The controls appear only in builds
+configured for the native gateway. Use **Send a test notification** to check
+delivery. **Allow…**, **Deny…** and **Reply…** open the conversation for review.
+Confirm the current request in the app. A tap alone never sends an answer.
+If a command or question changes during Undo, Lazybox cancels the old
+response even when the request ID stays the same.
+If the phone cannot refresh the request, reconnect and check the Inbox.
+Forgetting a pairing tries to unsubscribe before deleting the local keys.
+If the phone is offline, revoke it on the Mac to stop generic notifications.
+
+With **Continue until done**, the Runner can finish the checklist after a
+turn ends. **Ready for review** alerts then wait for completion of the current
+checklist. Ordinary steps are self-reported. Open the conversation for evidence.
+**Needs input** includes a pause that needs review. Waiting for checks or
+choosing Stop does not trigger a pause alert. After Stop, later manual turns
+can still trigger **Ready for review**. Rechecking the same completed checklist
+version does not send a second completion alert during observation.

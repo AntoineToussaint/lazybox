@@ -105,6 +105,14 @@ try{
   await expect(reviewTabs()).toHaveCount(1);
   await expect(pending).toHaveCount(0);
   await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','busy');
+  await expect(page.getByTestId('dock-announcer')).toContainText('in a tab next to');
+  const arrival=()=>reviewTabs().first().locator('.dock-tab-badge').evaluate(el=>getComputedStyle(el,'::before').animationName);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect.poll(arrival).toBe('review-arrival');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect.poll(arrival).toBe('none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(page.locator('.dock-focus-ring'),'a background review did not move keyboard focus').toHaveCount(0,{timeout:800});
   await expect(box()).toBeFocused();
  } finally {startGate.release();listGate.release();}
  await expect.poll(()=>starts().length).toBe(1);
@@ -153,6 +161,7 @@ try{
  fixture.finishReview(run.id);
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveText('3 findings',{timeout:15000});
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','warn');
+ await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveCSS('animation-name','review-result');
  assert.equal(fixture.reviewOf('alpha').comments.filter(c=>c.reviewId===run.id).length,3);
  await reviewShot(page, {path:'.cache/review-from-chat-findings.png'});
 

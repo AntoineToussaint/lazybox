@@ -77,8 +77,10 @@ Standard reviews send findings to the author conversation automatically, includi
   picks another reviewer for one run.
 - **It opens as a tab** beside the conversation it reviews, in the same panel
   group, and you stay in your message box. The tab reads *Review · Codex*,
-  with a live dot while it works, then *3 findings* (or *done*). Its row in
-  the sidebar brings the tab to the front.
+  with a dot while it works, then *3 findings* (or *done*). The badge briefly
+  highlights the change unless you prefer reduced motion. Opening a background
+  tab leaves the keyboard focus indicator where it was. Select the review in
+  the sidebar to bring its tab to the front.
 
 ![Changes with Codex's findings: the Review tray lists them to triage, each with its severity, and a finding's card sits on its lines in the diff](../images/agent-review.webp)
 

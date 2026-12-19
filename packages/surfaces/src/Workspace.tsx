@@ -317,7 +317,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     livePage, layout: () => current.current, changePage, commit: next => commit(next), closePanel: panel => closePanel(panel), scope: workspaceID, tabs: tabsOn, store: viewState,
     shown: (id, how) => { setSettings(false); selectShownPanel(id); if (how === 'focus') focusAfter.ask({ panel: id }); },
     title: target => conversationTitle(info?.sessions.find(session => session.id === target.sessionId)) || 'Conversation',
-    announce: text => dock.current?.announce(text), error: setError,
+    announce: text => dock.current?.notify(text), error: setError,
   });
   const restorePageSelection = (destination: WorkspacePage, target: ViewTarget) => {
     if (sameConversation(destination.selection, target)) return destination;

@@ -67,6 +67,8 @@ export type DockHandle = {
   selectTab(slot: number): void;
   /** A panel shown because the person navigated to it: while a group is maximized, the zoom moves to its group. */
   reveal(panelID: string): void;
+  /** A background update leaves keyboard focus and its indicator alone. */
+  notify(text: string): void;
   /** Says it to a screen reader (politely), and shows the focus ring; `edge` nudges the ring that way (nothing there). */
   announce(text: string, edge?: LayoutDirection): void;
   /** Leaves maximize, if a group is maximized. */
@@ -182,9 +184,13 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
     if (!element) return;
     const badge = latest.current.badgeOf?.(panel);
     element.hidden = !badge;
-    if (!badge) return;
+    if (!badge) { delete element.dataset.tone; element.removeAttribute('data-result'); return; }
     if (element.textContent !== badge.text) element.textContent = badge.text;
-    if (element.dataset.tone !== badge.tone) element.dataset.tone = badge.tone;
+    if (element.dataset.tone !== badge.tone) {
+      // Restoring a finished review is not a new result.
+      element.toggleAttribute('data-result', element.dataset.tone === 'busy');
+      element.dataset.tone = badge.tone;
+    }
     if (element.title !== badge.label) { element.title = badge.label; element.setAttribute('aria-label', badge.label); }
   };
   /** Each tab, whose preview mark and status dot follow the page without a rebuild. */
@@ -742,10 +748,13 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
     });
   };
   const titleIn = (group: { activePanel?: { title?: string } }) => group.activePanel?.title || 'panel';
-  const announce = (text: string, edge?: LayoutDirection) => {
-    setRing(true);
+  const notify = (text: string) => {
     // Said again even when it is the same words (a second press at the same edge).
     setSaid(previous => previous.replace(/​$/, '') === text ? text + (previous.endsWith('​') ? '' : '​') : text);
+  };
+  const announce = (text: string, edge?: LayoutDirection) => {
+    notify(text);
+    setRing(true);
     if (edge) setBumped({ edge, at: Date.now() });
   };
   /** Each docked group's place, from the saved arrangement (a maximized group hides the others on screen). */
@@ -926,7 +935,7 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
       if (!dock || !panel || !dock.hasMaximizedGroup() || panel.group.api.isMaximized()) return;
       activate(panel);
     },
-    announce,
+    notify, announce,
     restore: () => { if (api.current?.hasMaximizedGroup()) api.current.exitMaximizedGroup(); },
   };
   useImperativeHandle(ref, () => handle);

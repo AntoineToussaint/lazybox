@@ -72,7 +72,7 @@ Runner**. Use **Run diagnostics** if it keeps failing.
    again in Subscriptions. For a missing tool, follow the instructions on the
    Runner computer and choose **Check again**. See [Subscriptions and limits](guides/subscriptions.md).
 2. **Review the first message.** With no workspace yet, **New task** offers a
-   read-only example asking for coding ideas without a repository. Edit it or
+   read-only example asking for coding ideas without a repository. The example leaves the mode and repository choices for your next task unchanged. Edit it or
    choose your own repositories and task. An unfinished draft takes priority.
 3. **Choose Start** or press Return in the message box. The conversation opens
    and the reply appears there. Escape before sending cancels the sheet.

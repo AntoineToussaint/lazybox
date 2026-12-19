@@ -166,6 +166,10 @@ try{
   await page.reload();
   await expect(page.getByText('Try adding a unit test for an empty input.',{exact:true}).first()).toBeVisible();
   await expect(welcome).toHaveCount(0);
+  await page.keyboard.press('Meta+n');
+  const nextTask=page.getByRole('dialog',{name:'New task'});
+  await expect(nextTask.getByLabel('Mode',{exact:true})).toHaveValue('default');
+  await expect(nextTask.getByRole('button',{name:'Choose repositories instead'})).toHaveCount(0);
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   await context.close();
   fixture.collections.splice(0);fixture.sessions.splice(0);

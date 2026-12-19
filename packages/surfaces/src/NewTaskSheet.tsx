@@ -42,7 +42,7 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
 type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
@@ -198,7 +198,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
     if (unsent) return unsent;
     const profile = starter && info?.profiles.find(p => p.id === starter);
     if (profile) return {
-      prompt: 'Suggest three small coding tasks I can try with an agent. Do not use tools or change files.',
+      example: true, prompt: 'Suggest three small coding tasks I can try with an agent. Do not use tools or change files.',
       identities: [], empty: true, provider: profile.provider, profile: profile.id, mode: 'read-only',
     };
     const last = conversationDefaults(viewState, info);
@@ -345,7 +345,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       }
       const target = await startTask(api, value, run, message => { if (!background.current) setProgress(message); });
       try {
-        writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
+        if (!draft.example) writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
         writeLaunchChoices(viewState, { provider: value.provider, profile: value.profileId, model: value.model, effort: value.effort, gateway: value.gateway, behaviorProfile: value.behaviorProfile });
       } catch { /* The task has already started. */ }
       unsent = undefined;

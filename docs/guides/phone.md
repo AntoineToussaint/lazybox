@@ -53,7 +53,9 @@ The tab's title carries the number of conversations waiting for you.
 - An **approval** shows the command and anything worth a second look
   (*Deletes files recursively*, *Uses the network*…) with **Deny** and
   **Allow**. A flagged command asks *Allow this?* first; so does the same
-  request in the conversation.
+  request in the conversation. If the computer reports that the request
+  changed or was answered elsewhere, the phone dismisses the confirmation
+  without sending a decision.
 - A **question** with a few short options shows them as chips: tap one, or
   for a *choose any* question tap several and **Send**. **Other…** and
   questions that need typing open the conversation.

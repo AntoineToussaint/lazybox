@@ -1,3 +1,4 @@
+import { stillPending } from './row-plan';
 import { agentHighlight } from '../agent-highlight';
 import '../agent-highlight.css';
 import { PlannedMissionDecisions } from '../PlannedMissionDecisions';
@@ -36,13 +37,20 @@ const DONE_SHOWN = 5;
 export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh }: { device: DeviceSession['device']; collections: Collection[]; pins: PinStore; go(route: Route): void; onRefresh(): Promise<void> }) {
   const inbox = useInbox();
   const { seen, mark, restore } = useSeen();
-  const { info, api, refresh } = useRunner();
+  const { info, api, refresh, down } = useRunner();
   const respond = device.grants.includes('respond');
   const pins = usePins(pinStore);
   const actions = useRowActions();
   const [allDone, setAllDone] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [sheet, setSheet] = useState<ReactNode>();
+  const [sheet, showSheet] = useState<{ content: ReactNode; target?: { sessionId: string; request: Session['pending'][number] } }>();
+  const setSheet = (content: ReactNode, row?: Attention) => {
+    const request = row?.session.pending[0];
+    showSheet({ content, target: row && request ? { sessionId: row.session.id, request } : undefined });
+  };
+  const target = sheet?.target;
+  const stale = target && (down || !stillPending(info?.sessions.find(s => s.id === target.sessionId), target.request));
+  useEffect(() => { if (stale) showSheet(undefined); }, [stale]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
   useEffect(() => setNow(Date.now()), [inbox.rows]);
   const needs = inbox.counts['needs-input'];
@@ -50,7 +58,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
   const workspace = (row: Attention) => collections.find(value => value.id === row.session.collectionId)?.name || '';
   const pulls = usePullInboxCount();
   const summary = needs ? `${needs} waiting for you` : inbox.counts.failed || inbox.counts.review || pulls ? `${inbox.counts.failed + inbox.counts.review + pulls} to look at` : inbox.rows.length ? 'Nothing needs you' : '';
-  const close = () => setSheet(undefined);
+  const close = () => showSheet(undefined);
   const title = (row: Attention) => conversationName(row.session);
   const agentNameOf = (session: Session) => agentTitle(conversationProvider(session, info?.profiles || []), info?.profiles, 'The agent');
 
@@ -61,13 +69,13 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
   const allow = (row: Attention, plan: Extract<RowPlan, { kind: 'approval' }>, confirmed = false) => {
     if (plan.confirm && !confirmed) {
       setSheet(<ConfirmSheet title="Allow this?" tone="primary" confirm="Allow once" onClose={close} onConfirm={() => allow(row, plan, true)}
-        detail={<><code className="remote-sheet-code">{plan.what}</code>{plan.risks.length > 0 && <ul className="remote-risks">{plan.risks.map(risk => <li key={risk.kind}><Icon name="alert" size={12}/>{risk.text}</li>)}</ul>}</>}/>);
+        detail={<><code className="remote-sheet-code">{plan.what}</code>{plan.risks.length > 0 && <ul className="remote-risks">{plan.risks.map(risk => <li key={risk.kind}><Icon name="alert" size={12}/>{risk.text}</li>)}</ul>}</>}/>, row);
       return;
     }
     actions.schedule({ id: plan.request.requestId, label: `Allowed · ${title(row)}`, waiting: 'Allowing…', commit: apply(row, { case: 'approval', value: { requestId: plan.request.requestId, decision: Decision.ACCEPT, always: '', reason: '' } }) });
   };
   const deny = (row: Attention, plan: Extract<RowPlan, { kind: 'approval' }>) => setSheet(<DenySheet what={<code className="remote-sheet-code">{plan.what}</code>} agentName={agentNameOf(row.session)} onClose={close}
-    onDeny={reason => actions.schedule({ id: plan.request.requestId, label: '', waiting: 'Denying…', commit: apply(row, { case: 'approval', value: { requestId: plan.request.requestId, decision: Decision.DECLINE, always: '', reason } }) }, 0)}/>);
+    onDeny={reason => actions.schedule({ id: plan.request.requestId, label: '', waiting: 'Denying…', commit: apply(row, { case: 'approval', value: { requestId: plan.request.requestId, decision: Decision.DECLINE, always: '', reason } }) }, 0)}/>, row);
   const answer = (row: Attention, plan: Extract<RowPlan, { kind: 'question' }>, labels: string[]) => actions.schedule({
     id: plan.request.requestId, label: `Answered “${labels.join(', ')}”`, waiting: 'Answering…',
     commit: apply(row, { case: 'answer', value: { requestId: plan.request.requestId, answers: chipAnswer(plan.question, labels) } }),
@@ -103,7 +111,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
     if (pins.writable) choices.push({ id: 'pin', label: pins.pinned.includes(row.key) ? 'Unpin' : 'Pin', glyph: <PinGlyph/>, run: () => togglePin(row) });
     if (row.unread && row.state !== 'needs-input') choices.push({ id: 'read', label: 'Mark as read', icon: 'eye', run: () => markRead(row) });
     if (respond && row.state === 'working' && !row.session.closed) choices.push({ id: 'stop', label: 'Stop this turn…', icon: 'stop', tone: 'danger', run: () => stop(row) });
-    setSheet(<ActionSheet title={title(row)} detail={[workspace(row), row.reason].filter(Boolean).join(' · ')} choices={choices} onClose={close}/>);
+    setSheet(<ActionSheet title={title(row)} detail={[workspace(row), row.reason].filter(Boolean).join(' · ')} choices={choices} onClose={close}/>, plan.kind === 'approval' ? row : undefined);
   };
 
   const sections = useMemo(() => phoneSections(inbox, pins.pinned), [inbox, pins.pinned]);
@@ -143,7 +151,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
           })}
         </>}
     </PullToRefresh>
-    {sheet}
+    {!stale && sheet?.content}
     {actions.snackbar}
   </main>;
 }

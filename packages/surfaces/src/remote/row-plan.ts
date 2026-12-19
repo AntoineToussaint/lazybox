@@ -1,7 +1,15 @@
 import { providerData } from '@lazybox/client-core';
-import type { AgentEvent } from '@lazybox/protocol';
+import { equals } from '@bufbuild/protobuf';
+import { AgentEventSchema, type AgentEvent, type Session } from '@lazybox/protocol';
 import type { Attention } from '../attention';
 import { approvalOf, questionsOf, type Question, type Risk } from '../request-model';
+
+// A fresh Info snapshot allocates new objects. Compare the entire displayed
+// request, including the payload, before retaining a decision sheet.
+export function stillPending(session: Session | undefined, request: AgentEvent): boolean {
+  return !!session && !session.closed && session.pending.some(current =>
+    current.requestId === request.requestId && equals(AgentEventSchema, current, request));
+}
 
 /**
  * What a phone Inbox row lets the person do without opening the conversation

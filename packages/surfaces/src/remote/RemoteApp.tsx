@@ -1,3 +1,4 @@
+import { stillPending } from './row-plan';
 import { McpCardControls } from '../McpServersCard';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { agentTitle } from '../providers';
@@ -250,11 +251,11 @@ function PhoneShell({ device, onForget }: { device: DeviceSession['device']; onF
 }
 
 function PhoneConversation({ sessionId, commandId, device, collections, go }: { sessionId: string; commandId?: string; device: DeviceSession['device']; collections: Collection[]; go(route: Route): void }) {
-  const { api, info } = useRunner();
+  const { api, info, down } = useRunner();
   const transcript = useTranscript(api, sessionId, !!info);
   const [fetched, setFetched] = useState<Session>();
   const [error, setError] = useState('');
-  const [confirming, setConfirming] = useState<{ approval: Approval; resolve(ok: boolean): void }>();
+  const [confirming, setConfirming] = useState<{ request: Session['pending'][number]; approval: Approval; resolve(ok: boolean): void }>();
   const live = info?.sessions.find(value => value.id === sessionId);
   // An ended conversation is not in the live list; read it, and keep reading while it is shown.
   useEffect(() => {
@@ -283,7 +284,13 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   const queued = queuedMessages(session?.queuedMessages, transcript);
   const queueDelivery = useQueuedDelivery(api, sessionId, queued, transcript.turnBoundary);
   // The phone asks before allowing what the computer flags; the computer shows the same flags.
-  const confirmAllow = useCallback((approval: Approval) => new Promise<boolean>(resolve => setConfirming({ approval, resolve })), []);
+  const actionable = confirming && respond && !down && !commandId && stillPending(live, confirming.request);
+  useEffect(() => {
+    if (confirming && !actionable) {
+      confirming.resolve(false);
+      setConfirming(undefined);
+    }
+  }, [confirming, actionable]);
   const voice = useVoiceState();
   const latestReply = latestAgentReply(transcript.messages);
   const readingAvailable = !!latestReply && !!synthesizer();
@@ -314,9 +321,9 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
         : request.type === 'browser_request'
         ? <p key={request.requestId} className="remote-hint">Browser · {requestSummary(request)}? The agent's browsing waits for you. Answer on your computer.</p>
         : respond
-        ? <RequestCard key={request.requestId} request={request} api={api} session={session.id} onError={setError} agentName={agentName} confirmAllow={confirmAllow} remote/>
+        ? <RequestCard key={request.requestId} request={request} api={api} session={session.id} onError={setError} agentName={agentName} confirmAllow={approval => new Promise<boolean>(resolve => setConfirming({ request, approval, resolve }))} remote/>
         : <p key={request.requestId} className="remote-hint">The agent is waiting for an answer. This phone can only read; answer on your computer.</p>)}
-      {session && !session.closed && status.tone === 'busy' && <div className="remote-activity" aria-hidden="true"><LiveIndicator tone="busy"/>{status.text}</div>}
+      {session && !session.closed && status.tone === 'busy' && <div className="remote-activity" aria-hidden="true"><LiveIndicator tone={status.quietFor ? 'idle' : 'busy'}/>{status.text}</div>}
       </>}
       <div ref={end}/>
     </div>
@@ -324,7 +331,7 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
     {respond && !transcript.error && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning}
       live={status} agentName={agentName} activity={transcript.activity} delivery={queueDelivery}/>}
     {session && <PhoneComposer key={session.id} session={session} respond={respond} start={start} onError={setError}/>}
-    {confirming && <ConfirmSheet title="Allow this?" tone="primary" confirm="Allow"
+    {confirming && actionable && <ConfirmSheet title="Allow this?" tone="primary" confirm="Allow"
       detail={<><code className="remote-sheet-code">{confirming.approval.command || confirming.approval.file || confirming.approval.description || confirming.approval.tool}</code><ul className="remote-risks">{confirming.approval.risks.map(risk => <li key={risk.kind}><Icon name="alert" size={12}/>{risk.text}</li>)}{confirming.approval.defaultToNo && !confirming.approval.risks.length && <li><Icon name="alert" size={12}/>{agentName} suggests saying no unless you are sure</li>}</ul></>}
       onConfirm={() => confirming.resolve(true)} onClose={() => { confirming.resolve(false); setConfirming(undefined); }}/>}
     <PhoneVoicePill/>

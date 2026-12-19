@@ -144,6 +144,12 @@ test('merge requires the exact tracked repository and PR, even with green CI and
     assert.notEqual(completion({...work,links}).label,'Done');
   }
   assert.equal(completion({...work,links:[merged]}).label,'Done');
+  const supervised = (version:number, verifiedRows:string[]) => completion({...work,links:[merged],
+    session:create(SessionSchema,{collectionId:'w',checklistProgress:{artifactId:'a',version:2},
+      followThrough:{enabled:true,artifactId:'a',version,verifiedRows}})});
+  assert.equal(supervised(1,[work.tasks[0].text]).label,'Unconfirmed');
+  assert.equal(supervised(2,[]).label,'Unconfirmed');
+  assert.equal(supervised(2,[work.tasks[0].text]).label,'Done');
   assert.notEqual(completion({...work,links:[merged],trackingError:true}).label,'Done');
 });
 

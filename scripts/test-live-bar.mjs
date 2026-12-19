@@ -295,6 +295,32 @@ try{
  await expect(progress).not.toHaveAttribute('open','');
  await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===next.id &&
    m.body.message?.text?.includes('Leave pending decisions and approvals untouched')).length).toBe(1);
+ // Missing PR evidence leaves both rows open, even when marked done.
+ f.artifacts.agentPut({collectionId:next.collectionId,sessionId:next.id,
+   title:'Definition of done',kind:'todo-list',format:'json',artifactId:task.id,
+   content:JSON.stringify({schema:'todo-list.v1',items:[
+     ...Array.from({length:13},(_,i)=>({id:'step'+i,text:'Outcome '+i,status:'done'})),
+     {id:'ci',text:'Checks pass on other/cli#1473',status:'done'},
+     {id:'merge',text:'Merge other/cli#1473',status:'done'},
+     ...['Write docs','Run tests','You: confirm'].map((text,i)=>({id:'open'+i,text,status:'todo'}))
+   ]})});
+ next.followThrough={};
+ next.checklistProgress={artifactId:task.id,version:4,open:3,manual:1};
+ await page.route('**/SetFollowThrough', route=>{
+   next.followThrough={enabled:route.request().postDataJSON().enabled || false,state:'waiting',reason:'PR status unavailable'};
+   return route.fulfill({json:{session:next}});
+ });
+ await page.reload();
+ await expect(progress.locator('summary')).toContainText('13/18');
+ await progress.locator('summary strong').click();
+ await expect(progress.locator('li small').filter({hasText:'PR status unavailable'})).toHaveCount(2);
+ await progress.getByRole('button',{name:'Remaining only'}).click();
+ await expect(progress.locator('li')).toHaveCount(5);
+ await reviewShot(page,{path:'.cache/completion-thirteen.png'});
+ await progress.getByRole('button',{name:'Continue until done'}).click();
+ await progress.getByRole('button',{name:'Stop automatic continuation'}).click();
+ await expect(progress.getByRole('button',{name:'Continue until done'})).toBeVisible();
+ delete next.followThrough;
  // No checklist: a person can ask for outcomes without sending a continuation.
  const unplanned={...next,id:'no-plan',conversationId:'no-plan',title:'Verify the rollout',checklistProgress:undefined};
  f.sessions.push(unplanned);

@@ -13,14 +13,28 @@ import './completion.css';
 type Props = {
   messages: readonly TranscriptMessage[];
   onContinue?(): void;
+  onSession(session: Session): void;
   onChecklist?(): void;
   reveal(id: string): void;
   session: Session; running: boolean; commands?: number; requestedAt: number;
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ onContinue, onChecklist, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
-  const { api } = useRunner();
+export function CompletionBar({ onSession, onContinue, onChecklist, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
+  const { api, refresh } = useRunner();
+  const follow = session.followThrough;
+  const [saving,setSaving] = useState(false);
+  const [problem,setProblem] = useState('');
+  async function toggleFollow() {
+    setSaving(true);
+    setProblem('');
+    try {
+      const result = await api.setFollowThrough({sessionId:session.id, enabled:!follow?.enabled});
+      if (result.session) onSession(result.session);
+      refresh();
+    } catch (error) { setProblem(String(error)); }
+    finally { setSaving(false); }
+  }
   const [expanded, setExpanded] = useState(false);
   // Index only the loaded transcript, and only while the checklist is open.
   // Replaying or rewinding the conversation also updates the source links.
@@ -79,16 +93,17 @@ export function CompletionBar({ onContinue, onChecklist, messages, reveal, sessi
     !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
     !['failed','waiting_input','waiting_approval'].includes(session.status);
   const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
-  const hint = requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
+  const automatic = follow?.enabled && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
+  const hint = automatic ? [follow.reason,follow.nextAction].filter(Boolean).join(' · ') : requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
-  return <details className="completion" data-tone={result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
+  return <details className="completion" data-tone={automatic && result.tone === 'done' ? 'open' : result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
     <summary title={hint}>
       {progress.length > 0 && <span className="completion-meter" aria-hidden="true" style={{background: `conic-gradient(currentColor ${count / progress.length}turn, var(--line) 0)`}}/>}
-      <strong role="status">{result.label}</strong>
+      <strong role="status">{automatic && result.label === 'Done' ? 'Unconfirmed' : result.label}</strong>
       {progress.length > 0 && <span className="completion-count">{plan.length > 0 && 'Plan '}{count}/{progress.length}</span>}
       <span className="completion-next">{hint}</span>
       <span className="completion-toggle" aria-hidden="true">⌄</span>
-      {!expanded && result.canContinue && onContinue && <button type="button" className="completion-resume"
+      {!expanded && !follow?.enabled && result.canContinue && onContinue && <button type="button" className="completion-resume"
         aria-label="Continue remaining work" title="Continue authorized work without answering pending questions"
         onClick={event => { event.preventDefault(); event.stopPropagation(); onContinue(); }}>
         <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M4 2.6a.6.6 0 0 1 .92-.51l8.1 5.4a.61.61 0 0 1 0 1.02l-8.1 5.4a.6.6 0 0 1-.92-.51Z"/></svg>
@@ -100,6 +115,12 @@ export function CompletionBar({ onContinue, onChecklist, messages, reveal, sessi
         <strong>{missing ? plan.length ? 'Agent plan' : 'Work status' : 'Definition of done'}{version ? ' · v' + version : ''}</strong>
         {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
       </div>
+      {follow && <div className="completion-continue">
+        <button type="button" disabled={saving || disconnected} onClick={toggleFollow}>
+          {follow.enabled ? 'Stop automatic continuation' : follow.state === 'paused' ? 'Resume until done' : 'Continue until done'}
+        </button>
+        <span>{problem || [follow.reason,follow.nextAction].filter(Boolean).join(' · ') || 'Up to six automatic turns, even with chat closed. Uses your account and existing permissions.'}</span>
+      </div>}
       {missing && <div className="completion-missing">
         {request && <button type="button" title="Jump to your request" onClick={event => {
           const details = event.currentTarget.closest('details');
@@ -114,9 +135,9 @@ export function CompletionBar({ onContinue, onChecklist, messages, reveal, sessi
       </div>}
       {result.steps.length > 0 && <ol>{result.steps.map((step, index) => remainingOnly && step.done ? null : <li key={index} data-done={step.done} data-attention={step.blocked || (step.person && !step.done)}>
         <span aria-label={step.done ? 'Complete' : 'Open'}>{step.done ? '✓' : '○'}</span>
-        <span>{step.text}</span>{step.detail && <small>{step.detail}</small>}
+        <span>{step.text}</span>{step.done && !step.detail && tasks && <small>Self-reported</small>}{step.detail && <small>{step.detail}</small>}
       </li>)}</ol>}
-      {result.canContinue && onContinue && <div className="completion-continue">
+      {!follow?.enabled && result.canContinue && onContinue && <div className="completion-continue">
         <button type="button" onClick={event => {
           const details = event.currentTarget.closest('details');
           if (details) {

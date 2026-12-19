@@ -29,12 +29,17 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     if (!match) return { text, done: status === 'done', person: /^You:/i.test(text.trim()) };
     const link = pulls.find(p => p.item?.ref?.key.toLowerCase() === match[2].toLowerCase());
     if (!link || trackingError) return { text, done: false, unknown: true, detail: 'PR status unavailable' };
+    const follow = session.followThrough;
+    const list = session.checklistProgress;
+    const verified = !follow?.enabled || (list && follow.artifactId === list.artifactId &&
+      follow.version === list.version && follow.verifiedRows.includes(text.trim()));
+    const revision = {text, done:false, unknown:true, detail:'Waiting for current PR revision'};
     const state = pullStatus(link);
     // A merged PR can still have pending or failed checks. Use the evidence
     // named by the step, independent of the overall pull request badge.
     if (match[1].toLowerCase() !== 'merge') {
       switch (link.item?.pullRequest?.checks) {
-        case 'success': return {text, done: true, detail: 'Checks passed'};
+        case 'success': return verified ? {text, done: true, detail: 'Checks passed'} : revision;
         case 'failure': return {text, done: false, blocked: true, detail: 'Checks failed'};
         case 'pending': return {text, done: false, pending: true, detail: 'Checks running'};
         case 'incomplete': return {text, done: false, unknown: true, detail: 'Check results incomplete'};
@@ -42,6 +47,7 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
       }
     }
     const done = state === 'merged';
+    if (done && !verified) return revision;
     return { text, done, detail: statusLabel[state],
       blocked: !done && ['closed', 'conflicts', 'checks-failed', 'changes-requested'].includes(state) };
   });

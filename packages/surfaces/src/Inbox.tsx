@@ -14,7 +14,7 @@ import { useLiveStatus } from './LiveIndicator';
 import { useRunner } from './RunnerContext';
 import { conversationDetails, conversationName } from './conversation-model';
 import { useKeyboardAction, useKeymap, type Keymap } from './keyboard';
-import { ageLabel, attentionTitle, deriveAttention, noticeFor, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
+import { ageLabel, attentionTitle, deriveAttention, noticeFor, observeAttention, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
 import { announceAttention } from './voice/voice-session';
 import { attentionChanges, deliverAttention } from './attention-alerts';
 import { bindings, displayKey, isChord } from './actions';
@@ -179,7 +179,7 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
     // last real snapshot across reconnects and baseline the first one.
     if (!host?.notifyAttention || !info) return;
     const before = previous.current, { collections, selection, preferences, viewing } = latest.current;
-    previous.current = new Map(inbox.rows.map(row => [row.key, row]));
+    previous.current = new Map(inbox.rows.map(row => [row.key, observeAttention(row, before?.get(row.key))]));
     if (!before) return;
     const focused = attentionWindowFocused();
     const here = focused ? inbox.rows.find(row => row.runner === inbox.here && row.session.id === selection.sessionId)?.key : '';

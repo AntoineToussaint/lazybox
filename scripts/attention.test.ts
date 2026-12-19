@@ -3,7 +3,7 @@ import { create } from '@bufbuild/protobuf';
 import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, noticeFor, parseSeen, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
+import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 type Agent = { id?: string; status?: string; updated?: number; ended?: number; lastTurnStatus?: string; parentId?: string };
@@ -231,6 +231,18 @@ test('follow-through waits quietly, alerts once for actionable pauses and only c
   assert.equal(noticeFor(waiting, stale, prefs, false), undefined);
   assert.equal(noticeFor(stale, done, prefs, false)?.kind, 'review');
   assert.equal(noticeFor(done, done, prefs, false), undefined);
+  const stopped = row('paused', 'Stopped by you');
+  const manual = row('paused', 'Stopped by you');
+  manual.session.agents[0].turnEndedAtUnixMillis = 100n;
+  assert.match(noticeFor(stopped, deriveAttention(manual.session), prefs, false)!.title, /Ready for review/);
+  // Current Runners clear follow-through on Stop. Two observations may miss the working turn.
+  stopped.session.followThrough = manual.session.followThrough = undefined;
+  assert.match(noticeFor(deriveAttention(stopped.session), deriveAttention(manual.session), prefs, false)!.title, /Ready for review/);
+  const rechecking = observeAttention(waiting, observeAttention(done, waiting));
+  assert.equal(noticeFor(rechecking, done, prefs, false), undefined);
+  const newer = row('done', '', 3);
+  newer.session.checklistProgress!.version = 3;
+  assert.equal(noticeFor(rechecking, newer, prefs, false)?.kind, 'review');
   done.session.pending = [question];
   assert.match(noticeFor(waiting, deriveAttention(done.session), prefs, false)!.title, /Question/);
 });

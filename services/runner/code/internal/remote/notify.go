@@ -146,6 +146,8 @@ func (n *Notifier) Flush() { n.wg.Wait() }
 // attention is what one conversation asks of the person, as attention.ts
 // derives it, reduced to what decides a notification.
 type attention struct {
+	// Retain the last matching checklist across temporary waits for evidence.
+	completed string
 	state     string // needs-input, failed, working, ended
 	kind      string // question or approval, for needs-input
 	reason    string // "Interrupted" for a turn a restart stopped
@@ -240,14 +242,12 @@ func derive(s *pb.Session) attention {
 		a.state = "working"
 		return a
 	}
-	if follow := s.FollowThrough; follow != nil && follow.State != "" {
+	if follow := s.FollowThrough; follow != nil && follow.State != "" && !(follow.State == "paused" && follow.Reason == "Stopped by you") {
 		a.state = "following"
 		if !s.Closed {
 			switch follow.State {
 			case "paused":
-				if follow.Reason != "Stopped by you" {
-					a.state, a.kind, a.reason = "paused", devices.KindPaused, follow.Reason
-				}
+				a.state, a.kind, a.reason = "paused", devices.KindPaused, follow.Reason
 			case "done":
 				if p := s.ChecklistProgress; p != nil && p.ArtifactId != "" && p.Version > 0 && p.ArtifactId == follow.ArtifactId && p.Version == follow.Version {
 					a.state, a.kind, a.reason = "complete", devices.KindComplete, p.ArtifactId+"/"+strconv.Itoa(int(p.Version))
@@ -298,7 +298,9 @@ func noticeFor(previous, next attention) (notice, bool) {
 		n.kind = devices.KindFailed
 		return n, true
 	case "paused", "complete":
-		if previous.state == "" || previous.state == next.state && previous.reason == next.reason {
+		if previous.state == "" ||
+			(next.state == "complete" && previous.completed == next.reason) ||
+			(previous.state == next.state && previous.reason == next.reason) {
 			return n, false
 		}
 		n.kind = next.kind
@@ -343,6 +345,13 @@ func (n *Notifier) Observe(ctx context.Context) error {
 	n.mu.Lock()
 	n.init()
 	primed, last := n.primed, n.last
+	for key, next := range current {
+		next.completed = last[key].completed
+		if next.state == "complete" {
+			next.completed = next.reason
+		}
+		current[key] = next
+	}
 	n.last, n.primed = current, true
 	n.mu.Unlock()
 	if !primed {

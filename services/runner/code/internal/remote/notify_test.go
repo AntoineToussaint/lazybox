@@ -390,6 +390,18 @@ func TestNotifierFollowThrough(t *testing.T) {
 	check("done", "", 1, "")
 	check("done", "", 2, "complete")
 	check("done", "", 2, "")
+	check("waiting", "Checking again", 2, "")
+	check("done", "", 2, "")
+	s.ChecklistProgress.Version = 3
+	check("done", "", 3, "complete")
+	check("paused", "Stopped by you", 3, "")
+	s.Agents = agents("done", 100, 100)
+	check("paused", "Stopped by you", 3, "review")
+	s.FollowThrough = nil
+	s.Agents = agents("done", 200, 200)
+	if got := f.observe(t); len(got) != 1 || got[0].payload.Kind != devices.KindReview {
+		t.Fatalf("manual review after clearing follow-through: %+v", got)
+	}
 	s.Pending = []*pb.AgentEvent{{Type: "approval", RequestId: "a"}}
 	check("paused", "", 2, "approval")
 }

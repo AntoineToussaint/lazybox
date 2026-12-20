@@ -37,6 +37,8 @@ type Capabilities struct {
 // Open contains resolved execution configuration. Env is private child-process
 // state: it must never be written to event journals or returned by transport.
 type Open struct {
+	// TaskSwitch requires initialization before releasing the previous writer.
+	TaskSwitch                                            bool
 	ForkThread, ForkAfterTurn                             string
 	ID, Cwd, Model, Resume, Profile, Permission, Workflow string
 	Effort, Context                                       string

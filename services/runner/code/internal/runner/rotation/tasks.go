@@ -72,6 +72,7 @@ func (s *session) routeTask(op agent.Operation) error {
 	}
 	open := s.open
 	open.Resume = ref
+	open.TaskSwitch = true
 	open, err = s.adapter.Resolve(s.profile, open)
 	if err != nil {
 		return agent.Rejected(errors.New("task session settings unavailable"))
@@ -122,6 +123,7 @@ func (s *session) routeTask(op agent.Operation) error {
 	s.tasks.refs[name] = id
 	s.attempt++
 	s.attemptCtx, s.attemptCancel = attempt, stop
+	open.TaskSwitch = false
 	s.current, s.open = next, open
 	s.history, s.omitted = "", false
 	s.replayed, s.replayedAfter = nil, 0

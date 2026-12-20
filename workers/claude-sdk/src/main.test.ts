@@ -27,6 +27,10 @@ process.stdin.on('data', chunk => {
     const line = buffer.slice(0, i); buffer = buffer.slice(i + 1);
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.type === 'control_request' && m.request && m.request.subtype === 'initialize') {
+      if (say[0] === 'reject-init') {
+        process.stdout.write(JSON.stringify({type:'control_response',response:{subtype:'error',request_id:m.request_id,error:'rejected initialization'}}) + '\\n');
+        continue;
+      }
       process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } }) + '\\n');
       for (const s of say) process.stdout.write(JSON.stringify(s) + '\\n');
     }
@@ -115,4 +119,10 @@ test('a grant the worker was opened with and does not hold is reported right aft
   assert.equal(lines[0]?.id, 'open-1');
   assert.deepEqual(lines[1]?.params && { type: lines[1].params.type, data: lines[1].params.data }, { type: 'permission_grant_dropped', data: { id: 'g-wide' } });
   assert.equal(events(lines).filter(e => e.type === 'permission_grant_dropped').length, 1, 'the grant it holds is not reported');
+});
+
+test('a task switch waits for Claude initialization before reporting success', async () => {
+  const { lines } = await drive({ taskSwitch: true, resume: 'parked' }, ['reject-init'], lines => lines.some(l => l.id === 'open-1'));
+  const reply = lines.find(l => l.id === 'open-1');
+  assert.ok(reply && 'error' in reply);
 });

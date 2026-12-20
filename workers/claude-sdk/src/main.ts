@@ -173,10 +173,13 @@ async function open(options: any) {
   } });
   void receive(session);
   // The commands and models are known before the first message is sent.
-  void session.initializationResult().then(init => sayCatalog(catalog.fromInitialize(init))).catch(() => { /* Each turn's init message still names the commands. */ });
+  const initialized = session.initializationResult();
+  // A task switch releases the previous writer as soon as open succeeds.
+  if (options.taskSwitch) await initialized;
+  void initialized.then(init => sayCatalog(catalog.fromInitialize(init))).catch(() => { /* Each turn's init message still names the commands. */ });
   // Operations added after the original protocol. A running worker outlives
   // Runner upgrades, so the Runner asks this worker rather than assuming.
-  return { reference: options.resume || '', features: ['permission', 'context', 'stop_agent', 'model', 'model_effort', 'title', 'parts', 'steer', 'grants', 'mcp_actions'] };
+  return { reference: options.resume || '', features: ['task_switch', 'permission', 'context', 'stop_agent', 'model', 'model_effort', 'title', 'parts', 'steer', 'grants', 'mcp_actions'] };
 }
 
 async function receive(q: Query) {

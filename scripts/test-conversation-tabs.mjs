@@ -242,6 +242,7 @@ async function tabsOn(){
  try {
   await page.getByRole('menuitem',{name:/^Delete$/}).click();
   await expect(page.getByText('Conversation moved to Recently deleted',{exact:true})).toBeVisible();
+  await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
   await expect(tab('Review of the main conversation')).toHaveCount(0);
   await expect(chatTabs).toHaveCount(5);
   await page.getByRole('button',{name:'Go back',exact:true}).click();

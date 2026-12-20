@@ -873,3 +873,21 @@ func TestWatchTailKeepsMostRecentUnfinishedSpeaker(t *testing.T) {
 		t.Fatalf("idle flush after replay: %v", lines)
 	}
 }
+
+func TestIdleWaitIncludesChild(t *testing.T) {
+	r := newTestRunner(t)
+	s, native := r.open("child work")
+	native.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running", AgentKind: "agent"}
+	until(t, "child not visible", func() bool { return r.session(s.Id).GetWork().GetRunningChildren() == 1 })
+	if got := r.cli(r.owner(), "", "wait", s.Id, "--until", "idle", "--timeout", "200ms"); got.code != exitTimeout {
+		t.Fatalf("idle during child work: %+v", got)
+	}
+	native.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "done", AgentKind: "agent"}
+	until(t, "child did not settle", func() bool { return r.session(s.Id).GetWork().GetRunningChildren() == 0 })
+	if got := r.cli(r.owner(), "", "wait", s.Id, "--until", "idle", "--timeout", "2s"); got.code != 0 {
+		t.Fatal(got)
+	}
+	if cmd := describeCommand(&pb.CommandStatus{Queued: "memory", Background: true}); cmd.State != "queued" || cmd.Queued != "memory" {
+		t.Fatal(cmd)
+	}
+}

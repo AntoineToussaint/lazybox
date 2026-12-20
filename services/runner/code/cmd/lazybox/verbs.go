@@ -501,7 +501,7 @@ func (c *cli) wait(args []string) error {
 			continue
 		}
 		st, reason := state(s, c.now())
-		busy := s.Busy || s.Queued > 0 || st == stateNeedsInput
+		busy := s.Busy || s.Queued > 0 || st == stateNeedsInput || st == stateWorking || st == stateQueued || st == stateWaiting || st == stateUnknown
 		wasBusy = wasBusy || busy
 		result := func(code int, message string) error {
 			if c.json {

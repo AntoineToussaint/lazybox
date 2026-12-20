@@ -1,3 +1,4 @@
+import { SupervisionDialog } from './Supervision';
 import { NoteLine } from './WorkspaceNote';
 import type { NoteView } from './workspace-notes';
 import { humanError } from './human-error';
@@ -92,6 +93,13 @@ export function WorkspaceRow({
   onSaved(): void;
 }) {
   const { api, info } = useRunner();
+  const [supervising, setSupervising] = useState(false);
+  const changeSupervision = async (mode: 'paused' | 'off') => {
+    try {
+      await api.setWorkspaceSupervision({ collectionId: workspace.id, mode, archiveWhenDone: mode === 'paused' && workspace.archiveWhenDone });
+      onSaved();
+    } catch (error) { showMenuNotice(humanError(error)); }
+  };
   const [archiving,setArchiving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
@@ -135,6 +143,9 @@ export function WorkspaceRow({
     { label: "New conversation", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: newConversation },
     workspace.ownershipUncertain && { label: "Settle unconfirmed processes…", icon: "alert", run: () => setSettling({ then: onSaved }) },
     "separator",
+    workspace.state === "ready" && !workspace.missionId && { label: workspace.supervision === "paused" ? "Resume supervision…" : workspace.supervision ? "Supervision settings…" : "Supervise workspace…", icon: "checklist", run: () => setSupervising(true) },
+    workspace.supervision === "supervised" && { label: "Pause supervision", icon: "pause", run: () => void changeSupervision("paused") },
+    !!workspace.supervision && { label: "Remove supervision", run: () => void changeSupervision("off") },
     { label: "Add repositories…", icon: "repository", run: onAdd },
     { label: "Manage repositories…", icon: "sliders", run: onManage },
     !!onClone && { label: "Clone workspace…", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: onClone },
@@ -226,7 +237,7 @@ export function WorkspaceRow({
         >
           <Icon name="folder" size={16} />
           <span className="workspace-label">
-            <strong>{workspace.name}{workspace.state === "archived" && <small> · Archived</small>}</strong>
+            <strong>{workspace.name}{workspace.supervision && workspace.state === "ready" && <small className="supervision-tag" data-paused={workspace.supervision === "paused" || undefined}>{workspace.supervision === "paused" ? "Paused" : "Supervised"}</small>}{workspace.state === "archived" && <small> · Archived</small>}</strong>
             <RepositorySummary names={repositoryNames} />
             <GitLine git={git} fallback={branchSummary(workspace)} empty={!workspace.members.length} />
             {(fold && !fold.folded) || listedBelow ? null : featured && line ? (
@@ -298,6 +309,7 @@ export function WorkspaceRow({
           <Icon name="plus" size={15} />
         </button>
       )}
+      {supervising && <SupervisionDialog workspace={workspace} current={conversation} close={() => setSupervising(false)} saved={onSaved}/>}
       {archiving && <ArchiveWorkspaceDialog workspace={workspace} onClose={() => setArchiving(false)} onArchived={onSaved}/>}
       {settling && (
         <OwnershipDialog target={{ collectionId: workspace.id }} title="Settle what a previous Lazybox left here" subject={workspace.name}

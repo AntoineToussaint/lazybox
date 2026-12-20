@@ -312,7 +312,7 @@ try{
      failSave=false;
      return route.fulfill({status:400,json:{code:'failed_precondition',message:'context deadline exceeded'}});
    }
-   next.followThrough={enabled:route.request().postDataJSON().enabled || false,state:'waiting',reason:'PR status unavailable'};
+   next.followThrough={enabled:route.request().postDataJSON().enabled || false,state:'waiting',reason:'PR status unavailable',attempts:2,supervised:true};
    return route.fulfill({json:{session:next}});
  });
  await page.reload();
@@ -325,6 +325,7 @@ try{
  await progress.getByRole('button',{name:'Continue until done'}).click();
  await expect(progress).toContainText('The Runner did not answer in time. Try again.');
  await progress.getByRole('button',{name:'Continue until done'}).click();
+ await expect(progress).toContainText('2/6 extra turns');
  await progress.getByRole('button',{name:'Stop automatic continuation'}).click();
  await expect(progress.getByRole('button',{name:'Continue until done'})).toBeVisible();
  delete next.followThrough;

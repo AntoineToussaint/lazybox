@@ -71,10 +71,11 @@ const (
 )
 
 type Options struct {
-	ParallelDelegation bool     `json:"parallelDelegation,omitempty"`
-	BehaviorProfile    string   `json:"behaviorProfile,omitempty"`
-	Instructions       string   `json:"instructions,omitempty"`
-	RotationProfiles   []string `json:"rotationProfiles,omitempty"`
+	DisableAutoContinue bool     `json:"disableAutoContinue,omitempty"`
+	ParallelDelegation  bool     `json:"parallelDelegation,omitempty"`
+	BehaviorProfile     string   `json:"behaviorProfile,omitempty"`
+	Instructions        string   `json:"instructions,omitempty"`
+	RotationProfiles    []string `json:"rotationProfiles,omitempty"`
 	// NoRotation keeps the conversation on its selected subscription.
 	NoRotation bool           `json:"noRotation,omitempty"`
 	Workflow   string         `json:"workflow,omitempty"`

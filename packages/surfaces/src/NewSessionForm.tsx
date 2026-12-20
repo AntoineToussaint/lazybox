@@ -1,3 +1,4 @@
+import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
@@ -59,12 +60,14 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   const [effort, setEffort] = useState(remembered.effort || '');
   const [gateway, setGateway] = useState(remembered.gateway || '');
   const [instructions, setInstructions] = useState('');
+  const [autoContinue, setAutoContinue] = useState(() => readAutoContinue(viewState));
   const [parallelDelegation, setParallelDelegation] = useState(() => readDelegation(viewState));
   const [behaviorProfile, setBehaviorProfile] = useState(() => behaviorForProvider(readDefaultBehavior(viewState), provider));
   const quickStarted = useRef(false);
   const [permission, setPermission] = useState('');
   const [workflow, setWorkflow] = useState('execute');
   const checkInFirst = behaviorProfile === CHECK_IN_FIRST;
+  const fullAccess = !assistant && !checkInFirst && workflow !== 'plan' && (permission || runnerSettings?.permission || info?.defaultPermission) === 'yolo';
   const [opening, setOpening] = useState(false);
   const openingRef = useRef(false);
   const detach = useRef<PendingLaunch['detach'] | undefined>(undefined);
@@ -90,7 +93,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
       owner.removeEventListener('abort', cancel);
     };
     try {
-      const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, parallelDelegation: !assistant && parallelDelegation, behaviorProfile: assistant ? '' : behaviorProfile };
+      const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, disableAutoContinue: fullAccess && !autoContinue, parallelDelegation: !assistant && parallelDelegation, behaviorProfile: assistant ? '' : behaviorProfile };
       const result = assistant || purpose === 'artifact' ? await api.openAssistant({ profileId: selectedProfile, purpose, context: assistantContext, ...artifactPin, collectionId, options }, { signal }) : await api.openSession({ profileId: selectedProfile, cwd: collectionId || emptyWorkspace ? '' : cwd, collectionId, emptyWorkspace, options }, { signal });
       if (!result.session) throw new Error('Runner did not return a session');
       if (signal.aborted) return;
@@ -98,6 +101,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
         try {
           writeLaunchChoices(viewState, { provider, profile: selectedProfile, model, effort, gateway, behaviorProfile });
           saveDefaultBehavior(viewState, behaviorProfile);
+          if (fullAccess) rememberAutoContinue(viewState, autoContinue);
           saveDelegation(viewState, parallelDelegation);
         } catch { /* The conversation can still open. */ }
       }
@@ -129,7 +133,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
 
   return {
     detach, runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway,
-    instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
+    instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
   };
 }
 
@@ -146,7 +150,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
   collectionId: string;
   agentName: string;
 }) {
-  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open } = launcher;
+  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open } = launcher;
   const assistant = purpose !== 'coding' && purpose !== 'artifact';
   return <section className="session-setup">
     {assistant && <p>{purposeLabel(purpose)}. This conversation runs on the Runner.</p>}
@@ -173,7 +177,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
         <option value="read-only">Read only</option>
         <option value="yolo" disabled={workflow === 'plan'}>Full access · edit files and run commands</option>
       </select></label>
-      {(permission === 'yolo' || (!permission && runnerSettings?.permission === 'yolo')) && !assistant && !checkInFirst && <small>Full tool access for this session. Existing conversations keep their original permissions.</small>}
+      {fullAccess && <AutoContinueChoice enabled={autoContinue} disabled={opening} change={setAutoContinue}/>}
       {!assistant && <label>Behavior profile<select disabled={opening} value={behaviorProfile} onChange={event => setBehaviorProfile(event.target.value)}>
         <BehaviorOptions provider={provider}/>
       </select></label>}

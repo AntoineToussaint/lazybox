@@ -3,7 +3,7 @@ import { requestSummary } from './attention';
 import { headline, summary } from './delivery-model';
 import { pullStatus, statusLabel } from './pull-requests-model';
 
-type Task = { text: string; status: 'done' | 'todo' };
+type Task = { id?: string; owner?: string; dependsOn?: string[]; blockedBy?: string; evidence?: string; head?: string; text: string; status: 'done' | 'todo' };
 type Step = { text: string; done: boolean; detail?: string; blocked?: boolean; person?: boolean; pending?: boolean; unknown?: boolean };
 export function readChecklist(content: string): Task[] {
   const { schema, items } = JSON.parse(content);
@@ -24,11 +24,17 @@ type Work = {
 // different repository cannot satisfy a step.
 export function completion({ session, tasks, plan, links, trackingError, delivery, running, commands, background, stale, unavailable }: Work) {
   const pulls = links.filter(link => link.collectionId === session.collectionId && link.item?.pullRequest && link.item.ref?.provider === 'github');
-  const steps: Step[] = (tasks || []).map(({text, status}) => {
+  const steps: Step[] = (tasks || []).map(({text, status, owner, blockedBy, evidence, head}) => {
     const match = /^(Merge|Checks pass on) ([\w.-]+\/[\w.-]+#\d+)$/i.exec(text.trim());
-    if (!match) return { text, done: status === 'done', person: /^You:/i.test(text.trim()) };
-    const link = pulls.find(p => p.item?.ref?.key.toLowerCase() === match[2].toLowerCase());
+    if (!match || owner === 'you') return {
+      text, done: status === 'done', person: owner === 'you' || /^You:/i.test(text.trim()),
+      pending: status !== 'done' && !!blockedBy, detail: status === 'done' && evidence ? 'Reported · ' + evidence : blockedBy,
+    };
+    const link = pulls.find(p => p.role !== 'mentions' && p.item?.ref?.key.toLowerCase() === match[2].toLowerCase());
     if (!link || trackingError) return { text, done: false, unknown: true, detail: 'PR status unavailable' };
+    if (head && link.item?.pullRequest?.headSha?.toLowerCase() !== head.toLowerCase()) {
+      return {text, done:false, unknown:true, detail:'The tracked PR changed revision'};
+    }
     const follow = session.followThrough;
     const list = session.checklistProgress;
     const verified = !follow?.state && !follow?.enabled || (list && follow.artifactId === list.artifactId &&
@@ -51,6 +57,27 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     return { text, done, detail: statusLabel[state],
       blocked: !done && ['closed', 'conflicts', 'checks-failed', 'changes-requested'].includes(state) };
   });
+  // Resolve prerequisites in any row order, using the verified PR result
+  // above instead of the checkbox in the artifact.
+  if (tasks?.some(task => task.dependsOn?.length)) {
+    const ids = new Map(tasks.map((task,index) => [task.id, index]));
+    const visited = new Set<number>();
+    const resolve = (index: number): boolean => {
+      const step = steps[index];
+      if (visited.has(index)) return step.done;
+      visited.add(index);
+      const dependency = tasks[index].dependsOn?.find(id => {
+        const before = ids.get(id);
+        return before === undefined || !resolve(before);
+      });
+      if (dependency) {
+        const before = ids.get(dependency);
+        steps[index] = {text:step.text, done:false, pending:true, detail:'After ' + (before === undefined ? dependency : tasks[before].text)};
+      }
+      return steps[index].done;
+    };
+    tasks.forEach((_,index) => resolve(index));
+  }
   if (!tasks) {
     if (plan) steps.push(...plan);
     for (const link of pulls) {

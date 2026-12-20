@@ -383,6 +383,7 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 		options.Instructions = p.Options.Instructions
 		options.BehaviorProfile = p.Options.BehaviorProfile
 		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 		options.Workflow = p.Options.Workflow
 		options.Permission = p.Options.Permission
 		options.RotationProfiles = p.Options.RotationProfileIds
@@ -425,6 +426,7 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 		options.Workflow = p.Options.Workflow
 		options.BehaviorProfile = p.Options.BehaviorProfile
 		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 	}
 	if p.ArtifactId != "" || p.ArtifactVersion != 0 {
 		if p.Purpose != agent.Artifact {
@@ -454,7 +456,7 @@ func (s *Service) CloseSession(ctx context.Context, r *pb.SessionRequest) (*pb.S
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	if err = s.Bench.SetFollow(e, false); err != nil {
+	if err = s.Bench.EndFollow(e); err != nil {
 		return nil, rpcError(err)
 	}
 	if err = e.Engine.Close(); err != nil {
@@ -1066,7 +1068,7 @@ func (s *Service) RegisterPipe(ctx context.Context, r *pb.RegisterPipeRequest) (
 	} else if r.Needs != "" {
 		check = &runner.PipeCheck{Criterion: r.Needs, Prerequisite: true}
 	}
-	c, err := s.Bench.RegisterPipe(e, r.Title, r.CreatesPullRequest, check)
+	c, err := s.Bench.RegisterPipeWithWait(e, r.Title, r.CreatesPullRequest, check, r.WaitPr, r.WaitHead)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -1420,7 +1422,8 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	view := wireSession(e)
 	if e.Purpose == agent.Coding && !view.Closed && e.CollectionID != "" {
 		f := s.Bench.Follow(e)
-		view.FollowThrough = &pb.FollowThrough{Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
+		policy := s.Bench.Supervision(e.CollectionID)
+		view.FollowThrough = &pb.FollowThrough{Source: f.Source, Supervised: policy.Mode == "supervised", WorkspacePaused: policy.Mode == "paused", ArchiveWhenDone: policy.ArchiveWhenDone, ChangedAtUnixMillis: f.ChangedAt, Stalls: uint32(f.Stalls), Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
 	}
 	view.MissionPermissionCeiling = s.Bench.MissionPermissionCeiling(e.ID)
 	if store := s.Bench.Artifacts; store != nil && !view.Closed {

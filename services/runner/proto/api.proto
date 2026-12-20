@@ -212,6 +212,8 @@ service RunnerService {
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
   // Owner only. Opt in, resume after a pause, or stop automatic turns.
   rpc SetFollowThrough(SetFollowThroughRequest) returns (SessionResponse);
+  // Owner only. Future coding tasks and optionally one selected conversation.
+  rpc SetWorkspaceSupervision(SetWorkspaceSupervisionRequest) returns (CollectionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
   // The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -1301,6 +1303,7 @@ message RunnerOptions {
   string effort = 9;
   // Request independent sub-agent work without changing permissions or personality.
   bool parallel_delegation = 10;
+  bool disable_auto_continue = 11;
 }
 message OpenSessionRequest {
   string profile_id = 1;
@@ -1882,6 +1885,13 @@ message Session {
   FollowThrough follow_through = 56;
   bool parallel_delegation = 57;
 }
+message SetWorkspaceSupervisionRequest {
+  string collection_id = 1;
+  string session_id = 2;
+  // supervised, paused or off
+  string mode = 3;
+  bool archive_when_done = 4;
+}
 message SetFollowThroughRequest {
   string session_id = 1;
   bool enabled = 2;
@@ -1892,10 +1902,16 @@ message FollowThrough {
   string reason = 3;
   uint32 attempts = 4;
   string next_action = 5;
-  // Exact checklist rows confirmed against the local branch and PR head.
+  // Exact checklist rows confirmed against their tracked revision.
   repeated string verified_rows = 6;
   string artifact_id = 7;
   uint32 version = 8;
+  string source = 9;
+  bool supervised = 10;
+  int64 changed_at_unix_millis = 11;
+  uint32 stalls = 12;
+  bool workspace_paused = 13;
+  bool archive_when_done = 14;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -2128,6 +2144,8 @@ message Collection {
   string mission_id = 16;
   string mission_role = 17;
   string mission_task = 18;
+  string supervision = 19;
+  bool archive_when_done = 20;
 }
 // Why a workspace repository does not work, in plain words.
 message CollectionMemberHealth {
@@ -2511,6 +2529,9 @@ message RegisterPipeRequest {
   // The criterion this run is a prerequisite of (`lazybox run --needs ID`): a
   // non-zero exit records a failed prerequisite. At most one of check and needs.
   string needs = 7;
+  // Only a plain, read-only items wait for a specific revision.
+  string wait_pr = 8;
+  string wait_head = 9;
 }
 message BindDeliveryRequest {
   string session_id = 1;

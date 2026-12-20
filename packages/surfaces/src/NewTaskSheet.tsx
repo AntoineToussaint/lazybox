@@ -1,3 +1,4 @@
+import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
@@ -42,9 +43,9 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; parallelDelegation?: boolean; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; autoContinue?: boolean; parallelDelegation?: boolean; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; parallelDelegation: boolean; agent: string; item?: ItemChoice };
+type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; autoContinue: boolean; parallelDelegation: boolean; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
 type Attempt = { workspaceKey?: string; spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
@@ -84,7 +85,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
     const mode = modeOf(plan.mode);
-    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, parallelDelegation: plan.parallelDelegation, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
+    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, parallelDelegation: plan.parallelDelegation, disableAutoContinue: !plan.autoContinue, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
     if (!opened.session) throw new Error('The Runner did not start the conversation.');
     attempt.sessionId = opened.session.id;
   }
@@ -210,6 +211,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   });
   /** A change to the draft; a function reads the draft as it is when the change applies (after an await, say). */
   const change = (next: Partial<Draft> | ((current: Draft) => Partial<Draft>)) => setDraft(current => { const value = { ...current, ...(typeof next === 'function' ? next(current) : next) }; unsent = value; return value; });
+  const autoContinue = draft.autoContinue ?? readAutoContinue(viewState);
   const parallelDelegation = draft.parallelDelegation ?? readDelegation(viewState);
   const behaviorProfile = behaviorForProvider(draft.behaviorProfile ?? readDefaultBehavior(viewState), draft.provider);
   const [query, setQuery] = useState(''), [listOpen, setListOpen] = useState(false), [active, setActive] = useState(0);
@@ -321,7 +323,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
     if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive project spend cap.'); return undefined;
     }
-    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, autoContinue: autoContinue || (safe.mode !== 'yolo' && !(safe.mode === 'default' && runnerPermission === 'yolo')), parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -333,6 +335,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
     else if (value.message !== attempt.current.message) attempt.current.operationId = crypto.randomUUID();
     try {
       if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile);
+      if (draft.autoContinue !== undefined) rememberAutoContinue(viewState, autoContinue);
       if (draft.parallelDelegation !== undefined) saveDelegation(viewState, value.parallelDelegation);
     } catch { /* the task can still start */ }
     attempt.current.message = value.message;
@@ -518,6 +521,8 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
             {TASK_MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.id === 'default' ? defaultModeLabel(info, settings?.permission) : mode.label}</option>)}
           </select>
         </div>
+        {!readOnly && !draft.planned && (safe.mode === 'yolo' || (safe.mode === 'default' && runnerPermission === 'yolo')) &&
+          <AutoContinueChoice enabled={autoContinue} disabled={busy} change={autoContinue => change({ autoContinue })}/>}
         {safe.guarded && !readOnly && <p className="new-task-hint" data-testid="new-task-item-mode">Tasks from an issue start with approvals. Choose Full access to change that.</p>}
       </div>
 

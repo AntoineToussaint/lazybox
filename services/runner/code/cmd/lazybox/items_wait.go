@@ -476,3 +476,19 @@ func finishPull(ctx context.Context, cl *client, link *pb.ItemLink, method strin
 	}
 	return nil
 }
+
+// Only recognize an exact read-only invocation. A shell wrapper may do
+// additional work after waiting, and must retain its completion message.
+func plainCheckWait(argv []string) (string, string) {
+	if len(argv) != 6 || argv[0] != "lazybox" || argv[1] != "items" || argv[2] != "wait" || argv[4] != "--head" || len(argv[5]) != 40 || !isCommit(argv[5]) {
+		return "", ""
+	}
+	key, number := pullRequestKey(argv[3])
+	if key != "" {
+		return key, strings.ToLower(argv[5])
+	}
+	if number != "" {
+		return "#" + number, strings.ToLower(argv[5])
+	}
+	return "", ""
+}

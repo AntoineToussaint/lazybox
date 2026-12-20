@@ -210,6 +210,8 @@ service RunnerService {
   // Owner only. Turns automatic switching at a subscription limit on or off
   // for a conversation that already runs, or for every running one.
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
+  // Owner only. Opt in, resume after a pause, or stop automatic turns.
+  rpc SetFollowThrough(SetFollowThroughRequest) returns (SessionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
   // The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -1875,6 +1877,22 @@ message Session {
   ChecklistProgress checklist_progress = 54;
   // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
   string mission_permission_ceiling = 55;
+  FollowThrough follow_through = 56;
+}
+message SetFollowThroughRequest {
+  string session_id = 1;
+  bool enabled = 2;
+}
+message FollowThrough {
+  bool enabled = 1;
+  string state = 2;
+  string reason = 3;
+  uint32 attempts = 4;
+  string next_action = 5;
+  // Exact checklist rows confirmed against the local branch and PR head.
+  repeated string verified_rows = 6;
+  string artifact_id = 7;
+  uint32 version = 8;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -3780,6 +3798,9 @@ message PushSettings {
   int64 last_sent_at_unix_millis = 5;
   // Why the last delivery failed, if it did.
   string last_error = 6;
+  // Enabled only for a configured native gateway. Ed25519, base64.
+  string native_runner_key = 7;
+  string native_registration_ticket = 8;
 }
 message SetPushSettingsRequest {
   // Replaces the phone's subscription.
@@ -3788,6 +3809,9 @@ message SetPushSettingsRequest {
   bool unsubscribe = 2;
   // Absent keeps the current preferences.
   PushPreferences preferences = 3;
+  // Mutually exclusive with subscription and unsubscribe. No APNs token.
+  string native_handle = 4;
+  string native_public_key = 5;
 }
 message SendTestPushRequest {
   // The owner names a device; a phone may only test itself (empty or its own id).

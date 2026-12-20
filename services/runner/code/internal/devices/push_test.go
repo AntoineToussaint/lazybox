@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush/webpushtest"
 )
@@ -182,5 +183,29 @@ func TestWants(t *testing.T) {
 	p := devices.PushPreferences{NeedsInput: true}
 	if !p.Wants(devices.KindApproval) || !p.Wants(devices.KindQuestion) || p.Wants(devices.KindFailed) || p.Wants(devices.KindReview) || !p.Wants(devices.KindTest) || p.Wants("other") {
 		t.Fatal("kinds map to the desktop's toggles")
+	}
+}
+
+func TestNativePushRotationAndRevoke(t *testing.T) {
+	m, _ := open(t, t.TempDir())
+	d := pair(t, m, phone(t))
+	target := nativepush.Target{Handle: strings.Repeat("A", 43), PublicKey: strings.Repeat("B", 42) + "A="}
+	if _, err := m.SetPush(d.ID, devices.PushChange{Native: target, Unsubscribe: true}); err == nil {
+		t.Fatal("ambiguous unsubscribe")
+	}
+	if _, err := m.SetPush(d.ID, devices.PushChange{Native: target}); err != nil {
+		t.Fatal(err)
+	}
+	previous := target.Handle
+	target.Handle = "C" + previous[1:]
+	if _, err := m.SetPush(d.ID, devices.PushChange{Native: target}); err != nil {
+		t.Fatal(err)
+	}
+	m.RecordPush(d.ID, previous, time.Now(), webpush.ErrGone)
+	if targets := m.PushTargets(); len(targets) != 1 || targets[0].Push.Destination() != target.Handle {
+		t.Fatal("lost replacement")
+	}
+	if err := m.Revoke(d.ID); err != nil || len(m.PushTargets()) != 0 {
+		t.Fatal("revoked target remains")
 	}
 }

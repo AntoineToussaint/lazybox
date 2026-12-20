@@ -941,7 +941,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const canRequestProgress = session && canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length;
-  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar key={sessionID} session={session} messages={conversation} reveal={scroll.revealMessage}
+  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={session} messages={conversation} reveal={scroll.revealMessage}
     onContinue={canRequestProgress
       ? () => { void send(undefined, 'Continue the remaining work already authorized by my latest instructions. Leave pending decisions and approvals untouched. Verify each outcome and update the Definition of done. Stop only when complete or when nothing else can proceed.'); }
       : undefined}

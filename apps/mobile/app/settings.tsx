@@ -1,3 +1,4 @@
+import { AlertControls } from '../src/runner/alerts';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useRunner } from '../src/runner/RunnerProvider';
@@ -28,6 +29,7 @@ export default function SettingsScreen() {
         {device.grants.map(grant => <View key={grant} style={[styles.grant, { borderBottomColor: theme.lineSubtle }]}><Icon name="checkmark" size={14} color={theme.ok} weight="bold"/><Text style={{ color: theme.text, fontSize: 16 }}>{grantText[grant] || grant}</Text></View>)}
       </View>
       <Text style={[styles.hint, { color: theme.muted }]}>The owner of the computer chose these when pairing. To change them, revoke this phone in Settings → Devices on your computer and pair again.</Text>
+      <AlertControls/>
       <Button label="Forget this pairing" tone="danger" onPress={() => Alert.alert('Forget this pairing?', 'This phone forgets its key. It stays listed on your computer until you revoke it there.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Forget', style: 'destructive', onPress: () => void forget().then(() => router.dismissTo('/'), () => router.dismissTo('/')) },

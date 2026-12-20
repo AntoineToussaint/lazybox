@@ -178,9 +178,15 @@ export function useMarkViewed(session: Session | undefined, enabled = true) {
     const publish = () => write(viewingKey(root), JSON.stringify({ key: latest.current.key, window: windowId, at: Date.now() }));
     publish();
     const timer = setInterval(publish, viewingFresh / 3);
+    const clear = () => {
+      try { const value = JSON.parse(read(viewingKey(root)) || 'null'); if (value?.window === windowId) write(viewingKey(root), 'null'); } catch { /* Stale presence expires on its own. */ }
+    };
+    // Closing a separate chat window need not unmount React first.
+    window.addEventListener('pagehide', clear);
     return () => {
       clearInterval(timer);
-      try { const value = JSON.parse(read(viewingKey(root)) || 'null'); if (value?.window === windowId) write(viewingKey(root), 'null'); } catch { /* Stale presence expires on its own. */ }
+      window.removeEventListener('pagehide', clear);
+      clear();
     };
   }, [active, focused, key, root]);
 }

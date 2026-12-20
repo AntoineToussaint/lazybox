@@ -77,3 +77,12 @@
 .setup-choice{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-weight:600}
 .setup-choice select{max-width:100%}
 .onboarding-choice .display-preview+p{margin-top:6px}
+
+.onboarding-welcome details{margin-top:10px;overflow-wrap:anywhere}
+.onboarding-welcome summary{cursor:pointer;color:var(--accent-text);margin-bottom:6px}
+.onboarding-welcome details button{margin:6px 6px 0 0}
+@media(max-width:560px){
+  .onboarding-step-actions{grid-column:2;min-width:0}
+  .onboarding-welcome{padding:14px}
+  .onboarding-welcome>footer small{flex-basis:100%}
+}

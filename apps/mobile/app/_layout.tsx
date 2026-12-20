@@ -1,3 +1,4 @@
+import { AlertListener } from '../src/runner/alerts';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -22,6 +23,7 @@ export default function Layout() {
   const navigation = { ...base, colors: { ...base.colors, primary: theme.accent, background: theme.bg, card: theme.bg, text: theme.textStrong, border: theme.lineSubtle, notification: theme.warn } };
   return <RunnerProvider>
     <ThemeProvider value={navigation}>
+      <AlertListener/>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'}/>
       <Stack screenOptions={{ headerTintColor: theme.accent, headerTitleStyle: { color: theme.textStrong }, headerShadowVisible: false, contentStyle: { backgroundColor: theme.bg }, headerBackButtonDisplayMode: 'minimal' }}>
         <Stack.Screen name="index" options={{ title: 'Inbox', headerLargeTitle: true, headerLargeTitleShadowVisible: false }}/>

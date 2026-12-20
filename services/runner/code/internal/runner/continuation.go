@@ -138,9 +138,9 @@ func (b *Bench) ContinueElsewhere(ctx context.Context, c Continuation) (*Executi
 	}
 	var next *Execution
 	if source.CollectionID != "" {
-		next, err = b.OpenCollection(target.ID, source.CollectionID, "", options, gateway, "")
+		next, err = b.OpenCollectionContext(ctx, target.ID, source.CollectionID, "", options, gateway, "")
 	} else {
-		next, err = b.Open(target.ID, source.Cwd, "", options, gateway, "", "")
+		next, err = b.OpenContext(ctx, target.ID, source.Cwd, "", options, gateway, "", "")
 	}
 	if err != nil {
 		return nil, err

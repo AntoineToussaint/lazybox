@@ -285,7 +285,7 @@ func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Executi
 		RotationProfiles: settings.RotationProfiles, NoRotation: settings.NoRotation,
 		Permission: lessonPermission(settings.Permission),
 	}
-	e, err := b.OpenCollection(profile, r.Workspace, "", options, gateway, "")
+	e, err := b.OpenCollectionContext(ctx, profile, r.Workspace, "", options, gateway, "")
 	if err != nil {
 		return nil, err
 	}

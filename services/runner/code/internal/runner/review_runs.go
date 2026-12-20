@@ -18,6 +18,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
@@ -829,8 +830,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 			return nil, reviews.Run{}, err
 		}
 	}
-	markStarted()
-	e, err := b.OpenReviewer(profile.ID, workspace.ID, b.reviewerOptions(source, req, chosen.model))
+	e, err := b.openWithID(ctx, markStarted, commands.ID(), nil, profile.ID, "", "", b.reviewerOptions(source, req, chosen.model), "", "", "", workspace.ID, agent.Reviewer, "", false)
 	if err != nil {
 		return nil, reviews.Run{}, err
 	}

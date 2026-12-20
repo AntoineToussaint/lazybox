@@ -233,9 +233,9 @@ func (b *Bench) succeed(ctx context.Context, id string, processesStopped bool, r
 		// The messages the lost agent never received came after the one being
 		// replaced: they are not handed over.
 		rewind.provider, rewind.profileBinding = saved.Provider, saved.ProfileBindings[state.Profile]
-		return b.open(profile.ID, saved.Cwd, "", saved.Options, saved.GatewayID, saved.WorkID, id, saved.CollectionID, saved.Purpose, saved.Context, false, *rewind)
+		return b.open(ctx, profile.ID, saved.Cwd, "", saved.Options, saved.GatewayID, saved.WorkID, id, saved.CollectionID, saved.Purpose, saved.Context, false, *rewind)
 	}
-	next, err := b.open(profile.ID, saved.Cwd, state.Reference, saved.Options, saved.GatewayID, saved.WorkID, id, saved.CollectionID, saved.Purpose, saved.Context, false)
+	next, err := b.open(ctx, profile.ID, saved.Cwd, state.Reference, saved.Options, saved.GatewayID, saved.WorkID, id, saved.CollectionID, saved.Purpose, saved.Context, false)
 	if err != nil {
 		return nil, err
 	}

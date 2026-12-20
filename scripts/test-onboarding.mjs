@@ -54,6 +54,7 @@ try{
   await welcome.getByRole('radio',{name:'Focused'}).check();
   await expect(welcome.getByLabel('Focused preview')).toContainText('Tests passed');
   await expect(page.locator('main.workspace-shell')).toHaveAttribute('data-workspace-details','false');
+  await welcome.getByLabel('Delegation').selectOption('parallel');
   await welcome.getByLabel('Agent personality').selectOption('hands-on-v2');
   await expect(welcome.getByLabel('Personality preview')).toContainText('make a reversible fix');
   // The five keys, from the default (vim) keymap, and Go to file for this platform.
@@ -96,6 +97,7 @@ try{
   await expect(welcome).toHaveCount(0);
   const task=page.getByRole('dialog',{name:'New task'});
   await expect(task).toBeVisible();
+  await expect(task.getByLabel('Delegation')).toHaveValue('parallel');
   await expect(task.getByLabel('Personality')).toHaveValue('hands-on-v2');
   await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'New task'})).toHaveCount(0);
   // Help → Keyboard shortcuts opens the shortcuts overlay (Customize there leads to Settings).

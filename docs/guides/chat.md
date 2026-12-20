@@ -697,6 +697,17 @@ supported harnesses. The session menu shows the selected profile.
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
 
+**Delegation** is a separate, remembered choice. **Provider default** leaves
+delegation to the provider. **Parallel** requests sub-agents for independent
+investigation, testing, review or edits when that can save time or improve
+correctness. Combine it with any personality. For example, **Check in first**
+still starts read-only and waits for approval before edits.
+
+Lazybox includes the request in the briefing. For Codex it also sends a
+separate, labeled request alongside each user message, leaving your saved
+text unchanged. Providers can decline delegation. Parallel work may use
+more tokens. The lead reviews the results and verifies the combined change.
+
 A behavior profile sets how an agent acts. **About you** (Settings → Agents &
 workspaces) tells every agent who it works with: your background, your
 expertise **per area** (new to it, working knowledge, expert), your strengths,

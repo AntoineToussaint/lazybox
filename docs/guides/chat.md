@@ -185,8 +185,10 @@ It cannot retract excerpts already sent or remove earlier chat entries.
 - **Recall** also gives the agent the matching task’s first request, latest
   request and an excerpt from the last answer. Expand the line above your
   message to check exactly what matched.
+- **Task sessions** keeps one chat and lets you switch between native
+  histories on the same Claude or Codex account. See the example below.
 
-Try asking about “runner restart”, then “sidebar colors”, then “back to runner
+For Preview only and Recall, try asking about “runner restart”, then “sidebar colors”, then “back to runner
 restart”. Let each answer finish. The Runner compares words and paths locally.
 Ties, weak matches and the most recent task add nothing. A match can be wrong
 or stale. Check the current files before acting on an old result.
@@ -198,6 +200,45 @@ secret. A restart or new execution starts a fresh index. Matched excerpts in
 either mode remain in the conversation history and are visible to anyone
 who can read it, including authorized remote clients. This does not share
 memory across conversations or change provider history, access or approvals.
+
+### Switch between task sessions
+
+Choose **Task sessions** and save. Send each example as a separate message.
+Wait for the answer before moving on.
+
+```text
+Task: runner restart
+Find where we recover the journal.
+```
+
+```text
+Task: sidebar colors
+Which styles control selection?
+```
+
+```text
+Back to runner restart, what did you find?
+```
+
+The first name labels the current native session, including its existing
+history. A different name starts a new one. Reuse the exact first line to
+resume that task. Names ignore case and are limited to 96 bytes. Pick
+descriptive names without sensitive data. The name and your message go to
+the provider. The chat shows when a session starts or resumes.
+
+“Back to …” uses the local matcher on known names. A weak or tied match
+stays in the current task. For certainty, repeat the **Task:** line.
+Other messages stay with the current task. This mode adds no recall packet.
+Switches reopen provider processes and can take longer than a normal turn.
+Finish running commands and subagents before switching. If a switch fails,
+check the chat before retrying.
+
+The tasks share files, conversation permissions, provider configuration
+and any provider-managed project memory. Treat previous test results as
+historical. This is a context experiment, not an access boundary. One
+execution can name up to 32 sessions. Leaving this mode, changing accounts
+or restarting the Runner drops the lookup table. Only the current session
+continues. Earlier chat entries remain visible.
 
 ## Restart from an earlier prompt
 

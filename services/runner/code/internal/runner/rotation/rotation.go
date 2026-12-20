@@ -18,6 +18,9 @@ import (
 )
 
 type Adapter struct {
+	// Tasks is installed only for coding conversations. The Runner owns
+	// selection and settings. Native references never leave this supervisor.
+	Tasks    *TaskPolicy
 	Native   agent.Adapter
 	Profiles []accounts.Profile
 	// Current lists the subscriptions signed in now, so a person can switch a
@@ -52,6 +55,7 @@ func (a Adapter) profiles() []accounts.Profile {
 }
 
 type session struct {
+	tasks taskSessions
 	// refused is the refusal at one model's limit the turn's next errors
 	// belong to; stoppedAt the last one, until a turn, a switch or a new model.
 	refused, stoppedAt *agent.AccountObservation
@@ -307,6 +311,11 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 			return agent.Receipt{}, errors.New("sub-agent belongs to an earlier subscription attempt")
 		}
 		op.AgentID = native
+	}
+	if op.Kind == agent.Message && op.Origin == nil && s.adapter.Tasks != nil {
+		if err := s.routeTask(op); err != nil {
+			return agent.Receipt{}, err
+		}
 	}
 	carried := false
 	if s.checkpoint && op.Kind == agent.Message {
@@ -801,6 +810,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		s.refused, s.stoppedAt = nil, nil
 		s.replayed = nil // A new native session: its lines are not the replayed one.
 		s.attemptCtx, s.attemptCancel = attempt, stop
+		s.tasks = taskSessions{}
 		s.profile = p
 		s.open = open
 		s.checkpoint = !continueTurn

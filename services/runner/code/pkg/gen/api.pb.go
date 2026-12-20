@@ -286,7 +286,7 @@ type RunnerSettings struct {
 	SkillSources *SkillSources `protobuf:"bytes,21,opt,name=skill_sources,json=skillSources,proto3" json:"skill_sources,omitempty"`
 	// Local task memory for open and new coding sessions. Off by default. An empty
 	// field from an older client preserves the saved mode.
-	StructuredMemory string `protobuf:"bytes,22,opt,name=structured_memory,json=structuredMemory,proto3" json:"structured_memory,omitempty"` // off, shadow or recall
+	StructuredMemory string `protobuf:"bytes,22,opt,name=structured_memory,json=structuredMemory,proto3" json:"structured_memory,omitempty"` // off, shadow, recall or sessions
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }

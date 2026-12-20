@@ -1163,6 +1163,7 @@ func (e *Engine) dispatch() {
 	}
 	batch := e.queue[:count:count]
 	// A steer held for a turn that ended first: it is the next message.
+	op.TaskSwitchBlocked = op.HeldSteer != "" || len(e.state.Pending) > 0
 	op.HeldSteer = ""
 	batch[0].HeldSteer = ""
 	e.queue = e.queue[count:]
@@ -1345,7 +1346,7 @@ func (e *Engine) recordLocked(value any) (ok, retry bool) {
 // that line is complete, or once a profile switch starts a new native session
 // whose line numbers restart: a leftover must never match a new event.
 func (e *Engine) endReplayLocked(ev agent.Event) {
-	if e.replayed != nil && (ev.Type == "profile_changed" || (!ev.Partial && ev.Cursor > e.replayedAfter)) {
+	if e.replayed != nil && (ev.Type == "profile_changed" || ev.Type == "task_session" || (!ev.Partial && ev.Cursor > e.replayedAfter)) {
 		e.replayed = nil
 	}
 }
@@ -1404,7 +1405,7 @@ func (e *Engine) receive() {
 		e.endReplayLocked(ev)
 		ev.AgentID = e.state.resolveCallback(ev.AgentID)
 		rootEvent := ev.AgentID == "" || ev.AgentID == "root"
-		if ev.SessionID != "" && rootEvent {
+		if (ev.SessionID != "" || ev.Type == "task_session") && rootEvent {
 			e.state.Reference = ev.SessionID
 		}
 		// The agent speaks after the Runner lost its stream: it is evidently

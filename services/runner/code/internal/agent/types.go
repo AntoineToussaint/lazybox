@@ -338,6 +338,9 @@ func ValidEffort(provider, effort string) error {
 }
 
 type Operation struct {
+	// TaskSwitchBlocked pins a held steer or an unresolved interaction
+	// to its owning process. Only set on the dispatch copy.
+	TaskSwitchBlocked bool `json:"-"`
 	// Priority marks messages promoted by Send now in the durable queue.
 	Priority bool `json:"priority,omitempty"`
 	// QueueEditID holds a queued message until its editor saves or cancels.

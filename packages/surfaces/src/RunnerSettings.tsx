@@ -73,9 +73,9 @@ export function AgentSettings() {
       {settings.permission === 'yolo' && <p className="settings-callout tone-warn" role="note"><Icon name="alert" size={14}/>New coding agents will run with unrestricted tool access and never ask first.</p>}
     </SettingsGroup>
     <SettingsGroup title="Conversations">
-      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Changes apply on the next message in Claude and Codex coding sessions. Preview only shows matches in chat. Recall also sends excerpts to the agent. Off stops matching and resets the index. Earlier matches stay in chat.">
+      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Changes apply on the next message in Claude and Codex coding sessions. Preview only shows matches in chat. Recall also sends excerpts to the agent. In Task sessions mode, start a message with “Task: name” on its own line. The first name labels the current session. Each additional name gets a separate history. Off stops matching and resets the index. Earlier matches stay in chat.">
         <select id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
-          <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option>
+          <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option><option value="sessions">Task sessions</option>
         </select>
       </SettingsRow>
       <SettingsRow label="Name conversations after their first turn" htmlFor="setting-generated-titles" description={<>When a conversation’s first turn ends, its agent gives it a short title of what it is about, with a small request on the same subscription. Off: a conversation is titled after its first message. A name you give it (double-click the title) always wins.</>}>

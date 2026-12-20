@@ -88,6 +88,12 @@ try{
    await expect(row.locator('pre')).toHaveText(text);
    await expect(yours.filter({hasText:text})).toHaveCount(0);
  }
+ for(const [status,verb] of [['task_named','Named this'],['task_started','Started a new'],['task_resumed','Resumed an earlier']]){
+   ch.push({type:status==='task_named'?'task_named':'task_session',operationId:status,status,text:'parser migration'});
+   const row=messages.locator('.system-event[data-kind='+status+']');
+   await expect(row).toContainText(verb+' Claude session');
+   await expect(row.locator('.system-event-detail')).toHaveText('parser migration');
+ }
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('briefing updates: one quiet event before the message it went with, opened to what the agent received');
 }finally{await browser?.close();await server.close();await f.close();}

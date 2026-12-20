@@ -5490,8 +5490,10 @@ type RunnerOptions struct {
 	// A versioned behavior profile for a new coding conversation.
 	BehaviorProfile string `protobuf:"bytes,8,opt,name=behavior_profile,json=behaviorProfile,proto3" json:"behavior_profile,omitempty"`
 	Effort          string `protobuf:"bytes,9,opt,name=effort,proto3" json:"effort,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Request independent sub-agent work without changing permissions or personality.
+	ParallelDelegation bool `protobuf:"varint,10,opt,name=parallel_delegation,json=parallelDelegation,proto3" json:"parallel_delegation,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RunnerOptions) Reset() {
@@ -5585,6 +5587,13 @@ func (x *RunnerOptions) GetEffort() string {
 		return x.Effort
 	}
 	return ""
+}
+
+func (x *RunnerOptions) GetParallelDelegation() bool {
+	if x != nil {
+		return x.ParallelDelegation
+	}
+	return false
 }
 
 type OpenSessionRequest struct {
@@ -10739,6 +10748,7 @@ type Session struct {
 	// Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
 	MissionPermissionCeiling string         `protobuf:"bytes,55,opt,name=mission_permission_ceiling,json=missionPermissionCeiling,proto3" json:"mission_permission_ceiling,omitempty"`
 	FollowThrough            *FollowThrough `protobuf:"bytes,56,opt,name=follow_through,json=followThrough,proto3" json:"follow_through,omitempty"`
+	ParallelDelegation       bool           `protobuf:"varint,57,opt,name=parallel_delegation,json=parallelDelegation,proto3" json:"parallel_delegation,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -11163,6 +11173,13 @@ func (x *Session) GetFollowThrough() *FollowThrough {
 		return x.FollowThrough
 	}
 	return nil
+}
+
+func (x *Session) GetParallelDelegation() bool {
+	if x != nil {
+		return x.ParallelDelegation
+	}
+	return false
 }
 
 type SetFollowThroughRequest struct {
@@ -45844,7 +45861,7 @@ const file_api_proto_rawDesc = "" +
 	"\x10AttachmentLimits\x12\x1b\n" +
 	"\tmax_files\x18\x01 \x01(\rR\bmaxFiles\x12$\n" +
 	"\x0emax_file_bytes\x18\x02 \x01(\x04R\fmaxFileBytes\x12*\n" +
-	"\x11max_message_bytes\x18\x03 \x01(\x04R\x0fmaxMessageBytes\"\xba\x02\n" +
+	"\x11max_message_bytes\x18\x03 \x01(\x04R\x0fmaxMessageBytes\"\xeb\x02\n" +
 	"\rRunnerOptions\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x1e\n" +
 	"\n" +
@@ -45858,7 +45875,9 @@ const file_api_proto_rawDesc = "" +
 	"\vno_rotation\x18\a \x01(\bR\n" +
 	"noRotation\x12)\n" +
 	"\x10behavior_profile\x18\b \x01(\tR\x0fbehaviorProfile\x12\x16\n" +
-	"\x06effort\x18\t \x01(\tR\x06effort\"\xb1\x02\n" +
+	"\x06effort\x18\t \x01(\tR\x06effort\x12/\n" +
+	"\x13parallel_delegation\x18\n" +
+	" \x01(\bR\x12parallelDelegation\"\xb1\x02\n" +
 	"\x12OpenSessionRequest\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\x12\x10\n" +
@@ -46294,7 +46313,7 @@ const file_api_proto_rawDesc = "" +
 	"agent_kind\x18\f \x01(\tR\tagentKind\x12\x1b\n" +
 	"\tnative_id\x18\r \x01(\tR\bnativeId\x12>\n" +
 	"\aaccount\x18\x0e \x01(\v2$.lazybox.bench.v1.AccountObservationR\aaccount\x120\n" +
-	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\"\xe7\x13\n" +
+	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\"\x98\x14\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -46360,7 +46379,8 @@ const file_api_proto_rawDesc = "" +
 	"\x0eremember_chips\x185 \x03(\v2\x1e.lazybox.bench.v1.RememberChipR\rrememberChips\x12R\n" +
 	"\x12checklist_progress\x186 \x01(\v2#.lazybox.bench.v1.ChecklistProgressR\x11checklistProgress\x12<\n" +
 	"\x1amission_permission_ceiling\x187 \x01(\tR\x18missionPermissionCeiling\x12F\n" +
-	"\x0efollow_through\x188 \x01(\v2\x1f.lazybox.bench.v1.FollowThroughR\rfollowThrough\"R\n" +
+	"\x0efollow_through\x188 \x01(\v2\x1f.lazybox.bench.v1.FollowThroughR\rfollowThrough\x12/\n" +
+	"\x13parallel_delegation\x189 \x01(\bR\x12parallelDelegation\"R\n" +
 	"\x17SetFollowThroughRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +

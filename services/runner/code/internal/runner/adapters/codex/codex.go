@@ -24,7 +24,8 @@ type pending struct {
 	answered bool
 }
 type session struct {
-	cwd string
+	parallelDelegation bool
+	cwd                string
 	// mcp names the MCP servers Lazybox gave the thread (Open.MCPServers).
 	mcp             map[string]bool
 	mu              sync.Mutex
@@ -111,7 +112,13 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	var p *jsonl.Process
 	var err error
 	if host != nil {
-		if p, err = host.Start(life, binary, args, o.Env, o.Cwd); err == nil && o.Gateway != nil {
+		program, pinErr := hostedProgram(binary, host.Dir())
+		if pinErr != nil {
+			host.Abandon()
+			cancel()
+			return nil, fmt.Errorf("preserve Codex package for session: %w", pinErr)
+		}
+		if p, err = host.Start(life, program, args, o.Env, o.Cwd); err == nil && o.Gateway != nil {
 			if err = p.SetUpstream(o.Gateway.URL); err != nil {
 				p.Close()
 			}
@@ -187,7 +194,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 			return fail(errors.Join(err, archiveErr))
 		}
 	}
-	s := &session{p: p, cwd: o.Cwd, ref: response.Thread.ID, model: response.Model, workflow: o.Workflow, permission: o.Permission, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: mcpNames(o.MCPServers)}
+	s := &session{p: p, parallelDelegation: o.ParallelDelegation, cwd: o.Cwd, ref: response.Thread.ID, model: response.Model, workflow: o.Workflow, permission: o.Permission, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: mcpNames(o.MCPServers)}
 	if turns := response.Thread.Turns; method == "thread/resume" && len(turns) > 0 {
 		if last := turns[len(turns)-1]; last.Status == "inProgress" {
 			s.turn, s.turnModel = last.ID, s.model
@@ -318,7 +325,7 @@ func attach(ctx context.Context, o agent.Open, binary string) (agent.Session, er
 	if state.Turn == "" {
 		state.Turn = o.Host.Attach.ActiveTurnID
 	}
-	s := &session{p: p, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded}
+	s := &session{p: p, parallelDelegation: o.ParallelDelegation, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded}
 	s.titler = newTitler(binary, o, s.currentModel)
 	go s.read()
 	return s, nil
@@ -445,12 +452,17 @@ func (s *session) emit(ev agent.Event) bool {
 		return false
 	}
 }
-func inputs(op agent.Operation) []any {
+func (s *session) inputs(op agent.Operation) []any {
 	items := []any{}
 	// turn/start has no out-of-band context field, so an instruction update is
 	// its own input item ahead of the user's text.
 	if op.Context != "" {
 		items = append(items, map[string]any{"type": "text", "text": op.Context})
+	}
+	// Codex requires an explicit request on the turn. Keep the selected
+	// preference separate from authored text and out of automated messages.
+	if s.parallelDelegation && op.Kind == agent.Message && op.Origin == nil {
+		items = append(items, map[string]any{"type": "text", "text": "Lazybox delegation setting (Parallel): Use sub-agents for independent investigations, reviews or implementation tasks when this can save time or improve correctness. Follow any more specific instructions in the message."})
 	}
 	// The person's text, then each attachment in order. turn/start takes text
 	// and images: a file's text is a fenced text item, any other file a text
@@ -521,7 +533,7 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 			s.mu.Unlock()
 		}
 		if op.Kind != agent.Interrupt {
-			params["input"] = inputs(op)
+			params["input"] = s.inputs(op)
 		}
 		if op.Kind != agent.Message && turn == "" {
 			// Its turn/start is in flight, or its turn/completed was just

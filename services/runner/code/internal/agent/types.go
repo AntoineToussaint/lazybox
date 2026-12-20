@@ -39,6 +39,7 @@ type Capabilities struct {
 type Open struct {
 	// TaskSwitch requires initialization before releasing the previous writer.
 	TaskSwitch                                            bool
+	ParallelDelegation                                    bool
 	ForkThread, ForkAfterTurn                             string
 	ID, Cwd, Model, Resume, Profile, Permission, Workflow string
 	Effort, Context                                       string

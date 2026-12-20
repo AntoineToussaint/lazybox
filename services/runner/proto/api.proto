@@ -1302,6 +1302,8 @@ message RunnerOptions {
   // A versioned behavior profile for a new coding conversation.
   string behavior_profile = 8;
   string effort = 9;
+  // Request independent sub-agent work without changing permissions or personality.
+  bool parallel_delegation = 10;
 }
 message OpenSessionRequest {
   string profile_id = 1;
@@ -1881,6 +1883,7 @@ message Session {
   // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
   string mission_permission_ceiling = 55;
   FollowThrough follow_through = 56;
+  bool parallel_delegation = 57;
 }
 message SetFollowThroughRequest {
   string session_id = 1;

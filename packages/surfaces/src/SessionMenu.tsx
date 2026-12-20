@@ -1,3 +1,4 @@
+import { BEHAVIOR_PROFILES } from './BehaviorProfile';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Session } from '@lazybox/protocol';
 import { useConfirmCard } from './confirm-card';
@@ -122,14 +123,16 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
   const { api, info } = useRunner();
   const handoff = conversationHandoffItems(api, session, info);
   const profile = session?.behaviorProfile || '';
-  const behavior = profile.startsWith('balanced-') ? 'Balanced' : profile.startsWith('hands-on-') ? 'Hands-on' : profile === 'check-in-first-v1' ? 'Check in first' : profile;
+  const behavior = profile && (BEHAVIOR_PROFILES.find(entry => entry.id === profile)?.label
+    ?? (profile.startsWith('balanced-') ? 'Balanced' : profile.startsWith('hands-on-') ? 'Hands-on' : profile));
   const gateway = session?.gatewayId && session.gatewayId !== 'direct' ? session.gatewayId : '';
   return <ActionMenu className="session-menu" label="Session actions">
     <strong>Session{live ? '' : <span className="session-connection" role="status"><span aria-hidden="true"/>{streamLabel(stream)}</span>}</strong>
     {/* Only facts worth reading: a subscription Lazybox can name, and a gateway other than the direct one. */}
-    {(accountName || gateway || behavior) && <dl className="session-facts">
+    {(accountName || gateway || behavior || session?.parallelDelegation) && <dl className="session-facts">
       {accountName && <div><dt>Subscription</dt><dd>{accountName}</dd></div>}
       {gateway && <div><dt>Gateway</dt><dd>{gateway}</dd></div>}
+      {session?.parallelDelegation && <div><dt>Delegation</dt><dd>Parallel</dd></div>}
       {behavior && <div><dt>Behavior</dt><dd>{behavior}</dd></div>}
     </dl>}
     {takesPermissions(session) && <div className="session-permission" role="group" aria-label="Permissions">

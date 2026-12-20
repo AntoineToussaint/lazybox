@@ -140,6 +140,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	w.CutCursor = e.Saved.Cut
 	w.Permission, w.Workflow = e.Options.Permission, e.Options.Workflow
 	w.BehaviorProfile = e.Options.BehaviorProfile
+	w.ParallelDelegation = e.Options.ParallelDelegation
 	w.Effort = e.Options.Effort
 	w.Title = s.Title
 	if w.Title == "" {
@@ -381,6 +382,7 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 		options.ModelTyped = true
 		options.Instructions = p.Options.Instructions
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
 		options.Workflow = p.Options.Workflow
 		options.Permission = p.Options.Permission
 		options.RotationProfiles = p.Options.RotationProfileIds
@@ -422,6 +424,7 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 		options.Permission = p.Options.Permission
 		options.Workflow = p.Options.Workflow
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
 	}
 	if p.ArtifactId != "" || p.ArtifactVersion != 0 {
 		if p.Purpose != agent.Artifact {

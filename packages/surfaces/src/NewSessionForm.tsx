@@ -1,4 +1,4 @@
-import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -59,6 +59,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   const [effort, setEffort] = useState(remembered.effort || '');
   const [gateway, setGateway] = useState(remembered.gateway || '');
   const [instructions, setInstructions] = useState('');
+  const [parallelDelegation, setParallelDelegation] = useState(() => readDelegation(viewState));
   const [behaviorProfile, setBehaviorProfile] = useState(() => behaviorForProvider(readDefaultBehavior(viewState), provider));
   const quickStarted = useRef(false);
   const [permission, setPermission] = useState('');
@@ -89,7 +90,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
       owner.removeEventListener('abort', cancel);
     };
     try {
-      const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, behaviorProfile: assistant ? '' : behaviorProfile };
+      const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, parallelDelegation: !assistant && parallelDelegation, behaviorProfile: assistant ? '' : behaviorProfile };
       const result = assistant || purpose === 'artifact' ? await api.openAssistant({ profileId: selectedProfile, purpose, context: assistantContext, ...artifactPin, collectionId, options }, { signal }) : await api.openSession({ profileId: selectedProfile, cwd: collectionId || emptyWorkspace ? '' : cwd, collectionId, emptyWorkspace, options }, { signal });
       if (!result.session) throw new Error('Runner did not return a session');
       if (signal.aborted) return;
@@ -97,6 +98,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
         try {
           writeLaunchChoices(viewState, { provider, profile: selectedProfile, model, effort, gateway, behaviorProfile });
           saveDefaultBehavior(viewState, behaviorProfile);
+          saveDelegation(viewState, parallelDelegation);
         } catch { /* The conversation can still open. */ }
       }
       if (title.trim()) {
@@ -127,7 +129,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
 
   return {
     detach, runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway,
-    instructions, setInstructions, behaviorProfile, setBehaviorProfile, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
+    instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
   };
 }
 
@@ -144,7 +146,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
   collectionId: string;
   agentName: string;
 }) {
-  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open } = launcher;
+  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open } = launcher;
   const assistant = purpose !== 'coding' && purpose !== 'artifact';
   return <section className="session-setup">
     {assistant && <p>{purposeLabel(purpose)}. This conversation runs on the Runner.</p>}
@@ -175,6 +177,8 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
       {!assistant && <label>Behavior profile<select disabled={opening} value={behaviorProfile} onChange={event => setBehaviorProfile(event.target.value)}>
         <BehaviorOptions provider={provider}/>
       </select></label>}
+      {!assistant && <label>Delegation<DelegationSelect enabled={parallelDelegation} disabled={opening} onChange={setParallelDelegation}/></label>}
+      {!assistant && parallelDelegation && <small>{PARALLEL_HINT}</small>}
       {checkInFirst && <small>Starts read only. Approve the plan when you’re ready. Use the session menu to change permissions if it stays read only.</small>}
       <details className="session-options" open={copy ? true : undefined}>
         <summary>Model & context</summary>

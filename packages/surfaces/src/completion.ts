@@ -93,7 +93,6 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     steps.push({ text: 'Verify delivery', detail: summary(delivery), done: !!c?.current && c.verdict === 'passed' && delivery.decision !== 'rejected',
       blocked: delivery.decision === 'rejected' || c?.verdict === 'failed' || c?.verdict === 'blocked' });
   }
-  if (stale && (tasks || delivery)) steps.push({text: 'Update the checklist for the latest request', done: false});
   const pending = session.pending[0];
   const failed = session.status === 'failed' || !!session.fault || session.recoveryRequired;
 
@@ -123,6 +122,8 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
     return state('Unconfirmed', plan?.length ? 'Plan finished · Outcome unverified' : 'No checklist yet');
   }
   if (next) return state('Not done', next.detail ? next.detail + ' · ' + next.text : next.text);
+  // Freshness affects the verdict, never the published checklist's row count.
+  if (stale) return state('Unconfirmed', 'Checklist predates the latest request');
   if (commands === undefined || delivery === undefined) return state('Unconfirmed', 'Checking background work and delivery');
   return state('Done', steps.find(s => s.detail === 'Merged')?.text.replace(/^Merge /i, 'Merged ') || 'All steps complete', 'done');
 }

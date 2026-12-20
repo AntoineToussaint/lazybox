@@ -274,6 +274,15 @@ try{
  const resume = progress.getByRole('button',{name:'Continue remaining work'});
  await progress.locator('summary').click();
  await expect(resume).toHaveCount(0);
+ // A follow-up questions the verdict without changing the published checklist.
+ follow.push({type:'operation_accepted',text:'Which version shipped?'},new Date().toISOString());
+ follow.push({type:'turn_ended',status:'completed'},new Date().toISOString());
+ await expect(progress.locator('.completion-next')).toHaveText('Checklist predates the latest request');
+ await expect(progress.locator('summary strong')).toHaveText('Unconfirmed');
+ await expect(progress.locator('.completion-count')).toHaveText('4/4');
+ await expect(progress.locator('li')).toHaveCount(4);
+ await expect(progress.locator('.completion-track span')).toHaveCount(4);
+ await expect(resume).toHaveCount(0);
  publish(task.id,false);
  next.agents[0].turnEndedAtUnixMillis=String(Date.now()-15000);
  next.checklistProgress={artifactId:task.id,version:3,open:2,manual:1};

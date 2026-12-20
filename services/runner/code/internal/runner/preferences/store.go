@@ -39,6 +39,9 @@ type Data struct {
 	PlainTitles bool `json:"plainTitles,omitempty"`
 	// StructuredMemory selects local task matching for open and new coding sessions.
 	StructuredMemory string `json:"structuredMemory,omitempty"`
+	// MemoryEpoch invalidates private task attachments across a Runner restart.
+	// Only commit sets this field. A settings client cannot reset it.
+	MemoryEpoch uint64 `json:"memoryEpoch,omitempty"`
 	// IgnoreLocalMCP gives agents only the MCP servers kept in Lazybox, not
 	// the ones of the person's own Claude Code and Codex configuration. Off
 	// by default.
@@ -350,7 +353,7 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	if err = validate(s.data); err != nil {
 		return nil, err
 	}
-	s.memory.Store(&memorySetting{mode: s.data.StructuredMemory})
+	s.memory.Store(&memorySetting{mode: s.data.StructuredMemory, reset: s.data.MemoryEpoch})
 	return s, nil
 }
 func validate(d Data) error {
@@ -479,6 +482,15 @@ func (s *Store) commit(next Data) error {
 	if err := validate(next); err != nil {
 		return err
 	}
+	next.MemoryEpoch = s.data.MemoryEpoch
+	if next.StructuredMemory != s.data.StructuredMemory {
+		// Only preview and recall share an index. Switching to or from either
+		// session mode must forget parked references, even between turns.
+		excerpts := func(mode string) bool { return mode == "shadow" || mode == "recall" }
+		if !excerpts(s.data.StructuredMemory) || !excerpts(next.StructuredMemory) {
+			next.MemoryEpoch++
+		}
+	}
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return err
@@ -503,14 +515,7 @@ func (s *Store) commit(next Data) error {
 		return err
 	}
 	if next.StructuredMemory != s.data.StructuredMemory {
-		_, reset := s.StructuredMemory()
-		// Only preview and recall share an index. Switching to or from either
-		// session mode must forget parked references, even between turns.
-		excerpts := func(mode string) bool { return mode == "shadow" || mode == "recall" }
-		if !excerpts(s.data.StructuredMemory) || !excerpts(next.StructuredMemory) {
-			reset++
-		}
-		s.memory.Store(&memorySetting{mode: next.StructuredMemory, reset: reset})
+		s.memory.Store(&memorySetting{mode: next.StructuredMemory, reset: next.MemoryEpoch})
 	}
 	s.data = next
 	return nil

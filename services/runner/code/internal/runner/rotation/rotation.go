@@ -121,11 +121,17 @@ type durable struct {
 	Interrupted []subagent      `json:"interrupted,omitempty"`
 	Resumed     bool            `json:"resumed,omitempty"`
 	Native      json.RawMessage `json:"native,omitempty"`
+	Tasks       *taskAttachment `json:"tasks,omitempty"`
 }
 
 func (s *session) publish() {
 	s.stateMu.Lock()
 	s.state = durable{Attempt: s.attempt, Profile: s.profile.ID, Checkpoint: s.checkpoint, Subagents: s.running(), Interrupted: s.interrupted, Resumed: s.resumed}
+	// DurableState marshals this snapshot after unlocking. Never share a
+	// mutable map with the writer handling the next dispatch.
+	if t := s.tasks; t.active != "" {
+		s.state.Tasks = &taskAttachment{Execution: s.open.ID, Epoch: t.epoch, Active: t.active, Refs: maps.Clone(t.refs)}
+	}
 	s.stateNow = s.current
 	s.stateMu.Unlock()
 }
@@ -214,6 +220,10 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		s.remember(transcript)
 	}
 	s.interrupted, s.resumed = resumed.Interrupted, resumed.Resumed
+	if resumed.Tasks.valid(a.Tasks) && resumed.Tasks.Execution == o.ID {
+		t := resumed.Tasks
+		s.tasks = taskSessions{epoch: t.Epoch, active: t.Active, refs: t.Refs}
+	}
 	for _, a := range resumed.Subagents {
 		if s.subagents == nil {
 			s.subagents = map[string]*subagent{}
@@ -908,6 +918,9 @@ func (s *session) DurableState() json.RawMessage {
 	}
 	if state.Native = d.DurableState(); state.Native == nil {
 		return nil
+	}
+	if !state.Tasks.valid(s.adapter.Tasks) {
+		state.Tasks = nil
 	}
 	data, _ := json.Marshal(state)
 	return data

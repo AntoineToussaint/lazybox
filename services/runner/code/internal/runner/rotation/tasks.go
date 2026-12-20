@@ -20,6 +20,24 @@ type TaskPolicy struct {
 	Limit   int
 }
 
+// Private to the same execution's host attachment. The enclosing durable
+// state binds it to the native account. No parked IDs go into task events.
+type taskAttachment struct {
+	Execution string            `json:"execution"`
+	Epoch     uint64            `json:"epoch"`
+	Active    string            `json:"active"`
+	Refs      map[string]string `json:"refs"`
+}
+
+func (t *taskAttachment) valid(policy *TaskPolicy) bool {
+	if t == nil || policy == nil || t.Execution == "" || t.Active == "" || len(t.Refs) > policy.Limit {
+		return false
+	}
+	mode, epoch := policy.Mode()
+	_, present := t.Refs[t.Active]
+	return present && epoch == t.Epoch && (mode == "sessions" || mode == "auto")
+}
+
 // Bound to this live execution and profile. Parked sessions use provider
 // persistence only. No idle process, account credential or transcript copy.
 type taskSessions struct {
@@ -76,6 +94,7 @@ func (s *session) routeTask(op agent.Operation) error {
 	if s.tasks.active == "" {
 		s.tasks.active = name
 		s.tasks.refs[name] = ""
+		s.publish()
 		if !s.emit(agent.Event{Type: "task_named", Status: "task_named", OperationID: op.ID, Text: name, Data: routeData()}) {
 			return s.ctx.Err()
 		}

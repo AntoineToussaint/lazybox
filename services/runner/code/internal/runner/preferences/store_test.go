@@ -113,3 +113,36 @@ func TestLivePricingUsesNewRate(t *testing.T) {
 		t.Fatal(priced)
 	}
 }
+
+func TestStructuredMemoryResetSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	open := func() *Store {
+		s, err := Open(path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	save := func(mode string) uint64 {
+		s := open()
+		next := s.Snapshot()
+		next.StructuredMemory = mode
+		if err := s.Save(next); err != nil {
+			t.Fatal(err)
+		}
+		_, epoch := s.StructuredMemory()
+		if m, g := open().StructuredMemory(); m != mode || g != epoch {
+			t.Fatalf("restarted with %q epoch %d, want %q epoch %d", m, g, mode, epoch)
+		}
+		return epoch
+	}
+	original := save("sessions")
+	if save("sessions") != original {
+		t.Fatal("unrelated save forgot parked sessions")
+	}
+	save("off")
+	again := save("sessions")
+	if again == original || save("auto") == again {
+		t.Fatal("mode change left old task references valid")
+	}
+}

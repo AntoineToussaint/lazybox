@@ -10,10 +10,11 @@ import (
 
 // TaskPolicy supplies the local selector. It sees names, never native IDs.
 type TaskPolicy struct {
-	Mode   func() (string, uint64)
-	Select func(agent.Operation, []string) (string, error)
-	Ready  func() bool
-	Limit  int
+	Mode    func() (string, uint64)
+	Select  func(agent.Operation, []string) (string, error)
+	Ready   func() bool
+	Refresh func(*agent.Open) error
+	Limit   int
 }
 
 // Bound to this live execution and profile. Parked sessions use provider
@@ -73,6 +74,11 @@ func (s *session) routeTask(op agent.Operation) error {
 	open := s.open
 	open.Resume = ref
 	open.TaskSwitch = true
+	if policy.Refresh != nil {
+		if err := policy.Refresh(&open); err != nil {
+			return agent.Rejected(err)
+		}
+	}
 	open, err = s.adapter.Resolve(s.profile, open)
 	if err != nil {
 		return agent.Rejected(errors.New("task session settings unavailable"))

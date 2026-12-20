@@ -14,6 +14,18 @@ func (b *Bench) taskPolicy(e *Execution, provider string) *rotation.TaskPolicy {
 	}
 	return &rotation.TaskPolicy{
 		Mode: b.Preferences.StructuredMemory, Select: selectTask, Limit: maxTaskSlots,
+		Refresh: func(open *agent.Open) error {
+			e.activity.Lock()
+			base, size, options := e.Saved.Context, e.Saved.BriefingBytes, e.Options
+			e.activity.Unlock()
+			if size <= 0 || size > len(base) {
+				return errors.New("start a new conversation to switch tasks with current instructions")
+			}
+			sections := b.briefingSections(provider, e.Purpose, e.CollectionID, e.browserTools)
+			open.Context = base[:len(base)-size] + sharedBriefing(sections, options, agent.TypeOf(e.Purpose).Workspace)
+			open.Workflow = options.Workflow
+			return nil
+		},
 		Ready: func() bool {
 			for _, c := range b.Commands.List(e.ID) {
 				if !c.Done {

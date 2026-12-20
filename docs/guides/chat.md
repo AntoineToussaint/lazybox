@@ -229,7 +229,9 @@ the provider. The chat shows when a session starts or resumes.
 Use “Back to” followed by the exact name, ignoring case. Separate any
 instructions with a comma, colon, semicolon or newline. An unknown name
 stays in the current task. For names containing punctuation, repeat the
-**Task:** line.
+**Task:** line. New and resumed sessions load the current shared briefing
+and workflow. A conversation created before Lazybox recorded the briefing
+boundary needs a fresh conversation to switch tasks.
 Other messages stay with the current task. This mode adds no recall packet.
 Switches reopen provider processes and can take longer than a normal turn.
 Finish running commands and subagents before switching. If a switch fails,

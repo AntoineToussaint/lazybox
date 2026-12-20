@@ -80,6 +80,9 @@ func TestTaskSessionReplay(t *testing.T) {
 					case got = <-s.Applied:
 					case next := <-native.opened:
 						opens++
+						if next.Open.Context != s.Open.Context || !next.Open.TaskSwitch {
+							t.Fatal("unexpected task startup context or missing startup guard")
+						}
 						if next.Open.ID != e.ID || next.Open.Cwd != s.Open.Cwd || next.Open.Profile != s.Open.Profile || next.Open.Permission != "read-only" {
 							t.Fatal("changed execution scope")
 						}
@@ -155,6 +158,65 @@ func TestTaskSessionReturnTarget(t *testing.T) {
 	} {
 		if got, err := selectTask(agent.Operation{Text: text}, names); err != nil || got != want {
 			t.Errorf("%q routed to %q, want %q (%v)", text, got, want, err)
+		}
+	}
+}
+
+func TestTaskSessionSharedSettings(t *testing.T) {
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	settings := b.Preferences.Snapshot()
+	settings.StructuredMemory = "sessions"
+	settings.Context = "old instructions"
+	settings.PlainTitles = true
+	if err := b.Preferences.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	native := &replayProvider{opened: make(chan *agenttest.Session, 4)}
+	b.Adapters["claude"] = native
+	e, err := b.OpenEmptyWorkspace("claude-default", accounts.Options{Permission: "ask", Workflow: "plan", Instructions: "shared rules"}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"billing", "sidebar", "billing"} {
+		if i > 0 {
+			settings = b.Preferences.Snapshot()
+			settings.Context = fmt.Sprintf("current instructions %d", i)
+			if err := b.Preferences.Save(settings); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.BriefingDelivered(t.Context(), e, b.BriefingUpdate(e), fmt.Sprintf("update-%d", i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := e.Engine.Apply(t.Context(), agent.Operation{Kind: agent.Message, ID: fmt.Sprint(i), Text: "Task: " + name}); err != nil {
+			t.Fatal(err)
+		}
+		var s *agenttest.Session
+		select {
+		case s = <-native.opened:
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing open")
+		}
+		applied(t, s)
+		if i > 0 {
+			if s.Open.Workflow != "execute" {
+				t.Error("re-entered plan mode")
+			}
+			if !strings.Contains(s.Open.Context, settings.Context) || !strings.Contains(s.Open.Context, "shared rules") || strings.Contains(s.Open.Context, "old instructions") {
+				t.Error("stale task briefing")
+			}
+		}
+		s.Events <- agent.Event{Type: "turn_started", SessionID: s.Ref}
+		s.Events <- agent.Event{Type: "turn_ended", SessionID: s.Ref, Status: "completed"}
+		waitHistory(t, func() bool { return !e.Engine.Snapshot().Busy })
+		if i == 0 {
+			if err := b.PlanApproved(t.Context(), e, agent.Event{Type: "approval", Text: "ExitPlanMode"}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

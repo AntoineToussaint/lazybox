@@ -226,8 +226,10 @@ resume that task. Names ignore case and are limited to 96 bytes. Pick
 descriptive names without sensitive data. The name and your message go to
 the provider. The chat shows when a session starts or resumes.
 
-“Back to …” uses the local matcher on known names. A weak or tied match
-stays in the current task. For certainty, repeat the **Task:** line.
+Use “Back to” followed by the exact name, ignoring case. Separate any
+instructions with a comma, colon, semicolon or newline. An unknown name
+stays in the current task. For names containing punctuation, repeat the
+**Task:** line.
 Other messages stay with the current task. This mode adds no recall packet.
 Switches reopen provider processes and can take longer than a normal turn.
 Finish running commands and subagents before switching. If a switch fails,

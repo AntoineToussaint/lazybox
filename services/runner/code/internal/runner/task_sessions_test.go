@@ -144,3 +144,17 @@ func TestTaskSessionSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskSessionReturnTarget(t *testing.T) {
+	names := []string{"runner restart", "parser.go", "billing"}
+	for text, want := range map[string]string{
+		"Back to runner restart, inspect parser.go": "runner restart",
+		"Back to unknown, inspect parser.go":        "",
+		"Back to unknown and inspect parser.go":     "",
+		"Back to BILLING: check parser.go":          "billing",
+	} {
+		if got, err := selectTask(agent.Operation{Text: text}, names); err != nil || got != want {
+			t.Errorf("%q routed to %q, want %q (%v)", text, got, want, err)
+		}
+	}
+}

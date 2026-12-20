@@ -42,15 +42,20 @@ func selectTask(op agent.Operation, names []string) (string, error) {
 	}
 	// Be more conservative than excerpt recall. Only a return cue may
 	// switch writers, so merely discussing another task stays here.
-	if !strings.HasPrefix(strings.ToLower(text), "back to ") {
+	target, ok := strings.CutPrefix(strings.ToLower(text), "back to ")
+	if !ok {
 		return "", nil
 	}
-	var index taskMemory
-	for _, name := range names {
-		index.slots = append(index.slots, taskSlot{terms: taskTerms(name)})
+	// Instructions can mention another task or a high-scoring file path.
+	// Only the requested name can authorize a writer switch.
+	if i := strings.IndexAny(target, ",:;\n"); i >= 0 {
+		target = target[:i]
 	}
-	if i := index.match(taskTerms(text)); i >= 0 {
-		return names[i], nil
+	target = strings.TrimSpace(target)
+	for _, name := range names {
+		if target == name {
+			return name, nil
+		}
 	}
 	return "", nil
 }

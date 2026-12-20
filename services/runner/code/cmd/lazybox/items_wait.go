@@ -26,10 +26,12 @@ import (
 // does not spend the person's rate limit, and its exit status is the outcome.
 
 const itemsWaitUsage = `Usage:
-  lazybox items wait [<pull request>] [--head SHA] [--timeout 45m]
+  lazybox items wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]
     <pull request>: 310, #310, owner/name#310 or its URL; the default is the
     workspace's only open pull request. --head defaults to this checkout's
     HEAD when it is on the pull request's branch, else the head Lazybox last read.
+    --merge squash|merge|rebase requires a named pull request and full --head.
+    --archive archives the workspace after merge only if no sessions are active.
     A superseded head or a merge without a matching head ends the wait with exit 1.`
 
 // waitOutcome is what a wait ended on, for --json and the message.
@@ -42,11 +44,14 @@ type waitOutcome struct {
 	Checks      string   `json:"checks"`
 	Total       uint32   `json:"total"`
 	Failing     []string `json:"failing,omitempty"`
+	Archived    bool     `json:"archived,omitempty"`
 	Reached     bool     `json:"reached"`
 }
 
 func (c *cli) itemsWait(args []string) error {
 	f := c.flags("items wait")
+	method := f.String("merge", "", "merge this commit after successful checks (squash, merge or rebase)")
+	archive := f.Bool("archive", false, "archive the inactive workspace after confirmed merge")
 	workspace := f.String("workspace", "", "the workspace (default: the one this agent works in)")
 	head := f.String("head", "", "the commit whose checks to wait for (default: this checkout's HEAD on the pull request's branch)")
 	timeout := f.Duration("timeout", 45*time.Minute, "give up after this long (exit 5)")
@@ -60,6 +65,17 @@ func (c *cli) itemsWait(args []string) error {
 	}
 	if *head != "" && !isCommit(*head) {
 		return fail(exitUsage, "--head is a commit SHA (7 to 40 hex digits)")
+	}
+	if *archive && *method == "" {
+		return fail(exitUsage, "--archive requires --merge")
+	}
+	if *method != "" {
+		if *method != "merge" && *method != "squash" && *method != "rebase" {
+			return fail(exitUsage, "--merge takes squash, merge or rebase")
+		}
+		if len(positional) != 1 || positional[0] == "" || len(*head) != 40 {
+			return fail(exitUsage, "--merge requires a named pull request and --head with the full commit SHA")
+		}
 	}
 	cl, err := c.dial()
 	if err != nil {
@@ -116,6 +132,17 @@ func (c *cli) itemsWait(args []string) error {
 			fmt.Fprintln(c.stderr, "[lazybox] "+line)
 		}
 		if outcome, done := settled(item, target); done {
+			if *method != "" && outcome.Reached {
+				if last || ctx.Err() != nil {
+					return true, fail(exitTimeout, "wait expired before auto-merge")
+				}
+				if links.TrackingError != "" {
+					return true, fail(exitUnavailable, "cannot verify tracking: %s", printable(links.TrackingError))
+				}
+				if err := finishPull(ctx, cl, link, *method, *archive, &outcome); err != nil {
+					return true, err
+				}
+			}
 			return true, c.waitResult(outcome)
 		}
 		if last {
@@ -292,6 +319,9 @@ func (c *cli) waitResult(o waitOutcome) error {
 		message += "pull request merged but its head could not be verified"
 	case o.State == "merged":
 		message += "merged"
+		if o.Archived {
+			message += ", workspace archived"
+		}
 	case o.State == "closed":
 		message += "closed without merging"
 	case o.Checks == "success":
@@ -400,4 +430,49 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
+}
+
+// finishPull uses the owner's existing Runner permissions. Re-read GitHub
+// before writing: ListLinks is a snapshot and can outlive a new review or run.
+func finishPull(ctx context.Context, cl *client, link *pb.ItemLink, method string, archive bool, out *waitOutcome) error {
+	repo, number, ok := workitems.ParseGitHubKey(link.Item.GetRef().GetKey())
+	if !ok || link.CollectionId == "" || link.CollectionDeleted || link.Member == "" {
+		return fail(exitFailure, "auto-merge needs a tracked GitHub pull request on a workspace repository")
+	}
+	fresh, err := got(cl.GetPullRequest(ctx, connect.NewRequest(&pb.GetPullRequestRequest{CollectionId: link.CollectionId, Member: link.Member})))
+	if err != nil {
+		return err
+	}
+	matches := func(p *pb.PullRequestStatus) bool {
+		return p.GetFound() && strings.EqualFold(p.GithubRepository, repo) && p.Number == number && p.HeadSha == out.Head
+	}
+	if !matches(fresh) {
+		return fail(exitFailure, "could not confirm %s at %s on this workspace branch", out.PullRequest, out.Head)
+	}
+	if fresh.State != "merged" {
+		if fresh.State != "open" || fresh.Draft || fresh.ChecksState != "success" || fresh.MergeableState != "clean" ||
+			(fresh.ReviewDecision != "" && fresh.ReviewDecision != "approved") {
+			return fail(exitFailure, "auto-merge stopped: state %s, draft %t, checks %s, mergeability %s, review %s",
+				fresh.State, fresh.Draft, fresh.ChecksState, fresh.MergeableState, fresh.ReviewDecision)
+		}
+		merged, err := got(cl.MergePullRequest(ctx, connect.NewRequest(&pb.MergePullRequestRequest{
+			CollectionId: link.CollectionId, Member: link.Member, Number: number, Method: method, ExpectedHead: out.Head,
+		})))
+		if err != nil {
+			return err
+		}
+		if !matches(merged) || merged.State != "merged" {
+			return fail(exitFailure, "merge requested but not confirmed for %s at %s", out.PullRequest, out.Head)
+		}
+	}
+	out.State = "merged"
+	if archive {
+		// Never end sessions. The Runner checks ownership under the archive lock.
+		_, err := got(cl.ArchiveCollection(ctx, connect.NewRequest(&pb.CollectionRequest{CollectionId: link.CollectionId})))
+		if err != nil {
+			return fmt.Errorf("%s merged, workspace archive failed: %w", out.PullRequest, err)
+		}
+		out.Archived = true
+	}
+	return nil
 }

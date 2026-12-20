@@ -1056,9 +1056,9 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             <small>{row.confirmed ? 'Sent' : 'Sending…'}</small>
             <div>{row.text}</div>
           </div>)}
-          {opinion?.id === sessionID && opinion && <SecondOpinion sessionId={sessionID} key={sessionID} source={opinion.text} provider={provider}
+          {opinion?.id === sessionID && opinion && <SecondOpinion sessionId={sessionID} key={`SecondOpinion:${sessionID}`} source={opinion.text} provider={provider}
             onClose={() => setOpinion(undefined)} onAdd={draftReady ? text => addToDraft(text, 'Second opinion added. Review it before sending.') : undefined}/>}
-          {historyOpen && sessionID && <PromptHistoryDialog key={sessionID} conversationId={session?.conversationId || sessionID} messages={conversation}
+          {historyOpen && sessionID && <PromptHistoryDialog key={`PromptHistoryDialog:${sessionID}`} conversationId={session?.conversationId || sessionID} messages={conversation}
             onClose={() => setHistoryOpen(false)} onPick={text => {
               recall.reset(); setMessage(text); setUncertainSend(''); sendAttempt.current = null; persistDraft(text, files, missingFiles);
               setHistoryOpen(false); requestAnimationFrame(() => composer.current?.focus());
@@ -1071,7 +1071,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
           {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
           {!talking && purpose === 'coding' && canCompose && session?.collectionId && (provider === 'claude' || provider === 'codex') &&
-            <TaskNotes key={sessionID} collectionId={session.collectionId} task={transcript.tasks?.names[0]} messages={conversation}
+            <TaskNotes key={`TaskNotes:${sessionID}`} collectionId={session.collectionId} task={transcript.tasks?.names[0]} messages={conversation}
               disabled={!draftReady || !!uncertainSend || workingTurn} onInsert={text => addToDraft(text, 'Workspace note added. Review it before sending.')}/>}
           {!talking && !assistant && transcript.tasks && canCompose && <TaskPicker activity={transcript.tasks}
             used={transcript.reportedContext?.used} disabled={!draftReady || !!uncertainSend || workingTurn}

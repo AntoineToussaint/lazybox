@@ -146,6 +146,7 @@ try{
  await expect(historyItem.locator('time')).toHaveAttribute('datetime',/T/);
  await expect(history.getByText('Automated review brief from another device')).toHaveCount(0);
  await historyItem.getByRole('button',{name:'Prompt from another device',exact:true}).click();
+ await expect(history).toHaveCount(0);
  await expect(message).toHaveValue('Prompt from another device');
  await expect(message).toBeFocused();
 

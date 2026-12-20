@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"path/filepath"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -42,6 +43,10 @@ func LaunchOn(ctx context.Context, backend sessionhost.Backend, root string, opt
 	}
 	return &Host{root: root, backend: backend, client: c}, nil
 }
+
+// Dir is the host's private directory. It survives detach and is removed
+// with the host, so adapters can keep session-scoped files here.
+func (h *Host) Dir() string { return filepath.Join(h.root, h.client.ID()) }
 
 func (h *Host) ProxyURL() string { return h.client.ProxyURL() }
 

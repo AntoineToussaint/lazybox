@@ -111,7 +111,13 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	var p *jsonl.Process
 	var err error
 	if host != nil {
-		if p, err = host.Start(life, binary, args, o.Env, o.Cwd); err == nil && o.Gateway != nil {
+		program, pinErr := hostedProgram(binary, host.Dir())
+		if pinErr != nil {
+			host.Abandon()
+			cancel()
+			return nil, fmt.Errorf("preserve Codex package for session: %w", pinErr)
+		}
+		if p, err = host.Start(life, program, args, o.Env, o.Cwd); err == nil && o.Gateway != nil {
 			if err = p.SetUpstream(o.Gateway.URL); err != nil {
 				p.Close()
 			}

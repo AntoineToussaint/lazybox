@@ -612,10 +612,16 @@ The shared conformance suite simulates subscription exhaustion, temporary thrott
 
 Real-provider verification requires two usable configured profiles for a provider. Exercise both native resume where supported and checkpoint fallback, while a sibling session keeps its original profile. Record exact provider/adapter versions and actual capabilities. Missing profiles mean that path remains unverified; simulated capacity events do not establish that provider account switching works.
 
-When Codex is installed as a symlink to a package that includes
-`codex-code-mode-host`, Lazybox launches the package executable directly so
-Codex can find the helper beside it. An already running Codex execution
-keeps the executable it started with.
+For a native Codex package with a sibling `codex-code-mode-host`, a new
+hosted session keeps the resolved executable, that helper and
+`codex-exec-server` (when present) in its private host directory. This lets
+Codex launch helpers on demand even after a package manager removes the
+old version. The files survive Runner detach and reconnect. Host cleanup
+removes them. New sessions pick up the currently installed package.
+
+This takes effect at launch. If an older process has already lost its
+helpers, start a fresh Codex execution. Reconnecting to the same process
+cannot restore missing files.
 
 ### Agent version updates
 

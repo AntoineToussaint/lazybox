@@ -826,7 +826,10 @@ func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
 		{&pb.Session{Status: "waiting_input"}, stateNeedsInput},
 		{&pb.Session{Status: "waiting_approval", Busy: true}, stateNeedsInput},
 		{&pb.Session{Status: "failed"}, stateFailed},
-		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed"}, stateEnded},
+		{&pb.Session{Closed: true}, stateEnded},
+		// Closing the conversation alone cannot confirm the native process exited.
+		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed"}, stateUnknown},
+		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed", Work: &pb.SessionWork{State: "unknown"}}, stateUnknown},
 		{&pb.Session{Historical: true, Agents: []*pb.AgentActivity{{Id: "root", Status: "interrupted"}}}, stateFailed},
 	} {
 		if got, _ := state(tc.session, time.Now()); got != tc.want {

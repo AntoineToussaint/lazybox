@@ -196,6 +196,13 @@ including pending starts and agents whose exit is unconfirmed. A rejection
 reports the count and configured limit. Shutdown has its own error.
 A rejected review can retry with the same request key.
 
+Once a minute, the Runner checks for resumable workspace coding sessions
+with a completed current checklist and at least 30 minutes of inactivity.
+It ends the provider and retains the conversation for Resume. It skips
+follow-through, mission work, bound delivery contracts, PR evidence rows,
+pending review work, commands, outstanding requests and active children.
+The engine rechecks its journal position before closing so new work wins.
+
 The command default remains 128 commands/capture streams. Negative values
 fail configuration validation. Limits apply to one Runner and exclude
 provider-internal subagents. Restart to adopt configuration changes.

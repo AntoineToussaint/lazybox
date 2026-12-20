@@ -680,6 +680,7 @@ func New(cfg Config) (*Bench, error) {
 	}
 	// Every workspace's repositories, once: a broken one is shown before
 	// anyone works in it (workspace_health.go).
+	b.watchFinished()
 	b.CheckWorkspaceHealth("")
 	return b, nil
 }

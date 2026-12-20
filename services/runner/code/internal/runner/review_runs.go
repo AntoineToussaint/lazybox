@@ -1018,6 +1018,7 @@ func (b *Bench) reviewTurnEnded(e *Execution, operation string) {
 		}
 	}
 	b.authorTurnEnded(e, operation, matches)
+	b.closeHandledReviewers(e, matches, false)
 	b.maybeAutoReview(e, operation, matches)
 }
 

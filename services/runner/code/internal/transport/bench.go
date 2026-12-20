@@ -458,6 +458,7 @@ func (s *Service) CloseSession(ctx context.Context, r *pb.SessionRequest) (*pb.S
 		return nil, rpcError(err)
 	}
 	s.Bench.ReviewerEndedByHand(s.Bench.ReviewerRuns(r.SessionId), reviews.EndedSession)
+	s.Bench.CloseAuthorReviewers(e)
 	return s.sessionResponse(ctx, e)
 }
 

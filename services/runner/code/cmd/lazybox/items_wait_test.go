@@ -266,3 +266,15 @@ func TestItemsWaitIgnoresPreviousAndTransientHeads(t *testing.T) {
 		t.Fatal("did not recognize confirmed replacement")
 	}
 }
+
+func TestPlainCheckWait(t *testing.T) {
+	watch := []string{"lazybox", "items", "wait", "407", "--head", newHead}
+	if key, head := plainCheckWait(watch); key != "#407" || head != newHead {
+		t.Fatal(key, head)
+	}
+	for _, argv := range [][]string{append(watch, "--merge", "squash"), {"sh", "-c", strings.Join(watch, " ")}, watch[:4]} {
+		if key, _ := plainCheckWait(argv); key != "" {
+			t.Fatal(argv)
+		}
+	}
+}

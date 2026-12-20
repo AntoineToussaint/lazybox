@@ -166,6 +166,9 @@ func runCommand(ctx context.Context, c console, unavailable error, o runOptions,
 	if request != nil && request.SessionId != "" {
 		request.CreatesPullRequest = workitems.CreatesPullRequestArgv(argv)
 		request.Check, request.Needs = o.check, o.needs
+		if o.check == "" && o.needs == "" {
+			request.WaitPr, request.WaitHead = plainCheckWait(argv)
+		}
 	}
 	if o.to != "" && targetErr != nil {
 		return targetErr // refused before running anything

@@ -49,6 +49,8 @@ type builtinBriefing struct {
 	changes []briefingChange
 }
 
+const supervisionUpdate = "Continue independent, authorized work without routine check-ins. In Definition of done, use dependsOn (row IDs), blockedBy (wait reason), evidence (result) and head (full PR SHA). Run plain CI watches with lazybox run --background -- lazybox items wait NUMBER --head FULL_SHA. Respect approvals and ask for consequential decisions."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -95,6 +97,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 9, since: "Definition of done", note: doneBriefing},
 		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
 		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
+		{version: 12, since: "Keep going while a ready step remains", note: supervisionUpdate},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

@@ -1236,6 +1236,11 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 	b.items[id] = e
 	b.mu.Unlock()
 	if parent == nil {
+		if previous == "" && resume == "" {
+			if err := b.enroll(e); err != nil {
+				_ = b.Record(e, agent.Event{Type: "notice", Text: "Automatic continuation unavailable: " + err.Error()})
+			}
+		}
 		b.announceAgentCLI(e)
 	}
 	return e, nil
@@ -1328,12 +1333,19 @@ type PipeCheck struct {
 }
 
 func (b *Bench) RegisterPipe(e *Execution, title string, createsPullRequest bool, check *PipeCheck) (*commands.Command, error) {
+	return b.RegisterPipeWithWait(e, title, createsPullRequest, check, "", "")
+}
+
+func (b *Bench) RegisterPipeWithWait(e *Execution, title string, createsPullRequest bool, check *PipeCheck, pr, head string) (*commands.Command, error) {
+	if (pr != "" || head != "") && (len(head) != 40 || len(pr) > 256 || pr == "" || check != nil || createsPullRequest) {
+		return nil, errors.New("invalid check watcher")
+	}
 	e.activity.Lock()
 	defer e.activity.Unlock()
 	if e.Engine.Snapshot().Closed {
 		return nil, errors.New("execution closed")
 	}
-	spec := commands.Spec{SessionID: e.ID, Title: title, Cwd: e.Cwd, CreatesPullRequest: createsPullRequest}
+	spec := commands.Spec{SessionID: e.ID, Title: title, Cwd: e.Cwd, CreatesPullRequest: createsPullRequest, WaitPR: pr, WaitHead: head}
 	if check != nil {
 		resolved, err := b.resolveCheck(e, check.Criterion, check.Prerequisite)
 		if err != nil {

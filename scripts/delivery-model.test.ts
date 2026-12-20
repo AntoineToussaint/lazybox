@@ -211,3 +211,15 @@ test('plan fallback is request-scoped, tracks both providers and never certifies
   assert.equal(completion({...finished,tasks:undefined,plan:steps,running:true}).hint,'Check consumers');
   assert.deepEqual(completion({...finished,plan:steps}).steps.map(s=>s.text),['Publish release']);
 });
+
+test('a manual prerequisite holds only dependent rows, including self-reported results', () => {
+  const result = completion({...finished, tasks:[
+    {id:'publish',text:'Publish',status:'done',dependsOn:['permission']},
+    {id:'permission',owner:'you',text:'Confirm destination',status:'todo'},
+    {id:'verify',text:'Run tests',status:'todo'},
+  ]});
+  assert.equal(result.steps[0].pending,true);
+  assert.equal(result.count,0);
+  assert.equal(result.label,'Needs you');
+  assert.equal(result.canContinue,true);
+});

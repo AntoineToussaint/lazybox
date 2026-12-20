@@ -22,6 +22,8 @@ import (
 )
 
 type Spec struct {
+	WaitPR   string `json:"waitPr,omitempty"`
+	WaitHead string `json:"waitHead,omitempty"`
 	// ReservedID is assigned by the durable mission intent before command registration.
 	ReservedID string `json:"-"`
 	// VerificationRoot holds the full disposable manifest for a multi-member check.

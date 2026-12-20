@@ -38,6 +38,27 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha#token=${fixture.token}`);
  const nav=page.getByRole('navigation',{name:'Workspaces'});
  const alpha=nav.locator('.workspace-row').filter({hasText:'Alpha feature'}),beta=nav.locator('.workspace-row').filter({hasText:'Beta release'});
+ const supervision=[];
+ await page.route('**/SetWorkspaceSupervision',route=>{
+   const choice=route.request().postDataJSON();
+   supervision.push(choice);
+   const workspace=fixture.collections.find(w=>w.id===choice.collectionId);
+   workspace.supervision=choice.mode;
+   workspace.archiveWhenDone=!!choice.archiveWhenDone;
+   return route.fulfill({json:{collection:workspace}});
+ });
+ await alpha.hover();
+ await alpha.getByLabel('Actions for Alpha feature').first().click();
+ await page.getByText('Supervise workspace…',{exact:true}).first().click();
+ const supervise=page.getByRole('dialog',{name:'Supervise workspace'});
+ await expect(supervise.getByLabel('Archive when finished')).not.toBeChecked();
+ await supervise.getByRole('button',{name:'Supervise',exact:true}).click();
+ await expect(alpha.locator('.supervision-tag')).toHaveText('Supervised');
+ assert.equal(supervision[0].collectionId,'alpha');
+ await alpha.hover();
+ await alpha.getByLabel('Actions for Alpha feature').first().click();
+ await page.getByText('Pause supervision',{exact:true}).first().click();
+ await expect(alpha.locator('.supervision-tag')).toHaveText('Paused');
  const git=alpha.locator('.workspace-git');
  await expect(git).toHaveAttribute('data-git-line','');
  // One branch for both repositories, then what needs doing.

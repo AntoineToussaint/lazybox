@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
@@ -111,6 +112,16 @@ func (m *taskMemory) Complete(op agent.Operation, answer string) {
 	terms := taskTerms(text)
 	if len(terms) == 0 {
 		return
+	}
+	// The engine already tails LastMessage, but memory's byte budget
+	// must hold independently of the conversation list's display limit.
+	const answerBytes = 512
+	if len(answer) > answerBytes {
+		start := len(answer) - answerBytes
+		for start < len(answer) && !utf8.RuneStart(answer[start]) {
+			start++
+		}
+		answer = strings.Clone(answer[start:])
 	}
 	slot := taskSlot{Goal: text, Answer: answer, Source: op.ID, terms: terms}
 	if i := m.match(terms); i >= 0 {

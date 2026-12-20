@@ -41,7 +41,6 @@ import { SkillSettings } from './SkillSettings';
 import { SharedCredentials } from './SharedCredentials';
 import { ClaudeAuthSettings } from './ClaudeAuthSettings';
 import { AgentSettings, PricingSettings, useRunnerSettings } from './RunnerSettings';
-import { RunnerSection } from './RunnerControl';
 import { ProviderUpdates } from './ProviderUpdates';
 import { AboutSettings } from './AboutSettings';
 import { Resizer } from './Resizer';
@@ -72,7 +71,7 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'power' | 'extensions' | 'learning' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'power' | 'extensions' | 'learning' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
@@ -94,11 +93,12 @@ export const settingsTabs: { id: SettingsTab; label: string; icon: string; group
   { id: 'extensions', label: 'Extensions', icon: 'puzzle', group: 'Preferences' },
   { id: 'devices', label: 'Devices', icon: 'phone', group: 'System' },
   { id: 'runners', label: 'Runners', icon: 'collections', group: 'System' },
-  { id: 'runner', label: 'Runner', icon: 'processes', group: 'System' },
   { id: 'about', label: 'About & updates', icon: 'sparkle', group: 'System' },
 ];
 
 const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor?: string }[] = [
+  { id: 'runners', label: 'Status and restart', keywords: 'runner restart service status connection', anchor: 'runner-heading' },
+  { id: 'runners', label: 'Process hosting', keywords: 'runner processes hosting tmux session hosts', anchor: 'hosting-heading' },
   { id: 'chat', label: 'Activity detail', anchor: 'chat-activity-detail', keywords: 'quiet verbose output command commands ran logs tool tools activity less noisy fold hide reduce verbosity transcript' },
   { id: 'chat', label: 'Conversation tabs', anchor: 'chat-conversation-tabs', keywords: 'open close preview conversations chat tabs' },
   { id: 'appearance', label: 'Display and zoom', keywords: 'theme dark light font text size zoom scale colour color' },
@@ -541,10 +541,9 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('browser', <BrowserSettingsPanel/>)}
     {panel('keyboard', <KeyboardSettings store={viewState}/>)}
     {panel('power', <PowerSettings viewState={viewState}/>)}
-    {panel('runners', <RunnersSettings/>)}
+    {panel('runners', <RunnersSettings onShowProcesses={onShowProcesses}/>)}
     {panel('learning', <LearningSettings lessonsOn={lessonsOn} extensions={extensions?.extensions || []} lessons={lessons} onOpenExtension={id => { select('extensions'); setExtensionPage(id); }}/>)}
     {panel('extensions', <ExtensionsSettings initialExtension={extensionPage} chooseMarkdownFile={chooseMarkdownFile} onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
-    {panel('runner', <RunnerSection onShowProcesses={onShowProcesses}/>)}
     {panel('about', <AboutSettings app={app}/>)}
     {panel('agents', <><ProviderUpdates onOpenAbout={() => select('about', true)}/><AgentSettings/><ClaudeAuthSettings onRunInShell={onRunInShell}/><AcpAgentsSettings/><TerminalSettings/></>)}
     {panel('mcp', <McpSettings onOpenAgents={() => select('agents', true)}/>)}

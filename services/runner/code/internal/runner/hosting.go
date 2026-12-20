@@ -37,7 +37,7 @@ func (p ProcessHosting) Validate() error {
 }
 
 // hosting is the Runner's Backend: it starts each new host with the backend
-// selected now (Settings → Runner, else the Runner configuration), so a change
+// selected now (Settings → Runners, else the Runner configuration), so a change
 // applies to the next process without a restart, and running processes keep
 // the backend they started with. When tmux is selected but cannot host a
 // process, the process still starts, in a session host, and the reason is kept

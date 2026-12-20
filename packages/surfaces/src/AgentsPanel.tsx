@@ -273,7 +273,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
           return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
             data-runner={inbox.multi ? row.runner : undefined}
-            onContextMenu={contextMenu('conversation', () => acts?.items(row.session, { rename: () => setRenaming(row.key) }) || [], { sessionId: row.session.id, workspaceId: row.session.collectionId }, `Conversation ${title}`)}>
+            onContextMenu={contextMenu('conversation', () => actionsFor(row)?.items(row.session, { rename: () => setRenaming(row.key) }) || [], { sessionId: row.session.id, workspaceId: row.session.collectionId }, `Conversation ${title}`)}>
             {renaming === row.key
               ? <div className="agent-renaming"><AttentionIcon state={row.state} size={14}/><RunnerScope runner={row.runner} here={!elsewhere}><InlineConversationRename session={row.session} onDone={() => { setRenaming(''); requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"] .agent-row`)?.focus()); }}/></RunnerScope></div>
               : <button className="agent-row" {...peekProps({ kind: 'conversation', sessionId: row.session.id, workspaceId: row.session.collectionId, title: row.session.title, ...(inbox.multi ? { runner: row.runner } : {}) })}

@@ -205,7 +205,7 @@ without a product probe is not evidence that the Runner is ready. During startup
 retry client attachment after Codefly finishes building/starting the service.
 
 Restart Runner in the app is unavailable for the service, which nothing would
-start again (`--restart never`); Settings → Runner says so. Restart it with
+start again (`--restart never`); Settings → Runners says so. Restart it with
 `make runner-service-stop` and then `make runner-service-start`;
 agents keep running across that restart too.
 

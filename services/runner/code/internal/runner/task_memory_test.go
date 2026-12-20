@@ -56,6 +56,19 @@ func TestStructuredMemoryDispatch(t *testing.T) {
 				}
 				finish("Done")
 				waitHistory(t, func() bool { return !e.Engine.Snapshot().Busy })
+				// The sidebar answer is now a non-adjacent match. Turning
+				// memory off must suppress both delivery and the journal entry.
+				settings = b.Preferences.Snapshot()
+				settings.StructuredMemory = "off"
+				if err := b.Preferences.Save(settings); err != nil {
+					t.Fatal(err)
+				}
+				submit("d", "Back to sidebar colors")
+				if got := applied(t, fake.Session); got.Context != "existing" {
+					t.Errorf("Off changed provider context: %q", got.Context)
+				}
+				finish("Finished")
+				waitHistory(t, func() bool { return !e.Engine.Snapshot().Busy })
 				records, err := e.spool.Range(0, e.spool.Count())
 				if err != nil {
 					t.Fatal(err)
@@ -85,8 +98,10 @@ func TestStructuredMemoryDispatch(t *testing.T) {
 	}
 }
 
+func recallMode() (string, uint64) { return "recall", 0 }
+
 func TestTaskMemorySelection(t *testing.T) {
-	var m taskMemory
+	m := taskMemory{setting: recallMode}
 	op := func(text string) agent.Operation { return agent.Operation{Text: text} }
 	m.Complete(op("Runner crash on restart"), "first")
 	m.Complete(op("Runner crash on launch"), "second")
@@ -125,14 +140,14 @@ func TestTaskMemorySelection(t *testing.T) {
 
 func TestTaskMemoryScope(t *testing.T) {
 	for _, e := range []*Execution{{Purpose: agent.Help, Profile: accounts.Profile{Provider: "claude"}}, {Purpose: agent.Coding, Profile: accounts.Profile{Provider: "acp"}}} {
-		if newTaskMemory("recall", e) != nil {
+		if newTaskMemory(recallMode, e) != nil {
 			t.Fatal("unexpected memory")
 		}
 	}
 }
 
 func BenchmarkTaskMemoryRecall(b *testing.B) {
-	var m taskMemory
+	m := taskMemory{setting: recallMode}
 	for i := range maxTaskSlots {
 		m.Complete(agent.Operation{Text: fmt.Sprintf("Investigate file%d.go", i)}, "The handler needs a regression test.")
 	}
@@ -145,11 +160,48 @@ func BenchmarkTaskMemoryRecall(b *testing.B) {
 }
 
 func TestTaskMemoryAnswerBound(t *testing.T) {
-	var m taskMemory
+	m := taskMemory{setting: recallMode}
 	// The last 512 bytes start inside the euro sign.
 	want := strings.Repeat("x ", 255)
 	m.Complete(agent.Operation{Text: "Runner restart"}, "Earlier text €"+want)
 	if len(m.slots) != 1 || m.slots[0].Answer != want {
 		t.Fatal("expected only the complete UTF-8 suffix within 512 bytes")
+	}
+}
+
+func TestTaskMemoryLivePreferences(t *testing.T) {
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	set := func(mode string) {
+		t.Helper()
+		s := b.Preferences.Snapshot()
+		s.StructuredMemory = mode
+		if err := b.Preferences.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newTaskMemory(b.Preferences.StructuredMemory, &Execution{Purpose: agent.Coding, Profile: accounts.Profile{Provider: "codex"}})
+	a := agent.Operation{Text: "Runner restart"}
+	bTask := agent.Operation{Text: "Sidebar colors"}
+	m.Recall(a)
+	set("recall")
+	m.Complete(a, "Started while off")
+	m.Recall(bTask)
+	m.Complete(bTask, "Blue")
+	if packet, _ := m.Recall(a); packet != "" {
+		t.Fatal("indexed a request begun while off")
+	}
+	m.Complete(a, "Inspect journal")
+	set("shadow")
+	if packet, shadow := m.Recall(bTask); packet == "" || !shadow {
+		t.Fatal("preview mode did not take effect")
+	}
+	set("off")
+	set("recall")
+	if packet, _ := m.Recall(bTask); packet != "" {
+		t.Fatal("retained memory across Off")
 	}
 }

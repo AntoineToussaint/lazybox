@@ -284,7 +284,7 @@ type RunnerSettings struct {
 	// nothing is chosen by default. A save without it keeps the saved sources,
 	// so an older client never clears them.
 	SkillSources *SkillSources `protobuf:"bytes,21,opt,name=skill_sources,json=skillSources,proto3" json:"skill_sources,omitempty"`
-	// Local task memory for new coding sessions. Off by default. An empty
+	// Local task memory for open and new coding sessions. Off by default. An empty
 	// field from an older client preserves the saved mode.
 	StructuredMemory string `protobuf:"bytes,22,opt,name=structured_memory,json=structuredMemory,proto3" json:"structured_memory,omitempty"` // off, shadow or recall
 	unknownFields    protoimpl.UnknownFields

@@ -62,7 +62,7 @@ export function AgentSettings() {
     try { const next = await api.saveRunnerSettings(settings); setSettings(next); setBaseline(editable(next)); announce(); setSaved(true); }
     catch (e) { setError(settingsError(e)); } finally { setBusy(false); }
   }}>
-    <SettingsHeader title="Agents & workspaces" description="Defaults for new conversations and workspaces. Existing conversations keep the settings they started with."/>
+    <SettingsHeader title="Agents & workspaces" description="Defaults for new conversations and workspaces. Structured memory also applies to open conversations."/>
     <SettingsGroup title="New workspaces">
       <SettingsRow label="Suggested workspace names" htmlFor="setting-naming" description="Suggestions follow the repositories you pick until you type a name. The folder on disk keeps its own fixed name.">
         <select id="setting-naming" value={settings.naming} onChange={e => change({ naming: e.target.value })}><option value="repositories">Repository names</option><option value="generated">Memorable generated names</option></select>
@@ -73,7 +73,7 @@ export function AgentSettings() {
       {settings.permission === 'yolo' && <p className="settings-callout tone-warn" role="note"><Icon name="alert" size={14}/>New coding agents will run with unrestricted tool access and never ask first.</p>}
     </SettingsGroup>
     <SettingsGroup title="Conversations">
-      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Match earlier tasks in each new Claude or Codex session. Preview keeps matches in the chat history. Recall also sends the matched request and answer excerpt to the agent. The local index resets on Runner restart.">
+      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Changes apply on the next message in Claude and Codex coding sessions. Preview only shows matches in chat. Recall also sends excerpts to the agent. Off stops matching and resets the index. Earlier matches stay in chat.">
         <select id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
           <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option>
         </select>

@@ -1175,11 +1175,7 @@ func (e *Engine) dispatch() {
 	}
 	e.turnOp = op.ID
 	e.turnInput = op
-	var packet string
-	var shadow bool
-	if e.hooks.Memory != nil && op.Kind == agent.Message && op.Origin == nil {
-		packet, shadow = e.hooks.Memory.Recall(op)
-	}
+	memory := e.hooks.Memory
 	before := e.hooks.Before
 	e.mu.Unlock()
 	if release != nil {
@@ -1188,6 +1184,15 @@ func (e *Engine) dispatch() {
 	}
 	if before != nil && op.Kind == agent.Message {
 		before(op)
+	}
+	// A checkpoint can take time. Read the current memory preference
+	// after it finishes, immediately before handing the message over.
+	var packet string
+	var shadow bool
+	if memory != nil && op.Kind == agent.Message && op.Origin == nil {
+		e.mu.Lock()
+		packet, shadow = memory.Recall(op)
+		e.mu.Unlock()
 	}
 	// Enrich only the dispatch copy. A requeued message is classified
 	// again against the latest completed turn.

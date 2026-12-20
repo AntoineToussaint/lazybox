@@ -175,8 +175,10 @@ time in the output toolbar.
 ## Try structured memory
 
 In **Settings → Agents & workspaces → Conversations**, choose **Structured
-memory (experimental)** and save. It starts **Off**. Open a new Claude or
-Codex coding conversation after changing the setting.
+memory (experimental)** and save. It starts **Off**. Changes apply to the next message
+sent to Claude or Codex in open and new coding conversations. Switching
+**Off** stops matching and starts a fresh index when you turn it back on.
+It cannot retract excerpts already sent or remove earlier chat entries.
 
 - **Preview only** shows a local match in the chat without adding it to the
   provider request.

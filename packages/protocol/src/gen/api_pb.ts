@@ -245,7 +245,7 @@ export type RunnerSettings = Message$1<"lazybox.bench.v1.RunnerSettings"> & {
   skillSources?: SkillSources | undefined;
 
   /**
-   * Local task memory for new coding sessions. Off by default. An empty
+   * Local task memory for open and new coding sessions. Off by default. An empty
    * field from an older client preserves the saved mode.
    *
    * off, shadow or recall

@@ -387,7 +387,7 @@ func TestCheckInFirstStartsReadOnlyAcrossNativeHarnesses(t *testing.T) {
 			f := newReviewFixture(t)
 			opened, err := f.service.OpenSession(f.owner, &pb.OpenSessionRequest{
 				ProfileId: provider + "-default", CollectionId: f.mine.Id,
-				Options: &pb.RunnerOptions{BehaviorProfile: "check-in-first-v1", Permission: "yolo"},
+				Options: &pb.RunnerOptions{BehaviorProfile: "check-in-first-v1", Permission: "yolo", ParallelDelegation: true},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -398,6 +398,7 @@ func TestCheckInFirstStartsReadOnlyAcrossNativeHarnesses(t *testing.T) {
 			}
 			opts := adapter.Session.Open
 			if opened.Session.Permission != "read-only" || opts.Permission != "read-only" ||
+				!opened.Session.ParallelDelegation || !strings.Contains(opts.Context, "Use native sub-agents") ||
 				!strings.Contains(opts.Context, "then wait for approval") {
 				t.Fatalf("session permission %q, adapter permission %q, context %q", opened.Session.Permission, opts.Permission, opts.Context)
 			}

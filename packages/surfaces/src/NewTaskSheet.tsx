@@ -1,4 +1,4 @@
-import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, PARALLEL, PARALLEL_HINT, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -42,9 +42,9 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; parallelDelegation?: boolean; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
+type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; parallelDelegation: boolean; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
 type Attempt = { workspaceKey?: string; spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
@@ -84,7 +84,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
     const mode = modeOf(plan.mode);
-    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
+    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, parallelDelegation: plan.parallelDelegation, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
     if (!opened.session) throw new Error('The Runner did not start the conversation.');
     attempt.sessionId = opened.session.id;
   }
@@ -210,6 +210,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   });
   /** A change to the draft; a function reads the draft as it is when the change applies (after an await, say). */
   const change = (next: Partial<Draft> | ((current: Draft) => Partial<Draft>)) => setDraft(current => { const value = { ...current, ...(typeof next === 'function' ? next(current) : next) }; unsent = value; return value; });
+  const parallelDelegation = draft.parallelDelegation ?? readDelegation(viewState);
   const behaviorProfile = behaviorForProvider(draft.behaviorProfile ?? readDefaultBehavior(viewState), draft.provider);
   const [query, setQuery] = useState(''), [listOpen, setListOpen] = useState(false), [active, setActive] = useState(0);
   const [editingName, setEditingName] = useState(draft.name !== undefined || draft.branch !== undefined);
@@ -320,7 +321,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
     if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive project spend cap.'); return undefined;
     }
-    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -330,7 +331,10 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
     const spec = JSON.stringify(value.planned ? { ...value, identities: [...value.identities].sort(), starts: Object.entries(value.starts).sort() } : { ...value, prompt: '', message: '' });
     if (spec !== attempt.current.spec) attempt.current = { spec, requestKey: crypto.randomUUID(), operationId: crypto.randomUUID() };
     else if (value.message !== attempt.current.message) attempt.current.operationId = crypto.randomUUID();
-    try { if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile); } catch { /* the task can still start */ }
+    try {
+      if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile);
+      if (draft.parallelDelegation !== undefined) saveDelegation(viewState, value.parallelDelegation);
+    } catch { /* the task can still start */ }
     attempt.current.message = value.message;
     setBusy(true); setError(''); setReplaced(undefined); setProgress('');
     background.current = inBackground;
@@ -500,8 +504,12 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       <div className="new-task-field">
         <label className="new-task-label" htmlFor={`${id}-behavior`}><Icon name="agent" size={13}/>Personality</label>
         <div className="new-task-controls"><select id={`${id}-behavior`} value={behaviorProfile} disabled={busy} onChange={event => change({ behaviorProfile: event.target.value })}><BehaviorOptions provider={draft.provider}/></select></div>
-        {behaviorProfile === PARALLEL && <p className="new-task-hint">{PARALLEL_HINT}</p>}
         {behaviorProfile === CHECK_IN_FIRST && <p className="new-task-hint">Starts read only so you can review the plan before edits.</p>}
+      </div>
+      <div className="new-task-field">
+        <label className="new-task-label" htmlFor={`${id}-delegation`}>Delegation</label>
+        <div className="new-task-controls"><DelegationSelect id={`${id}-delegation`} enabled={parallelDelegation} disabled={busy} onChange={parallelDelegation => change({ parallelDelegation })}/></div>
+        {parallelDelegation && <p className="new-task-hint">{PARALLEL_HINT}</p>}
       </div>
       <div className="new-task-field">
         <label className="new-task-label" htmlFor={`${id}-mode`}><Icon name="shield" size={13}/>Mode</label>

@@ -129,9 +129,10 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
   return <ActionMenu className="session-menu" label="Session actions">
     <strong>Session{live ? '' : <span className="session-connection" role="status"><span aria-hidden="true"/>{streamLabel(stream)}</span>}</strong>
     {/* Only facts worth reading: a subscription Lazybox can name, and a gateway other than the direct one. */}
-    {(accountName || gateway || behavior) && <dl className="session-facts">
+    {(accountName || gateway || behavior || session?.parallelDelegation) && <dl className="session-facts">
       {accountName && <div><dt>Subscription</dt><dd>{accountName}</dd></div>}
       {gateway && <div><dt>Gateway</dt><dd>{gateway}</dd></div>}
+      {session?.parallelDelegation && <div><dt>Delegation</dt><dd>Parallel</dd></div>}
       {behavior && <div><dt>Behavior</dt><dd>{behavior}</dd></div>}
     </dl>}
     {takesPermissions(session) && <div className="session-permission" role="group" aria-label="Permissions">

@@ -1,4 +1,4 @@
-import { BehaviorOptions, BEHAVIOR_PROFILES, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, BEHAVIOR_PROFILES, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { DISPLAY_PRESETS, useDisplayDetail } from './display-detail';
 import { DisplayPresetPicker } from './DisplayPresetPicker';
 import { writeActivityDefault } from './activity-detail';
@@ -169,6 +169,7 @@ function Welcome({ viewState, collections, onClose, onRunners, onSubscription, o
     : report?.providers.some(p => p.provider === 'codex' && p.installed && !p.error) ? { label: 'Sign in to Codex', run: onSubscription }
     : { label: 'Check again', run: refresh };
   const display = useDisplayDetail(viewState);
+  const [parallel, setParallel] = useState(() => readDelegation(viewState));
   const [behavior, setBehavior] = useState(() => readDefaultBehavior(viewState));
   const example = BEHAVIOR_PROFILES.find(profile => profile.id === behavior)?.example;
   const [preferenceError, setPreferenceError] = useState('');
@@ -234,7 +235,12 @@ function Welcome({ viewState, collections, onClose, onRunners, onSubscription, o
             catch { setPreferenceError('Could not save your personality choice. You can choose it when starting a conversation.'); }
           }}><BehaviorOptions/></select></label>
           <div className="display-preview" aria-label="Personality preview"><p><strong>You</strong> · Fix the failing test.</p><div><strong>Agent</strong> · {example}</div></div>
-          <p>Change this when you start a task or conversation.</p>
+          <label className="setup-choice">Delegation<DelegationSelect enabled={parallel} onChange={next => {
+            try { saveDelegation(viewState, next); setParallel(next); setPreferenceError(''); }
+            catch { setPreferenceError('Could not save delegation. Choose it when starting a conversation.'); }
+          }}/></label>
+          {parallel && <p>{PARALLEL_HINT}</p>}
+          <p>Change these when you start a task or conversation.</p>
         </div>
       </li>
       <li className="onboarding-keys-step">

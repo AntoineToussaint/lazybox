@@ -71,9 +71,10 @@ const (
 )
 
 type Options struct {
-	BehaviorProfile  string   `json:"behaviorProfile,omitempty"`
-	Instructions     string   `json:"instructions,omitempty"`
-	RotationProfiles []string `json:"rotationProfiles,omitempty"`
+	ParallelDelegation bool     `json:"parallelDelegation,omitempty"`
+	BehaviorProfile    string   `json:"behaviorProfile,omitempty"`
+	Instructions       string   `json:"instructions,omitempty"`
+	RotationProfiles   []string `json:"rotationProfiles,omitempty"`
 	// NoRotation keeps the conversation on its selected subscription.
 	NoRotation bool           `json:"noRotation,omitempty"`
 	Workflow   string         `json:"workflow,omitempty"`
@@ -88,7 +89,7 @@ type Options struct {
 }
 
 func (o Options) Validate() error {
-	if o.BehaviorProfile != "" && o.BehaviorInstructions() == "" {
+	if o.BehaviorProfile != "" && o.profileInstructions() == "" {
 		return errors.New("unknown behavior profile")
 	}
 	if len(o.Instructions) > 32<<10 {

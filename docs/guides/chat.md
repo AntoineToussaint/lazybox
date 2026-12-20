@@ -687,13 +687,6 @@ supported harnesses. The session menu shows the selected profile.
   and asks about decisions that materially change the outcome.
 - **Hands-on** makes reversible decisions and carries requested steps through
   verification, including recovery from routine failures.
-- **Parallel** adds a standing request to Hands-on. Use native sub-agents
-  whenever independent investigation, testing, review or separate edits can
-  save time or improve correctness. The lead keeps working and verifies the
-  combined result. Small or sequential tasks stay local. Parallel work can
-  use more tokens. Provider and repository rules still apply. If Codex
-  requires a direct request, include “Use sub-agents for independent work”
-  in your message or in the applicable `AGENTS.md`.
 - **Autonomous** follows through on the authorized objective without asking
   for another “go”. For example, if you approve applying a plan only if it
   still matches, the agent checks it and proceeds on a match. A material
@@ -703,6 +696,17 @@ supported harnesses. The session menu shows the selected profile.
   inspects the workspace and proposes a plan. Approve the plan when the
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
+
+**Delegation** is a separate, remembered choice. **Provider default** leaves
+delegation to the provider. **Parallel** requests sub-agents for independent
+investigation, testing, review or edits when that can save time or improve
+correctness. Combine it with any personality. For example, **Check in first**
+still starts read-only and waits for approval before edits.
+
+Lazybox includes the request in the briefing. For Codex it also sends a
+separate, labeled request alongside each user message, leaving your saved
+text unchanged. Providers can decline delegation. Parallel work may use
+more tokens. The lead reviews the results and verifies the combined change.
 
 A behavior profile sets how an agent acts. **About you** (Settings → Agents &
 workspaces) tells every agent who it works with: your background, your
@@ -719,7 +723,7 @@ none is saved until you add it. After six months without a change, Settings
 asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
-`hands-on-v2`, `parallel-v1`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
+`hands-on-v2`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 

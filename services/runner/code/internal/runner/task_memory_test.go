@@ -143,3 +143,13 @@ func BenchmarkTaskMemoryRecall(b *testing.B) {
 		}
 	}
 }
+
+func TestTaskMemoryAnswerBound(t *testing.T) {
+	var m taskMemory
+	// The last 512 bytes start inside the euro sign.
+	want := strings.Repeat("x ", 255)
+	m.Complete(agent.Operation{Text: "Runner restart"}, "Earlier text €"+want)
+	if len(m.slots) != 1 || m.slots[0].Answer != want {
+		t.Fatal("expected only the complete UTF-8 suffix within 512 bytes")
+	}
+}

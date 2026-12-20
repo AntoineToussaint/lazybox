@@ -73,6 +73,7 @@ import { BackgroundWorkButton, SubagentAttention } from './SubagentTray';
 import { SubagentPanel } from './SubagentPanel';
 import { ConversationHandoff, type HandoffMessage, type OpenHandoffConversation } from './ConversationHandoff';
 import type { PanelTitle } from './PanelRegistry';
+import { TaskPicker } from './TaskPicker';
 import { revealMessage } from './artifact-events';
 import { continuationPrompt } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -1068,6 +1069,13 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
           </div>)}
           {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
+          {!talking && !assistant && transcript.tasks && canCompose && <TaskPicker activity={transcript.tasks}
+            used={transcript.reportedContext?.used} disabled={!draftReady || !!uncertainSend || workingTurn}
+            onPick={name => {
+              const text = 'Task: ' + name + '\n' + message.replace(/^\s*task:[^\n]*(?:\n|$)/i, '');
+              recall.reset(); setMessage(text); sendAttempt.current = null; persistDraft(text, files, missingFiles);
+              requestAnimationFrame(() => composer.current?.focus());
+            }}/>}
           {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" aria-label="Talk" title="Talk" disabled={sending || restoring || !!uncertainSend || draftToSend()}
               onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}><Icon name="waveform" size={17}/><span>Talk</span></button>}

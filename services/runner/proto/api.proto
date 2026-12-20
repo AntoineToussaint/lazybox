@@ -734,7 +734,7 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   SkillSources skill_sources = 21;
   // Local task memory for open and new coding sessions. Off by default. An empty
   // field from an older client preserves the saved mode.
-  string structured_memory = 22; // off, shadow, recall or sessions
+  string structured_memory = 22; // off, shadow, recall, sessions or auto
 }
 message SkillSources {
   repeated SkillSource sources = 1;

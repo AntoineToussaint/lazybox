@@ -10,6 +10,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
+f.runnerSettings.structuredMemory="auto";
 const DELTA='[Lazybox] Since this conversation started, Lazybox added or changed the following; everything else you were told still holds.\n- Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief "…"`), which the person approves in one click. Your own sub-agent tool only starts copies of yourself, and switching this conversation\'s subscription never changes its provider.';
 Object.assign(f.sessions[0],{title:'Port the parser',provider:'claude',model:'claude-sonnet-4-6',modelReported:true,status:'ready',busy:false,agents:[{id:'root',status:'ready'}],instructionsPending:true,briefingUpdate:DELTA});
 const ch=f.openEvents('alpha-session');
@@ -94,6 +95,25 @@ try{
    await expect(row).toContainText(verb+' Claude session');
    await expect(row.locator('.system-event-detail')).toHaveText('parser migration');
  }
+ const data=value=>Buffer.from(JSON.stringify(value)).toString('base64');
+ ch.push({type:'task_session',status:'task_started',text:'sidebar colors',providerDataJson:data({inferred:true,elapsedMs:231})});
+ const picker=chat.getByRole('combobox',{name:'Choose a task for the next message'});
+ await expect(picker).toBeEnabled();
+ await expect(chat.locator('.task-picker')).toContainText('231 ms');
+ await expect(chat.locator('.task-picker')).toContainText('3 switches');
+ await chat.locator('.task-picker summary').click();
+ await expect(chat.locator('.task-picker')).toContainText('1 automatic choice');
+ ch.push({type:'context',providerDataJson:data({used:456,capacity:1000})});
+ await expect(chat.locator('.task-picker')).toContainText('456 context tokens');
+ await composer.fill('Keep this draft.');
+ await picker.selectOption('parser migration');
+ await expect(composer).toHaveValue('Task: parser migration\nKeep this draft.');
+ await picker.selectOption('sidebar colors');
+ await expect(composer).toHaveValue('Task: sidebar colors\nKeep this draft.');
+ assert.equal(f.mutations.filter(m=>m.method==='Apply'&&m.body.message).length,2);
+ f.runnerSettings.structuredMemory='off';
+ await page.evaluate(()=>window.dispatchEvent(new Event('lazybox-settings-saved')));
+ await expect(picker).toHaveCount(0);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('briefing updates: one quiet event before the message it went with, opened to what the agent received');
 }finally{await browser?.close();await server.close();await f.close();}

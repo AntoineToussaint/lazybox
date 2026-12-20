@@ -205,6 +205,9 @@ try {
       await memory.selectOption('sessions');
       await page.getByRole('button', { name: 'Save agent settings' }).click();
       await expect.poll(() => f.mutations.findLast(m => m.method === 'SaveRunnerSettings').body.structuredMemory).toBe('sessions');
+      await memory.selectOption('auto');
+      await page.getByRole('button', { name: 'Save agent settings' }).click();
+      await expect.poll(() => f.mutations.findLast(m => m.method === 'SaveRunnerSettings').body.structuredMemory).toBe('auto');
     }
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     await context.close();

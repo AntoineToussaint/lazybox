@@ -248,7 +248,7 @@ export type RunnerSettings = Message$1<"lazybox.bench.v1.RunnerSettings"> & {
    * Local task memory for open and new coding sessions. Off by default. An empty
    * field from an older client preserves the saved mode.
    *
-   * off, shadow, recall or sessions
+   * off, shadow, recall, sessions or auto
    *
    * @generated from field: string structured_memory = 22;
    */

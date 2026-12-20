@@ -13,7 +13,7 @@ func (b *Bench) taskPolicy(e *Execution, provider string) *rotation.TaskPolicy {
 		return nil
 	}
 	return &rotation.TaskPolicy{
-		Mode: b.Preferences.StructuredMemory, Select: selectTask, Limit: maxTaskSlots,
+		Mode: b.Preferences.StructuredMemory, Select: selectTask, Infer: inferTask, Limit: maxTaskSlots,
 		Refresh: func(open *agent.Open) error {
 			e.activity.Lock()
 			base, size, options := e.Saved.Context, e.Saved.BriefingBytes, e.Options
@@ -70,4 +70,55 @@ func selectTask(op agent.Operation, names []string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// inferTask accepts a short independent instruction. Reuse only an exact
+// subject. Partial overlap, references and compound requests stay put.
+func inferTask(op agent.Operation, names []string) string {
+	text := strings.ToLower(taskRequest(op))
+	if strings.ContainsAny(text, "\r\n") || op.Context != "" {
+		return ""
+	}
+	text = strings.TrimPrefix(text, "please ")
+	verb, subject, _ := strings.Cut(text, " ")
+	switch verb {
+	case "investigate", "inspect", "debug", "fix", "update", "implement", "review", "refactor", "explain":
+	default:
+		return ""
+	}
+	subject = strings.TrimSpace(strings.TrimSuffix(subject, "."))
+	subject = strings.TrimPrefix(subject, "the ")
+	if len(subject) > 96 || strings.ContainsAny(subject, ",;:?!") || secretLike.MatchString(subject) {
+		return ""
+	}
+	words := strings.Fields(subject)
+	if len(words) < 2 || len(words) > 5 || len(taskTerms(subject)) != len(words) {
+		return ""
+	}
+	for _, word := range words {
+		if taskWord.FindString(word) != word {
+			return ""
+		}
+		switch word {
+		case "its", "those", "these", "same", "previous", "other", "related", "above", "below", "remaining", "both", "instead", "them", "without", "against", "versus", "after", "before":
+			return ""
+		}
+	}
+	subject = strings.Join(words, " ")
+	overlap := false
+	for _, name := range names {
+		if name == subject {
+			return name
+		}
+		terms := taskTerms(name)
+		for _, word := range words {
+			if terms[word] {
+				overlap = true
+			}
+		}
+	}
+	if overlap {
+		return ""
+	}
+	return subject
 }

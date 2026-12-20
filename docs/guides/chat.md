@@ -187,6 +187,8 @@ It cannot retract excerpts already sent or remove earlier chat entries.
   message to check exactly what matched.
 - **Task sessions** keeps one chat and lets you switch between native
   histories on the same Claude or Codex account. See the example below.
+- **Automatic task sessions** also infers names for short instructions.
+  This experimental choice applies to all eligible chats on the Runner.
 
 For Preview only and Recall, try asking about “runner restart”, then “sidebar colors”, then “back to runner
 restart”. Let each answer finish. The Runner compares words and paths locally.
@@ -243,6 +245,29 @@ historical. This is a context experiment, not an access boundary. One
 execution can name up to 32 sessions. Leaving this mode, changing accounts
 or restarting the Runner drops the lookup table. Only the current session
 continues. Earlier chat entries remain visible.
+
+### Try automatic task sessions
+
+Start a fresh coding chat and send these messages one at a time, waiting for
+each answer. Try **Investigate runner restart**, **Update sidebar colors**,
+then **Inspect runner restart**. The first two name separate histories. The
+third resumes the first. “Yes, continue” stays in the current history.
+
+The local rule recognizes inspect, investigate, debug, fix, update, implement,
+review, refactor and explain followed by two to five distinct keywords.
+It ignores an initial “please” and “the” before the subject. An exact subject
+returns to a task. A subject with no shared keywords starts a task. Partial
+overlap, attachments, multiline requests, suspected secrets and messages with
+extra Runner context skip inference. Short unrelated phrases can still split
+one task, and paraphrases can miss. Use **Task:** to make a choice explicit.
+
+After the first choice, use the menu above the composer to put a recent task
+name into your draft. Review it before sending. Names come from chat history,
+so a name shown after a reset can start fresh. Expand the switch count to
+inspect automatic choices and the latest provider-reported context usage.
+The time in milliseconds measures the last successful switch, including
+provider startup and closing the old session. It excludes model response time.
+The count starts over when a new first task is named.
 
 ## Restart from an earlier prompt
 

@@ -355,9 +355,9 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 }
 func validate(d Data) error {
 	switch d.StructuredMemory {
-	case "", "off", "shadow", "recall", "sessions":
+	case "", "off", "shadow", "recall", "sessions", "auto":
 	default:
-		return errors.New("structured memory must be off, shadow, recall or sessions")
+		return errors.New("structured memory must be off, shadow, recall, sessions or auto")
 	}
 	if d.Revision == 0 || (d.Naming != "repositories" && d.Naming != "generated") {
 		return errors.New("invalid settings version or naming mode")
@@ -504,8 +504,10 @@ func (s *Store) commit(next Data) error {
 	}
 	if next.StructuredMemory != s.data.StructuredMemory {
 		_, reset := s.StructuredMemory()
-		// Start a fresh index on opt-in, excluding turns begun while off.
-		if s.data.StructuredMemory == "off" || s.data.StructuredMemory == "" || s.data.StructuredMemory == "sessions" || next.StructuredMemory == "sessions" {
+		// Only preview and recall share an index. Switching to or from either
+		// session mode must forget parked references, even between turns.
+		excerpts := func(mode string) bool { return mode == "shadow" || mode == "recall" }
+		if !excerpts(s.data.StructuredMemory) || !excerpts(next.StructuredMemory) {
 			reset++
 		}
 		s.memory.Store(&memorySetting{mode: next.StructuredMemory, reset: reset})

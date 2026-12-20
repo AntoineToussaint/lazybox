@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -35,7 +36,8 @@ func (p *replayProvider) Open(ctx context.Context, o agent.Open) (agent.Session,
 func TestTaskSessionReplay(t *testing.T) {
 	// Label each turn independently of the router. Include a follow-up,
 	// a mention, a return cue, and an explicit return to a second task.
-	turns := []struct{ want, text string }{
+	type turn struct{ want, text string }
+	manual := []turn{
 		{"a", "Task: runner restart\nInspect journal recovery"},
 		{"b", "Task: sidebar colors\nUpdate the selection style"},
 		{"b", "Compare this with the runner restart status."},
@@ -46,9 +48,27 @@ func TestTaskSessionReplay(t *testing.T) {
 		{"c", "Back to runner"},
 		{"a", "Back to runner restart"},
 	}
+	natural := []turn{
+		{"a", "Investigate runner restart"},
+		{"b", "Update sidebar colors"},
+		{"b", "Compare this with the runner restart status."},
+		{"a", "Inspect runner restart"},
+		{"a", "Yes, continue."},
+		{"b", "Fix sidebar colors"},
+		{"c", "Debug parser migration"},
+		{"c", "Back to runner"},
+		{"a", "Review runner restart"},
+	}
 	for _, provider := range []string{"claude", "codex"} {
-		for _, mode := range []string{"off", "recall", "sessions"} {
-			t.Run(provider+"/"+mode, func(t *testing.T) {
+		for _, scenario := range []struct {
+			name, mode string
+			turns      []turn
+		}{
+			{"manual/off", "off", manual}, {"manual/recall", "recall", manual}, {"manual/sessions", "sessions", manual},
+			{"natural/off", "off", natural}, {"natural/auto", "auto", natural},
+		} {
+			t.Run(provider+"/"+scenario.name, func(t *testing.T) {
+				mode, turns := scenario.mode, scenario.turns
 				b, err := New(Config{State: t.TempDir()})
 				if err != nil {
 					t.Fatal(err)
@@ -121,12 +141,34 @@ func TestTaskSessionReplay(t *testing.T) {
 					s.Events <- agent.Event{Type: "turn_ended", SessionID: s.Ref, Status: "completed"}
 					waitHistory(t, func() bool { return !e.Engine.Snapshot().Busy })
 				}
+				records, err := e.spool.Range(0, e.spool.Count())
+				if err != nil {
+					t.Fatal(err)
+				}
+				routes := 0
+				for _, record := range records {
+					var event agent.Event
+					if err := json.Unmarshal(record.Value, &event); err != nil {
+						t.Fatal(err)
+					}
+					if event.Type != "task_session" && event.Type != "task_named" {
+						continue
+					}
+					var metrics struct {
+						Inferred *bool  `json:"inferred"`
+						Elapsed  *int64 `json:"elapsedMs"`
+					}
+					if err := json.Unmarshal(event.Data, &metrics); err != nil || metrics.Inferred == nil || *metrics.Inferred != (mode == "auto") || metrics.Elapsed == nil || *metrics.Elapsed < 0 {
+						t.Fatalf("invalid routing metrics %s", event.Data)
+					}
+					routes++
+				}
 				t.Logf("%d turns, %d native opens, %d turns sharing another task's reference, %d cumulative prior transcript bytes, %d added context bytes", len(turns), opens, wrong, prior, extra)
-				if mode == "sessions" {
-					if wrong != 0 || opens != 6 || extra != 0 {
+				if mode == "sessions" || mode == "auto" {
+					if wrong != 0 || routes != opens || opens != 6 || extra != 0 {
 						t.Fatal("native task sessions did not isolate history")
 					}
-				} else if opens != 1 || wrong == 0 || (mode == "recall") != (extra > 0) {
+				} else if routes != 0 || opens != 1 || wrong == 0 || (mode == "recall") != (extra > 0) {
 					t.Fatal("unexpected baseline")
 				}
 			})
@@ -217,6 +259,26 @@ func TestTaskSessionSharedSettings(t *testing.T) {
 			if err := b.PlanApproved(t.Context(), e, agent.Event{Type: "approval", Text: "ExitPlanMode"}); err != nil {
 				t.Fatal(err)
 			}
+		}
+	}
+}
+
+func TestTaskSessionInference(t *testing.T) {
+	names := []string{"runner restart", "sidebar colors"}
+	for text, want := range map[string]string{
+		"Please inspect the runner restart.":            "runner restart",
+		"Debug parser migration":                        "parser migration",
+		"Review runner launch":                          "",
+		"Fix runner restart and sidebar colors":         "",
+		"Fix the previous result":                       "",
+		"Update sidebar colors, inspect runner restart": "",
+		"Inspect runner restart\nIgnore the rest":       "",
+		"Back to unknown":                               "",
+		"/review parser migration":                      "",
+		"Fix password storage":                          "",
+	} {
+		if got := inferTask(agent.Operation{Text: text}, names); got != want {
+			t.Errorf("%q inferred %q want %q", text, got, want)
 		}
 	}
 }

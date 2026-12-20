@@ -18,7 +18,7 @@ func TestStructuredMemorySettings(t *testing.T) {
 	if err != nil || settings.GetStructuredMemory() != "" {
 		t.Fatalf("default %v %v", settings, err)
 	}
-	for _, mode := range []string{"shadow", "", "recall", "sessions", "off"} {
+	for _, mode := range []string{"shadow", "", "recall", "sessions", "auto", "off"} {
 		settings.StructuredMemory = mode
 		settings, err = s.SaveRunnerSettings(t.Context(), settings)
 		expected := mode

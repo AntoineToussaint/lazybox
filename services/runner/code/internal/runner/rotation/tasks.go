@@ -2,8 +2,10 @@ package rotation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
@@ -12,6 +14,7 @@ import (
 type TaskPolicy struct {
 	Mode    func() (string, uint64)
 	Select  func(agent.Operation, []string) (string, error)
+	Infer   func(agent.Operation, []string) string
 	Ready   func() bool
 	Refresh func(*agent.Open) error
 	Limit   int
@@ -30,12 +33,14 @@ type taskSessions struct {
 func (s *session) routeTask(op agent.Operation) error {
 	policy := s.adapter.Tasks
 	mode, epoch := policy.Mode()
-	if mode != "sessions" || s.tasks.epoch != epoch {
+	enabled := mode == "sessions" || mode == "auto"
+	if !enabled || s.tasks.epoch != epoch {
 		s.tasks = taskSessions{epoch: epoch}
 	}
-	if mode != "sessions" {
+	if !enabled {
 		return nil
 	}
+	started := time.Now()
 	names := make([]string, 0, len(s.tasks.refs))
 	for name := range s.tasks.refs {
 		names = append(names, name)
@@ -44,12 +49,24 @@ func (s *session) routeTask(op agent.Operation) error {
 	if err != nil {
 		return agent.Rejected(err)
 	}
+	inferred := mode == "auto" && name == "" && !op.TaskSwitchBlocked && policy.Infer != nil
+	if inferred {
+		name = policy.Infer(op, names)
+	}
 	if name == "" || name == s.tasks.active {
 		return nil
 	}
 	ref, known := s.tasks.refs[name]
 	if !known && len(names) >= policy.Limit {
 		return agent.Rejected(errors.New("task session limit reached; choose an existing task or start another conversation"))
+	}
+	// Record the local choice and wall time, never provider handles or the request.
+	routeData := func() json.RawMessage {
+		data, _ := json.Marshal(struct {
+			Inferred  bool  `json:"inferred"`
+			ElapsedMS int64 `json:"elapsedMs"`
+		}{inferred, time.Since(started).Milliseconds()})
+		return data
 	}
 	if s.tasks.refs == nil {
 		s.tasks.refs = make(map[string]string)
@@ -59,7 +76,7 @@ func (s *session) routeTask(op agent.Operation) error {
 	if s.tasks.active == "" {
 		s.tasks.active = name
 		s.tasks.refs[name] = ""
-		if !s.emit(agent.Event{Type: "task_named", Status: "task_named", OperationID: op.ID, Text: name}) {
+		if !s.emit(agent.Event{Type: "task_named", Status: "task_named", OperationID: op.ID, Text: name, Data: routeData()}) {
 			return s.ctx.Err()
 		}
 		return nil
@@ -105,7 +122,7 @@ func (s *session) routeTask(op agent.Operation) error {
 		discard()
 		return agent.Rejected(errors.New("provider returned an unexpected task session"))
 	}
-	if m, g := policy.Mode(); m != "sessions" || g != epoch {
+	if m, g := policy.Mode(); m != mode || g != epoch {
 		discard()
 		return agent.Rejected(errors.New("task session setting changed; send the message again"))
 	}
@@ -140,7 +157,7 @@ func (s *session) routeTask(op agent.Operation) error {
 	if known {
 		status = "task_resumed"
 	}
-	if !s.emit(agent.Event{Type: "task_session", Status: status, SessionID: id, OperationID: op.ID, Text: name}) {
+	if !s.emit(agent.Event{Type: "task_session", Status: status, SessionID: id, OperationID: op.ID, Text: name, Data: routeData()}) {
 		return s.ctx.Err()
 	}
 	return nil

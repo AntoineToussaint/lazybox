@@ -1,0 +1,5 @@
+.task-picker { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:4px 0; font-size:calc(12px * var(--text-scale)); }
+.task-picker select { max-width:min(100%, 25ch); text-overflow:ellipsis; border:1px solid var(--border); border-radius:6px; padding:3px 6px; color:inherit; background:transparent; font:inherit; }
+.task-picker details { min-width:0; color:var(--muted); }
+.task-picker summary { cursor:pointer; }
+.task-picker details div { margin-top:4px; }

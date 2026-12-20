@@ -95,6 +95,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 9, since: "Definition of done", note: doneBriefing},
 		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
 		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
+		{version: 12, since: "Keep going while a ready step remains", note: supervisionBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

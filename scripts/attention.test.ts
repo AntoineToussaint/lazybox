@@ -254,6 +254,10 @@ test('Agents shows the Runner wait and next action after review, with approval t
   assert.equal(row.state,'review');
   assert.equal(row.reason,'PR status unavailable');
   assert.equal(row.line,'Verify the current head');
+  waiting.followThrough!.reason = 'Checks running · Checks pass on org/api#4';
+  assert.equal(deriveAttention(waiting).state,'working');
+  waiting.followThrough!.workspacePaused = true;
+  assert.equal(deriveAttention(waiting).state,'review');
   waiting.pending.push(approval);
   assert.equal(deriveAttention(waiting,Date.now()).state,'needs-input');
 });

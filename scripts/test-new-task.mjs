@@ -206,6 +206,10 @@ try {
       await page.evaluate(() => { window.requestAnimationFrame = window.keptFrame; });
       // Escape keeps an unsent message for next time.
       await expect(sheet.getByLabel('Delegation')).toHaveValue('default');
+      await sheet.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('yolo');
+      const follow = sheet.getByRole('checkbox', { name: /Continue until done/ });
+      await expect(follow).toBeChecked();
+      await follow.uncheck();
       await sheet.getByLabel('Delegation').selectOption({ label: 'Parallel' });
       await expect(sheet.getByLabel('Personality')).toHaveValue('autonomous-v1');
       await expect(sheet.getByText(/Asks for sub-agents/)).toBeVisible();
@@ -224,6 +228,7 @@ try {
       await expect.poll(() => since('Apply').length).toBe(applied + 1);
       assert.equal(since('OpenSession').at(-1).body.options.behaviorProfile, 'autonomous-v1');
       assert.equal(since('OpenSession').at(-1).body.options.parallelDelegation, true);
+      assert.equal(since('OpenSession').at(-1).body.options.disableAutoContinue, true);
       assert.equal(since('Apply').at(-1).body.message.text, 'Write the migration notes');
       assert.notEqual(since('PrepareWorkspace').at(-1).body.requestKey, prepare.requestKey, 'a second task is a second workspace');
       await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toHaveValue(shown);

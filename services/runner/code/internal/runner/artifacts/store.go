@@ -857,20 +857,61 @@ func clone(a *Artifact) Artifact {
 	return out
 }
 
+// TodoRow keeps legacy lists readable. Dependencies name stable row IDs,
+// never positions or user-editable descriptions.
+type TodoRow struct {
+	ID, Text, Status, Owner, BlockedBy, Evidence, Head string
+	DependsOn                                          []string
+}
+
 func validateTodoList(content string) error {
-	var list map[string]json.RawMessage
-	var schema string
-	var items []map[string]string
-	if json.Unmarshal([]byte(content), &list) != nil || json.Unmarshal(list["schema"], &schema) != nil || schema != "todo-list.v1" || json.Unmarshal(list["items"], &items) != nil || items == nil {
+	var list struct {
+		Schema string
+		Items  []TodoRow
+	}
+	if json.Unmarshal([]byte(content), &list) != nil || list.Schema != "todo-list.v1" || list.Items == nil {
 		return fmt.Errorf("%w: expected todo-list.v1 and an items array", ErrInvalid)
 	}
-	seen := map[string]bool{}
-	for _, item := range items {
-		id := item["id"]
-		if strings.TrimSpace(id) == "" || seen[id] || strings.TrimSpace(item["text"]) == "" || (item["status"] != "todo" && item["status"] != "done") {
+	deps := map[string][]string{}
+	for _, item := range list.Items {
+		_, duplicate := deps[item.ID]
+		if strings.TrimSpace(item.ID) == "" || duplicate || strings.TrimSpace(item.Text) == "" || (item.Status != "todo" && item.Status != "done") {
 			return fmt.Errorf("%w: items need unique ids, text and status todo or done", ErrInvalid)
 		}
-		seen[id] = true
+		if item.Owner != "" && item.Owner != "you" && item.Owner != "agent" {
+			return fmt.Errorf("%w: owner must be you or agent", ErrInvalid)
+		}
+		if item.Head != "" && (len(item.Head) != 40 || strings.Trim(item.Head, "0123456789abcdefABCDEF") != "") {
+			return fmt.Errorf("%w: head must be a full commit SHA", ErrInvalid)
+		}
+		deps[item.ID] = item.DependsOn
+	}
+	visited := map[string]bool{}
+	var visit func(string) error
+	visit = func(id string) error {
+		if done, ok := visited[id]; ok {
+			if done {
+				return nil
+			}
+			return fmt.Errorf("%w: cyclic dependency at %q", ErrInvalid, id)
+		}
+		children, ok := deps[id]
+		if !ok {
+			return fmt.Errorf("%w: unknown dependency %q", ErrInvalid, id)
+		}
+		visited[id] = false
+		for _, child := range children {
+			if err := visit(child); err != nil {
+				return err
+			}
+		}
+		visited[id] = true
+		return nil
+	}
+	for id := range deps {
+		if err := visit(id); err != nil {
+			return err
+		}
 	}
 	return nil
 }

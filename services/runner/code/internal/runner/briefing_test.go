@@ -349,7 +349,7 @@ func TestDefinitionOfDoneReachesNewAndExistingConversations(t *testing.T) {
 	versions["documents"] = "8"
 	fresh := e.Saved.Context
 	asIfStartedBefore(t, b, e, fresh, versions)
-	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing {
+	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing+"\n- "+supervisionBriefing {
 		t.Fatalf("missing checklist guidance: %q", update.Text)
 	}
 }

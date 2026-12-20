@@ -328,6 +328,9 @@ const (
 	// RunnerServiceSetFollowThroughProcedure is the fully-qualified name of the RunnerService's
 	// SetFollowThrough RPC.
 	RunnerServiceSetFollowThroughProcedure = "/lazybox.bench.v1.RunnerService/SetFollowThrough"
+	// RunnerServiceSetWorkspaceSupervisionProcedure is the fully-qualified name of the RunnerService's
+	// SetWorkspaceSupervision RPC.
+	RunnerServiceSetWorkspaceSupervisionProcedure = "/lazybox.bench.v1.RunnerService/SetWorkspaceSupervision"
 	// RunnerServiceGetSessionProcedure is the fully-qualified name of the RunnerService's GetSession
 	// RPC.
 	RunnerServiceGetSessionProcedure = "/lazybox.bench.v1.RunnerService/GetSession"
@@ -1071,6 +1074,8 @@ type RunnerServiceClient interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Owner only. Opt in, resume after a pause, or stop automatic turns.
 	SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -2139,6 +2144,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceSetFollowThroughProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("SetFollowThrough")),
+			connect.WithClientOptions(opts...),
+		),
+		setWorkspaceSupervision: connect.NewClient[gen.SetWorkspaceSupervisionRequest, gen.CollectionResponse](
+			httpClient,
+			baseURL+RunnerServiceSetWorkspaceSupervisionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetWorkspaceSupervision")),
 			connect.WithClientOptions(opts...),
 		),
 		getSession: connect.NewClient[gen.SessionRequest, gen.SessionResponse](
@@ -3319,6 +3330,7 @@ type runnerServiceClient struct {
 	switchSubscription           *connect.Client[gen.SwitchSubscriptionRequest, gen.SessionResponse]
 	setSessionRotation           *connect.Client[gen.SetSessionRotationRequest, gen.SessionResponse]
 	setFollowThrough             *connect.Client[gen.SetFollowThroughRequest, gen.SessionResponse]
+	setWorkspaceSupervision      *connect.Client[gen.SetWorkspaceSupervisionRequest, gen.CollectionResponse]
 	getSession                   *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	apply                        *connect.Client[gen.ApplyRequest, gen.Receipt]
 	readAttachment               *connect.Client[gen.ReadAttachmentRequest, gen.AttachmentContent]
@@ -3993,6 +4005,11 @@ func (c *runnerServiceClient) SetSessionRotation(ctx context.Context, req *conne
 // SetFollowThrough calls lazybox.bench.v1.RunnerService.SetFollowThrough.
 func (c *runnerServiceClient) SetFollowThrough(ctx context.Context, req *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.setFollowThrough.CallUnary(ctx, req)
+}
+
+// SetWorkspaceSupervision calls lazybox.bench.v1.RunnerService.SetWorkspaceSupervision.
+func (c *runnerServiceClient) SetWorkspaceSupervision(ctx context.Context, req *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return c.setWorkspaceSupervision.CallUnary(ctx, req)
 }
 
 // GetSession calls lazybox.bench.v1.RunnerService.GetSession.
@@ -5100,6 +5117,8 @@ type RunnerServiceHandler interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Owner only. Opt in, resume after a pause, or stop automatic turns.
 	SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -6164,6 +6183,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceSetFollowThroughProcedure,
 		svc.SetFollowThrough,
 		connect.WithSchema(runnerServiceMethods.ByName("SetFollowThrough")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSetWorkspaceSupervisionHandler := connect.NewUnaryHandler(
+		RunnerServiceSetWorkspaceSupervisionProcedure,
+		svc.SetWorkspaceSupervision,
+		connect.WithSchema(runnerServiceMethods.ByName("SetWorkspaceSupervision")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceGetSessionHandler := connect.NewUnaryHandler(
@@ -7440,6 +7465,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSetSessionRotationHandler.ServeHTTP(w, r)
 		case RunnerServiceSetFollowThroughProcedure:
 			runnerServiceSetFollowThroughHandler.ServeHTTP(w, r)
+		case RunnerServiceSetWorkspaceSupervisionProcedure:
+			runnerServiceSetWorkspaceSupervisionHandler.ServeHTTP(w, r)
 		case RunnerServiceGetSessionProcedure:
 			runnerServiceGetSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceApplyProcedure:
@@ -8201,6 +8228,10 @@ func (UnimplementedRunnerServiceHandler) SetSessionRotation(context.Context, *co
 
 func (UnimplementedRunnerServiceHandler) SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetFollowThrough is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetWorkspaceSupervision is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error) {

@@ -94,7 +94,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
     !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
     !['failed','waiting_input','waiting_approval'].includes(session.status);
   const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
-  const automatic = follow?.enabled && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
+  const automatic = follow?.enabled && !follow.workspacePaused && !!follow.state && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
   const hint = automatic ? [follow.reason,follow.nextAction].filter(Boolean).join(' · ') : requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={automatic && result.tone === 'done' ? 'open' : result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
@@ -116,11 +116,16 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
         <strong>{missing ? plan.length ? 'Agent plan' : 'Work status' : 'Definition of done'}{version ? ' · v' + version : ''}</strong>
         {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
       </div>
+      {follow && (follow.enabled || follow.supervised || follow.workspacePaused) && <div className="supervision-summary">
+        <strong>{follow.workspacePaused ? 'Workspace supervision paused' : follow.supervised ? 'Supervised workspace' : 'Continue until done'}</strong>
+        {follow.enabled && <span>{follow.attempts || 0}/6 extra turns{follow.stalls ? ' · Checking for progress' : ''}</span>}
+        {follow.archiveWhenDone && <span>Archive after sessions close</span>}
+      </div>}
       {follow && <div className="completion-continue">
-        <button type="button" disabled={saving || disconnected} onClick={toggleFollow}>
+        <button type="button" disabled={saving || disconnected || (follow.workspacePaused && !follow.enabled)} onClick={toggleFollow}>
           {follow.enabled ? 'Stop automatic continuation' : follow.state === 'paused' ? 'Resume until done' : 'Continue until done'}
         </button>
-        <span>{problem || [follow.reason,follow.nextAction].filter(Boolean).join(' · ') || 'Up to six automatic turns, even with chat closed. Uses your account and existing permissions.'}</span>
+        <span>{problem || (follow.workspacePaused ? 'Resume supervision from the workspace menu.' : '') || [follow.reason,follow.nextAction].filter(Boolean).join(' · ') || 'Up to six automatic turns, even with chat closed. Uses your account and existing permissions.'}</span>
       </div>}
       {missing && <div className="completion-missing">
         {request && <button type="button" title="Jump to your request" onClick={event => {

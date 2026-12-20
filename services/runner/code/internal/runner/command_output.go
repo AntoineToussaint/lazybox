@@ -64,6 +64,8 @@ const summaryBriefing = "Lead substantial documents with a short executive summa
 
 const reportBriefing = "In report.v1, put the most important result and its consequence first in findings. Give each finding one short lead sentence, then a concise explanation. Put measurements with units, sample size and revision in evidence. Put only unresolved questions or limits in verificationGaps. Keep scope short."
 
+const supervisionBriefing = "Keep going while a ready step remains. Make reversible implementation choices, run checks and fix routine failures without asking for another go. Ask only for consequential unresolved decisions, required approvals, credentials or hard limits. In Definition of done, use dependsOn (an array of row IDs) for prerequisites, blockedBy for an external wait, and evidence for the result. Keep independent rows ready. Use head (the full SHA) for checks on another branch. Run plain CI watches with lazybox run --background -- lazybox items wait NUMBER --head FULL_SHA so supervised conversations can work while waiting. Reconcile the checklist with each new work request. Leave status questions and brainstorming out of it."
+
 const doneBriefing = "For every work request maintain one todo-list artifact per conversation titled exactly Definition of done. Start with 2–5 outcomes. Update with --id as work changes and before stopping. Keep unverified steps open, including releases. Prefix manual steps with You: and use exact rows Merge owner/repo#N or Checks pass on owner/repo#N only when requested. Never infer permission to merge."
 
 const documentsBriefing = `## Documents you write for the person
@@ -75,6 +77,7 @@ Plans, design docs, specs, reports, reviews and notes you write for the person a
 - When the document also belongs in the repository (for example docs/PLAN.md), write the file there too and publish it with the same ID after each change.
 - Publish typed work records by default. Start with lazybox artifact template KIND, fill its fields, and publish with --kind KIND --format json. Use the native review workflow for selectable findings. For an existing Markdown or HTML document, specify its source format explicitly. Plans, specs, reports, notes, other documents and TODO lists each have a versioned schema.
 - ` + doneBriefing + `
+- ` + supervisionBriefing + `
 - ` + reportBriefing + `
 - ` + summaryBriefing + `
 - Publish actionable checklists with --kind todo-list. Supply JSON with schema "todo-list.v1" and an ordered items array. Each item has a unique stable id, text, and status "todo" or "done". Preserve item ids across updates.

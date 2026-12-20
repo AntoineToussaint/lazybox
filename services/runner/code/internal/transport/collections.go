@@ -276,8 +276,17 @@ func (s *Service) RemoveCollectionRepository(ctx context.Context, r *pb.RemoveCo
 
 func (s *Service) projectCollection(c collections.Collection) *pb.Collection {
 	out := s.wireCollection(c)
+	policy := s.Bench.Supervision(c.ID)
+	out.Supervision, out.ArchiveWhenDone = policy.Mode, policy.ArchiveWhenDone
 	if s.Bench.Planned != nil {
 		out.MissionId, out.MissionRole, out.MissionTask = s.Bench.Planned.Workspace(c.ID)
 	}
 	return out
+}
+
+func (s *Service) SetWorkspaceSupervision(ctx context.Context, r *pb.SetWorkspaceSupervisionRequest) (*pb.CollectionResponse, error) {
+	if err := s.Bench.SetSupervision(r.CollectionId, r.SessionId, r.Mode, r.ArchiveWhenDone); err != nil {
+		return nil, rpcError(err)
+	}
+	return s.GetCollection(ctx, &pb.CollectionRequest{CollectionId: r.CollectionId})
 }

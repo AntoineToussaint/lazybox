@@ -203,7 +203,7 @@ restart”. Let each answer finish. The Runner compares words and paths locally.
 Ties, weak matches and the most recent task add nothing. A match can be wrong
 or stale. Check the current files before acting on an old result.
 
-The index holds up to 32 tasks in one live execution. It skips requests over
+The Preview and Recall index holds up to 32 tasks in one live execution. It skips requests over
 1,024 bytes, slash commands, attachments and suspected secrets. The answer
 excerpt uses the last 512 bytes at most. Filtering cannot detect every
 secret. A restart or new execution starts a fresh index. Matched excerpts in
@@ -250,9 +250,11 @@ check the chat before retrying.
 The tasks share files, conversation permissions, provider configuration
 and any provider-managed project memory. Treat previous test results as
 historical. This is a context experiment, not an access boundary. One
-execution can name up to 32 sessions. Leaving this mode, changing accounts
-or restarting the Runner drops the lookup table. Only the current session
-continues. Earlier chat entries remain visible.
+execution can name up to 32 sessions. The private list of parked sessions survives a
+Runner restart when the Runner reattaches to the same live host, execution
+and account. Switching between session modes, turning Off, changing accounts
+or starting a new execution clears access to parked sessions. Earlier chat
+entries remain visible. The provider must still have the history to resume.
 
 ### Try automatic task sessions
 
@@ -276,6 +278,52 @@ inspect automatic choices and the latest provider-reported context usage.
 The time in milliseconds measures the last successful switch, including
 provider startup and closing the old session. It excludes model response time.
 The count starts over when a new first task is named.
+
+### Share a task across workspace chats
+
+In a workspace coding chat using either task session mode, name a task.
+Choose **Task memory** above the composer. Write a short note with the goal,
+decisions, evidence and next step. You can start from the latest reply.
+Review the title and text before choosing **Publish to workspace**. Up to
+4,000 characters go into a versioned Markdown note under **Artifacts**.
+People and agents with artifact access can read the note and earlier versions.
+Remove secrets first. Switching Off leaves published notes in Artifacts.
+
+Open another coding chat in that workspace on the same Runner, including
+from an authorized remote desktop client. Choose **Task memory**, select
+the note and read the revision. **Add saved version to draft** appends
+that revision as historical context. Check the draft before sending.
+No native provider session or permission travels with it. A reader keeps
+the revision they opened even after someone publishes an update. A stale
+edit cannot overwrite a newer revision. Close and reopen to reload.
+Use **Artifacts** to compare versions or retire a note.
+
+### Run and check the experiment from a Lazybox checkout
+
+In the feature workspace, review and approve the changed workspace scripts.
+In **Actions**, start **memory-runner**. Once the test Runner is listening,
+start **memory-desktop**. These use the current checkout and the test bench
+described in [Running](../../RUNNING.md). Dev and Working keep their own state.
+Use a disposable workspace and a read-only profile for checks. Stop both
+actions when finished. The bench retains local history between runs.
+
+- **memory-qa** runs the offline checks for routing, settings, reattachment
+  and two-client sharing. It uses stand-in providers and browser fixtures.
+- For the live test, use the repository target `make test-real-task-sessions`.
+  It uses existing provider logins and can incur charges for six short turns
+  per provider. Set `LAZYBOX_V2_REAL_PROVIDER` to `codex` or `claude` for one.
+  The test runs the same marker prompts with Off and Task sessions, detaching
+  and reattaching a disposable Runner before the third message. Off
+  should remember both markers. In Task sessions the second task should
+  see no first marker, and returning should recover only the first marker.
+  Compare the recorded per-turn times separately from initial startup.
+- To check persistence manually, switch A → B, restart the test Runner
+  between turns and return to A after reattachment. Default bench shutdown
+  can end owned processes, so use the live QA target for a controlled detach.
+  Check the marker.
+  Repeat after switching Off and back on. The old parked task must no
+  longer resume. For collaboration, publish a disposable note and check
+  that another workspace chat can preview it without sending a message.
 
 ## Restart from an earlier prompt
 

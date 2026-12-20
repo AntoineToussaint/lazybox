@@ -70,6 +70,15 @@ test: build-worker
 test-real: build-worker
 	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 12m -v ./tests/integration -run TestReal
 
+.PHONY: test-memory test-real-task-sessions
+test-memory: deps
+	cd $(GO_ROOT) && $(GO_TEST) -count=1 -timeout 2m -v -run 'TestTaskSession|TestStructuredMemory|TestTaskMemory|TestManagedBuildActionUsesApprovedHomeAndRoot' ./internal/runner ./internal/runner/preferences ./internal/runner/rotation ./internal/runner/engine ./internal/transport
+	node scripts/release-gates.mjs run ui --only briefing-updates,chat-header
+
+# Explicit, billable. Set LAZYBOX_V2_REAL_PROVIDER to codex or claude to limit the probe.
+test-real-task-sessions: build-worker
+	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -count=1 -timeout 12m -v ./tests/integration -run '^TestRealTaskSessions$$'
+
 .PHONY: test-personality
 test-personality: build-worker
 	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 12m -v ./tests/integration -run '^(TestRealPersonality|TestRealProfileDoesNotBuyAgreement)$$'

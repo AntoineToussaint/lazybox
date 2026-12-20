@@ -3,3 +3,5 @@
 .task-picker details { min-width:0; color:var(--muted); }
 .task-picker summary { cursor:pointer; }
 .task-picker details div { margin-top:4px; }
+.task-notes { align-self:flex-start; font-size:calc(12px * var(--text-scale)); }
+.task-note-editor { resize:vertical; min-height:6em; padding:10px; font:inherit; color:var(--text); border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-sunken); }

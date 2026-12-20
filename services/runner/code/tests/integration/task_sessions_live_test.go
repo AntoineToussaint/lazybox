@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionhost"
 )
 
 // TestRealTaskSessions sends six short billable turns per provider. Use the
@@ -37,11 +39,23 @@ func TestRealTaskSessions(t *testing.T) {
 		}
 		for _, mode := range []string{"off", "sessions"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
-				b, err := runner.New(runner.Config{State: t.TempDir(), Worker: os.Getenv("LAZYBOX_V2_WORKER")})
+				cfg := runner.Config{State: t.TempDir(), Worker: os.Getenv("LAZYBOX_V2_WORKER")}
+				hosts := filepath.Join(cfg.State, "hosts")
+				t.Cleanup(func() {
+					ids, _ := sessionhost.Hosts(hosts)
+					for _, id := range ids {
+						_ = sessionhost.Stop(context.Background(), hosts, id)
+					}
+				})
+				b, err := runner.New(cfg)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer b.Close()
+				defer func() {
+					if b != nil {
+						_ = b.Close()
+					}
+				}()
 				settings := b.Preferences.Snapshot()
 				settings.StructuredMemory = mode
 				settings.PlainTitles = true
@@ -54,7 +68,11 @@ func TestRealTaskSessions(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer e.Engine.Close()
+				defer func() {
+					if e != nil {
+						e.Engine.Close()
+					}
+				}()
 				t.Logf("open=%s", time.Since(start).Round(time.Millisecond))
 				var routes [3]string
 				want := []string{markerA, markerA, markerB}
@@ -65,6 +83,30 @@ func TestRealTaskSessions(t *testing.T) {
 				var cursor uint64
 				var first string
 				for i, prompt := range prompts {
+					// Reattach while B is active. Returning to A tests the parked
+					// reference, not merely the process that survived the restart.
+					if i == 2 {
+						id, before := e.ID, e.Engine.Snapshot().Reference
+						if err := b.Detach(); err != nil {
+							t.Fatal(err)
+						}
+						e = nil
+						b, err = runner.New(cfg)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := b.Adopt(t.Context()); err != nil {
+							t.Fatal(err)
+						}
+						e, err = b.Get(id)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if e.Engine.Snapshot().Reference != before {
+							t.Fatal("active reference changed across restart")
+						}
+						t.Log("reattached before return")
+					}
 					start = time.Now()
 					answer, route := taskSessionLiveTurn(t, e, &cursor, prompt+" No tools, files, memory writes or delegation.")
 					ref := e.Engine.Snapshot().Reference

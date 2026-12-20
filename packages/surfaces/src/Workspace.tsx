@@ -1237,7 +1237,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       onBrowseFiles={focusFiles}
       onShowTerminal={showTerminal}
       onNewConversation={() => beginConversation()}
-      onOpenRunner={() => { setSettingsTab('runner'); setSettings(true); }}
+      onOpenRunner={() => { setSettingsTab('runners'); setSettings(true); }}
       onOpenWorkspaceWindow={() => void host!.openWorkspace!(workspaceID)}
       onToggleEditing={() => setEditing(value => !value)}
       onToggleConfiguring={() => { setJSON(JSON.stringify(layout, null, 2)); setConfiguring(value => !value); }}

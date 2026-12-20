@@ -217,7 +217,7 @@ Login shell       session leader, the terminal as its controlling terminal
 
 ### Attach from another terminal (tmux)
 
-With **Settings → Runner → Process hosting → tmux**, a new terminal's host also
+With **Settings → Runners → Process hosting → tmux**, a new terminal's host also
 runs in a tmux window: **Copy attach** in the Processes panel gives
 `tmux -S <socket> attach -t <host>`. That window is the same shell: what you
 type in either place reaches it, and both show its output. The shell keeps the

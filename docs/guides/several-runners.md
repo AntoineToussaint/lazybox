@@ -89,6 +89,9 @@ A registered Runner that is not running says *Not running* and how to start it.
 
 Every Runner with its health, version and the file it was found through:
 
+- Select a visible Runner’s name to see its status, restart it or choose how
+  it hosts new processes. This leaves the current workspace open. With one
+  Runner its controls appear immediately.
 - **Show** switches the page to it.
 - **Make primary**: the window opens on this Runner when it is running.
 - **Show in this window**: on for the window's own Runner (always), a
@@ -96,8 +99,7 @@ Every Runner with its health, version and the file it was found through:
   installation's Runner on this Mac. A Runner that is not shown is not
   contacted at all.
 
-Each Runner keeps its own settings: **Settings → Runner**, Subscriptions,
-Repositories and the rest are those of the Runner the page shows.
+Subscriptions, Repositories and other settings follow the Runner the workspace shows.
 
 ## Good to know
 

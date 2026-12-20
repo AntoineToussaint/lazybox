@@ -140,7 +140,7 @@ function RunnerWorkspaces({ row, rows, onOpen, onNew }: { row: RunnerView; rows:
       {reorder.items.map((collection) => {
         const here = rows.filter((value) => value.session.collectionId === collection.id && !isArchivedAway(value.session));
         const top = here[0], waiting = here.filter((value) => value.state === "needs-input").length;
-        const summary = waiting ? `${waiting} waiting for you` : top?.state === "failed" ? "Failed" : top?.state === "review" ? "Ready for review" : top?.state === "working" ? `${here.filter((value) => value.state === "working").length} working` : here.length ? `${here.length} ${here.length === 1 ? "conversation" : "conversations"}` : "No conversations";
+        const summary = waiting ? `${waiting} waiting for you` : top?.state === "waiting" || top?.state === "unknown" ? top.reason : top?.state === "failed" ? "Failed" : top?.state === "review" ? "Ready for review" : top?.state === "working" ? `${here.filter((value) => value.state === "working").length} working` : here.length ? `${here.length} ${here.length === 1 ? "conversation" : "conversations"}` : "No conversations";
         return (
           <li key={collection.id} {...reorder.itemProps(collection.id)}>
             <button type="button" className="runner-workspace-row" data-state={top?.state} disabled={row.health !== "online"} title={`${collection.name || collection.id} on ${row.label}\nShow it here`} onClick={() => onOpen(collection.id)}>

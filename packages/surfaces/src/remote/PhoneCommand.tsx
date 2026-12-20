@@ -3,26 +3,29 @@ import type { CommandStatus } from '@lazybox/protocol';
 import { useRunner } from '../RunnerContext';
 import { Console } from '../session-parts';
 import { Icon } from '../Icons';
+import { runningLabel } from '../command-runs';
 import { phoneCommands } from './commands';
 
-/** A conversation's commands (its own and its workspace's runs), kept current while shown. */
-/**
- * A conversation's commands, and whether the first answer came (or failed):
- * until then the strip's place under the header is unknown, so the
- * conversation waits for it rather than moving under the person's thumb.
- */
-export function useConversationCommands(sessionId: string): { commands: CommandStatus[]; loaded: boolean } {
+// Keep only one request in flight. A timeout must clear old activity.
+export function useConversationCommands(sessionId: string) {
   const { api } = useRunner();
-  const [state, setState] = useState<{ commands: CommandStatus[]; loaded: boolean }>({ commands: [], loaded: false });
+  const [state, setState] = useState<{ sessionId: string; commands: CommandStatus[]; unavailable: boolean }>();
   useEffect(() => {
     const control = new AbortController();
-    const load = () => void api.listCommands({ sessionId }, { signal: control.signal, timeoutMs: 10000 }).then(
-      result => { if (!control.signal.aborted) setState({ commands: result.commands, loaded: true }); },
-      () => { if (!control.signal.aborted) setState(current => current.loaded ? current : { ...current, loaded: true }); });
-    load(); const timer = setInterval(load, 4000);
-    return () => { control.abort(); clearInterval(timer); };
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const result = await api.listCommands({ sessionId }, { signal: control.signal, timeoutMs: 10000 });
+        if (!control.signal.aborted) setState({sessionId, commands: result.commands.filter(c => c.sessionId === sessionId), unavailable:false});
+      } catch {
+        if (!control.signal.aborted) setState({sessionId, commands:[], unavailable:true});
+      }
+      if (!control.signal.aborted) timer = setTimeout(load, 4000);
+    };
+    void load();
+    return () => { control.abort(); clearTimeout(timer); };
   }, [api, sessionId]);
-  return state;
+  return state?.sessionId === sessionId ? {...state, loaded:true} : {commands:[], loaded:false, unavailable:false};
 }
 
 /** Under a conversation's header: the commands its agent runs, live ones first; a tap follows one's output. */
@@ -30,8 +33,8 @@ export function CommandStrip({ commands, onOpen }: { commands: CommandStatus[]; 
   const shown = phoneCommands(commands);
   if (!shown.length) return null;
   return <nav className="remote-commands" aria-label="Commands">
-    {shown.map(command => <button key={command.id} type="button" data-running={!command.done || undefined} data-failed={command.done && ((command.exitCode ?? 0) !== 0 || !!command.signal) || undefined} onClick={() => onOpen(command.id)}>
-      {!command.done ? <span className="remote-command-live" aria-label="running"/> : <Icon name={(command.exitCode ?? 0) === 0 && !command.signal ? 'check' : 'cross'} size={12}/>}
+    {shown.map(command => <button key={command.id} type="button" data-running={!command.done && !command.queued || undefined} data-failed={command.done && ((command.exitCode ?? 0) !== 0 || !!command.signal) || undefined} onClick={() => onOpen(command.id)}>
+      {!command.done && command.queued ? <span>Queued · {command.queued}</span> : !command.done ? <span className="remote-command-live" aria-label="running"/> : <Icon name={(command.exitCode ?? 0) === 0 && !command.signal ? 'check' : 'cross'} size={12}/>}
       <span>{command.title || command.argv.join(' ') || 'Command'}</span>
     </button>)}
   </nav>;
@@ -49,7 +52,7 @@ export function PhoneCommand({ commandId, commands, onBack }: { commandId: strin
   return <main className="remote-command" aria-label={status?.title || 'Command output'}>
     <header className="remote-bar">
       <button className="remote-icon-button" aria-label="Back to conversation" onClick={onBack}><Icon name="back" size={20}/></button>
-      <div className="remote-bar-title"><h1>{status?.title || 'Command output'}</h1><span>{status ? (status.done ? 'Ended' : 'Running · output follows live') : 'Output'}</span></div>
+      <div className="remote-bar-title"><h1>{status?.title || 'Command output'}</h1><span>{status ? (status.done ? 'Ended' : runningLabel(status)) : 'Output'}</span></div>
     </header>
     {error && <p className="remote-error remote-floating" role="alert">{error}<button aria-label="Dismiss" onClick={() => setError('')}>×</button></p>}
     <div className="remote-console"><Console api={api} command={commandId} readOnly onError={setError}/></div>

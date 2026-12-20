@@ -74,7 +74,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const matches = useMemo(() => agentSections(inbox, grouping, workspace, filter, runnerName), [inbox, grouping, collections, filter, directory?.runners]);
   // Count the same rows the list can display, once each, including pins.
   const counts = useMemo(() => {
-    const result: Record<AttentionState, number> = { working: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
+    const result: Record<AttentionState, number> = { working: 0, waiting: 0, unknown: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
     for (const section of matches) for (const row of section.rows) result[row.state]++;
     return result;
   }, [matches]);
@@ -221,7 +221,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
           aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
           <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
-          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', idle: 'Idle' })[state]}</span>
+          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', waiting: 'Wait', unknown: 'Unknown', idle: 'Idle' })[state]}</span>
         </button>;
       })}
     </div>
@@ -296,7 +296,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <button className="icon-button agent-pin" tabIndex={-1} aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${title}`} title={pinned ? 'Unpin (p)' : 'Pin to the top (p)'} disabled={!acts} onClick={() => void acts?.pin(row.session)}><Icon name="pin" size={12}/></button>
             </span>}
             {subagents.length > 0 && <button className="agent-subagents-toggle" aria-expanded={open_} onClick={() => toggleExpanded(row.key)} title={open_ ? 'Hide sub-agents (←)' : 'Show sub-agents (→)'}>
-              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} working
+              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'}{subagents.every(a => a.tone === 'busy') ? ' working' : subagents.every(a => a.tone === 'waiting') ? ' waiting' : ''}
             </button>}
             {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
               <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>

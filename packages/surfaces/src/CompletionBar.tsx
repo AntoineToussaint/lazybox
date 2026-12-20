@@ -17,11 +17,11 @@ type Props = {
   onSession(session: Session): void;
   onChecklist?(): void;
   reveal(id: string): void;
-  session: Session; running: boolean; commands?: number; requestedAt: number;
+  session: Session; running: boolean; commands?: number; queuedCommands?: number; requestedAt: number;
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ onSession, onContinue, onChecklist, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
+export function CompletionBar({ onSession, onContinue, onChecklist, messages, reveal, session, running, commands, queuedCommands, requestedAt, disconnected, delivery }: Props) {
   const { api, refresh } = useRunner();
   const follow = session.followThrough;
   const [saving,setSaving] = useState(false);
@@ -84,7 +84,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
   const missing = loaded && !error && !behind && !list && !disconnected && !delivery;
   const plan = useMemo(() => missing ? currentPlan(messages) : [], [missing, messages]);
   const request = missing && messages.findLast(m => m.type === 'operation_accepted' && !m.origin && m.text.trim());
-  const result = completion({session, tasks, plan, commands, background, running, delivery, links: tracked.links,
+  const result = completion({session, tasks, plan, commands, queuedCommands, background, running, delivery, links: tracked.links,
     trackingError: !!tracked.trackingError || !tracked.loaded, stale: !!list && requestedAt > Number(list.updatedAtUnixMillis),
     unavailable: behind || disconnected || !!error || !loaded || (!!list && !tasks)});
   const progress: typeof result.steps = tasks || delivery ? result.steps : plan;
@@ -94,7 +94,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
     !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
     !['failed','waiting_input','waiting_approval'].includes(session.status);
   const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
-  const automatic = follow?.enabled && !follow.workspacePaused && !!follow.state && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
+  const automatic = commands === 0 && result.label !== 'Unconfirmed' && follow?.enabled && !follow.workspacePaused && !!follow.state && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
   const hint = automatic ? [follow.reason,follow.nextAction].filter(Boolean).join(' · ') : requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={automatic && result.tone === 'done' ? 'open' : result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>

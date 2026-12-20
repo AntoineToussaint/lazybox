@@ -41,3 +41,15 @@ func TestTaskSessionFailureNeverDeliversToPreviousWriter(t *testing.T) {
 	}
 	applied(t, old)
 }
+
+func TestTaskSessionFailedSpawn(t *testing.T) {
+	s := &session{}
+	s.trackSpawn(agent.Event{Data: []byte(`{"type":"tool_call","id":"one","name":"Agent","input":{"description":"investigate"}}`)})
+	if len(s.spawns) != 1 {
+		t.Fatal("spawn missing")
+	}
+	s.trackSpawn(agent.Event{Data: []byte(`{"type":"tool_call","id":"one","status":"failed"}`)})
+	if len(s.spawns) != 0 {
+		t.Fatal("failed spawn still blocks switching")
+	}
+}

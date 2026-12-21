@@ -13,6 +13,8 @@ func TestShellActivity(t *testing.T) {
 		{"/bin/zsh -lc \"pwd; git status --porcelain\"", "git", "Script with git status"},
 		{"git push origin HEAD && echo done", "git", "Script with git push"},
 		{"lazybox run -- go test ./...", "run", "go test"},
+		{"lazybox run --background -- npm run dev", "local", "npm dev"},
+		{"lazybox run --raw -- bin/devbox status --json", "devbox", "devbox status"},
 		{"npm run dev", "local", "npm dev"},
 		{"gh pr create -b secret", "delivery", "gh pr"},
 		{"bin/devbox deploy --name secret", "devbox", "devbox deploy"},
@@ -52,14 +54,21 @@ func TestShellActivity(t *testing.T) {
 }
 
 func TestShellInspection(t *testing.T) {
-	const status = `{"schema_version":1,"app_sign_in":"not_tested","kubernetes_scope":"platform_namespace","platform_workloads":[{"name":"secret","ready":2,"desired":2},{"ready":0,"desired":1}],"solution_workloads":[]}`
-	const health = `{"schema_version":1,"app_sign_in":"not_tested","https_health":true}`
+	const target = `"target":{"name":"demo","cluster":"test","location":"zone","source":"explicit","url":"https://example.org/"}`
+	const box = `"box":{"name":"demo","cluster":"test","location":"zone"}`
+	const status = `{"schema_version":1,` + target + `,` + box + `,"app_sign_in":"not_tested","kubernetes_scope":"platform_namespace","platform_workloads":[{"kind":"Deployment","namespace":"test","name":"secret","ready":2,"desired":2},{"kind":"Deployment","namespace":"test","name":"app","ready":0,"desired":1}],"solution_workloads":[]}`
+	const health = `{"schema_version":1,` + target + `,"app_sign_in":"not_tested","https_health":true}`
 	for _, tc := range []struct{ script, out, state, want string }{
 		{"bin/devbox status --json", status, "completed", "Platform namespace · 1 of 2 workloads ready"},
 		{"bin/devbox check --json", health, "completed", "HTTPS passed · sign-in untested"},
 		{"bin/devbox status --json", strings.Replace(status, "platform_namespace", "unavailable", 1), "completed", "Workload access unavailable"},
 		{"bin/devbox status --json", strings.Replace(status, `"ready":2`, `"missing":2`, 1), "completed", ""},
 		{"bin/devbox status --json", strings.Replace(status, ":1", ":2", 1), "completed", ""},
+		{"bin/devbox status --json", strings.Replace(status, `"desired":2`, `"desired":1`, 1), "completed", "Platform namespace · 0 of 2 workloads ready"},
+		{"bin/devbox status --json", strings.Replace(status, `"desired":2`, `"desired":0`, 1), "completed", "Platform namespace · 0 of 2 workloads ready"},
+		{"bin/devbox status --json", strings.Replace(status, `"desired":1`, `"desired":0`, 1), "completed", "Platform namespace · 1 of 1 workloads ready"},
+		{"bin/devbox status --json", strings.Replace(status, `"cluster":"test"`, `"cluster":"elsewhere"`, 1), "completed", ""},
+		{"bin/devbox check --json", strings.Replace(health, target, `"target":null`, 1), "completed", ""},
 		{"bin/devbox status --json", status + " ...", "completed", ""},
 		{"bin/devbox status --json", status, "failed", ""},
 		{"bin/devbox status", status, "completed", ""},

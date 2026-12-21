@@ -147,8 +147,15 @@ func operationLabel(words []*syntax.Word) (string, string) {
 	}
 	name := filepath.Base(words[0].Lit())
 	args := words[1:]
-	if name == "lazybox" && len(args) > 2 && args[0].Lit() == "run" && args[1].Lit() == "--" {
-		name, args = filepath.Base(args[2].Lit()), args[3:]
+	if name == "lazybox" && len(args) > 2 && args[0].Lit() == "run" {
+		args = args[1:]
+		for len(args) > 0 && slices.Contains([]string{"--raw", "--background", "--wait"}, args[0].Lit()) {
+			args = args[1:]
+		}
+		if len(args) < 2 || args[0].Lit() != "--" {
+			return "", ""
+		}
+		name, args = filepath.Base(args[1].Lit()), args[2:]
 	}
 	if name == "git" {
 		for len(args) > 0 {
@@ -210,28 +217,36 @@ func operationLabel(words []*syntax.Word) (string, string) {
 // Only a complete v1 inspection is evidence. Counts describe the observed
 // scope, and an HTTPS check cannot establish application sign-in.
 func inspection(label, output string) string {
+	type identity struct{ Name, Cluster, Location string }
 	type workload struct {
-		Ready   *int `json:"ready"`
-		Desired *int `json:"desired"`
+		Name, Namespace, Kind string
+		Ready                 *int `json:"ready"`
+		Desired               *int `json:"desired"`
 	}
 	var record struct {
-		Version   int        `json:"schema_version"`
-		Scope     string     `json:"kubernetes_scope"`
-		Platform  []workload `json:"platform_workloads"`
-		Solutions []workload `json:"solution_workloads"`
-		Healthy   *bool      `json:"https_health"`
-		SignIn    string     `json:"app_sign_in"`
+		Target, Box identity
+		Code        string
+		Version     int        `json:"schema_version"`
+		Scope       string     `json:"kubernetes_scope"`
+		Platform    []workload `json:"platform_workloads"`
+		Solutions   []workload `json:"solution_workloads"`
+		Healthy     *bool      `json:"https_health"`
+		SignIn      string     `json:"app_sign_in"`
 	}
 	if len(output) > 32768 || json.Unmarshal([]byte(output), &record) != nil || record.Version != 1 || record.SignIn != "not_tested" {
 		return ""
 	}
-	if label == "devbox check" && record.Healthy != nil {
+	// Reject an error envelope, a partial target or mixed inspection types.
+	if record.Code != "" || record.Target.Name == "" || record.Target.Cluster == "" || record.Target.Location == "" {
+		return ""
+	}
+	if label == "devbox check" && record.Healthy != nil && record.Scope == "" {
 		if *record.Healthy {
 			return "HTTPS passed · sign-in untested"
 		}
 		return "HTTPS failed"
 	}
-	if label != "devbox status" {
+	if label != "devbox status" || record.Box != record.Target || record.Healthy != nil {
 		return ""
 	}
 	var scope string
@@ -250,14 +265,17 @@ func inspection(label, output string) string {
 	}
 	total, ready := 0, 0
 	for _, w := range append(record.Platform, record.Solutions...) {
+		if w.Name == "" || w.Namespace == "" || (w.Kind != "Deployment" && w.Kind != "StatefulSet") {
+			return ""
+		}
 		if w.Ready == nil || w.Desired == nil || *w.Ready < 0 || *w.Desired < 0 {
 			return ""
 		}
-		if *w.Desired == 0 {
+		if *w.Desired == 0 && *w.Ready == 0 {
 			continue
 		}
 		total++
-		if *w.Ready >= *w.Desired {
+		if *w.Ready == *w.Desired {
 			ready++
 		}
 	}

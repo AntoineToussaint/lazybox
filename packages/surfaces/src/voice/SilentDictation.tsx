@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { frameUpload } from '../frame-upload';
 import { Icon } from '../Icons';
@@ -6,11 +6,15 @@ import { useRunner } from '../RunnerContext';
 import { humanError } from '../human-error';
 import { loadFaceDetector, type Detect } from './face-detector';
 import { steadyFaceTrack } from './face-track';
+import type { TranscriptMessage } from '../transcript-model';
+import { correctionExcerpt, draftVocabulary, localWandSuggestion } from './draft-correction';
 import { mergeDictation } from './voice-model';
 
 // Keep camera results outside the speech-command path. Even a transcript that
 // says "send" is only text, and the draft is untouched until explicit insertion.
-export function SilentDictation({ textarea, value, onCommit }: {
+type ChatContext = { workspace: string; title: string; messages: readonly TranscriptMessage[] };
+export function SilentDictation({ textarea, value, onCommit, context }: {
+  context: ChatContext;
   textarea: RefObject<HTMLTextAreaElement | null>; value: string; onCommit(text: string): void;
 }) {
   const { info } = useRunner();
@@ -40,7 +44,7 @@ export function SilentDictation({ textarea, value, onCommit }: {
   };
   return <>
     <button type="button" className="icon-button" aria-label="Magic wand" title="Magic wand" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="wand"/></button>
-    {selection && selection.original === value && <Capture draft={value} onClose={() => {
+    {selection && selection.original === value && <Capture chat={context} draft={value} onClose={() => {
       pending.current = { text: value, start: selection.from, end: selection.to };
       setSelection(undefined);
     }} onInsert={words => {
@@ -69,8 +73,27 @@ export function WandBench() {
   </main>;
 }
 
-function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolean; draft: string; onClose(): void; onInsert(words: string): void }) {
-  const { api } = useRunner();
+function Capture({ standalone, chat, draft, onClose, onInsert }: { chat?: ChatContext; standalone?: boolean; draft: string; onClose(): void; onInsert(words: string): void }) {
+  const { api, info } = useRunner();
+  const [vertex, setVertex] = useState(false);
+  const [topic, setTopic] = useState('');
+  const [chatWords] = useState(() => draftVocabulary(chat?.workspace ?? '', chat?.title ?? '', chat?.messages ?? []));
+  type Request = { candidates: string[]; context: string[] };
+  const [request, setRequest] = useState<Request>();
+  const [correction, setCorrection] = useState<{key: Request; text: string; failed?: boolean}>();
+  useEffect(() => {
+    if (!request) return;
+    const control = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const answer = await api.correctDraft(request, { signal: control.signal, timeoutMs: 9000 });
+        if (!control.signal.aborted) setCorrection({key: request, text: answer.suggestion});
+      } catch {
+        if (!control.signal.aborted) setCorrection({key: request, text: '', failed: true});
+      }
+    }, 180);
+    return () => { clearTimeout(timer); control.abort(); };
+  }, [api, request]);
   const dialog = useRef<HTMLDialogElement>(null);
   const crop = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -111,6 +134,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       setResult(denied && !streamOpened
         ? 'Camera access is blocked. Allow Camera for this site in your browser and for your browser in System Settings → Privacy & Security → Camera. Then try again.'
         : [startupError, message].filter(Boolean).join(' '));
+      setRequest(undefined);
       setPhase('error');
     };
     framing.current = fixed ? 'preview' : 'auto';
@@ -124,6 +148,10 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     setLostTrack(false);
     setSkipped(false);
     setPreview('');
+    setRequest(undefined);
+    setCorrection(undefined);
+    const useVertex = vertex && info?.draftCorrectionAvailable;
+    const excerpt = useVertex ? correctionExcerpt(chat?.messages ?? [], standalone ? topic : draft) : [];
     setPaused(false);
     setPhase('opening');
     try {
@@ -172,11 +200,16 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
             setPhase('reading');
           }, fail);
         }
+        const choices = [...new Set([update.text, ...update.alternatives].map(word => word.trim()).filter(Boolean))];
+        if (useVertex && choices.length) {
+          const candidates = choices.slice(0, 4);
+          setRequest(previous => previous && previous.candidates.length === candidates.length &&
+            candidates.every((value, i) => value === previous.candidates[i]) ? previous : { candidates, context: excerpt });
+        }
         if (!update.final) {
           if (update.text) setPreview(update.text);
           continue;
         }
-        const choices = [...new Set([update.text, ...update.alternatives].map(word => word.trim()).filter(Boolean))];
         if (!choices.length) throw new Error('No words recognized. Try again with better lighting.');
         control.abort();
         setOptions(choices);
@@ -188,6 +221,12 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       throw new Error('The wand stopped before the result was ready.');
     } catch (error) { fail(error); }
   };
+  const current = request && correction?.key === request ? correction : undefined;
+  const original = phase === 'review' ? options[0] : preview;
+  const words = useMemo(() => standalone ? draftVocabulary('', topic, []) : chatWords, [standalone, topic, chatWords]);
+  const local = localWandSuggestion(original, words);
+  const suggested = current?.text || local;
+  const source = current?.text ? 'Vertex' : standalone ? 'Topic' : 'Conversation';
   const showCrop = (phase === 'recording' && !paused) || (phase === 'framing' && (manual || countdown > 0));
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
     <strong>Magic wand</strong>
@@ -208,6 +247,13 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     </div>
     <div className="wand-details">
       {phase === 'ready' && <p>Wait for the countdown. Start when you see “Recording”. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
+      {(phase === 'ready' || phase === 'error') && <>
+        {standalone && <label>Topic<input value={topic} maxLength={500} onChange={event => setTopic(event.target.value)} placeholder="Optional context"/></label>}
+        {info?.draftCorrectionAvailable && <>
+          <label><input type="checkbox" checked={vertex} onChange={event => setVertex(event.target.checked)}/>Use Vertex suggestions</label>
+          {vertex && <small>Sends candidate words{standalone ? ' and the optional topic' : ', draft prose and up to four recent chat excerpts'} to Gemini. No video. Usage may incur charges.</small>}
+        </>}
+      </>}
       {phase === 'framing' && <>
         <p>{countdown ? 'Wait for “Recording” before you begin.' : manual ? 'Only the square will be sent. Keep your face inside it and other people out.' : hint}</p>
         <small>No video sent{!countdown && ` · ${seconds}s left to frame`}</small>
@@ -220,10 +266,16 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       {skipped && <p>Some frames were skipped. Check the result.</p>}
       {phase === 'reading' && <p role="status">Working…</p>}
       {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
+      {(phase === 'recording' || phase === 'reading') && suggested && <p aria-live="polite"><strong>{source}</strong> {suggested}</p>}
+      {request && !current && <small role="status">Checking wording…</small>}
+      {current?.failed && <small role="status">Vertex unavailable. Original words kept.</small>}
       {phase === 'error' && <p role="alert">{result}</p>}
       {phase === 'review' && <>
         <p>{ambiguous ? 'Choose a match or cancel.' : 'Choose a result.'}</p>
-        {options.map(option => <label key={option}><input type="radio" name="transcript" checked={option === result} onChange={() => setResult(option)}/>{option}</label>)}
+        {[...new Set([...options, suggested, result].filter(Boolean))].map(option =>
+          <label key={option}><input type="radio" name="transcript" aria-label={option} checked={option === result} onChange={() => setResult(option)}/>
+            <span>{option}{suggested && option === suggested && <small> · {source} suggestion</small>}{suggested && option === original && <small> · Original</small>}</span>
+          </label>)}
       </>}
     </div>
     <footer>

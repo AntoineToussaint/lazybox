@@ -200,6 +200,9 @@ const (
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	// RunnerServiceCorrectDraftProcedure is the fully-qualified name of the RunnerService's
+	// CorrectDraft RPC.
+	RunnerServiceCorrectDraftProcedure = "/lazybox.bench.v1.RunnerService/CorrectDraft"
 	// RunnerServiceStreamSilentProcedure is the fully-qualified name of the RunnerService's
 	// StreamSilent RPC.
 	RunnerServiceStreamSilentProcedure = "/lazybox.bench.v1.RunnerService/StreamSilent"
@@ -992,6 +995,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Optional, owner-only text suggestions. Never accepts video.
+	CorrectDraft(context.Context, *connect.Request[gen.CorrectDraftRequest]) (*connect.Response[gen.CorrectDraftResponse], error)
 	// Open the response stream first, then upload batches with the returned id.
 	StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest]) (*connect.ServerStreamForClient[gen.SilentUpdate], error)
 	PushSilent(context.Context, *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error)
@@ -1905,6 +1910,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceWisprStatusProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		correctDraft: connect.NewClient[gen.CorrectDraftRequest, gen.CorrectDraftResponse](
+			httpClient,
+			baseURL+RunnerServiceCorrectDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CorrectDraft")),
 			connect.WithClientOptions(opts...),
 		),
 		streamSilent: connect.NewClient[gen.StreamSilentRequest, gen.SilentUpdate](
@@ -3330,6 +3341,7 @@ type runnerServiceClient struct {
 	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
 	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
+	correctDraft                 *connect.Client[gen.CorrectDraftRequest, gen.CorrectDraftResponse]
 	streamSilent                 *connect.Client[gen.StreamSilentRequest, gen.SilentUpdate]
 	pushSilent                   *connect.Client[gen.PushSilentRequest, gen.PushSilentResponse]
 	recognizeSilent              *connect.Client[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse]
@@ -3837,6 +3849,11 @@ func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, req *connect.
 // WisprStatus calls lazybox.bench.v1.RunnerService.WisprStatus.
 func (c *runnerServiceClient) WisprStatus(ctx context.Context, req *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return c.wisprStatus.CallUnary(ctx, req)
+}
+
+// CorrectDraft calls lazybox.bench.v1.RunnerService.CorrectDraft.
+func (c *runnerServiceClient) CorrectDraft(ctx context.Context, req *connect.Request[gen.CorrectDraftRequest]) (*connect.Response[gen.CorrectDraftResponse], error) {
+	return c.correctDraft.CallUnary(ctx, req)
 }
 
 // StreamSilent calls lazybox.bench.v1.RunnerService.StreamSilent.
@@ -5090,6 +5107,8 @@ type RunnerServiceHandler interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Optional, owner-only text suggestions. Never accepts video.
+	CorrectDraft(context.Context, *connect.Request[gen.CorrectDraftRequest]) (*connect.Response[gen.CorrectDraftResponse], error)
 	// Open the response stream first, then upload batches with the returned id.
 	StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest], *connect.ServerStream[gen.SilentUpdate]) error
 	PushSilent(context.Context, *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error)
@@ -5999,6 +6018,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceWisprStatusProcedure,
 		svc.WisprStatus,
 		connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCorrectDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceCorrectDraftProcedure,
+		svc.CorrectDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("CorrectDraft")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceStreamSilentHandler := connect.NewServerStreamHandler(
@@ -7477,6 +7502,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
+		case RunnerServiceCorrectDraftProcedure:
+			runnerServiceCorrectDraftHandler.ServeHTTP(w, r)
 		case RunnerServiceStreamSilentProcedure:
 			runnerServiceStreamSilentHandler.ServeHTTP(w, r)
 		case RunnerServicePushSilentProcedure:
@@ -8162,6 +8189,10 @@ func (UnimplementedRunnerServiceHandler) SynthesizeReply(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.WisprStatus is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CorrectDraft(context.Context, *connect.Request[gen.CorrectDraftRequest]) (*connect.Response[gen.CorrectDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CorrectDraft is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest], *connect.ServerStream[gen.SilentUpdate]) error {

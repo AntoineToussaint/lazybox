@@ -118,6 +118,8 @@ service RunnerService {
   rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
   rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
+  // Optional, owner-only text suggestions. Never accepts video.
+  rpc CorrectDraft(CorrectDraftRequest) returns (CorrectDraftResponse);
   // Open the response stream first, then upload batches with the returned id.
   rpc StreamSilent(StreamSilentRequest) returns (stream SilentUpdate);
   rpc PushSilent(PushSilentRequest) returns (PushSilentResponse);
@@ -1014,6 +1016,7 @@ message InfoResponse {
   string runner_id = 11;
   bool silent_dictation_available = 12;
   bool silent_stream_available = 13;
+  bool draft_correction_available = 14;
 }
 message ProviderAvailabilityRequest {
   // Probe the provider programs again (path and version) instead of answering
@@ -5679,3 +5682,9 @@ message SessionWork {
   // True for a wait on external evidence with no active agent turn.
   bool supervising = 6;
 }
+
+message CorrectDraftRequest {
+  repeated string candidates = 1;
+  repeated string context = 2;
+}
+message CorrectDraftResponse { string suggestion = 1; }

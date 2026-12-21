@@ -27,10 +27,16 @@ Shortcuts). The two voice keys are part of your shortcuts.
 The Runner detects `lazybox-visual-speech` on its PATH. A successful
 `lazybox-visual-speech --visual-speech-check` must print `visual-speech-v1` for the
 wand to appear. Camera access is requested only after **Start camera**.
-These two settings are used only for integration tests.
+If the Runner also finds `lazybox-draft-correction` on PATH, the wand offers
+**Use Vertex suggestions**. It starts off each time the dialog opens. Enabling
+it can incur Vertex charges for candidate text and recent prose. No camera
+frames go to Vertex.
+
+The following settings are used only for integration tests.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `LAZYBOX_TEST_VERTEX_CORRECTION` | Unset | Set to `1` for a billable correction test with synthetic text. |
 | `LAZYBOX_TEST_SILENT_FRAMES` | Unset | Directory of JPEG frames in filename order, sampled at 25 fps. |
 | `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Expected phrase in the sample's final draft, ignoring case. |
 

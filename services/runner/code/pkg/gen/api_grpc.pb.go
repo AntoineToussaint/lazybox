@@ -76,6 +76,7 @@ const (
 	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
 	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	RunnerService_CorrectDraft_FullMethodName                 = "/lazybox.bench.v1.RunnerService/CorrectDraft"
 	RunnerService_StreamSilent_FullMethodName                 = "/lazybox.bench.v1.RunnerService/StreamSilent"
 	RunnerService_PushSilent_FullMethodName                   = "/lazybox.bench.v1.RunnerService/PushSilent"
 	RunnerService_RecognizeSilent_FullMethodName              = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
@@ -423,6 +424,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
+	// Optional, owner-only text suggestions. Never accepts video.
+	CorrectDraft(ctx context.Context, in *CorrectDraftRequest, opts ...grpc.CallOption) (*CorrectDraftResponse, error)
 	// Open the response stream first, then upload batches with the returned id.
 	StreamSilent(ctx context.Context, in *StreamSilentRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SilentUpdate], error)
 	PushSilent(ctx context.Context, in *PushSilentRequest, opts ...grpc.CallOption) (*PushSilentResponse, error)
@@ -1562,6 +1565,16 @@ func (c *runnerServiceClient) WisprStatus(ctx context.Context, in *WisprStatusRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(WisprStatusResponse)
 	err := c.cc.Invoke(ctx, RunnerService_WisprStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) CorrectDraft(ctx context.Context, in *CorrectDraftRequest, opts ...grpc.CallOption) (*CorrectDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CorrectDraftResponse)
+	err := c.cc.Invoke(ctx, RunnerService_CorrectDraft_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4019,6 +4032,8 @@ type RunnerServiceServer interface {
 	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
+	// Optional, owner-only text suggestions. Never accepts video.
+	CorrectDraft(context.Context, *CorrectDraftRequest) (*CorrectDraftResponse, error)
 	// Open the response stream first, then upload batches with the returned id.
 	StreamSilent(*StreamSilentRequest, grpc.ServerStreamingServer[SilentUpdate]) error
 	PushSilent(context.Context, *PushSilentRequest) (*PushSilentResponse, error)
@@ -4762,6 +4777,9 @@ func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *Synthe
 }
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
+}
+func (UnimplementedRunnerServiceServer) CorrectDraft(context.Context, *CorrectDraftRequest) (*CorrectDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CorrectDraft not implemented")
 }
 func (UnimplementedRunnerServiceServer) StreamSilent(*StreamSilentRequest, grpc.ServerStreamingServer[SilentUpdate]) error {
 	return status.Error(codes.Unimplemented, "method StreamSilent not implemented")
@@ -6462,6 +6480,24 @@ func _RunnerService_WisprStatus_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).WisprStatus(ctx, req.(*WisprStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_CorrectDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CorrectDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).CorrectDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_CorrectDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).CorrectDraft(ctx, req.(*CorrectDraftRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10729,6 +10765,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WisprStatus",
 			Handler:    _RunnerService_WisprStatus_Handler,
+		},
+		{
+			MethodName: "CorrectDraft",
+			Handler:    _RunnerService_CorrectDraft_Handler,
 		},
 		{
 			MethodName: "PushSilent",

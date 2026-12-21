@@ -18,6 +18,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.runner.silentStreamAvailable = true;
+f.runner.draftCorrectionAvailable = true;
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated) }];
@@ -204,6 +205,15 @@ try {
     wisprAudio = route.request().postDataJSON().wav;
     return route.fulfill({ json: { text: 'Direct from Wispr Flow' } });
   });
+  const vertexRequests = [];
+  await page.route('**/CorrectDraft', route => {
+    const body = route.request().postDataJSON();
+    vertexRequests.push(body);
+    if (body.candidates[0] === 'run tests') return route.fulfill({
+      status: 503, json: { code: 'unavailable', message: 'provider unavailable' },
+    });
+    return route.fulfill({ json: { suggestion: body.candidates[0] === 'run desks' ? 'run tests' : 'send now' } });
+  });
   // A fresh tab needs its own launch link. A bare URL cannot reconnect.
   await page.goto(`${origin}/?view=wand`);
   await expect(page.getByRole('alert')).toContainText('full link', { timeout: 15000 });
@@ -219,6 +229,7 @@ try {
   const bench = page.getByRole('dialog', { name: 'Magic wand' });
   await expect(bench).toContainText('No message will be sent.');
   await page.evaluate(() => { window.__blockedCamera = true; });
+  await bench.getByPlaceholder('Optional context').fill('run tests');
   await bench.getByText('Start camera').click();
   await expect(bench.getByRole('alert')).toContainText('Allow Camera for this site');
   f.runner.silentResult = { text: 'run tests' };
@@ -237,6 +248,8 @@ try {
   await expect(bench.getByText(/Recording · Start now/)).toBeVisible();
   await expect(bench.getByText('8s left')).toBeVisible();
   await expect(bench.getByText('run desks', { exact: false })).toBeVisible();
+  await expect(bench.getByText('Topic', { exact: true }).locator('..')).toContainText('run tests');
+  assert.deepEqual(vertexRequests, []);
   await expect(bench.getByText(/frames received/)).toBeVisible();
   assert.ok(f.runner.capture.batches[0].length >= 5 && f.runner.capture.batches[0].length <= 10);
   assert.deepEqual(await bench.boundingBox(), dialogBox);
@@ -357,23 +370,35 @@ try {
   assert.equal(await stoppedCameras(), 1);
   await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
-  await capture();
-  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
+  assert.deepEqual(vertexRequests, []);
+  await wand.click();
+  await silent.getByLabel('Use Vertex suggestions').check();
+  await silent.getByText('Start camera').click();
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible({ timeout: 8500 });
+  await expect(silent.getByText('run tests', { exact: false })).toBeVisible();
+  assert.deepEqual(Object.keys(vertexRequests[0]).sort(), ['candidates', 'context']);
+  assert.equal(vertexRequests[0].context.at(-1), 'Please');
   await silent.getByText('Finish').click();
+  await expect(silent.getByLabel('send now', { exact: true })).toBeVisible();
+  assert.deepEqual(vertexRequests.at(-1).candidates, ['send', 'sand']);
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
   await expect(silent.getByText(/frames received · No tracking pauses/)).toBeVisible();
   assert.equal(await stoppedCameras(), 2);
   await expect(message).toHaveValue('Please');
-  await silent.getByLabel('send', { exact: true }).check();
+  await silent.getByLabel('send now', { exact: true }).check();
   await insert.click();
-  await expect(message).toHaveValue('Please send');
+  await expect(message).toHaveValue('Please send now');
   assert.deepEqual(sent(), []);
   await message.fill('');
 
   f.runner.silentResult = { text: 'run tests', alternatives: ['run desks'] };
-  await capture();
+  await wand.click();
+  await expect(silent.getByLabel('Use Vertex suggestions')).not.toBeChecked();
+  await silent.getByLabel('Use Vertex suggestions').check();
+  await silent.getByText('Start camera').click();
   await silent.getByText('Finish').click();
+  await expect(silent.getByText(/Vertex unavailable/)).toBeVisible();
   await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
   await insert.click();
   await expect(message).toHaveValue('Run tests');

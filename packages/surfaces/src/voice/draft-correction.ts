@@ -74,3 +74,24 @@ export function suggestCorrection(text: string, words: ReturnType<typeof draftVo
     if (best) return best;
   }
 }
+
+// Snapshot only recent conversational prose on explicit opt-in. Omit tool
+// results, commands, code blocks, links, paths and identifier-like tokens.
+export function correctionExcerpt(messages: readonly TranscriptMessage[], draft: string) {
+  const lines: string[] = [];
+  for (const message of messages.slice(-12)) {
+    if (!message.origin && !message.command && (message.type === 'operation_accepted' || message.type === 'message_delta')) {
+      lines.push(message.text);
+    }
+  }
+  return [...lines.slice(-4), draft].map(text => {
+    const words = prose(text.slice(0, 4000)).filter(token => token.plain).map(token => token.word);
+    return Array.from(words.join(' ')).slice(-500).join('').trim();
+  }).filter(Boolean);
+}
+
+export function localWandSuggestion(original: string, vocabulary: ReturnType<typeof draftVocabulary>) {
+  const edit = suggestCorrection(original, vocabulary);
+  if (!edit) return '';
+  return original.slice(0, edit.start) + edit.replacement + original.slice(edit.start + edit.original.length);
+}

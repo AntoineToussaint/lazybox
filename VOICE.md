@@ -99,6 +99,26 @@ Set `TEST_FACE_PAN=1` to move the speaker across 570 pixels and check the
 same expected phrase on the moving footage. A tracking pass alone does
 not verify recognition.
 
+### Optional text correction
+
+The wand checks recent chat vocabulary on the device. The separate
+**Use Vertex suggestions** checkbox defaults off. With it enabled, the
+owner-only, non-replayed `CorrectDraft` RPC carries one to four hypotheses
+and up to five excerpts of 500 characters each. These include recent prose
+and the draft or standalone topic. Exclude tool messages and commands.
+Text may be sensitive and calls may incur charges. Video stays on the
+existing recognition path.
+
+Install a trusted `lazybox-draft-correction` executable on the Runner PATH.
+The Runner invokes it with `--correct-draft` and sends one JSON object with
+`candidates` and `context` arrays over stdin. The program owns Vertex credentials
+and returns a JSON object with one `suggestion` string, empty to abstain.
+The Runner times out after eight seconds. New hypotheses cancel obsolete
+requests. The original stays selectable throughout review. No suggestion
+submits a message. From `services/runner/code`, run
+`LAZYBOX_TEST_VERTEX_CORRECTION=1 node ../../../scripts/go-test-guard.mjs -count=1 -run TestCorrectDraftVertex ./internal/transport`
+for a billable synthetic test.
+
 ## Wispr Flow
 
 Select the Wispr Flow engine to start and stop dictation with the composer

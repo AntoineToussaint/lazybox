@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { frameUpload } from '../packages/surfaces/src/frame-upload';
 import { faceScanner } from '../packages/surfaces/src/voice/face-detector';
 import { faceTrack, steadyFaceTrack, weakDuplicate } from '../packages/surfaces/src/voice/face-track';
-import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
+import { correctionExcerpt, draftVocabulary, localWandSuggestion, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -477,4 +477,18 @@ test('suppress a weak duplicate window but retain possible neighboring faces', (
   for (const other of [{ ...duplicate, strength: 37 }, { ...duplicate, x: 990 }, { ...duplicate, size: 120 }]) {
     assert.equal(weakDuplicate(face, other), false);
   }
+});
+
+test('wand suggestions use bounded prose and keep tools, paths and commands out of correction requests', () => {
+  const messages = [
+    { id: '1', type: 'operation_accepted', turnId: 'one', text: 'run tests' },
+    { id: '2', type: 'message_delta', turnId: 'one', text: 'Check `hidden` src/path https://example.org' },
+    { id: '3', type: 'tool', turnId: 'one', text: 'private' },
+    { id: '4', type: 'operation_accepted', turnId: 'one', command: true, text: 'ignored' },
+  ];
+  assert.deepEqual(correctionExcerpt(messages, 'Please'), ['run tests', 'Check', 'Please']);
+  assert.equal(localWandSuggestion('run desks', draftVocabulary('', '', messages)), 'run tests');
+  const excerpt = correctionExcerpt(Array(12).fill(messages[0]), 'word '.repeat(300));
+  assert.equal(excerpt.length, 5);
+  assert.ok(excerpt.every(line => line.length <= 500));
 });

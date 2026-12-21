@@ -340,7 +340,7 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
       {!interruptInBar && (!embedded || session?.busy) && <button type="button" onClick={onInterrupt} disabled={!session?.busy || session.closed}>Interrupt</button>}
       <div className="composer-send-actions">
         {talkButton}
-        {canCompose && !sending && !dictation.active && <SilentDictation key={sessionID} textarea={textarea} value={message} onCommit={onChange}/>}
+        {canCompose && !sending && !dictation.active && <SilentDictation context={correctionContext} key={sessionID} textarea={textarea} value={message} onCommit={onChange}/>}
         {dictation.supported && <button type="button" className={'icon-button composer-mic' + (dictation.active ? ' is-active' : '')} aria-label={dictation.active ? 'Stop dictation' : 'Dictate'} title={dictation.active ? 'Stop and keep the draft' : dictateHint} disabled={!canCompose || sending} onClick={dictation.active ? dictation.stop : dictation.start}><Icon name={dictation.active ? 'stop' : 'mic'}/></button>}
         <button className="primary send-button" aria-label={sendLabel} disabled={!canSend}>{embedded ? <Icon name="send" size={18}/> : sendLabel}</button>
       </div>

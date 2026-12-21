@@ -15,6 +15,17 @@ The camera belongs to the device running the client. For a web test, open
 the Agent window link in a local browser with camera access. The Agent
 browser panel does not forward your webcam.
 
+The wand offers local wording suggestions from recent chat vocabulary.
+When available, **Use Vertex suggestions** also sends possible words,
+draft prose and up to four recent conversation excerpts to Gemini for
+this recording. These may contain private information. This is optional
+and may incur charges. Only text goes to Gemini. In the standalone demo
+you can supply an optional topic instead of a conversation. The topic also
+helps with local spelling suggestions when Vertex is off.
+
+Choose the original or a suggestion, then **Insert into draft**. A suggestion
+never sends a turn. If Vertex is unavailable, the local results still work.
+
 Select the wand, choose **Start camera** and allow camera access. Center your
 face in the guide in good light. The wand waits for a steady view, then counts
 down **3, 2, 1** with a close-up of your face. Begin your phrase when the red **Recording · Start now**

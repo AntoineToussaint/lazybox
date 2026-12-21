@@ -24,14 +24,15 @@ Shortcuts). The two voice keys are part of your shortcuts.
 
 ## Silent dictation
 
-These environment variables belong to the Runner or its test process.
-Camera access is requested only after choosing **Start camera**.
+The Runner detects `lazybox-visual-speech` on its PATH. A successful
+`lazybox-visual-speech --visual-speech-check` must print `visual-speech-v1` for the
+wand to appear. Camera access is requested only after **Start camera**.
+These two settings are used only for integration tests.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `LAZYBOX_SILENT_COMMANDS` | Unset | Enables the magic wand button for silent dictation on compatible clients. Supply a JSON array of one or two argument arrays. Each starts with an absolute executable path. The first program receives silent video and the optional second program ranks text. Use trusted local programs. |
-| `LAZYBOX_TEST_SILENT_CLIP` | Unset | Opts the Runner sample test into using a public, audio-free WebM or MP4 clip by absolute path. |
-| `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Required with the test clip. The returned draft must contain this phrase, ignoring case. |
+| `LAZYBOX_TEST_SILENT_FRAMES` | Unset | Directory of JPEG frames in filename order, sampled at 25 fps. |
+| `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Expected phrase in the sample's final draft, ignoring case. |
 
 ## Wispr Flow
 

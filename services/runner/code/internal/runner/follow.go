@@ -33,6 +33,8 @@ type FollowState struct {
 	Reservations                 []int64 `json:",omitempty"`
 	ChangedAt                    int64
 	Progress                     []string
+	ReviewedAt                   uint32   `json:",omitempty"`
+	ReviewedBlockers             []string `json:",omitempty"`
 	Request                      uint64
 	EvidenceRetries              int
 	EvidenceDue                  int64
@@ -166,14 +168,15 @@ func (b *Bench) startFollow() error {
 }
 
 type followPlan struct {
-	evidence     []string
-	request      uint64
-	gap          string
-	verified     []string
-	artifact     string
-	version      uint32
-	done         int
-	action, wait string
+	reviewedBlockers, blockers []string
+	evidence                   []string
+	request                    uint64
+	gap                        string
+	verified                   []string
+	artifact                   string
+	version                    uint32
+	done                       int
+	action, wait               string
 }
 
 func (s *FollowState) decide(turn string, p followPlan) bool {
@@ -186,6 +189,7 @@ func (s *FollowState) decideAt(turn string, p followPlan, now time.Time) bool {
 		s.EvidenceRetries, s.EvidenceDue = 0, 0
 		s.Best, s.Stalls, s.Attempts = 0, 0, 0
 		s.Progress = nil
+		s.ReviewedBlockers = nil
 	}
 	s.Verified, s.Artifact, s.Version = p.verified, p.artifact, p.version
 	s.Next = p.action
@@ -244,6 +248,10 @@ func (s *FollowState) decideAt(turn string, p followPlan, now time.Time) bool {
 		}
 		return false
 	}
+	if len(p.blockers) > 0 {
+		s.ReviewedBlockers = p.blockers
+		s.ReviewedAt = p.version
+	}
 	s.Attempts++
 	s.Turn = turn
 	s.State, s.Reason = "working", "Continuing authorized work"
@@ -268,9 +276,6 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 		if list.ID == old.Artifact && list.Version == old.Version {
 			return
 		}
-	}
-	if old.Source != "" && old.Source != "manual" && old.Artifact == "" && b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e)).ID == "" {
-		return
 	}
 	s := old
 	s.Progress = slices.Clone(old.Progress)
@@ -300,7 +305,7 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 			s.State, s.Reason = "paused", "Mission controls this conversation"
 		} else {
 			s.Observed = obs.Sequence
-			p := b.assess(e, obs.Sequence)
+			p := b.assess(e, obs.Sequence, old)
 			wake = s.decide(fmt.Sprintf("%s/%d", e.ID, obs.QuiescentSince.UnixNano()), p)
 		}
 	}
@@ -327,7 +332,7 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Second)
 	defer cancel()
-	text := "[Lazybox] Continue ready work authorized by the latest user request. Choose reversible implementation details and recover from routine failures without another check-in. Respect dependencies and skip blocked steps. If stuck, use a different diagnostic approach and record concrete evidence. Recheck current PR head and checks before any authorized repair. Leave manual steps, approvals and decisions to the person. Never merge, deploy or expand permissions on this reminder. Stop if the request is satisfied or withdrawn. " + b.checklistReminder(e)
+	text := "[Lazybox] Continue ready work authorized by the latest user request. Choose reversible implementation details and recover from routine failures without another check-in. Check the Definition of done against the latest request. Create or refresh it if missing or stale. Never resume superseded work. Respect dependencies and finish independent steps first. Recheck every reported blocker using a different safe approach, even if it already has evidence. Leave a step blocked only when no authorized path remains. Record the obstacle in blockedBy and what you tried and observed in evidence. Clear resolved blockers and update the checklist before stopping. Recheck current PR head and checks before any authorized repair. Leave manual steps, approvals and decisions to the person. Never merge, deploy or expand permissions on this reminder. Stop if the request is satisfied or withdrawn. " + b.checklistReminder(e)
 	op := agent.Operation{Kind: agent.Message, ID: fmt.Sprintf("follow-%s-%d", e.ID, obs.Sequence), Text: text, Origin: &agent.Origin{Kind: "follow_through", Summary: "Continue until done"}}
 	receipt, err := live.ApplyWake(ctx, op, obs.Sequence)
 	if errors.Is(err, engine.ErrWakeChanged) {
@@ -392,10 +397,15 @@ func currentList(e *Execution, n uint64, updated int64) bool {
 
 var followPR = regexp.MustCompile(`(?i)^(Merge|Checks pass on) ([\w.-]+/[\w.-]+)#([0-9]+)$`)
 
-func (b *Bench) assess(e *Execution, n uint64) followPlan {
+func (b *Bench) assess(e *Execution, n uint64, old FollowState) followPlan {
 	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	p := followPlan{artifact: list.ID, version: list.Version, request: latestRequest(e, n)}
 	if list.ID == "" {
-		return followPlan{wait: "No checklist for this request"}
+		if p.request == 0 {
+			return followPlan{wait: "No checklist for this request"}
+		}
+		p.action = "Create the Definition of done for the latest request"
+		return p
 	}
 	doc, err := b.Artifacts.Get(e.CollectionID, list.ID, list.Version)
 	var rows struct {
@@ -405,9 +415,17 @@ func (b *Bench) assess(e *Execution, n uint64) followPlan {
 		return followPlan{wait: "Checklist unavailable"}
 	}
 	if !currentList(e, n, doc.UpdatedAt) {
-		return followPlan{artifact: list.ID, version: list.Version, wait: "Update the checklist for the latest request"}
+		if p.request == 0 {
+			p.wait = "Cannot confirm the latest request"
+		} else {
+			p.action = "Update the Definition of done for the latest request"
+		}
+		return p
 	}
-	p := followPlan{artifact: list.ID, version: list.Version, request: latestRequest(e, n)}
+	if p.request == old.Request && p.artifact == old.Artifact && p.version > old.ReviewedAt {
+		p.reviewedBlockers = old.ReviewedBlockers
+	}
+	p.evidence = append(p.evidence, "current checklist")
 	p.evaluate(rows.Items, func(row artifacts.TodoRow, m []string) pullResult { return b.checkPinnedPull(e, m, row.Head) })
 	// A first observed failure and later success are distinct evidence.
 	// Re-running the same assertion or renaming a checklist row is not.

@@ -3,6 +3,7 @@ package runner
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestFollowThirteenOfEighteen(t *testing.T) {
 		t.Fatal(err)
 	}
 	finishTurn(t, e, fake)
-	if p := b.assess(e, e.spool.Count()); p.done != 13 || p.action != "Write docs" {
+	if p := b.assess(e, e.spool.Count(), b.Follow(e)); p.done != 13 || p.action != "Write docs" {
 		t.Fatalf("%+v", p)
 	}
 	if err = b.SetFollow(e, true); err != nil {
@@ -248,7 +249,7 @@ func TestFollowUnavailableOnlyPauses(t *testing.T) {
 		t.Fatal(err)
 	}
 	finishTurn(t, e, fake)
-	p := b.assess(e, e.spool.Count())
+	p := b.assess(e, e.spool.Count(), b.Follow(e))
 	s := FollowState{Enabled: true}
 	now := time.Now()
 	for _, minutes := range []int{0, 0, 1, 3, 7} {
@@ -479,5 +480,118 @@ func TestSupervisionSharedBudget(t *testing.T) {
 	}
 	if err := restored.reserve("0", s, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFollowRequiresCurrentChecklistAfterTurn(t *testing.T) {
+	b, fake, e := followFixture(t)
+	send(t, b, e, fake, "first")
+	finishTurn(t, e, fake)
+	b.superviseTick()
+	if s := b.Follow(e); s.Attempts != 1 {
+		t.Fatal(s)
+	}
+	if op := applied(t, fake.Session); !strings.Contains(op.Text, "Definition of done") {
+		t.Fatal(op)
+	}
+	put := artifacts.Put{Title: "Definition of done", Kind: "todo-list", Format: "json", Source: artifacts.Source{Kind: "agent", SessionID: e.ID}, Content: `{"schema":"todo-list.v1","items":[{"id":"a","text":"Verify","status":"done"}]}`}
+	doc, err := b.Artifacts.Put(e.CollectionID, put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishTurn(t, e, fake)
+	b.superviseTick()
+	if s := b.Follow(e); s.State != "done" {
+		t.Fatal(s)
+	}
+	waitHistory(t, func() bool { return time.Now().UnixMilli() > doc.UpdatedAt })
+	send(t, b, e, fake, "second")
+	finishTurn(t, e, fake)
+	b.superviseTick()
+	if s := b.Follow(e); s.Attempts != 1 || s.State != "working" {
+		t.Fatal(s)
+	}
+	if op := applied(t, fake.Session); !strings.Contains(op.Text, doc.ID) {
+		t.Fatal(op)
+	}
+}
+
+func TestFollowChallengesBlockerAfterReadyWork(t *testing.T) {
+	b, fake, e := followFixture(t)
+	send(t, b, e, fake, "first")
+	put := artifacts.Put{Title: "Definition of done", Kind: "todo-list", Format: "json", Source: artifacts.Source{Kind: "agent", SessionID: e.ID}}
+	step := func(status, evidence string) FollowState {
+		t.Helper()
+		put.Content = fmt.Sprintf(`{"schema":"todo-list.v1","items":[{"id":"a","text":"Verify","status":"todo","blockedBy":"Need credentials","evidence":%q},{"id":"b","text":"Test","status":%q},{"id":"c","text":"Publish","status":"todo","dependsOn":["a"]}]}`, evidence, status)
+		doc, err := b.Artifacts.Put(e.CollectionID, put)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put.ID = doc.ID
+		finishTurn(t, e, fake)
+		b.superviseTick()
+		return b.Follow(e)
+	}
+	if s := step("todo", ""); s.Next != "Test" {
+		t.Fatal(s)
+	}
+	applied(t, fake.Session)
+	if s := step("done", "Initial login failed"); s.Attempts != 2 || !strings.Contains(s.Next, "Verify") {
+		t.Fatal(s)
+	}
+	if op := applied(t, fake.Session); !strings.Contains(op.Text, "blockedBy") {
+		t.Fatal(op)
+	}
+	// Ending a turn without updating the old evidence cannot justify a wait.
+	finishTurn(t, e, fake)
+	b.superviseTick()
+	if s := b.Follow(e); s.Attempts != 3 || s.State != "working" {
+		t.Fatal(s)
+	}
+	applied(t, fake.Session)
+	if s := step("done", "Login command requires the account owner"); s.State != "waiting" || s.Attempts != 3 || s.Reason != "Need credentials" {
+		t.Fatal(s)
+	}
+}
+
+func followFixture(t *testing.T) (*Bench, *agenttest.Adapter, *Execution) {
+	t.Helper()
+	b := freshBench(t)
+	ws, err := b.Collections.Create(t.Context(), "fixture", collections.Spec{Name: "follow"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &agenttest.Adapter{}
+	b.Adapters["codex"] = fake
+	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{Permission: "yolo"}, "direct", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, fake, e
+}
+
+func TestFollowMissingChecklistStopsAtStallLimit(t *testing.T) {
+	b, fake, e := followFixture(t)
+	send(t, b, e, fake, "first")
+	for i := 1; i <= 2; i++ {
+		finishTurn(t, e, fake)
+		b.superviseTick()
+		if s := b.Follow(e); s.Attempts != uint32(i) {
+			t.Fatal(s)
+		}
+		applied(t, fake.Session)
+	}
+	finishTurn(t, e, fake)
+	b.superviseTick()
+	if s := b.Follow(e); s.State != "paused" || s.Enabled || s.Attempts != 2 {
+		t.Fatal(s)
+	}
+}
+
+func TestFollowBlockerRequiresEvidence(t *testing.T) {
+	p := followPlan{reviewedBlockers: []string{"a"}}
+	p.evaluate([]artifacts.TodoRow{{ID: "a", Text: "Verify", Status: "todo", BlockedBy: "Login", Evidence: "  "}}, nil)
+	if p.action == "" || p.wait != "" {
+		t.Fatal(p)
 	}
 }

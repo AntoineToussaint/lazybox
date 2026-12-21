@@ -263,10 +263,12 @@ try{
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/deploy now');
  await expect(message).toHaveValue('');
  // A previously used /review-pr should not crowd out the much closer /review.
+ // Keep the pointer off the menu as it opens under the last clicked snippet.
+ await message.hover();
  const beforeSuggestion=applies().length;
  for(const query of ['/revw','/review'.replace('ie','ei')]){
   await message.fill(query);
-  await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  await expect(menu.getByRole('option',{selected:true}).locator('.slash-name')).toHaveText('/review');
   await message.press('Tab');
   await expect(message).toHaveValue('/review ');
  }
@@ -493,9 +495,10 @@ try{
  await page.reload();
  await expect(codexMessage).toBeEnabled();
  const chooseWhileRunning=async model=>{
-   await codexMessage.click();
-   await page.keyboard.type('/model '+model);
-   await page.keyboard.press('Enter');
+   // Replace any draft restored after reload or retained after a failed model switch.
+   await codexMessage.fill('/model '+model);
+   await expect(codexMessage).toHaveValue('/model '+model);
+   await codexMessage.press('Enter');
  };
  const choice=codexChat.getByRole('group',{name:'Model change during a turn'});
  await page.route('**/Apply',route=>route.fulfill({json:{delivery:'failed',error:'Model unavailable on this subscription'}}),{times:1});

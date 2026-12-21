@@ -1203,7 +1203,7 @@ func (s *session) read() {
 				if m.Method == "item/completed" {
 					ev.Status = "completed"
 				}
-				ev.Data, _ = normalizedToolCall(m.Params, m.Method == "item/completed", regularFile)
+				ev.Data, _ = normalizedToolCall(m.Params, m.Method == "item/completed")
 				var detail struct {
 					Item struct {
 						Type string `json:"type"`

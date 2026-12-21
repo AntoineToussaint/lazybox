@@ -9,11 +9,11 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-17.2',
-    date: '2026-12-17',
-    title: 'Footsteps sees what Codex reads in a script',
+    id: '2026-12-21.1',
+    date: '2026-12-21',
+    title: 'Footsteps shows more of what Codex reads',
     items: [
-      { title: 'More of Codex\'s reading on the map', body: 'Codex agents chain commands (`pwd; cat README.md; rg …`), and Codex names no file for a command line it cannot summarise whole, so most of what they read never reached Footsteps. Lazybox now reads those lines itself: a file given to `cat`, `head`, `tail`, `nl`, `less`, `more`, `bat` or `sed -n` with line ranges lights up as a read. In a recorded investigation of 18 command lines that is 27 more reads, where 5 touches showed. Searches still leave nothing, and a command that may change a file is never called a read.' },
+      { title: 'Follow reads in a script', body: 'When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.' },
     ],
   },
   {

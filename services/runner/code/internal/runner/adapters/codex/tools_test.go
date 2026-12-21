@@ -21,20 +21,20 @@ func TestToolItemsNormalizeAtProviderBoundary(t *testing.T) {
 		// A command line says how it ended, how long it took, where, and what it read.
 		{`{"item":{"id":"cmd","type":"commandExecution","command":"cat a.go","cwd":"/w","exitCode":0,"durationMs":4200,"commandActions":[{"type":"read","command":"cat a.go","name":"a.go","path":"/w/a.go"}]}}`, true, `"actions":[{"type":"read","command":"cat a.go","name":"a.go","path":"/w/a.go"}],"cwd":"/w","durationMs":4200,"exitCode":0`},
 	} {
-		got, err := normalizedToolCall(json.RawMessage(tc.raw), tc.done, noFiles)
+		got, err := normalizedToolCall(json.RawMessage(tc.raw), tc.done)
 		if err != nil || !strings.Contains(string(got), tc.want) || !strings.Contains(string(got), `"type":"tool_call"`) {
 			t.Fatal(string(got), err)
 		}
 	}
 	for _, kind := range []string{"reasoning", "agentMessage", "future"} {
-		got, err := normalizedToolCall(json.RawMessage(`{"item":{"id":"secret","type":"`+kind+`","text":"PRIVATE"}}`), true, noFiles)
+		got, err := normalizedToolCall(json.RawMessage(`{"item":{"id":"secret","type":"`+kind+`","text":"PRIVATE"}}`), true)
 		if err != nil || len(got) != 0 {
 			t.Fatal(string(got), err)
 		}
 	}
 }
 func TestSubAgentCallCarriesItsBriefAndReceivers(t *testing.T) {
-	got, err := normalizedToolCall(json.RawMessage(`{"item":{"id":"call","type":"collabAgentToolCall","tool":"spawnAgent","status":"inProgress","prompt":"Audit the reader","receiverThreadIds":["child"]}}`), false, noFiles)
+	got, err := normalizedToolCall(json.RawMessage(`{"item":{"id":"call","type":"collabAgentToolCall","tool":"spawnAgent","status":"inProgress","prompt":"Audit the reader","receiverThreadIds":["child"]}}`), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestSubAgentCallCarriesItsBriefAndReceivers(t *testing.T) {
 }
 func TestLargeToolOutputIsBoundedBeforeJournaling(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{"item": map[string]any{"id": "large", "type": "commandExecution", "aggregatedOutput": strings.Repeat("x", 1000000)}})
-	output, err := normalizedToolCall(raw, true, noFiles)
+	output, err := normalizedToolCall(raw, true)
 	if err != nil || len(output) > 34000 || !strings.Contains(string(output), "Tool preview truncated") {
 		t.Fatal(len(output), err)
 	}
@@ -94,7 +94,7 @@ func TestConsultantToolsExposeOnlyItsAssignedReview(t *testing.T) {
 func TestStartingItemsStateTheirFiles(t *testing.T) {
 	files := func(raw string, done bool) []agent.ToolFile {
 		t.Helper()
-		got, err := normalizedToolCall(json.RawMessage(raw), done, noFiles)
+		got, err := normalizedToolCall(json.RawMessage(raw), done)
 		var call struct {
 			Input json.RawMessage
 			Files []agent.ToolFile
@@ -115,7 +115,7 @@ func TestStartingItemsStateTheirFiles(t *testing.T) {
 	}
 	// Past the preview bound the input is cut to text; the files are not.
 	large := `{"item":{"id":"big","type":"fileChange","changes":[{"path":"/w/big.go","kind":"update","diff":"` + strings.Repeat("x", 40000) + `"},{"path":"/w/after.go","kind":"add","diff":""}]}}`
-	out, _ := normalizedToolCall(json.RawMessage(large), false, noFiles)
+	out, _ := normalizedToolCall(json.RawMessage(large), false)
 	if !strings.Contains(string(out), "[Tool preview truncated]") {
 		t.Fatal("the fixture's input was not cut")
 	}
@@ -131,17 +131,27 @@ func TestStartingItemsStateTheirFiles(t *testing.T) {
 	if got := files(`{"item":{"id":"cmd","type":"commandExecution","command":"make"}}`, false); got != nil {
 		t.Fatalf("a command that reads nothing: %+v", got)
 	}
-	// A script Codex gave up on has no file on it: nothing is taken from one
-	// whose names are no files.
-	unknown := `{"item":{"id":"cmd","type":"commandExecution","command":"pwd; cat a.go","cwd":"/w/api","commandActions":[{"type":"unknown","command":"pwd; cat a.go"}]}}`
-	if got := files(unknown, false); got != nil {
-		t.Fatalf("a script naming no file: %+v", got)
+	// Only a single unknown command action gets the fallback. Keep the
+	// provider's structured reads in preference to any script text.
+	unknown := `{"item":{"id":"cmd","type":"commandExecution","command":"pwd; cat ignored.go","cwd":"/w/api","commandActions":[{"type":"unknown","command":"pwd; cat a.go a.go"}]}}`
+	if got, want := files(unknown, false), []agent.ToolFile{{Path: "/w/api/a.go", Kind: "read"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("unknown action: %+v", got)
+	}
+	if got := files(unknown, true); got != nil {
+		t.Fatalf("repeated on completion: %+v", got)
+	}
+	mixed := strings.Replace(unknown, `[{`, `[{"type":"read","path":"b.go"},{`, 1)
+	if got, want := files(mixed, false), []agent.ToolFile{{Path: "/w/api/b.go", Kind: "read"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("mixed actions: %+v", got)
+	}
+	if got := files(strings.Replace(unknown, "commandExecution", "mcpToolCall", 1), false); got != nil {
+		t.Fatalf("not a shell item: %+v", got)
 	}
 }
 
 func TestCommandHostFailureSurvivesEmptyOutput(t *testing.T) {
 	raw := json.RawMessage(`{"item":{"id":"cmd","type":"commandExecution","status":"failed","aggregatedOutput":"","error":{"message":"codex-code-mode-host missing"}}}`)
-	data, err := normalizedToolCall(raw, true, noFiles)
+	data, err := normalizedToolCall(raw, true)
 	var call struct{ Status, Output string }
 	if err != nil || json.Unmarshal(data, &call) != nil || call.Status != "failed" || call.Output != "codex-code-mode-host missing" {
 		t.Fatalf("%s %v", data, err)

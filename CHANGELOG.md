@@ -23,9 +23,9 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-17.2] - 2026-12-17 · Footsteps sees what Codex reads in a script
+## [2026-12-21.1] - 2026-12-21 · Footsteps shows more of what Codex reads
 
-- **More of Codex's reading on the map** Codex agents chain commands (`pwd; cat README.md; rg …`), and Codex names no file for a command line it cannot summarise whole, so most of what they read never reached Footsteps. Lazybox now reads those lines itself: a file given to `cat`, `head`, `tail`, `nl`, `less`, `more`, `bat` or `sed -n` with line ranges lights up as a read. In a recorded investigation of 18 command lines that is 27 more reads, where 5 touches showed. Searches still leave nothing, and a command that may change a file is never called a read.
+- **Follow reads in a script** When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.
 
 ## [2026-12-17.1] - 2026-12-17 · Codex sub-agents have names, and stay finished
 

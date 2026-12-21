@@ -83,7 +83,7 @@ func toolDeclined(name string) string {
 
 // normalizedToolCall is the provider boundary. Consumers need no Codex item
 // semantics, and reasoning/message items never become tool history.
-func normalizedToolCall(raw json.RawMessage, completed bool, isFile func(string) bool) (json.RawMessage, error) {
+func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, error) {
 	var p struct {
 		Item struct {
 			ID, Type, Tool, Status, Cwd                                         string
@@ -193,7 +193,7 @@ func normalizedToolCall(raw json.RawMessage, completed bool, isFile func(string)
 	}
 	// Stated once, as the item starts: it names its files from then on.
 	if !completed {
-		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd, isFile); len(files) > 0 {
+		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd, i.Type); len(files) > 0 {
 			call["files"] = files
 		}
 	}
@@ -203,30 +203,30 @@ func normalizedToolCall(raw json.RawMessage, completed bool, isFile func(string)
 // toolFiles are the files an item reads or changes (agent.ToolFile): every
 // file of a change, what Codex parsed a command as reading, and, where Codex
 // gave up on a script (an unknown action), the files its reading commands
-// name (scriptReads; isFile tells a file from the other arguments). They are
-// read from the whole item, whose preview may be cut.
-func toolFiles(changes, actions json.RawMessage, cwd string, isFile func(string) bool) []agent.ToolFile {
+// name (scriptReads). Use the whole item, whose preview may be cut.
+func toolFiles(changes, actions json.RawMessage, cwd, itemType string) []agent.ToolFile {
 	var edits []struct{ Path string }
 	_ = json.Unmarshal(changes, &edits)
 	var parsed []struct{ Type, Path, Command string }
-	_ = json.Unmarshal(actions, &parsed)
+	parseErr := json.Unmarshal(actions, &parsed)
 	files := make([]agent.ToolFile, 0, len(edits)+len(parsed))
 	for _, edit := range edits {
 		files = append(files, agent.ToolFile{Path: edit.Path, Kind: "edit"})
 	}
 	for _, action := range parsed {
-		switch {
-		case action.Type == "read" && action.Path != "":
-			// A command names a file from where it runs.
-			path := action.Path
-			if cwd != "" && !filepath.IsAbs(path) {
-				path = filepath.Join(cwd, path)
-			}
+		if action.Type != "read" || action.Path == "" {
+			continue
+		}
+		// A command names a file from where it runs.
+		path := action.Path
+		if cwd != "" && !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+	}
+	if itemType == "commandExecution" && parseErr == nil && len(parsed) == 1 && parsed[0].Type == "unknown" {
+		for _, path := range scriptReads(parsed[0].Command, cwd) {
 			files = append(files, agent.ToolFile{Path: path, Kind: "read"})
-		case action.Type == "unknown":
-			for _, path := range scriptReads(action.Command, cwd, isFile) {
-				files = append(files, agent.ToolFile{Path: path, Kind: "read"})
-			}
 		}
 	}
 	return agent.ToolFiles(files)

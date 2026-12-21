@@ -16,6 +16,12 @@ Shortcuts). The two voice keys are part of your shortcuts.
 | Use Apple's server when needed | Off | Mac only. Off: a language not available on-device does not dictate, and audio never leaves the Mac. On: such a language is sent to Apple while you dictate. |
 | Privacy note | — | Says where audio goes for the engine and language in use. "On-device" only when the engine confirms it. |
 
+## Draft corrections
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Suggest corrections in chat | Off | Shows local word and phrase suggestions for typed and dictated drafts in the conversation composer. Each suggestion needs your approval. |
+
 ## Silent dictation
 
 These environment variables belong to the Runner or its test process.

@@ -5,6 +5,16 @@ On-device and private by default. User guide:
 [docs/guides/voice.md](docs/guides/voice.md); every setting:
 [docs/reference/voice-settings.md](docs/reference/voice-settings.md).
 
+## Local correction preview
+
+With **Suggest corrections in chat** enabled, the composer checks its draft
+after 300 ms of inactivity. It uses the workspace and conversation names
+and up to 12 recent transcript entries. Only user prompts and agent text
+supply conversational vocabulary. The check is local, ignores drafts over
+2,000 characters and shows one suggestion at a time. It runs on text from
+any input method, including silent dictation after insertion. Applying a
+change is a separate user action and never sends a turn.
+
 ## Experimental silent dictation
 
 This prototype records a single clip. After recording stops, the client sends

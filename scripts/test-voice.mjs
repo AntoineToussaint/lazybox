@@ -459,6 +459,9 @@ try {
   const settings = page.locator('.voice-settings');
   await expect(settings.getByRole('heading', { name: 'Voice' })).toBeVisible();
   await expect(settings.getByRole('link', { name: 'Wispr setup' })).toHaveAttribute('href', 'https://api-docs.wisprflow.ai/quickstart');
+  const corrections = settings.getByRole('switch', { name: 'Suggest corrections in chat' });
+  await expect(corrections).not.toBeChecked();
+  await corrections.check();
   await settings.getByLabel('Engine').selectOption('wispr');
   await expect(settings.getByRole('note', { name: 'Privacy' })).toContainText('to Wispr Flow');
   const work = page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work', exact: true });
@@ -507,6 +510,34 @@ try {
   await expect(dictateRow.locator('kbd')).toHaveText(['Right ⌥', '⌥Space']);
   await expect(dictateRow).toContainText('If ⌥Space does nothing, another app (ChatGPT, Raycast, Alfred) may use it.');
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work', exact: true }).click();
+
+  // Local corrections show the exact edit and wait for an explicit choice.
+  const correction = page.getByRole('group', {name: 'Context correction'});
+  const sentBeforeCorrection = sent().length;
+  await message.fill('Review the feautre in this branch');
+  await expect(correction.locator('del')).toHaveText('feautre');
+  await expect(correction.locator('ins')).toHaveText('feature');
+  await expect(message).toHaveValue('Review the feautre in this branch');
+  await reviewShot(page.locator('form.composer'), { path: '.cache/draft-correction.png' });
+  await correction.getByText('Apply', {exact:true}).click();
+  await expect(message).toHaveValue('Review the feature in this branch');
+  await correction.getByText('Undo', {exact:true}).click();
+  await expect(message).toHaveValue('Review the feautre in this branch');
+  await expect(correction).toHaveCount(0);
+  await message.fill('Open alzybox');
+  await expect(correction.locator('ins')).toHaveText('Lazybox');
+  await correction.getByText('Dismiss').click();
+  await expect(correction).toHaveCount(0);
+  await expect(message).toHaveValue('Open alzybox');
+  await message.fill('');
+  await hold();
+  await listening();
+  await say('open alzybox');
+  await expect(correction.getByText('Apply', {exact:true})).toBeDisabled();
+  await release();
+  await correction.getByText('Apply', {exact:true}).click();
+  await expect(message).toHaveValue('Open Lazybox');
+  assert.equal(sent().length, sentBeforeCorrection);
 
   // Saying "envoie" (in French now) sends: the message without the command word.
   await message.fill('');

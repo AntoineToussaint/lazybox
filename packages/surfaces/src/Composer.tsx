@@ -15,6 +15,8 @@ import { SnippetChip, useSnippetParts } from './SnippetPrompt';
 import { Icon } from './Icons';
 import { leaderKeys, useVimPreferences, type Keymap } from './keyboard';
 import { useComposerVim } from './useComposerVim';
+import type { TranscriptMessage } from './transcript-model';
+import { DraftCorrection } from './voice/DraftCorrection';
 import { SilentDictation } from './voice/SilentDictation';
 import { DictationOverlay, useComposerDictation } from './voice/ComposerDictation';
 import { bindings, displayBinding, isLoneModifier } from './actions';
@@ -25,7 +27,8 @@ import type { FileReference } from './view-state';
  * (with Vim editing and prompt recall), and the send, attach, snippet and
  * interrupt controls. The draft itself is owned by the chat.
  */
-export function Composer({ workingTurn, textarea, fileInput, agentName, embedded, session, sessionID, viewState, keymap, limited, message, files, attachments, missingFiles, uncertainSend, handedOver, sending, canCompose, canAttach, canSend, permissionPrompt, onSubmit, onChange, onDictate, onRecallKey, onOpinion, onOpenPromptHistory, onRemoveMissingFile, onDropMissingFiles, onDismissHandover, onOpenSnippets, onSelectFiles, onInterrupt, interruptInBar = false, onError, slash, info, talkButton }: {
+export function Composer({ correctionContext, workingTurn, textarea, fileInput, agentName, embedded, session, sessionID, viewState, keymap, limited, message, files, attachments, missingFiles, uncertainSend, handedOver, sending, canCompose, canAttach, canSend, permissionPrompt, onSubmit, onChange, onDictate, onRecallKey, onOpinion, onOpenPromptHistory, onRemoveMissingFile, onDropMissingFiles, onDismissHandover, onOpenSnippets, onSelectFiles, onInterrupt, interruptInBar = false, onError, slash, info, talkButton }: {
+  correctionContext: { workspace: string; title: string; messages: readonly TranscriptMessage[] };
   talkButton?: ReactNode;
   workingTurn: boolean;
   textarea: RefObject<HTMLTextAreaElement | null>;
@@ -318,6 +321,8 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
       onPaste={paste}/>
     {editingSnippet && snippetParts && <button type="button" className="text-button" onClick={() => { setEditingSnippet(false); textarea.current?.focus(); }}>Collapse snippet text</button>}
     <DictationOverlay textarea={textarea} text={message} range={dictation.live}/>
+    {dictation.draftCorrections && canCompose && !sending && !snippetParts && !uncertainSend &&
+      <DraftCorrection key={`correction:${sessionID}`} {...correctionContext} value={message} textarea={textarea} listening={dictation.active} onChange={onChange}/>}
     {permissionPrompt}
     {(vim.mode || (session?.instructionsPending && !session.closed)) && <div className="composer-notices">
         {vim.mode && <span className="vim-mode-chip" data-mode={vim.mode} role="status" aria-label={`Vim ${vim.mode} mode`} title="Vim editing: Esc for normal mode, i to type, Enter in normal mode sends. Turn it off in Settings → Shortcuts.">{vim.status}</span>}

@@ -266,6 +266,8 @@ three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Ente
 runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
 
 The menu recognizes abbreviations and small typos, including swapped letters.
+Moving the pointer selects a suggestion. A stationary pointer leaves the keyboard selection in place.
+
 Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
 unselected typo sends the text as typed. When suggestions are close, commands
 you use often get a boost. For example, `/rev` can highlight a frequently used
@@ -564,6 +566,22 @@ first.
 ## Sub-agents and background commands
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
+
+Expand a conversation in **Agents** to see its active sub-agents and up to
+five recent outcomes. The count includes all retained children. When more than
+five have finished, the expanded list shows how many outcomes are visible.
+A row shows the current tool first, followed by reported progress. While a
+child writes without a progress report, the row shows its latest words.
+Select the row to open that child’s instructions, messages, expandable tool
+calls and answer. **Back to parent** returns to the agent that delegated the
+work. **Ask for update** opens an editable question in the main conversation.
+Review it and send it when ready.
+
+When two or more children appear in a conversation, expand **Sub-agents**
+below the chat header to compare progress, blockers and results. Lazybox
+asks the parent to explain each assignment and summarize results and next
+steps. The timing and detail of updates depend on the agent. Codex answers
+reported only at completion also appear in the child panel.
 
 If a command host is missing after a Codex upgrade, the failed child’s card
 shows the provider message. Check for partial changes before retrying the

@@ -29,6 +29,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 		"run":           {12, "9b20f29ecc12d392"},
 		"documents":     {12, "cae1f8d5155ef5c1"},
 		"conversations": {6, "19c95ae29de75977"},
+		"delegation":    {1, "f957d0da2e410d5e"},
 	}
 	if len(pins) != len(builtinBriefings) {
 		t.Fatalf("%d sections, %d pins", len(builtinBriefings), len(pins))
@@ -150,7 +151,7 @@ func TestAnOldConversationHearsWhatLazyboxAddedOnceWithItsNextMessage(t *testing
 	if !slices.Equal(u.Sections, []string{"conversations"}) || !u.Features {
 		t.Fatalf("only the changed section: %+v", u)
 	}
-	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "only starts copies of yourself", "never changes its provider", "Give peers scope", followUpBriefing} {
+	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "Your own sub-agent tool only starts copies of yourself", "switching this conversation's subscription never changes its provider", "Give peers scope", followUpBriefing} {
 		if !strings.Contains(u.Text, want) {
 			t.Fatalf("the update lacks %q:\n%s", want, u.Text)
 		}
@@ -390,5 +391,19 @@ func TestBlockerBriefingReachesNewAndExistingConversations(t *testing.T) {
 	asIfStartedBefore(t, b, e, strings.Replace(fresh, blockerHighlightBriefing, "", 1), versions)
 	if got := b.BriefingUpdate(e).Text; got != briefingPreamble+"\n- "+blockerHighlightBriefing {
 		t.Fatalf("expected only blocker guidance, got %q", got)
+	}
+}
+
+func TestDelegationHasItsOwnBriefingAndUpdate(t *testing.T) {
+	b, _, e := briefed(t)
+	if strings.Contains(conversationBriefing, delegationBriefing) || !strings.Contains(e.Saved.Context, "## Delegating to sub-agents\n"+delegationBriefing) {
+		t.Fatal("delegation needs its own heading outside the peer instructions")
+	}
+	versions := briefingVersions(b.briefingSections("codex", "", "", false))
+	delete(versions, "delegation")
+	asIfStartedBefore(t, b, e, e.Saved.Context, versions)
+	update := b.BriefingUpdate(e)
+	if !slices.Equal(update.Sections, []string{"delegation"}) || update.Text != briefingPreamble+"\n- "+delegationBriefing {
+		t.Fatalf("expected only delegation guidance: %+v", update)
 	}
 }

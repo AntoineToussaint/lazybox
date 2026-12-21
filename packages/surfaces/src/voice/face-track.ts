@@ -6,7 +6,7 @@ const matches = (a: Face, b: Face) =>
 
 // Acquire a single centered subject, then follow position and scale. Never
 // reacquire a different subject in the middle of an utterance.
-export function faceTrack(width: number, height: number) {
+export function faceTrack(width: number, height: number, hint?: (message: string) => void) {
   let last: Face | undefined;
   let confirmations = 0;
   return (faces: Face[]) => {
@@ -17,6 +17,11 @@ export function faceTrack(width: number, height: number) {
     });
     const face = candidates.length === 1 ? candidates[0] : undefined;
     if (!face) {
+      const largest = Math.max(0, ...faces.map(f => f.size));
+      hint?.(!faces.length ? 'No face detected. Look straight at the camera or frame manually.'
+        : candidates.length > 1 ? 'Several faces detected. Keep just one in the guide.'
+        : largest < Math.max(80, Math.min(width, height) * .17) ? 'Face too small. Move closer.'
+        : 'Move toward the center of the guide.');
       if (confirmations < 3) { last = undefined; confirmations = 0; }
       return;
     }
@@ -33,14 +38,17 @@ export function faceTrack(width: number, height: number) {
     )));
     const x = Math.round(tracked.x - size / 2), y = Math.round(tracked.y - .45 * size);
     // Do not shift the crop onto a neighbor or fall back to the whole frame.
-    if (size < 1.6 * tracked.size || x < 0 || y < 0 || x + size > width || y + size > height ||
-        faces.some(other => other !== face && Math.abs(other.x - (x + size/2)) < (size + other.size)/2 &&
-          Math.abs(other.y - (y + size/2)) < (size + other.size)/2)) {
+    const overlap = faces.some(other => other !== face && Math.abs(other.x - (x + size/2)) < (size + other.size)/2 &&
+          Math.abs(other.y - (y + size/2)) < (size + other.size)/2);
+    if (size < 1.2 * tracked.size || x < 0 || y < 0 || x + size > width || y + size > height || overlap) {
+      hint?.(overlap ? 'Another face may be in the crop. Keep just one in view.'
+        : 'Too close to the edge. Move back and center your face.');
       if (confirmations < 3) { last = undefined; confirmations = 0; }
       return;
     }
     last = tracked;
     confirmations++;
+    if (confirmations < 3) hint?.('Face found. Hold still…');
     if (confirmations >= 3) return {x, y, size};
   };
 }

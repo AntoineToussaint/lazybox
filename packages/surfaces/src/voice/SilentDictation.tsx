@@ -16,14 +16,14 @@ export function SilentDictation({ textarea, value, onCommit }: {
   const { info } = useRunner();
   const available = info?.silentStreamAvailable && !!navigator.mediaDevices?.getUserMedia && typeof HTMLCanvasElement.prototype.toBlob === 'function';
   const [selection, setSelection] = useState<{ original: string; from: number; to: number }>();
-  const pending = useRef<{ text: string; end: number } | undefined>(undefined);
+  const pending = useRef<{ text: string; start?: number; end: number } | undefined>(undefined);
   useLayoutEffect(() => {
     const caret = pending.current;
     pending.current = undefined;
     const box = textarea.current;
     if (box && caret?.text === value) {
       box.focus();
-      box.setSelectionRange(caret.end, caret.end);
+      box.setSelectionRange(caret.start ?? caret.end, caret.end);
     }
   }, [selection, textarea, value]);
   useLayoutEffect(() => {
@@ -40,7 +40,10 @@ export function SilentDictation({ textarea, value, onCommit }: {
   };
   return <>
     <button type="button" className="icon-button" aria-label="Magic wand" title="Magic wand" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="wand"/></button>
-    {selection && selection.original === value && <Capture draft={value} onClose={() => setSelection(undefined)} onInsert={words => {
+    {selection && selection.original === value && <Capture draft={value} onClose={() => {
+      pending.current = { text: value, start: selection.from, end: selection.to };
+      setSelection(undefined);
+    }} onInsert={words => {
       const merged = mergeDictation(value.slice(0, selection.from), value.slice(selection.to), words);
       pending.current = merged;
       setSelection(undefined);
@@ -73,6 +76,12 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   const video = useRef<HTMLVideoElement>(null);
   const capture = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  const framing = useRef<'auto' | 'preview' | 'fixed'>('auto');
+  const [manual, setManual] = useState(false);
+  const [cropReady, setCropReady] = useState(false);
+  const [hint, setHint] = useState('');
+  const [seconds, setSeconds] = useState(25);
+  const [received, setReceived] = useState(0);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState('');
   const [phase, setPhase] = useState<'ready' | 'opening' | 'framing' | 'recording' | 'reading' | 'review' | 'error'>('ready');
@@ -100,6 +109,12 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
         : [startupError, message].filter(Boolean).join(' '));
       setPhase('error');
     };
+    framing.current = 'auto';
+    setManual(false);
+    setCropReady(false);
+    setHint('Looking for a face…');
+    setReceived(0);
+    setSeconds(25);
     setPreview('');
     setPaused(false);
     setPhase('opening');
@@ -135,8 +150,11 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
           clearTimeout(opening);
           startupError = '';
           setPhase('framing');
-          stop.current = streamFrames(camera, crop.current!, detect, signal, () => setPhase('recording'), setPaused, async (frames, finish) => {
+          stop.current = streamFrames(camera, crop.current!, detect, signal, {
+            mode: () => framing.current, hint: setHint, seconds: setSeconds, ready: () => setCropReady(true),
+          }, () => setPhase('recording'), setPaused, async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });
+            if (!signal.aborted && frames.length) setReceived(n => n + frames.length);
           }, () => {
             release();
             setPhase('reading');
@@ -158,17 +176,22 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       throw new Error('The wand stopped before the result was ready.');
     } catch (error) { fail(error); }
   };
+  const showCrop = phase === 'recording' || (phase === 'framing' && manual);
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
     <strong>Magic wand</strong>
     <div className="silent-framing" hidden={phase !== 'opening' && phase !== 'framing' && phase !== 'recording'}>
-      <video ref={video} autoPlay playsInline muted className={phase === 'recording' ? 'tracking' : ''}/>
-      {phase === 'framing' && <span className="silent-guide" aria-hidden="true"/>}
-      <canvas ref={crop} width={384} height={384} hidden={phase !== 'recording'} aria-label="Crop sent to your Runner"/>
+      <video ref={video} autoPlay playsInline muted className={showCrop ? 'tracking' : ''}/>
+      {phase === 'framing' && !manual && <span className="silent-guide" aria-hidden="true"/>}
+      <canvas ref={crop} width={384} height={384} hidden={!showCrop} aria-label="Crop sent to your Runner"/>
     </div>
     {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
     {phase === 'opening' && <p role="status">Starting the camera…</p>}
-    {phase === 'framing' && <p role="status">Center your face in the guide. Move closer if needed. Wait for recording to start.</p>}
+    {phase === 'framing' && <>
+      <p role="status">{manual ? 'Only the square will be sent. Keep your face inside it and other people out.' : hint}</p>
+      <small>Camera ready · No video sent · {seconds}s left to frame</small>
+    </>}
     {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Hold still… Video paused.' : 'Camera on · 8 seconds maximum'}</p>}
+    {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
     {phase === 'reading' && <p role="status">Working…</p>}
     {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
     {phase === 'error' && <p role="alert">{result}</p>}
@@ -180,6 +203,14 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       <button type="button" onClick={onClose}>Cancel</button>
       {phase === 'error' && <button type="button" className="primary" onClick={start}>Try again</button>}
       {phase === 'ready' && <button type="button" className="primary" onClick={start}>Start camera</button>}
+      {phase === 'framing' && <button type="button" className="primary" disabled={manual && !cropReady} onClick={() => {
+        if (!manual) {
+          framing.current = 'preview';
+          setManual(true);
+        } else {
+          framing.current = 'fixed';
+        }
+      }}>{manual ? 'Start recording' : 'Frame manually'}</button>}
       {phase === 'recording' && <button type="button" className="primary" onClick={() => stop.current?.()}>Finish</button>}
       {phase === 'review' && <button type="button" className="primary" disabled={!result} onClick={() => onInsert(result)}>{standalone ? 'Keep result' : 'Insert into draft'}</button>}
     </footer>
@@ -189,7 +220,9 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
 // Send small ordered batches while the camera runs. At most one encoding and one
 // upload can be in flight. Stop capture immediately, then drain before finishing.
 function streamFrames(
-  camera: HTMLVideoElement, canvas: HTMLCanvasElement, detect: Detect, signal: AbortSignal, onStart: () => void,
+  camera: HTMLVideoElement, canvas: HTMLCanvasElement, detect: Detect, signal: AbortSignal,
+  framing: { mode(): 'auto' | 'preview' | 'fixed'; hint(message: string): void; seconds(value: number): void; ready(): void },
+  onStart: () => void,
   onPause: (paused: boolean) => void,
   push: (frames: Uint8Array[], finish: boolean) => Promise<void>,
   onStop: () => void, fail: (error: unknown) => void,
@@ -198,14 +231,17 @@ function streamFrames(
   const source = document.createElement('canvas');
   source.width = camera.videoWidth;
   source.height = camera.videoHeight;
-  const track = faceTrack(source.width, source.height);
+  const track = faceTrack(source.width, source.height, framing.hint);
+  const size = Math.floor(.8 * Math.min(source.width, source.height));
+  const center = { x: Math.floor((source.width - size) / 2), y: Math.floor((source.height - size) / 2), size };
   const full = source.getContext('2d');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!full || !ctx || !source.width || !source.height) throw new Error('Camera video unavailable.');
   // Buffer up to three seconds while the local model loads.
   const upload = frameUpload({ signal, push, fail, batchSize: 5, maxBatch: 10, capacity: 75 });
   let started: number | undefined;
-  let deadline = window.setTimeout(() => fail(new Error('No clear face found. Center your face in good light and try again.')), 15000);
+  const frameUntil = performance.now() + 25000;
+  let deadline = window.setTimeout(() => fail(new Error('Framing timed out. Try again and choose Frame manually.')), 25000);
   const elapsedFrames = () => started === undefined ? 0 : Math.min(200, Math.round((performance.now() - started) / 40));
   let missingSince: number | undefined;
   const tooSlow = () => fail(new Error('Camera frames dropped. Close other apps and try again.'));
@@ -221,9 +257,11 @@ function streamFrames(
     encoding = true;
     try {
       full.drawImage(camera, 0, 0, source.width, source.height);
-      const box = track(detect(source));
+      const mode = framing.mode();
+      if (started === undefined) framing.seconds(Math.max(0, Math.ceil((frameUntil - performance.now()) / 1000)));
+      const box = mode === 'auto' ? track(detect(source)) : center;
       // Detector misses are separate from encoder stalls. Keep the original
-      // track and the eight-second deadline. Never upload an unverified crop.
+      // track and the eight-second deadline. Never switch to a fixed crop automatically.
       const now = performance.now();
       if (missingSince !== undefined && now - missingSince >= 1500) {
         throw new Error('Camera lost track. Check the lighting and try again.');
@@ -245,10 +283,17 @@ function streamFrames(
         missingSince = undefined;
       }
       ctx.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+      // Manual preview is local until the person confirms the visible crop.
+      if (mode === 'preview') {
+        framing.ready();
+        return;
+      }
+      const encode = (quality: number) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      let blob = await encode(.92);
+      if (blob && blob.size > 128 * 1024) blob = await encode(.8);
       if (!blob || blob.type !== 'image/jpeg' || blob.size > 128 * 1024) throw new Error('Could not encode camera video.');
       const frame = new Uint8Array(await blob.arrayBuffer());
-      if (signal.aborted) return;
+      if (signal.aborted || mode !== framing.mode()) return;
       // WebKit can take several frame intervals to initialize JPEG encoding.
       // Keep the guide up until the first crop is ready, before speech begins.
       if (started === undefined) {

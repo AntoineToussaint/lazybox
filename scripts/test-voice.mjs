@@ -221,9 +221,18 @@ try {
   await bench.getByText('Start camera').click();
   await expect(bench.getByRole('alert')).toContainText('Allow Camera for this site');
   f.runner.silentResult = { text: 'run tests' };
-  await page.evaluate(() => { window.__blockedCamera = false; window.__faceVisible = true; });
+  await page.evaluate(() => { window.__blockedCamera = false; window.__faceVisible = false; });
   await bench.getByRole('button', { name: 'Try again' }).click();
+  await expect(bench.getByText(/No face detected/)).toBeVisible();
+  await bench.getByRole('button', { name: 'Frame manually' }).click();
+  await expect(bench.locator('canvas')).toBeVisible();
+  await expect(bench.getByText(/Only the square/)).toBeVisible();
+  await expect(bench.getByRole('button', { name: 'Start recording' })).toBeEnabled();
+  assert.equal(f.runner.capture.batches.length, 0);
+  await bench.getByRole('button', { name: 'Start recording' }).click();
   await expect(bench.getByText('run desks', { exact: false })).toBeVisible();
+  await expect(bench.getByText(/frames received/)).toBeVisible();
+  assert.ok(f.runner.capture.batches[0].length >= 5 && f.runner.capture.batches[0].length <= 10);
   await bench.getByText('Finish').click();
   await bench.getByText('Keep result').click();
   await expect(page.locator('output')).toHaveText('run tests');
@@ -267,7 +276,7 @@ try {
   assert.equal(f.runner.capture?.batches.length ?? 0, 0);
   await page.evaluate(() => { window.__unsupportedCamera = false; });
   await silent.getByRole('button', { name: 'Try again' }).click();
-  await expect(silent.getByText(/Center your face/)).toBeVisible();
+  await expect(silent.getByText(/No face detected/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__detections)).toBeGreaterThan(4);
   const constraints = await page.evaluate(() => window.__cameraConstraints);
   assert.equal(constraints.audio, false);

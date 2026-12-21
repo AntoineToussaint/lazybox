@@ -1,6 +1,6 @@
 // Opt-in prerecorded smoke test. Use a consenting, tightly cropped speaker.
 // Keep clips out of browser traces and delete temporary crops even on failure.
-import { webkit } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import { createServer, testViteCache } from './fixtures/vite-cache.mjs';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,7 @@ let browser;
 const dir = mkdtempSync(join(tmpdir(), 'silent-crops-'));
 try {
   await server.listen();
-  browser = await webkit.launch();
+  browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/packages/surfaces/package.json`);
   const crops = await page.evaluate(async frames => {
@@ -53,7 +53,7 @@ try {
       missed = 0;
       if (box.x < 415 || box.x > 960 || box.x + box.size < 960) throw new Error('Wrong subject');
       out.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, 384, 384);
-      result.push(crop.toDataURL('image/jpeg', 0.8).split(',')[1]);
+      result.push(crop.toDataURL('image/jpeg', 0.92).split(',')[1]);
     }
     return result;
   }, files.map(name => readFileSync(join(input, name), 'base64')));

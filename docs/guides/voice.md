@@ -20,7 +20,12 @@ face in the guide in good light. Wait for the square preview and streaming
 indicator, then mouth a short phrase. If video pauses, hold still. The wand
 waits up to 1.5 seconds for the same framing before offering **Try again**.
 
-Your device tracks your face locally. The Runner receives the square crop
+If the guide cannot find you, choose **Frame manually**. Check that only
+you are in the square and select **Start recording**. The square stays fixed.
+The frame count shows how much video the Runner has received. **Preview**
+appears when the first words are available.
+
+In automatic mode your device tracks your face locally. The Runner receives the square crop
 without audio and up to the last 500 characters of your draft for context.
 The crop can include nearby people or objects. Keep private material out of view. The preview can change as more frames arrive.
 **Cancel** or Esc stops the stream and leaves the draft unchanged. Frames

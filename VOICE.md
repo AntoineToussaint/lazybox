@@ -30,7 +30,12 @@ characters of the draft as optional context. The Runner starts one
 `lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
 The client requests 1920 by 1080 video when available. The bundled
 [Pico detector](packages/surfaces/src/voice/pico/README.md) runs locally.
-Three consecutive detections of one centered face start streaming. The client
+In automatic mode three consecutive detections of one centered face start
+streaming. The dialog shows framing hints and a 25-second countdown.
+**Frame manually** switches to a fixed center crop spanning 80% of the
+shorter camera dimension. This mode skips local detection and waits for
+**Start recording** before transmitting the square shown in the preview.
+The client
 crops the original camera image before resizing. Ordered, non-replayed
 `PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
 Tracking uses position and size and cannot verify identity. Brief gaps reuse
@@ -71,8 +76,9 @@ From `services/runner/code`, run
 Without the frame directory the sample test skips and fixture tests still run.
 For a tightly cropped square sample of 20 to 200 frames, run
 `node scripts/check-face-crop.mjs` at the repository root with the same settings.
+Set `TEST_CHROMIUM=1` for Chromium instead of WebKit.
 It places the speaker and a brief second face in a simulated HD scene, runs
-the real WebKit detector and sends temporary crops through the Runner test.
+the real local detector and sends temporary crops through the Runner test.
 
 ## Wispr Flow
 

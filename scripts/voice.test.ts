@@ -328,7 +328,7 @@ test('the bundled detector rejects a blank image and invalid model data', () => 
 test('framing requires three consecutive centered detections and a bounded crop', () => {
   const track = faceTrack(1920, 1080);
   const face = { x: 960, y: 540, size: 300 };
-  for (const size of [90, 650]) {
+  for (const size of [90, 900]) {
     for (let i = 0; i < 3; i++) assert.equal(track([{ ...face, size }]), undefined);
   }
   assert.equal(track([face]), undefined);
@@ -403,4 +403,21 @@ test('a centered close-up keeps its lock when detector padding crosses the botto
   const box = track([{ ...face, y: 600 }]);
   assert.ok(box && box.y + box.size <= 1080 && box.size >= face.size);
   assert.equal(track([{ ...face, y: 600 }, { ...face, x: 1450 }]), undefined);
+});
+
+test('the framing guide accepts a close face and reports why a crop is withheld', () => {
+  let message = '';
+  const track = faceTrack(1920, 1080, hint => { message = hint; });
+  const face = { x: 960, y: 540, size: 650 };
+  for (const [faces, reason] of [
+    [[], /No face/], [[{ ...face, size: 90 }], /too small/],
+    [[{ ...face, x: 200 }], /center/], [[{ ...face, size: 900 }], /Move back/],
+    [[face, { ...face, x: 1090 }], /Several/], [[face], /Face found/],
+  ] as const) {
+    assert.equal(track([...faces]), undefined);
+    assert.match(message, reason);
+  }
+  track([face]);
+  const crop = track([face]);
+  assert.ok(crop && crop.size < 1080 && crop.y >= 0 && crop.y + crop.size <= 1080);
 });

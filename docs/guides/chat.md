@@ -203,6 +203,18 @@ files the restart works on:
 was working, one with attachments, or an older one Lazybox has no identifier
 for cannot be restarted from, and the list says why.
 
+## Navigate conversations from the keyboard
+
+With the workspace sidebar visible, press **↑** or **↓** from a sidebar row,
+the chat transcript or the page background to open the previous or next
+visible entry. Fold a workspace to skip its conversations. The arrows stop
+at the ends of the list. The message box keeps its usual editing keys.
+
+**Backspace** asks to delete the selected conversation. Check its name,
+then choose **Delete** or press **Esc** to cancel. You have five minutes to
+**Undo** a deletion. Backspace never deletes a workspace or chooses a
+conversation hidden inside a folded workspace.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.

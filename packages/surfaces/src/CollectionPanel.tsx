@@ -1,6 +1,7 @@
+import { focusWhenShown } from "./focus";
 import { NoteEditor, NoteFilter } from './WorkspaceNote';
 import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
-import { useKeyboardAction, useKeymap } from "./keyboard";
+import { imeKey, useKeyboardAction, useKeymap } from "./keyboard";
 import { useConversationIndex } from "./useConversationIndex";
 import { isListed } from "./attention";
 import { useDeleteConversation } from "./useDeleteConversation";
@@ -14,7 +15,9 @@ import { WorkspaceRepositoryDialog } from "./WorkspaceRepositoryDialog";
 import { ConversationList } from "./ConversationList";
 import { NewTaskStart } from "./NewTaskSheet";
 import { useEffect, useRef, useState } from "react";
-import type { Collection, Repository } from "@lazybox/protocol";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { conversationName } from "./conversation-model";
+import type { Collection, Repository, Session } from "@lazybox/protocol";
 import { useRunner } from "./RunnerContext";
 import { RunnerHealthDot, useMergedInbox, useRunnerDirectory, type RunnerView } from "./RunnerDirectory";
 import { groupByMachine, linkStateText, routeLabel, rttText, runnerCounts, runnerStateText, SLOW_RTT_MS, thisMachineLabel, type Machine, type RunnerRow } from "./runner-directory";
@@ -260,6 +263,59 @@ function WorkspaceList({
     try { writePreference(viewState, "workspaces.folded", JSON.stringify(next)); } catch { /* a convenience */ }
   };
   const panel = useRef<HTMLElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Session>();
+  useEffect(() => {
+    // Let controls, custom bindings and the sidebar's own keymap go first.
+    const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || imeKey(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (!["ArrowUp", "ArrowDown", "Backspace"].includes(event.key)) return;
+      // Holding the initiating key can deliver repeats to the confirmation's Cancel button.
+      if (event.key === "Backspace" && confirmDelete && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+        return;
+      }
+      const root = panel.current, from = event.target;
+      if (!root || !(from instanceof HTMLElement) || !root.getClientRects().length) return;
+      const row = root.contains(from) && from.matches(".workspace-link, .conversation-link");
+      if (!row && from !== document.body) {
+        if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
+      }
+      if (document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
+
+      // Only visible rows participate, in their displayed order (folds, filters and reviews included).
+      const rows = [...root.querySelectorAll<HTMLButtonElement>(".workspace-link, .conversation-link")]
+        .filter(button => !button.disabled && button.getClientRects().length);
+      const selected = rows.find(button => button.matches('.conversation-link[aria-current="page"]'))
+        ?? rows.find(button => button.matches('.workspace-link[aria-current="page"]'));
+      const current = row ? from : selected;
+      if (!current) return;
+      if (event.key === "Backspace") {
+        // Even a no-op must not send WebKit back through browser history.
+        event.preventDefault();
+        // Keyboard focus may have moved without selecting a conversation.
+        if (current !== selected || !target.sessionId || event.repeat) return;
+        // A folded workspace can feature a different conversation than the open tab.
+        if (current.matches(".workspace-link") && current.dataset.sessionId !== target.sessionId) return;
+        const session = index.sessions.find(item => item.id === target.sessionId && item.collectionId === target.collectionId);
+        if (!session || !isListed(session)) return;
+        setConfirmDelete(session);
+        return;
+      }
+      const position = rows.findIndex(button => button === current);
+      if (position < 0) return;
+      event.preventDefault();
+      const next = rows[position + (event.key === "ArrowDown" ? 1 : -1)];
+      if (next) {
+        // Moving focus after the click cancels a pending focus request for the chat.
+        next.click();
+        focusWhenShown(next, { preventScroll: true });
+        next.scrollIntoView({ block: "nearest" });
+      }
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
+
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       for (const menu of panel.current?.querySelectorAll<HTMLDetailsElement>(
@@ -483,6 +539,17 @@ function WorkspaceList({
         target={target}
         onTarget={onTarget}
       />
+      {confirmDelete && <ConfirmDialog title="Delete conversation?" label="Delete conversation" closeLabel="Cancel conversation deletion"
+        subject={conversationName(confirmDelete)} confirm="Delete" working="Deleting…"
+        onClose={() => setConfirmDelete(undefined)}
+        onConfirm={async () => {
+          await deletion.remove(confirmDelete, () => {
+            if (target.sessionId === confirmDelete.id) onTarget({ ...target, sessionId: "", commandId: "" });
+          });
+          setConfirmDelete(undefined);
+        }}>
+        You can undo this for five minutes. After that, any running processes for this conversation will stop.
+      </ConfirmDialog>}
       {deletion.ownership}
       {historyOpen && (
         <DraggableDialog

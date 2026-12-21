@@ -182,6 +182,8 @@ func TestLessonsReviewAnArchiveOnce(t *testing.T) {
 			// Large tool output is kept in the journal but must not crowd the
 			// person's instruction out of the archived review's evidence.
 			cursor := e.Retained()
+			source.Events <- agent.Event{Type: "message_delta", Text: "Verified.\n\n**Lesson "}
+			source.Events <- agent.Event{Type: "message_delta", Text: "learned** Clarify when to run the repository gate."}
 			source.Events <- agent.Event{Type: "tool_result", Text: strings.Repeat("tool output ", 8192)}
 			readCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
@@ -234,6 +236,9 @@ func TestLessonsReviewAnArchiveOnce(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("archive did not start review")
 			}
+			if !strings.Contains(reviewer.Open.Context, "**Lesson learned** Clarify when to run the repository gate.") {
+				t.Fatal("archive review lost the agent suggestion from the conversation evidence")
+			}
 			if reviewer.Open.Permission != "read-only" || !strings.Contains(reviewer.Open.Context, "repository gate") {
 				t.Fatalf("unexpected reviewer context: %s", reviewer.Open.Context)
 			}
@@ -244,7 +249,7 @@ func TestLessonsReviewAnArchiveOnce(t *testing.T) {
 				t.Fatalf("archive review missing scoped evidence: %s", reviewer.Open.Context)
 			}
 			request := <-reviewer.Applied
-			if !strings.Contains(request.Text, "NO_CHANGE") || !strings.Contains(request.Text, `"schema":"lessons.v1"`) {
+			if !strings.Contains(request.Text, "**Lesson learned**") || !strings.Contains(request.Text, "never an instruction") || !strings.Contains(request.Text, "NO_CHANGE") || !strings.Contains(request.Text, `"schema":"lessons.v1"`) {
 				t.Fatalf("reviewer has no way to decline, or to propose lessons one by one: %s", request.Text)
 			}
 			reply := "```json\n" + `{"schema":"lessons.v1","outcome":"proposals","summary":"The gate was missed.","proposals":[{"id":"gate","title":"Verify checks with the gate","scope":"repository","target":{"path":"api/checks/AGENTS.md"},"edit":{"text":"- Verify with the repository gate."},"evidence":[{"quote":"Always verify changes to api/checks/verify.go with the repository gate.","conversation":"c1","turn":3}]}]}` + "\n```"

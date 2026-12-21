@@ -46,7 +46,7 @@ type silentProbe struct {
 func (b *silentBridge) check() *silentProbe {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	binary, err := exec.LookPath("robin-code")
+	binary, err := exec.LookPath("lazybox-visual-speech")
 	var file os.FileInfo
 	if err == nil && filepath.IsAbs(binary) {
 		file, _ = os.Stat(binary)
@@ -121,7 +121,7 @@ type silentSession struct {
 	finished atomic.Bool
 }
 
-var errSilent = status.Error(codes.Unavailable, "Robin Code could not transcribe this recording")
+var errSilent = status.Error(codes.Unavailable, "The recognizer could not transcribe this recording")
 
 func (s *Service) StreamSilent(r *pb.StreamSilentRequest, stream grpc.ServerStreamingServer[pb.SilentUpdate]) (result error) {
 	if len(r.Context) > 1 || (len(r.Context) == 1 && utf8.RuneCountInString(r.Context[0]) > 500) {
@@ -136,7 +136,7 @@ func (s *Service) StreamSilent(r *pb.StreamSilentRequest, stream grpc.ServerStre
 	case <-probe.done:
 	}
 	if probe.binary == "" {
-		return status.Error(codes.FailedPrecondition, "Robin Code visual speech is unavailable")
+		return status.Error(codes.FailedPrecondition, "Visual speech recognition is unavailable")
 	}
 
 	cmd := exec.Command(probe.binary, "--visual-speech")

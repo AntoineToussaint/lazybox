@@ -18,7 +18,7 @@ import (
 )
 
 // Real executable, pipes and transport. The test never uses the user's model.
-func fakeRobin(t *testing.T, check, body string) {
+func fakeRecognizer(t *testing.T, check, body string) {
 	t.Helper()
 	dir := t.TempDir()
 	program := `#!/bin/sh
@@ -30,7 +30,7 @@ fi
 [ "$1" = "--visual-speech" ]
 IFS= read -r context
 ` + body
-	if err := os.WriteFile(filepath.Join(dir, "robin-code"), []byte(program), 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "lazybox-visual-speech"), []byte(program), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -49,7 +49,7 @@ func silentJPEG(t *testing.T, width, height int) []byte {
 
 func TestSilentProbe(t *testing.T) {
 	for _, check := range []string{"echo ACP", "echo visual-speech-v1; exit 1", goodCheck} {
-		fakeRobin(t, check, "exit 1")
+		fakeRecognizer(t, check, "exit 1")
 		b := &silentBridge{}
 		p := b.check()
 		if b.check() != p {
@@ -97,7 +97,7 @@ func TestSilentOwnerOnly(t *testing.T) {
 }
 
 func TestSilentStreaming(t *testing.T) {
-	fakeRobin(t, goodCheck, `
+	fakeRecognizer(t, goodCheck, `
 [ "$context" = '{"context":["run tests"]}' ]
 IFS= read -r batch
 case "$batch" in '{"frames":["/9j/'*'"],"finish":false}') ;; *) exit 1 ;; esac
@@ -171,7 +171,7 @@ func TestSilentErrors(t *testing.T) {
 		{`echo private >&2; exit 1`, ""},
 		{`echo '` + strings.Repeat("x", 65537) + `'`, ""},
 	} {
-		fakeRobin(t, goodCheck, tc.body)
+		fakeRecognizer(t, goodCheck, tc.body)
 		f := newAuthorityFixture(t)
 		stream, err := f.client.StreamSilent(bearer(timeout(t), ownerToken), &pb.StreamSilentRequest{})
 		if err != nil {
@@ -192,7 +192,7 @@ func TestSilentErrors(t *testing.T) {
 }
 
 func TestSilentCancel(t *testing.T) {
-	fakeRobin(t, goodCheck, `while read -r line; do :; done`)
+	fakeRecognizer(t, goodCheck, `while read -r line; do :; done`)
 	var s *Service
 	f := newAuthorityFixture(t, func(service *Service) { s = service })
 	ctx, cancel := context.WithCancel(bearer(timeout(t), ownerToken))

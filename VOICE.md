@@ -18,23 +18,23 @@ change is a separate user action and never sends a turn.
 ## Experimental silent dictation
 
 The magic wand works in any supported agent composer. Install the local
-research build of Robin Code with its adjacent visual speech bundle on the
+research recognizer with its adjacent visual speech bundle on the
 Runner machine. The Runner searches its PATH and probes
-`robin-code --visual-speech-check` for `visual-speech-v1`. The wand appears
+`lazybox-visual-speech --visual-speech-check` for `visual-speech-v1`. The wand appears
 after a successful check and the next Info refresh. Ordinary ACP chat and
 microphone dictation work independently. Use only with permission from
 everyone in view and within the installed model's research license.
 
 After **Start camera**, the client opens `StreamSilent` with the last 500
 characters of the draft as optional context. The Runner starts one
-`robin-code --visual-speech` process and returns an ephemeral upload ID.
+`lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
 The client sends ordered, non-replayed `PushSilent` batches with that ID.
 Each contains up to ten full-frame JPEGs (128 KiB each, up to 640 by 480).
 The client samples at 25 fps for up to eight seconds, without audio.
 The Runner may be on another machine. Video and draft context go to the
 Runner and the local recognition process, never to the selected chat agent.
 
-Robin sends replaceable previews and a final result. Only **Insert into
+The recognizer sends replaceable previews and a final result. Only **Insert into
 draft** changes the message. Sending remains a separate action. Cancel
 closes the stream, releases the camera and ends recognition. Neither side
 saves the frames. The Runner allows one recording at a time with a
@@ -43,7 +43,7 @@ been removed. The previous `RecognizeSilent` RPC returns Unimplemented.
 Update client and Runner together to use the new capability.
 
 For a local Runner integration check, put the bundle directory containing
-`robin-code` on PATH, set `LAZYBOX_TEST_SILENT_FRAMES` to a directory of
+`lazybox-visual-speech` on PATH, set `LAZYBOX_TEST_SILENT_FRAMES` to a directory of
 sorted 25 fps JPEGs and `LAZYBOX_TEST_SILENT_EXCERPT` to a known phrase.
 From `services/runner/code`, run
 `node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.

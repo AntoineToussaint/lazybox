@@ -83,7 +83,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       };
       if (signal.aborted || !camera) return release();
       signal.addEventListener('abort', release, { once: true });
-      const opening = window.setTimeout(() => fail(new Error('Camera or Robin took too long to start.')), 15000);
+      const opening = window.setTimeout(() => fail(new Error('The camera or recognizer took too long to start.')), 15000);
       signal.addEventListener('abort', () => clearTimeout(opening), { once: true });
       camera.srcObject = stream;
       await camera.play();
@@ -117,14 +117,14 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
         setPhase('review');
         return;
       }
-      throw new Error('Robin stopped before returning a final transcript.');
+      throw new Error('The recognizer stopped before returning a final transcript.');
     } catch (error) { fail(error); }
   };
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Silent dictation" onCancel={onClose}>
     <strong>Silent dictation</strong>
     <video ref={video} autoPlay playsInline muted hidden={phase !== 'recording' && phase !== 'opening'}/>
-    {phase === 'ready' && <p>Face the camera and mouth a short phrase. Your Runner streams up to 8 seconds of video without audio{draft && ' and the last 500 characters of your draft'} to Robin for recognition. Review the text before inserting it.</p>}
-    {phase === 'opening' && <p role="status">Starting the camera and Robin…</p>}
+    {phase === 'ready' && <p>Face the camera and mouth a short phrase. Your Runner streams up to 8 seconds of video without audio{draft && ' and the last 500 characters of your draft'} to the recognizer. Review the text before inserting it.</p>}
+    {phase === 'opening' && <p role="status">Starting the camera and recognizer…</p>}
     {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> Streaming video only · 8 seconds maximum</p>}
     {phase === 'reading' && <p role="status">Reading lips…</p>}
     {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
@@ -174,7 +174,7 @@ function streamFrames(
   };
   const sample = async () => {
     if (!capturing || signal.aborted) return;
-    // Robin interprets every frame as 40 ms. Repeat the previous frame for
+    // The recognizer interprets every frame as 40 ms. Repeat the previous frame for
     // small scheduling gaps, but never compress a long stall into one frame.
     const due = Math.min(199, elapsedFrames());
     if (due - count > 3) return tooSlow();

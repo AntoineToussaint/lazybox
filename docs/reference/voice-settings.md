@@ -24,8 +24,8 @@ Shortcuts). The two voice keys are part of your shortcuts.
 
 ## Silent dictation
 
-The Runner detects `robin-code` on its PATH. A successful
-`robin-code --visual-speech-check` must print `visual-speech-v1` for the
+The Runner detects `lazybox-visual-speech` on its PATH. A successful
+`lazybox-visual-speech --visual-speech-check` must print `visual-speech-v1` for the
 wand to appear. Camera access is requested only after **Start camera**.
 These two settings are used only for integration tests.
 

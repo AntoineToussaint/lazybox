@@ -17,6 +17,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
+f.runner.silentDictationAvailable = true;
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated) }];
@@ -87,15 +88,23 @@ try {
   await context.addInitScript(fakeSpeech);
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
-      getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      getUserMedia: async constraints => {
+        if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
+        window.__cameraConstraints = constraints;
+        const stream = new MediaStream();
+        stream.getTracks = () => [{ stop() { window.__cameraStops++; } }];
+        return stream;
+      },
     } });
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: class {
       state = 'inactive';
-      mimeType = 'audio/webm';
+      constructor(stream, options) { this.mimeType = options?.videoBitsPerSecond ? 'video/webm' : 'audio/webm'; }
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['fixture audio']) });
+        const type = this.mimeType;
+        if (type === 'video/webm') this.mimeType = '';
+        this.ondataavailable?.({ data: new Blob([type === 'video/webm' ? 'fixture video' : 'fixture audio'], { type }) });
         queueMicrotask(() => this.onstop?.());
       }
     } });
@@ -157,6 +166,42 @@ try {
   const listening = () => expect.poll(() => page.evaluate(() => !!window.__speech.active)).toBe(true);
   // A first load from a cold dev server can outlast expect's 5 s: these waits have the page's timeout.
   await expect(message).toBeEnabled({ timeout: 15000 });
+
+  // Silent video goes only to the recognizer. Even "send" is a draft.
+  await page.evaluate(() => { window.__cameraStops = 0; });
+  let clip;
+  await page.route('**/RecognizeSilent', route => {
+    clip = route.request().postDataJSON();
+    return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
+  });
+  const camera = page.getByRole('button', { name: 'Silent dictation' });
+  const silent = page.getByRole('dialog', { name: 'Silent dictation' });
+  const capture = async () => {
+    await camera.click();
+    await silent.getByText('Start camera').click();
+    await expect(silent.getByText('Stop and transcribe')).toBeVisible();
+  };
+  await message.fill('Please');
+  await capture();
+  assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
+  await page.keyboard.press('Escape');
+  await expect(silent).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.__cameraStops), 1);
+  assert.equal(clip, undefined);
+  await expect(message).toHaveValue('Please');
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  const insert = silent.getByText('Insert into draft');
+  await expect(insert).toBeDisabled();
+  assert.equal(await page.evaluate(() => window.__cameraStops), 2);
+  assert.equal(clip.mimeType, 'video/webm');
+  assert.equal(Buffer.from(clip.video, 'base64').toString(), 'fixture video');
+  await expect(message).toHaveValue('Please');
+  await silent.getByLabel('send', { exact: true }).check();
+  await insert.click();
+  await expect(message).toHaveValue('Please send');
+  assert.deepEqual(sent(), []);
+  await message.fill('');
 
   // The mic is in the composer row; its tooltip names the key.
   const mic = page.getByRole('button', { name: 'Dictate', exact: true });

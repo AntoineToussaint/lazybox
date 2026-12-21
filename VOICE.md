@@ -5,6 +5,49 @@ On-device and private by default. User guide:
 [docs/guides/voice.md](docs/guides/voice.md); every setting:
 [docs/reference/voice-settings.md](docs/reference/voice-settings.md).
 
+## Experimental silent dictation
+
+The camera control appears when the Runner can resolve the programs in
+`LAZYBOX_SILENT_COMMANDS`. This is an operator setting. Use trusted, local
+programs with preinstalled model files. The Runner checks executable paths,
+so test the weights and script dependencies separately before recording.
+
+Configure one or two argument arrays. Each begins with an absolute executable
+path. No shell is involved. For example, given a local video recognizer
+and an optional text ranker on PATH, set this in the Runner's environment
+before launch. Replace the example executable names with your own.
+
+```sh
+export LAZYBOX_SILENT_COMMANDS="$(python3 - <<'PY'
+import json, shutil, sys
+programs = [shutil.which(name) for name in ('recognize-video', 'rank-drafts')]
+if not all(programs):
+    sys.exit('Install the selected programs before enabling silent dictation')
+print(json.dumps([[program] for program in programs]))
+PY
+)"
+```
+
+Add any fixed arguments after the executable in each array. Omit the
+second array to review raw recognition alone.
+
+`RecognizeSilent` accepts one WebM or MP4 clip up to 3 MiB. The composer
+records up to eight seconds of full-frame video without audio. Only the
+first program receives video on stdin. It locates the mouth and writes a
+JSON object containing `text` and optionally `alternatives` and `ambiguous`.
+The second program receives that JSON on stdin and returns the same shape.
+Each program has a 64 KiB output limit. The Runner processes one clip at
+a time with a shared 110-second deadline, discards stderr and does not
+save clips. Operators control what their programs retain. The client never
+replays an interrupted clip and requires explicit insertion before editing
+or sending. A configured Runner may be on another machine.
+
+To check both stages without a camera, set `LAZYBOX_TEST_SILENT_CLIP` to
+the absolute path of a public audio-free test clip and
+`LAZYBOX_TEST_SILENT_EXCERPT` to an expected phrase. From
+`services/runner/code`, run
+`node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.
+
 ## Wispr Flow
 
 Select the Wispr Flow engine to start and stop dictation with the composer

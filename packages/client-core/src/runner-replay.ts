@@ -176,6 +176,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   ReadTurnDiff: ['code_checkpoints', 'read'],
   ReadWorkspaceDiff: ['changes', 'read'],
   ReadWorkspaceFile: ['files', 'read'],
+  RecognizeSilent: ['silent', 'once'],
   ReconcileCollection: ['collections', 'once'],
   RecordReviewCriterion: ['delivery', 'once'],
   RefreshMcpConnectors: ['mcp_servers', 'once'],

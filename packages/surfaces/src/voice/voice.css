@@ -74,3 +74,13 @@ textarea.is-dictating{caret-color:var(--accent)}
 .talk-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .talk-reply { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+
+.silent-dictation{width:min(380px,calc(100vw - 40px));box-sizing:border-box;padding:20px;border-radius:16px;border:1px solid var(--line-strong);background:var(--surface-raised);color:var(--text)}
+.silent-dictation::backdrop{background:rgb(0 0 0 / .36)}
+.silent-dictation p{margin:12px 0;line-height:1.5;color:var(--text-muted)}
+.silent-dictation [role=alert]{color:var(--danger)}
+.silent-dictation video{width:100%;max-height:42vh;margin-top:12px;border-radius:10px;transform:scaleX(-1)}
+.silent-dictation .voice-pill-dot{display:inline-block}
+.silent-dictation label{display:flex;align-items:baseline;gap:8px;margin:8px 0;padding:10px;border-radius:8px;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.silent-dictation label:has(:checked){border-color:var(--accent)}
+.silent-dictation footer{margin-top:16px;display:flex;gap:8px;justify-content:flex-end}

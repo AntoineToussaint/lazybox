@@ -76,6 +76,7 @@ const (
 	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
 	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	RunnerService_RecognizeSilent_FullMethodName              = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
 	RunnerService_TranscribeWispr_FullMethodName              = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
 	RunnerService_SearchItems_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SearchItems"
 	RunnerService_GetItem_FullMethodName                      = "/lazybox.bench.v1.RunnerService/GetItem"
@@ -419,6 +420,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error)
 	TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -1551,6 +1554,16 @@ func (c *runnerServiceClient) WisprStatus(ctx context.Context, in *WisprStatusRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(WisprStatusResponse)
 	err := c.cc.Invoke(ctx, RunnerService_WisprStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecognizeSilentResponse)
+	err := c.cc.Invoke(ctx, RunnerService_RecognizeSilent_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3959,6 +3972,8 @@ type RunnerServiceServer interface {
 	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error)
 	TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -4695,6 +4710,9 @@ func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *Synthe
 }
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
+}
+func (UnimplementedRunnerServiceServer) RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecognizeSilent not implemented")
 }
 func (UnimplementedRunnerServiceServer) TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TranscribeWispr not implemented")
@@ -6383,6 +6401,24 @@ func _RunnerService_WisprStatus_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).WisprStatus(ctx, req.(*WisprStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_RecognizeSilent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecognizeSilentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RecognizeSilent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RecognizeSilent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RecognizeSilent(ctx, req.(*RecognizeSilentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10585,6 +10621,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WisprStatus",
 			Handler:    _RunnerService_WisprStatus_Handler,
+		},
+		{
+			MethodName: "RecognizeSilent",
+			Handler:    _RunnerService_RecognizeSilent_Handler,
 		},
 		{
 			MethodName: "TranscribeWispr",

@@ -7,6 +7,22 @@ replies read to you.
 
 The automatic engine on macOS recognizes speech on your Mac. Lazybox does not save dictation recordings.
 
+## Dictate silently with the camera
+
+When your Runner has a silent recognizer configured and your browser can
+record video, the conversation composer shows a **Silent dictation** camera
+button. Open it and choose **Start camera**. Allow camera access and face the
+camera in good light. Mouth a short phrase while the recording light is on.
+
+Choose **Stop and transcribe**, or let the recording stop after eight seconds.
+The full camera frame goes to the Runner's configured recognizer as a video
+clip without audio. Keep other people and private material out of view.
+**Cancel** or Esc during recording discards the clip before it leaves your device.
+
+Choose a match and click **Insert into draft**. Review the words and edit
+them before sending. Even the word “send” stays in the draft. Canceling
+during recognition or review leaves the draft unchanged.
+
 ## Dictate a message
 
 For direct Wispr Flow dictation, configure `LAZYBOX_WISPR_API_KEY` in the

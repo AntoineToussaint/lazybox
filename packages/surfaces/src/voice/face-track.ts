@@ -25,10 +25,15 @@ export function faceTrack(width: number, height: number) {
       y: .55 * last.y + .45 * face.y,
       size: .85 * last.size + .15 * face.size,
     } : face;
-    const size = Math.round(1.8 * tracked.size);
+    // Trim optional padding when the face fits but the padded square would
+    // extend past the image. Keep the crop centered on the original track.
+    const size = Math.min(Math.round(1.8 * tracked.size), Math.floor(Math.min(
+      .95 * Math.min(width, height), 2 * tracked.x, 2 * (width - tracked.x),
+      tracked.y / .45, (height - tracked.y) / .55,
+    )));
     const x = Math.round(tracked.x - size / 2), y = Math.round(tracked.y - .45 * size);
     // Do not shift the crop onto a neighbor or fall back to the whole frame.
-    if (size > .95 * Math.min(width, height) || x < 0 || y < 0 || x + size > width || y + size > height ||
+    if (size < 1.6 * tracked.size || x < 0 || y < 0 || x + size > width || y + size > height ||
         faces.some(other => other !== face && Math.abs(other.x - (x + size/2)) < (size + other.size)/2 &&
           Math.abs(other.y - (y + size/2)) < (size + other.size)/2)) {
       if (confirmations < 3) { last = undefined; confirmations = 0; }

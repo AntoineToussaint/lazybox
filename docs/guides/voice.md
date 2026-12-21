@@ -7,7 +7,7 @@ replies read to you.
 
 The automatic engine on macOS recognizes speech on your Mac. Lazybox does not save dictation recordings.
 
-## Dictate silently with the camera
+## Magic wand
 
 When the Runner detects a compatible visual speech recognizer, the
 composer shows a **Magic wand** beside the microphone in any supported chat.
@@ -17,7 +17,8 @@ browser panel does not forward your webcam.
 
 Select the wand, choose **Start camera** and allow camera access. Center your
 face in the guide in good light. Wait for the square preview and streaming
-indicator, then mouth a short phrase. If tracking stops, try again.
+indicator, then mouth a short phrase. If video pauses, hold still. The wand
+waits up to 1.5 seconds for the same framing before offering **Try again**.
 
 Your device tracks your face locally. The Runner receives the square crop
 without audio and up to the last 500 characters of your draft for context.
@@ -25,7 +26,7 @@ The crop can include nearby people or objects. Keep private material out of view
 **Cancel** or Esc stops the stream and leaves the draft unchanged. Frames
 already sent may have been processed.
 
-Choose **Stop and transcribe**, or let streaming stop after eight seconds.
+Choose **Finish**, or let streaming stop after eight seconds.
 Choose a match and click **Insert into draft**. Review the words and edit
 them before sending. Even the word “send” stays in the draft. Canceling
 during recognition or review leaves the draft unchanged.
@@ -36,7 +37,7 @@ Turn on **Settings → Voice → Draft corrections → Suggest corrections in ch
 After a brief pause in typing or dictation, the composer can show a word
 to replace, its suggested spelling and the source of the suggestion. For
 example, after discussing “run tests”, you might see **desks → tests** in
-a draft that says “run desks”. Silent dictation is checked after insertion.
+a draft that says “run desks”. The wand’s result is checked after insertion.
 
 Choose **Apply** to change the draft, **Undo** to revert that change before
 editing further, or **Dismiss** to leave it alone. While the microphone is

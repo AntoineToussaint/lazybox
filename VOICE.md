@@ -34,14 +34,17 @@ Three consecutive detections of one centered face start streaming. The client
 crops the original camera image before resizing. Ordered, non-replayed
 `PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
 Tracking uses position and size and cannot verify identity. Brief gaps reuse
-the previous crop. Sustained loss ends capture without a full-frame fallback.
+at most two previous frames. Longer detection gaps pause uploads while the
+client waits up to 1.5 seconds for the same framing. The eight-second limit
+still applies. Sustained loss ends capture without a full-frame fallback.
 The [frame upload queue](packages/surfaces/src/frame-upload.ts) handles ordering,
 backpressure, cancellation and draining independently of the source or codec.
 The silent dictation client samples at 25 fps for up to eight seconds, without audio.
 The Runner may be on another machine. Video and draft context go to the
 Runner and the local recognition process, never to the selected chat agent.
 
-The recognizer sends replaceable previews and a final result. Only **Insert into
+The **Magic wand** dialog shows replaceable previews as the recognizer returns
+them, then a final result. Use **Finish** to end capture early. Only **Insert into
 draft** changes the message. Sending remains a separate action. Cancel
 closes the stream, releases the camera and ends recognition. Neither side
 saves the frames. The Runner allows one recording at a time with a

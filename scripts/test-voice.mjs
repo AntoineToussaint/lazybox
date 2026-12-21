@@ -217,18 +217,20 @@ try {
   const stoppedCameras = () => page.evaluate(() =>
     window.__cameraTracks.filter(track => track.readyState === 'ended').length);
   f.runner.silentResult = { text: 'send', alternatives: ['sand'], ambiguous: true };
-  const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
+  const wand = page.getByRole('button', { name: 'Magic wand' });
   await expect(wand).toHaveAttribute('title', 'Magic wand');
   await expect(wand.locator('svg path').first()).toBeVisible();
-  const silent = page.getByRole('dialog', { name: 'Silent dictation' });
+  const silent = page.getByRole('dialog', { name: 'Magic wand' });
   const capture = async () => {
     await wand.click();
     await silent.getByText('Start camera').click();
-    await expect(silent.getByText('Stop and transcribe')).toBeVisible();
+    await expect(silent.getByText('Finish')).toBeVisible();
   };
   await message.fill('Please');
   await wand.click();
   await expect(silent).toBeVisible();
+  await expect(silent).not.toContainText(/silent|dictat|lip reading|mouth a phrase/i);
+  await expect(silent).toContainText('cropped video without audio');
   assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
   await page.evaluate(() => { window.__unsupportedCamera = true; });
   await silent.getByText('Start camera').click();
@@ -236,9 +238,7 @@ try {
   await expect(silent.getByRole('alert')).toContainText('local browser');
   assert.equal(f.runner.capture?.batches.length ?? 0, 0);
   await page.evaluate(() => { window.__unsupportedCamera = false; });
-  await silent.getByText('Cancel').click();
-  await wand.click();
-  await silent.getByText('Start camera').click();
+  await silent.getByText('Try again').click();
   await expect(silent.getByText(/Center your face/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__detections)).toBeGreaterThan(4);
   const constraints = await page.evaluate(() => window.__cameraConstraints);
@@ -287,7 +287,7 @@ try {
   await expect(message).toHaveValue('Please');
   await capture();
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
-  await silent.getByText('Stop and transcribe').click();
+  await silent.getByText('Finish').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
   assert.equal(await stoppedCameras(), 2);
@@ -300,7 +300,7 @@ try {
 
   f.runner.silentResult = { text: 'run tests', alternatives: ['run desks'] };
   await capture();
-  await silent.getByText('Stop and transcribe').click();
+  await silent.getByText('Finish').click();
   await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
   await insert.click();
   await expect(message).toHaveValue('Run tests');
@@ -333,8 +333,17 @@ try {
   await capture();
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   const lost = f.runner.capture;
+  // A brief detector dropout must keep this session alive and resume.
   await page.evaluate(() => { window.__faceVisible = false; });
-  await expect(silent.getByRole('alert')).toContainText('Face tracking lost');
+  await expect(silent.getByText(/Hold still/)).toBeVisible();
+  const beforeGap = lost.batches.length;
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { window.__faceVisible = true; });
+  await expect.poll(() => lost.batches.length).toBeGreaterThan(beforeGap);
+  assert.equal(lost.closed, false);
+  await expect(silent.getByText(/Hold still/)).toHaveCount(0);
+  await page.evaluate(() => { window.__faceVisible = false; });
+  await expect(silent.getByRole('alert')).toContainText('Camera lost track');
   await expect.poll(() => lost.closed).toBe(true);
   assert.equal(await stoppedCameras(), 6);
   await expect(silent.getByText('Insert into draft')).toHaveCount(0);

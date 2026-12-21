@@ -39,7 +39,7 @@ export function SilentDictation({ textarea, value, onCommit }: {
     setSelection({ original: value, from, to });
   };
   return <>
-    <button type="button" className="icon-button" aria-label="Magic wand for silent dictation" title="Magic wand" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="wand"/></button>
+    <button type="button" className="icon-button" aria-label="Magic wand" title="Magic wand" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="wand"/></button>
     {selection && selection.original === value && <Capture draft={value} onClose={() => setSelection(undefined)} onInsert={words => {
       const merged = mergeDictation(value.slice(0, selection.from), value.slice(selection.to), words);
       pending.current = merged;
@@ -56,6 +56,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
   const video = useRef<HTMLVideoElement>(null);
   const capture = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState('');
   const [phase, setPhase] = useState<'ready' | 'opening' | 'framing' | 'recording' | 'reading' | 'review' | 'error'>('ready');
   const [result, setResult] = useState('');
@@ -74,9 +75,12 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
     const fail = (error: unknown) => {
       if (signal.aborted) return;
       control.abort();
-      setResult([startupError, humanError(error)].filter(Boolean).join(' '));
+      const message = humanError(error).replace(/silent dictation/gi, 'Magic wand');
+      setResult([startupError, message].filter(Boolean).join(' '));
       setPhase('error');
     };
+    setPreview('');
+    setPaused(false);
     setPhase('opening');
     try {
       const detect = await loadFaceDetector();
@@ -97,18 +101,18 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       camera.srcObject = stream;
       await camera.play();
       if (signal.aborted) return;
-      startupError = 'Could not start recognition on the Runner.';
+      startupError = 'Could not start the wand on your Runner.';
       const context = draft ? [Array.from(draft).slice(-500).join('')] : [];
       let id = '';
       for await (const update of api.streamSilent({ context }, { signal, timeoutMs: 90000 })) {
         if (signal.aborted) return;
         if (!id) {
-          if (!update.id) throw new Error('Could not start silent dictation.');
+          if (!update.id) throw new Error('Could not start the wand.');
           id = update.id;
           clearTimeout(opening);
           startupError = '';
           setPhase('framing');
-          stop.current = streamFrames(camera, crop.current!, detect, signal, () => setPhase('recording'), async (frames, finish) => {
+          stop.current = streamFrames(camera, crop.current!, detect, signal, () => setPhase('recording'), setPaused, async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });
           }, () => {
             release();
@@ -128,31 +132,32 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
         setPhase('review');
         return;
       }
-      throw new Error('The recognizer stopped before returning a final transcript.');
+      throw new Error('The wand stopped before the result was ready.');
     } catch (error) { fail(error); }
   };
-  return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Silent dictation" onCancel={onClose}>
-    <strong>Silent dictation</strong>
+  return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
+    <strong>Magic wand</strong>
     <div className="silent-framing" hidden={phase !== 'opening' && phase !== 'framing' && phase !== 'recording'}>
       <video ref={video} autoPlay playsInline muted className={phase === 'recording' ? 'tracking' : ''}/>
       {phase === 'framing' && <span className="silent-guide" aria-hidden="true"/>}
-      <canvas ref={crop} width={384} height={384} hidden={phase !== 'recording'} aria-label="Face crop sent to the recognizer"/>
+      <canvas ref={crop} width={384} height={384} hidden={phase !== 'recording'} aria-label="Crop sent to your Runner"/>
     </div>
-    {phase === 'ready' && <p>Face the camera and mouth a short phrase. Your device tracks your face and sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. Review the text before inserting it.</p>}
-    {phase === 'opening' && <p role="status">Starting the camera and recognizer…</p>}
+    {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. You choose what goes into your draft.</p>}
+    {phase === 'opening' && <p role="status">Starting the camera…</p>}
     {phase === 'framing' && <p role="status">Center your face in the guide. Move closer if needed. Wait for recording to start.</p>}
-    {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> Streaming video only · 8 seconds maximum</p>}
-    {phase === 'reading' && <p role="status">Reading lips…</p>}
+    {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Hold still… Video paused.' : 'Camera on · 8 seconds maximum'}</p>}
+    {phase === 'reading' && <p role="status">Working…</p>}
     {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
     {phase === 'error' && <p role="alert">{result}</p>}
     {phase === 'review' && <>
-      <p>{ambiguous ? 'Unsure what you said. Choose a match or cancel.' : 'Check the text before inserting it.'}</p>
+      <p>{ambiguous ? 'Choose a match or cancel.' : 'Ready to insert?'}</p>
       {options.map(option => <label key={option}><input type="radio" name="transcript" checked={option === result} onChange={() => setResult(option)}/>{option}</label>)}
     </>}
     <footer>
       <button type="button" onClick={onClose}>Cancel</button>
+      {phase === 'error' && <button type="button" className="primary" onClick={start}>Try again</button>}
       {phase === 'ready' && <button type="button" className="primary" onClick={start}>Start camera</button>}
-      {phase === 'recording' && <button type="button" className="primary" onClick={() => stop.current?.()}>Stop and transcribe</button>}
+      {phase === 'recording' && <button type="button" className="primary" onClick={() => stop.current?.()}>Finish</button>}
       {phase === 'review' && <button type="button" className="primary" disabled={!result} onClick={() => onInsert(result)}>Insert into draft</button>}
     </footer>
   </dialog>, document.body);
@@ -162,6 +167,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
 // upload can be in flight. Stop capture immediately, then drain before finishing.
 function streamFrames(
   camera: HTMLVideoElement, canvas: HTMLCanvasElement, detect: Detect, signal: AbortSignal, onStart: () => void,
+  onPause: (paused: boolean) => void,
   push: (frames: Uint8Array[], finish: boolean) => Promise<void>,
   onStop: () => void, fail: (error: unknown) => void,
 ) {
@@ -178,7 +184,7 @@ function streamFrames(
   let started: number | undefined;
   let deadline = window.setTimeout(() => fail(new Error('No clear face found. Center your face in good light and try again.')), 15000);
   const elapsedFrames = () => started === undefined ? 0 : Math.min(200, Math.round((performance.now() - started) / 40));
-  let missing = false;
+  let missingSince: number | undefined;
   const tooSlow = () => fail(new Error('Camera frames dropped. Close other apps and try again.'));
   let previous: Uint8Array | undefined;
   let capturing = true, encoding = false, count = 0;
@@ -186,19 +192,35 @@ function streamFrames(
     if (!capturing || signal.aborted) return;
     // The recognizer interprets every frame as 40 ms. Repeat the previous frame for
     // small scheduling gaps, but never compress a long stall into one frame.
-    const due = Math.min(199, elapsedFrames());
-    if (due - count > 3 && !missing) return tooSlow();
+    let due = Math.min(199, elapsedFrames());
+    if (due - count > 3 && missingSince === undefined) return tooSlow();
     if (encoding || due < count) return;
     encoding = true;
     try {
       full.drawImage(camera, 0, 0, source.width, source.height);
       const box = track(detect(source));
-      missing = !box;
+      // Detector misses are separate from encoder stalls. Keep the original
+      // track and the eight-second deadline. Never upload an unverified crop.
+      const now = performance.now();
+      if (missingSince !== undefined && now - missingSince >= 1500) {
+        throw new Error('Camera lost track. Check the lighting and try again.');
+      }
       if (!box) {
-        if (started !== undefined && due - count >= 3) throw new Error('Face tracking lost. Center your face and try again.');
+        if (started !== undefined) {
+          missingSince ??= now;
+          if (due - count >= 3) onPause(true);
+        }
         return;
       }
-      if (due - count > 3) return tooSlow();
+      if (missingSince !== undefined) {
+        if (started !== undefined && due - count >= 3) {
+          // Resume at the next frame, without padding the pause with frozen video.
+          started = now - count * 40;
+          due = count;
+          onPause(false);
+        }
+        missingSince = undefined;
+      }
       ctx.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
       if (!blob || blob.type !== 'image/jpeg' || blob.size > 128 * 1024) throw new Error('Could not encode camera video.');
@@ -235,7 +257,7 @@ function streamFrames(
   };
   const stop = () => {
     if (!capturing) return;
-    if (elapsedFrames() - count > 3) return tooSlow();
+    if (missingSince === undefined && elapsedFrames() - count > 3) return tooSlow();
     cleanup();
     onStop();
     if (!encoding) upload.finish();

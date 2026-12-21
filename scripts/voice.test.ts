@@ -395,3 +395,12 @@ test('aborting a frame upload discards queued frames and suppresses late errors'
   await Promise.resolve();
   assert.deepEqual(calls, ['frame']);
 });
+
+test('a centered close-up keeps its lock when detector padding crosses the bottom edge', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 530 };
+  for (let i = 0; i < 3; i++) track([face]);
+  const box = track([{ ...face, y: 600 }]);
+  assert.ok(box && box.y + box.size <= 1080 && box.size >= face.size);
+  assert.equal(track([{ ...face, y: 600 }, { ...face, x: 1450 }]), undefined);
+});

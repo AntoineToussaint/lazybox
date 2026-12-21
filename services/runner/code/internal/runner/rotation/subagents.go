@@ -75,6 +75,10 @@ func (s *session) track(ev agent.Event, root bool, now time.Time) {
 			status = agent.Running // metadata only
 		}
 		if ev.Status == "" && !known {
+			if slices.Contains(s.ended, ev.AgentID) {
+				// Who it is, said after its run: nothing started.
+				return
+			}
 			status = agent.Starting
 		}
 		if !live(status) {
@@ -149,6 +153,8 @@ func (s *session) track(ev agent.Event, root bool, now time.Time) {
 	case "turn_ended":
 		// A sub-agent's own turn is its whole run.
 		delete(s.subagents, ev.AgentID)
+		s.ended = append(s.ended, ev.AgentID)
+		s.ended = s.ended[max(0, len(s.ended)-subagentLimit):]
 		s.publish()
 	}
 }
@@ -211,7 +217,7 @@ func (s *session) forgetSubagents() {
 	if len(s.subagents) == 0 && len(s.spawns) == 0 {
 		return
 	}
-	s.subagents, s.spawns = nil, nil
+	s.subagents, s.spawns, s.ended = nil, nil, nil
 	s.publish()
 }
 

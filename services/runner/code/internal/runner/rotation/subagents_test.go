@@ -173,6 +173,42 @@ func TestSubagentsEndWithTheProcess(t *testing.T) {
 	}
 }
 
+// A current Codex's sub-agent, as its adapter reports one that was recorded:
+// announced by name, idle, at work, idle, the end of its turn, and unknown
+// once Codex unloads its thread. Nothing runs after its turn ended, whatever
+// arrives then: Codex may send the announcement itself late.
+func TestACodexSubagentEndsWithItsTurnWhateverArrivesAfter(t *testing.T) {
+	s, a, _ := fixture(t, nil)
+	<-a.opened
+	sess := s.(*session)
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	now := time.Now()
+	child := func(kind, status string) agent.Event {
+		return agent.Event{Type: kind, AgentID: "attempt-1:codex:child", ParentAgentID: "root", Status: status}
+	}
+	announced := child("agent_status", "")
+	announced.Name, announced.AgentKind = "worker_1", "agent"
+	for _, ev := range []agent.Event{announced, child("agent_status", "ready"), child("agent_status", "running"), child("turn_started", ""), child("agent_status", "ready")} {
+		sess.track(ev, false, now)
+	}
+	if running := sess.running(); len(running) != 1 || running[0].Name != "worker_1" {
+		t.Fatalf("at work, want worker_1 running, got %+v", running)
+	}
+	sess.track(child("turn_ended", "completed"), false, now)
+	for _, late := range []agent.Event{child("agent_status", "unknown"), announced} {
+		sess.track(late, false, now)
+		if running := sess.running(); len(running) != 0 {
+			t.Fatalf("after its turn ended, %+v left it running: %+v", late, running)
+		}
+	}
+	// More work for it comes with a status, and counts.
+	sess.track(child("agent_status", "running"), false, now)
+	if running := sess.running(); len(running) != 1 {
+		t.Fatalf("given more work, want it running again, got %+v", running)
+	}
+}
+
 // carrier is a native adapter that can carry the conversation to another
 // account (agent.SessionCarrier), as Claude's can.
 type carrier struct {

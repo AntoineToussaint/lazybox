@@ -1,3 +1,7 @@
+import { showToast } from './toasts';
+import { NoteInbox } from './WorkspaceNote';
+import { useNoteInbox } from './workspace-notes';
+import { useTrackedItems } from './useTrackedPulls';
 import { PlannedMissionDecisions } from './PlannedMissionDecisions';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { peekProps } from './peek-model';
@@ -10,7 +14,7 @@ import { useLiveStatus } from './LiveIndicator';
 import { useRunner } from './RunnerContext';
 import { conversationDetails, conversationName } from './conversation-model';
 import { useKeyboardAction, useKeymap, type Keymap } from './keyboard';
-import { ageLabel, attentionTitle, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
+import { ageLabel, attentionTitle, deriveAttention, noticeFor, observeAttention, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
 import { announceAttention } from './voice/voice-session';
 import { attentionChanges, deliverAttention } from './attention-alerts';
 import { bindings, displayKey, isChord } from './actions';
@@ -26,7 +30,7 @@ import { contextMenu } from './ContextMenu';
 import { conversationOpeners, requestAgentsFocus } from './conversation-requests';
 import { useConversationActions } from './ConversationActions';
 
-const stateIcon: Record<AttentionState, string> = { 'needs-input': 'ask', failed: 'alert', review: 'eye', working: 'working', idle: 'done' };
+const stateIcon: Record<AttentionState, string> = { 'needs-input': 'ask', failed: 'alert', review: 'eye', working: 'working', waiting: 'history', unknown: 'ask', idle: 'done' };
 export function AttentionIcon({ state, size = 16 }: { state: AttentionState; size?: number }) {
   return <span className={`attention-icon attention-${state}`} aria-hidden="true"><Icon name={stateIcon[state]} size={size}/></span>;
 }
@@ -54,11 +58,12 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   const keymap = useKeymap(viewState);
   const show = () => { if (conversationOpeners()?.showAgents()) requestAgentsFocus(); else setOpen(true); };
   useKeyboardAction('inbox.open', show);
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github;
+  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github + reminders.length;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);
-  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
+  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : '', reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
       <Icon name="inbox"/><span>Inbox</span>
@@ -105,8 +110,9 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
     }
   };
   const waiting = inbox.counts['needs-input'];
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = waiting ? `${waiting} waiting for you` : unseen.length ? `${unseen.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'All caught up' : '';
+  const summary = waiting ? `${waiting} waiting for you` : unseen.length ? `${unseen.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'All caught up' : '';
   return <dialog ref={dialog} className="inbox-dialog" aria-labelledby="inbox-title" onCancel={onClose} onKeyDown={keyDown}>
     <header>
       <h2 id="inbox-title">Inbox</h2>
@@ -116,10 +122,11 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
     </header>
     <div className="inbox-body">
       <PlannedMissionDecisions/>
+      <NoteInbox rows={reminders} open={collectionId => onOpen({ collectionId, sessionId: '', commandId: '' })}/>
       <PullRequestInboxSection collections={collections} onOpen={onOpen}/>
       <GitHubInboxSections collections={collections} onOpen={onOpen}/>
       {!inbox.rows.length && <div className="inbox-empty"><Icon name="inbox" size={28}/><strong>No conversations yet</strong><p>Agents that need you will show up here, from every workspace.</p></div>}
-      {inbox.rows.length > 0 && !waiting && !pulls && !github && !inbox.counts.failed && !inbox.counts.review && <p className="inbox-caught-up"><Icon name="check" size={14}/>Nothing needs you right now.</p>}
+      {inbox.rows.length > 0 && !waiting && !pulls && !github && !reminders.length && !inbox.counts.failed && !inbox.counts.review && <p className="inbox-caught-up"><Icon name="check" size={14}/>Nothing needs you right now.</p>}
       {inbox.groups.map(group => {
         const visible = group.state === 'idle' && !allDone ? group.rows.slice(0, doneLimit) : group.rows;
         return <section key={group.state} className={`inbox-group group-${group.state}`} aria-labelledby={`inbox-group-${group.state}`}>
@@ -161,16 +168,39 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
   const others = useRef(directory?.runners); others.current = directory?.runners;
   const [preferences] = useNotificationPreferences();
   const viewing = useViewingReader();
+  const offered = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const previous = useRef<Map<string, Attention>>(undefined);
   const open = useRef(onOpen); open.current = onOpen;
   const latest = useRef({ collections, selection, preferences, viewing, keymap }); latest.current = { collections, selection, preferences, viewing, keymap };
   useEffect(() => {
-    if (!host?.notifyAttention) return;
+    // Before Info arrives the empty Inbox is a loading state. Keep the
+    // last real snapshot across reconnects and baseline the first one.
+    if (!host?.notifyAttention || !info) return;
     const before = previous.current, { collections, selection, preferences, viewing } = latest.current;
-    previous.current = new Map(inbox.rows.map(row => [row.key, row]));
+    previous.current = new Map(inbox.rows.map(row => [row.key, observeAttention(row, before?.get(row.key))]));
     if (!before) return;
     const focused = attentionWindowFocused();
     const here = focused ? inbox.rows.find(row => row.runner === inbox.here && row.session.id === selection.sessionId)?.key : '';
+    // Initial snapshots (including already busy sessions) are only a baseline.
+    if (!offered.current && focused && host.requestNotificationPermission && host.notificationPermission &&
+        (preferences.needsInput || preferences.failed || preferences.review) &&
+        inbox.rows.some(row => row.key === here && row.state === 'working' && before.get(row.key)?.state !== 'working')) {
+      offered.current = true;
+      void host.notificationPermission().then(permission => {
+        if (permission !== 'default') { offered.current = false; return; }
+        showToast({
+          id: 'offer-alerts', tone: 'info', timeout: 15000, title: 'Your task is running',
+          body: 'Get alerts for questions and failures while you’re away. Change this in Settings → Notifications.',
+          button: { label: 'Allow notifications', run: () => {
+            void host.requestNotificationPermission!().then(result => {
+              if (result !== 'granted') showToast({ tone: 'info', timeout: 10000, title: 'Notifications are off', body: host.systemSettings || 'Check site permissions, then retry in Settings → Notifications.' });
+            }).catch(() => showToast({ tone: 'info', title: 'Could not ask for permission', body: 'Retry in Settings → Notifications.' }));
+          } },
+        });
+      }).catch(() => { offered.current = false; });
+    }
     const elsewhere = viewing();
     const runnerOf = (row: Attention) => row.runner && row.runner !== inbox.here ? others.current?.find(value => value.id === row.runner) : undefined;
     const notices = attentionChanges(before, inbox.rows, () => false, row => { const other = runnerOf(row); const name = (other ? other.collections : collections).find(value => value.id === row.session.collectionId)?.name; return other ? [other.label, name].filter(Boolean).join(' · ') : name; })
@@ -188,18 +218,36 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
       return requestId ? current.requests.includes(requestId) : current.at === notice.speech?.at;
     }, openNotice, store, api);
     const next = bindings(latest.current.keymap['attention.next']).find(isChord);
-    deliverAttention(notices.filter(notice => notice.key !== here && notice.key !== elsewhere), preferences, { host, focused, nextKey: next ? displayKey(next) : undefined, open: openNotice });
-  }, [host, inbox.rows]);
+    const visible = notices.filter(notice => notice.key !== here && notice.key !== elsewhere);
+    const options = { host, focused, nextKey: next ? displayKey(next) : undefined, open: openNotice };
+    const immediate: typeof visible = [];
+    for (const notice of visible) {
+      const row = previous.current?.get(notice.key);
+      const follow = row?.session.followThrough;
+      if (!row || !follow?.state || row.state === 'failed' || row.state === 'needs-input') { immediate.push(notice); continue; }
+      // A checklist verdict can change after the Inbox snapshot, even when
+      // there was no new agent activity. Ask only the originating Runner.
+      const source = notice.runner ? runnerOf(row)?.state?.api : api;
+      void source?.getSession({ sessionId: notice.sessionId }, { timeoutMs: 5000 }).then(({ session }) => {
+        const current = previous.current?.get(notice.key);
+        if (!mounted.current || !session || session.id !== notice.sessionId || current?.session.id !== session.id ||
+            session.conversationId !== row.session.conversationId || latest.current.viewing() === notice.key) return;
+        const again = noticeFor(before.get(notice.key), deriveAttention(session), latest.current.preferences, false);
+        const verdict = session.followThrough;
+        if (again?.kind !== notice.kind || verdict?.state !== follow.state || verdict.reason !== follow.reason ||
+            verdict.artifactId !== follow.artifactId || verdict.version !== follow.version || session.pending.length) return;
+        const inFront = attentionWindowFocused();
+        if (inFront && !notice.runner && latest.current.selection.sessionId === session.id) return;
+        deliverAttention([notice], latest.current.preferences, { ...options, focused: inFront });
+      }).catch(() => {});
+    }
+    deliverAttention(immediate, preferences, options);
+  }, [host, inbox.rows, info]);
   const badge = preferences.badge ? count : 0;
   useEffect(() => {
     if (!host?.setAttentionBadge) return;
     void host.setAttentionBadge(badge).catch(() => {});
   }, [host, badge]);
   useEffect(() => () => { void host?.setAttentionBadge?.(0).catch(() => {}); }, [host]);
-  // A system that asks once (macOS): ask at start, while undecided, so the first notification is not lost.
-  useEffect(() => {
-    if (!host?.askAtStart || !host.requestNotificationPermission) return;
-    void host.notificationPermission?.().then(state => state === 'default' ? host.requestNotificationPermission!() : state).catch(() => {});
-  }, [host]);
   useEffect(() => host?.onAttentionOpen?.(destination => open.current({ collectionId: destination.collectionId, sessionId: destination.sessionId, commandId: '', ...(destination.runner ? { runner: destination.runner } : {}) })), [host]);
 }

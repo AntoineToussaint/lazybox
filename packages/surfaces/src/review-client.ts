@@ -1,3 +1,4 @@
+import { CHECK_IN_FIRST } from './BehaviorProfile';
 import { humanError } from './human-error';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -121,7 +122,7 @@ export function blockedReviewer(choice: Pick<ReviewerChoice, 'label' | 'blocked'
   return `${choice.label} ${choice.blocked}${when ? ` (${when})` : ''}`;
 }
 
-export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'id' | 'profileId' | 'provider'>) {
+export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'id' | 'profileId' | 'provider'> & Partial<Pick<Session, 'permission' | 'workflow' | 'behaviorProfile' | 'purpose' | 'lineage' | 'conversationId'>>) {
   const { api, info } = useRunner();
   // No conversation to review (a transcript on the phone, Peek): nothing to choose a reviewer for.
   const { settings } = useRunnerSettings(!!source);
@@ -178,6 +179,14 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
     } catch (e) { setError(humanError(e)); }
     finally { starting.current = false; setBusy(''); }
   };
-  return { choices, start, busy, error, setError, unavailable, activeFor };
+  // The Runner follows the original author to its latest execution. A
+  // cached GetSession (Changes) or the reviewer's permissions can be stale.
+  const author = source && info?.sessions.find(s => !s.successorExecutionId &&
+    (s.id === source.id || s.previousExecutionId === source.id || s.conversationId === source.id ||
+      (!!source.conversationId && s.conversationId === source.conversationId)));
+  const fullAccess = author?.permission === 'yolo' && author.workflow !== 'plan' && author.behaviorProfile !== CHECK_IN_FIRST &&
+    (!author.purpose || author.purpose === 'coding') && !author.lineage?.missionId && !author.missionPermissionCeiling;
+  const accessLabel = !author?.permission ? 'Author access unknown · may inherit Full access' : fullAccess ? 'Full access' : 'Read only';
+  return { fullAccess, accessLabel, choices, start, busy, error, setError, unavailable, activeFor };
 }
 export type ReviewLauncher = ReturnType<typeof useReviewLauncher>;

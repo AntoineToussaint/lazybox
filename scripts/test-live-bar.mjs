@@ -38,6 +38,10 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
+ const cycle=page.getByTitle('Cycle conversation activity detail').first();
+ await expect(cycle).toBeVisible();
+ for(let i=0;i<3 && (await cycle.innerText()).trim()!=='Quiet';i++) await cycle.click();
+ await expect(cycle).toHaveText('Quiet');
  // The step, with the actual command, where it runs, and for how long.
  await expect(bar.locator('.live-activity')).toHaveText('Running a command · 5m 21s');
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
@@ -210,9 +214,32 @@ try{
  await reviewShot(page, {path:'.cache/subagents-live-bar-phone.png'});
 
  // The turn ends: the bar leaves; only background work would keep it.
- Object.assign(session,{busy:false,status:'ready',agents:[{id:'root',status:'done'}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});
+ // An older Runner acknowledged a tool after completion and left this
+ // contradictory snapshot. Neither the bar nor the simpler timer may spin.
+ Object.assign(session,{busy:false,status:'running',agents:[{id:'root',status:'running',phase:'working',lastTurnStatus:'completed',turnStartedAtUnixMillis:String(now-16*3600000),turnEndedAtUnixMillis:String(now)}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});
  // The "Moved to the background" notice may outlive the turn by a few seconds; the bar itself leaves.
  await expect(chat.locator('.live-bar:not([data-only="notice"])')).toHaveCount(0);
+ live({type:'request_resolved',requestId:'late-tool'});
+ const runs = chat.getByRole('region',{name:'Conversation commands'});
+ f.commands.push({id:'cmd-ci',sessionId:session.id,title:'lazybox items wait 721',argv:['lazybox','items','wait','721'],mode:'pipe',done:false,background:true,ports:[],startedAtUnixMillis:String(now-120000)});
+ await expect(runs).toContainText('npm run dev');
+ await expect(runs).toContainText('Waiting on CI');
+ await expect(chat.locator('.chat-status')).toHaveText('2 commands running');
+ await expect(runs.locator('time').last()).toBeVisible();
+ await page.route('**/ListCommands', route=>route.fulfill({status:503,json:{code:'unavailable',message:'fixture unavailable'}}));
+ await expect(chat.getByText('Command status unavailable',{exact:true})).toBeVisible();
+ await expect(runs).toHaveCount(0);
+ await page.unroute('**/ListCommands');
+ await expect(runs).toContainText('Waiting on CI');
+ f.commands.at(-1).queued='Waiting for memory';
+ await expect(runs).toContainText('Queued · Waiting for memory');
+ await expect(chat.locator('.chat-status')).toHaveText('1 command running · 1 command queued');
+ await runs.getByRole('button',{name:'Stop lazybox items wait 721'}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('cmd-ci');
+ for(const c of f.commands) if(c.sessionId===session.id) c.done=true;
+ await expect(runs).toHaveCount(0);
+ await expect(chat.locator('.chat-status')).toHaveText('Turn done');
+ await expect(chat.locator('.live-activity[data-tone="busy"]')).toHaveCount(0);
  // A turn ending is not delivery. A merged PR, pending CI and a manual
  // release prerequisite coexist, then a new version closes the last step.
  const completion = chat.locator('.completion');
@@ -248,8 +275,17 @@ try{
    const row=header.querySelector('.chat-heading-meta').getBoundingClientRect();
    return rect.right<=header.getBoundingClientRect().right && rect.bottom<=row.bottom+1;
  }), 'progress fits inside the two header lines');
- await progress.locator('summary').click();
+ await expect(progress.locator('li')).toHaveCount(0);
+ await expect(progress.locator('summary button')).toBeVisible();
+ await progress.locator('summary strong').click();
+ await expect(progress.locator('.completion-track span')).toHaveCount(4);
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
+ const remainingOnly=progress.getByRole('button',{name:'Remaining only'});
+ await remainingOnly.click();
+ await expect(progress.locator('li')).toHaveCount(3);
+ await expect(progress.locator('li').first()).toContainText('Ready to merge');
+ await remainingOnly.click();
+ await expect(progress.locator('li')).toHaveCount(4);
  assert.ok(await progress.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
  await reviewShot(page,{path:'.cache/completion-needs-you.png'});
  links[1].item.state.category='merged';
@@ -257,6 +293,84 @@ try{
  await page.reload();
  await expect(progress.locator('summary strong')).toHaveText('Done');
  await expect(progress.locator('summary')).toContainText('4/4');
+ const resume = progress.getByRole('button',{name:'Continue remaining work'});
+ await progress.locator('summary').click();
+ await expect(resume).toHaveCount(0);
+ publish(task.id,false);
+ next.agents[0].turnEndedAtUnixMillis=String(Date.now()-15000);
+ next.checklistProgress={artifactId:task.id,version:3,open:2,manual:1};
+ await page.reload();
+ await expect(progress.locator('summary strong')).toHaveText('Needs you');
+ const draft=page.locator('.embedded-chat:visible .composer textarea').first();
+ await draft.fill('Keep my draft');
+ await expect(progress.locator('summary button')).toHaveCount(0);
+ await draft.fill('');
+ await expect(progress.locator('summary button')).toBeVisible();
+ await reviewShot(page,{path:'.cache/completion-shortcut.png'});
+ await page.setViewportSize({width:1440,height:900});
+ await page.reload();
+ await expect(progress.locator('summary button span')).toBeVisible();
+ await expect(progress.locator('summary strong')).toHaveText('Needs you');
+ await expect(page.locator('.panel-agents .agents-unfinished')).toContainText('1 unfinished');
+ await reviewShot(page,{path:'.cache/completion-desktop.png'});
+ await progress.locator('summary button').click({timeout:6000});
+ await expect(progress).not.toHaveAttribute('open','');
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===next.id &&
+   m.body.message?.text?.includes('Leave pending decisions and approvals untouched')).length).toBe(1);
+ // Missing PR evidence leaves both rows open, even when marked done.
+ f.artifacts.agentPut({collectionId:next.collectionId,sessionId:next.id,
+   title:'Definition of done',kind:'todo-list',format:'json',artifactId:task.id,
+   content:JSON.stringify({schema:'todo-list.v1',items:[
+     ...Array.from({length:13},(_,i)=>({id:'step'+i,text:'Outcome '+i,status:'done'})),
+     {id:'ci',text:'Checks pass on other/cli#1473',status:'done'},
+     {id:'merge',text:'Merge other/cli#1473',status:'done'},
+     ...['Write docs','Run tests','You: confirm'].map((text,i)=>({id:'open'+i,text,status:'todo'}))
+   ]})});
+ next.followThrough={};
+ next.checklistProgress={artifactId:task.id,version:4,open:3,manual:1};
+ let failSave=true;
+ await page.route('**/SetFollowThrough', route=>{
+   if(failSave){
+     failSave=false;
+     return route.fulfill({status:400,json:{code:'failed_precondition',message:'context deadline exceeded'}});
+   }
+   next.followThrough={enabled:route.request().postDataJSON().enabled || false,state:'waiting',reason:'PR status unavailable',attempts:2,supervised:true};
+   return route.fulfill({json:{session:next}});
+ });
+ await page.reload();
+ await expect(progress.locator('summary')).toContainText('13/18');
+ await progress.locator('summary strong').click();
+ await expect(progress.locator('li small').filter({hasText:'PR status unavailable'})).toHaveCount(2);
+ await progress.getByRole('button',{name:'Remaining only'}).click();
+ await expect(progress.locator('li')).toHaveCount(5);
+ await reviewShot(page,{path:'.cache/completion-thirteen.png'});
+ await progress.getByRole('button',{name:'Continue until done'}).click();
+ await expect(progress).toContainText('The Runner did not answer in time. Try again.');
+ await progress.getByRole('button',{name:'Continue until done'}).click();
+ await expect(progress).toContainText('2/6 extra turns');
+ await progress.getByRole('button',{name:'Stop automatic continuation'}).click();
+ await expect(progress.getByRole('button',{name:'Continue until done'})).toBeVisible();
+ delete next.followThrough;
+ // No checklist: a person can ask for outcomes without sending a continuation.
+ const unplanned={...next,id:'no-plan',conversationId:'no-plan',title:'Verify the rollout',checklistProgress:undefined};
+ f.sessions.push(unplanned);
+ const events=f.openEvents(unplanned.id);
+ events.push({type:'operation_accepted',text:'Verify the rollout.'},at(-20000));
+ events.push({type:'turn_ended',status:'completed'},at(-15000));
+ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=chat&panel=unplanned-test&collection=${unplanned.collectionId}&session=${unplanned.id}#token=${f.token}`);
+ const missingProgress=page.locator('.completion:visible').first();
+ const missingDraft=page.locator('.composer textarea:visible').first();
+ await expect(missingProgress.locator('summary strong')).toHaveText('Unconfirmed');
+ await missingProgress.locator('summary').click();
+ await expect(progress).toContainText('Your request · Verify the rollout.');
+ const ask=missingProgress.getByRole('button',{name:'Ask agent for checklist'});
+ await expect(ask).toBeVisible();
+ await missingDraft.fill('Keep this draft');
+ await expect(ask).toHaveCount(0);
+ await missingDraft.fill('');
+ await ask.click();
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='Apply' && m.body.sessionId===unplanned.id &&
+   m.body.message?.text?.includes('Only update the checklist')).length).toBe(1);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS live bar: step with real command and directory, elapsed, managed output tail (3 lines, more, console), Stop command vs Interrupt, step in words, Move to background for a listening lazybox run (then out of the bar) and the may-never-end hint for a shell step, sub-agents in the bar, reduced motion, phone width, leaves when the turn ends. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

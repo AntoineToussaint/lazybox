@@ -22,6 +22,8 @@ import (
 )
 
 type Spec struct {
+	WaitPR   string `json:"waitPr,omitempty"`
+	WaitHead string `json:"waitHead,omitempty"`
 	// ReservedID is assigned by the durable mission intent before command registration.
 	ReservedID string `json:"-"`
 	// VerificationRoot holds the full disposable manifest for a multi-member check.
@@ -1405,4 +1407,30 @@ func (m *Manager) shutdown(detach bool) error {
 // Completion of output alone is not evidence that owned resources stopped.
 func (state Status) CleanupUnconfirmed() bool {
 	return state.Error == processguard.ErrCleanupUnconfirmed.Error()
+}
+
+// Activity counts only session-owned work. Take one pass per session listing,
+// without copying command arguments, reports or terminal output.
+type Activity struct{ Running, Queued uint32 }
+
+func (m *Manager) ActivityBySession() map[string]Activity {
+	out := map[string]Activity{}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.items {
+		c.mu.Lock()
+		id, done, queued := c.status.Spec.SessionID, c.status.Done, c.status.Queued != ""
+		c.mu.Unlock()
+		if id == "" || done {
+			continue
+		}
+		a := out[id]
+		if queued {
+			a.Queued++
+		} else {
+			a.Running++
+		}
+		out[id] = a
+	}
+	return out
 }

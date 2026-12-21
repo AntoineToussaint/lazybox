@@ -46,7 +46,7 @@ export function ReviewWithButton({ launcher, scope, label = 'Review with', class
   // One that cannot take work now stays in the list, with why: it is neither hidden nor started.
   const items: MenuItem[] = launcher.choices.map((choice, index) => ({ label: choice.label, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : index === 0 ? 'Default' : undefined, disabled: choice.blocked ? blockedReviewer(choice) : false, run: () => void launcher.start(scope, choice) }));
   return <span className={`review-with ${className}`} role="group" aria-label="Review with another agent">
-    <button type="button" disabled={busy || !!launcher.unavailable || !!first.blocked} title={launcher.unavailable || (first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : `${first.label} reviews it in a new read-only conversation; its findings land in the Review tray`)} onClick={() => void launcher.start(scope, first)}>
+    <button type="button" disabled={busy || !!launcher.unavailable || !!first.blocked} title={launcher.unavailable || (first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : `${first.label} reviews it in a new conversation · ${launcher.fullAccess ? 'Full access · can run commands and write files' : launcher.accessLabel}`)} onClick={() => void launcher.start(scope, first)}>
       <Icon name="review" size={14}/>{busy ? `Starting ${launcher.choices.find(c => c.key === launcher.busy)?.label || 'the review'}…` : `${label} ${first.label}`}
     </button>
     {rest.length > 0 && !launcher.unavailable && <ActionMenu className="review-with-more" label="Choose the reviewer" summary={<Icon name="chevron" size={12}/>}>
@@ -144,7 +144,7 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
     </span>}
     <span className="review-card-actions">
       {live?.resultArtifactId && <button type="button" onClick={() => openArtifact({ collectionId: data.workspace, artifactId: live.resultArtifactId, version: 1 })}>Open findings artifact</button>}
-      {again && <button type="button" className="primary" disabled={!!launcher.busy || !!launcher.unavailable || !!againWith?.blocked} title={launcher.unavailable || (againWith?.blocked ? blockedReviewer(againWith) : `${run.reviewerLabel} reviews ${run.scopeLabel.toLowerCase()} again, in a new read-only conversation`)}
+      {again && <button type="button" className="primary" disabled={!!launcher.busy || !!launcher.unavailable || !!againWith?.blocked} title={launcher.unavailable || (againWith?.blocked ? blockedReviewer(againWith) : `${run.reviewerLabel} reviews ${run.scopeLabel.toLowerCase()} again in a new conversation`)}
         onClick={() => void launcher.start(again.scope, againWith, live?.focus || '', live?.templateId)}><Icon name="review" size={12}/>{launcher.busy ? 'Starting…' : 'Review again'}</button>}
       {canSend && <button type="button" className="primary" disabled={sending} title={`Send the findings directly to ${author}`} onClick={() => void send()}>Send {unsent.length} finding{unsent.length === 1 ? '' : 's'} to {author}</button>}
       <button type="button" className={!running && findings && !canSend && !again ? 'primary' : ''} title={findings ? `Triage ${countsSummary(run)} in the Review tray` : 'Open the Review tray'} onClick={() => showReview({ collectionId: data.workspace, reviewId: data.review })}>Open review</button>

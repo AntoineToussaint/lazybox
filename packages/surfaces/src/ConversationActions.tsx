@@ -72,11 +72,11 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
     const tab = !tabs ? openers?.tabOf(here) : undefined;
     return [
       onOpen && { label: 'Open', icon: 'chat', shortcut: 'Enter', run: () => onOpen(here) },
-      { label: 'Open in new tab', icon: 'plus', disabled: tabs, run: () => openers?.open(here, 'tab') },
-      { label: 'Open beside', icon: 'split-right', disabled: tabs, run: () => openers?.beside(here) },
-      { label: 'Open below', icon: 'split-down', disabled: tabs, run: () => openers?.below(here) },
-      { label: 'Open in new window', icon: 'external', disabled: !onPage ? 'Show its Runner first' : !openers?.window && 'This window cannot open another one', run: () => openers?.window?.(here) },
-      { label: 'Move to new page', icon: 'panels', disabled: tabs, run: () => openers?.newPage(here, conversationName(session)) },
+      !session.lessonReview && { label: 'Open in new tab', icon: 'plus', disabled: tabs, run: () => openers?.open(here, 'tab') },
+      !session.lessonReview && { label: 'Open beside', icon: 'split-right', disabled: tabs, run: () => openers?.beside(here) },
+      !session.lessonReview && { label: 'Open below', icon: 'split-down', disabled: tabs, run: () => openers?.below(here) },
+      !session.lessonReview && { label: 'Open in new window', icon: 'external', disabled: !onPage ? 'Show its Runner first' : !openers?.window && 'This window cannot open another one', run: () => openers?.window?.(here) },
+      !session.lessonReview && { label: 'Move to new page', icon: 'panels', disabled: tabs, run: () => openers?.newPage(here, conversationName(session)) },
       { label: 'Peek', icon: 'eye', shortcut: 'Space', run: () => openPeek({ kind: 'conversation', sessionId: session.id, workspaceId: session.collectionId, title: session.title, ...(multi ? { runner } : {}) }) },
       // Open in a tab with others beside it: close them from here, as from the tab.
       !!tab?.others && 'separator',

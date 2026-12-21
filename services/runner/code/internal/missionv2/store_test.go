@@ -437,3 +437,10 @@ func TestWorkerBriefRoutesBlockersAndReportsExactOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestHandoffDoesNotFollowReusedTaskID(t *testing.T) {
+	post := Post{Recipient: "api", PlanDigest: "old"}
+	if !post.ForWorker("api", "old") || post.ForWorker("api", "new") || post.ForWorker("docs", "old") {
+		t.Fatal("handoff escaped the intended task and plan")
+	}
+}

@@ -282,7 +282,7 @@ func (s *Service) SetReviewAutoResolve(ctx context.Context, r *pb.SetReviewAutoR
 	return s.review(ctx, store, r.CollectionId, review), nil
 }
 
-// StartReview opens a read-only reviewer conversation on a scope of a
+// StartReview opens a reviewer conversation on a scope of a
 // conversation's work and sends it the brief (runner.StartReview). A pull
 // request is read through the PR loop first, so the brief names it.
 func (s *Service) StartReview(ctx context.Context, r *pb.StartReviewRequest) (*pb.StartReviewResponse, error) {

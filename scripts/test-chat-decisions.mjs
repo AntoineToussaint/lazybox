@@ -208,9 +208,19 @@ try{
  await expect(thinking.or(latest).first()).toBeVisible();
  if(!await thinking.count()) await latest.click();
  await expect(thinking).toHaveText('Thinking…');
+ const progress=page.locator('.completion:visible').first();
+ await expect(progress.locator('.completion-count')).toHaveCount(0);
+ await progress.locator('summary').click();
+ await expect(progress).toContainText('No outcome checklist yet');
+ await expect(progress.locator('li')).toHaveCount(0);
+ await progress.locator('summary').click();
  plan('plan-1',[{content:'Add the cache',status:'in_progress'},{content:'Test it',status:'pending'}]);
  await expect(thinking).toHaveText('Thought');
  plan('plan-2',[{content:'Add the cache',status:'completed'},{content:'Test it',status:'in_progress'}]);
+ await expect(progress.locator('summary')).toContainText('Plan 1/2');
+ await progress.locator('summary').click();
+ await expect(progress.locator('li')).toHaveText(['✓Add the cache','○Test it']);
+ await progress.locator('summary').click();
  await expect(page.getByRole('list',{name:'Plan'})).toHaveCount(1);
  await expect(page.getByRole('list',{name:'Plan'}).getByRole('listitem')).toHaveText(['✓Add the cache','◐Test it']);
  await expect(page.locator('[data-tool-id=plan-1] .tool-line-row')).toContainText('Updated the plan0/2 done');await reviewShot(page, {path:'.cache/chat-decisions-plan.png'});
@@ -264,6 +274,14 @@ try{
  await expect(page.locator('.request.approval-card')).toContainText('git status');
  await expect(fullAccess).toHaveCount(0);
  session.workflow='execute';
+ session.missionPermissionCeiling='ask';
+ await page.reload();
+ await expect(page.locator('.request.approval-card')).toContainText('git status');
+ await expect(fullAccess).toHaveCount(0);
+ await chatWindow.getByLabel('Session actions',{exact:true}).click();
+ await expect(yolo).toHaveAttribute('aria-disabled','true');
+ await page.keyboard.press('Escape');
+ delete session.missionPermissionCeiling;
  await page.reload();
  await expect(fullAccess).toBeVisible();
  const rejectPermission = async route => {

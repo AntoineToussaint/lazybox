@@ -47,7 +47,7 @@ func TestInputsDeliverTextImagesAndFilesInOrder(t *testing.T) {
 		{Name: "Pasted text.txt", MediaType: "text/plain", Path: paste, Size: 24, Delivery: agent.DeliverText},
 		{Name: "report.pdf", Path: "/resolved/attachment/report.pdf", MediaType: "application/pdf", Size: 10, Delivery: agent.DeliverFile},
 	}, Images: []agent.Image{{MediaType: "image/png", Data: "image-data"}}}
-	data, err := json.Marshal(inputs(op))
+	data, err := json.Marshal((&session{}).inputs(op))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestReviewerPermissionsCanBeChangedAndRestored(t *testing.T) {
 }
 
 func TestInstructionUpdateIsItsOwnInputAheadOfTheMessage(t *testing.T) {
-	items := inputs(agent.Operation{Kind: agent.Message, Text: "hello", Context: "new instructions"})
+	items := (&session{}).inputs(agent.Operation{Kind: agent.Message, Text: "hello", Context: "new instructions"})
 	data, _ := json.Marshal(items)
 	if string(data) != `[{"text":"new instructions","type":"text"},{"text":"hello","type":"text"}]` {
 		t.Fatalf("%s", data)
@@ -155,5 +155,50 @@ func TestReportedPermissionNeedsBothNativePoliciesForYOLO(t *testing.T) {
 		if got := reportedPermission([]byte(test.approval), []byte(test.box)); got != test.want {
 			t.Errorf("got %q, want %q", got, test.want)
 		}
+	}
+}
+
+func TestIsolatedReviewApproval(t *testing.T) {
+	s := &session{purpose: agent.Reviewer, permission: "read-only"}
+	for _, action := range []string{"test", "verify", "start", "start_action", "cancel", "interactive", "unknown"} {
+		args := json.RawMessage(`{"action":"` + action + `","argv":["sh","-c","make test"]}`)
+		if s.autoRunCommand(args) != (action == "test" || action == "verify") {
+			t.Errorf("unexpected approval policy for %s", action)
+		}
+		if agent.ToolReplaySafe(agent.CommandTool, args) {
+			t.Errorf("must not repeat %s after reconnect", action)
+		}
+	}
+	if s.autoRunCommand(json.RawMessage(`{`)) {
+		t.Fatal("invalid command bypassed approval")
+	}
+	for _, other := range []*session{
+		{purpose: agent.Reviewer, permission: "ask"},
+		{purpose: agent.Consultant, permission: "read-only"},
+		{permission: "read-only"},
+		{purpose: agent.Reviewer, permission: "read-only", workflow: "plan"},
+	} {
+		if other.autoRunCommand(json.RawMessage(`{"action":"test"}`)) {
+			t.Fatal("isolated review exemption leaked to another mode")
+		}
+	}
+}
+
+func TestParallelDelegationRequestIsSeparateAndOnlyForUserMessages(t *testing.T) {
+	s := &session{parallelDelegation: true}
+	op := agent.Operation{Kind: agent.Message, Text: "Find both", Context: "briefing"}
+	items := s.inputs(op)
+	if len(items) != 3 || items[0].(map[string]any)["text"] != op.Context ||
+		!strings.Contains(items[1].(map[string]any)["text"].(string), "Use sub-agents") ||
+		items[2].(map[string]any)["text"] != op.Text {
+		t.Fatalf("unexpected delegation inputs: %v", items)
+	}
+	op.Origin = &agent.Origin{Kind: agent.OriginRepositoryAdded}
+	if got := s.inputs(op); len(got) != 2 {
+		t.Fatalf("delegation added to an automatic update: %v", got)
+	}
+	op.Origin, op.Kind = nil, agent.Steer
+	if got := s.inputs(op); len(got) != 2 {
+		t.Fatalf("delegation added to a steer: %v", got)
 	}
 }

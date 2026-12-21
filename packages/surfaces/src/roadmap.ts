@@ -62,3 +62,18 @@ export function typedMissionPlan(plan: Roadmap, title: string, id: string, versi
   });
   return { summary: title, tasks };
 }
+
+// Preserve roadmap order. Already accepted milestones supply context, never new work.
+export function projectScope(plan: Roadmap, selected: string[]) {
+  const byId = new Map(plan.milestones.map(m => [m.id, m]));
+  const included = new Set<string>();
+  function add(id: string) {
+    const m = byId.get(id);
+    if (!m) throw new Error('Unknown prerequisite ' + id);
+    if (m.status === 'accepted' || included.has(id)) return;
+    included.add(id);
+    m.dependsOn.forEach(add);
+  }
+  selected.forEach(add);
+  return plan.milestones.filter(m => included.has(m.id));
+}

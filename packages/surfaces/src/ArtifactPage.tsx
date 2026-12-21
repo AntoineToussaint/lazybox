@@ -1,7 +1,9 @@
+import { artifactHandoff } from './artifact-handoff';
+import { RoadmapLaunch, type RoadmapSource } from './RoadmapLaunch';
 import { missionPlanMarkdown } from './mission-plan';
 import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
-import { specOrPlanDocument } from './artifact-sections';
+import { typedFieldDocument } from './artifact-sections';
 import { deliveryOutcomeMarkdown } from './delivery-model';
 import { lessonsMarkdown } from './lessons-model';
 import { roadmapMarkdown, typedMissionPlan, type Roadmap } from './roadmap';
@@ -17,7 +19,7 @@ import { artifactsChanged, restoreArtifacts, retireArtifact } from './artifact-c
 import { TodoList, todoMarkdown, todoProgress } from './TodoList';
 import { ARTIFACT_KINDS, agentReference, ago, asKind, kindIcon, kindLabel, lineDiff, pinnedArtifactReference, roadmapMissionPlan, slug, structuredMarkdown, versionOrigin } from './artifact-model';
 import { extractToc, readingMinutes, tocOutline, withoutRepeatedTitle } from './artifact-reader';
-import { DocumentBody, RenderedDiff, TableOfContents, useScrollSpy } from './ArtifactReader';
+import { DocumentBody, ReportIndex, RenderedDiff, TableOfContents, useScrollSpy } from './ArtifactReader';
 import { htmlHeadings, htmlText, readableHtml } from './artifact-html';
 import { openArtifact, revealMessage } from './artifact-events';
 import { OTHER_ARTIFACTS_POLL_MS, retiredStamp, useArtifacts } from './useArtifacts';
@@ -49,7 +51,7 @@ type Props = {
   onBack?(): void;
   /** In a workspace: show a conversation (source message, Send to agent). */
   onShowSession?(target: ViewTarget): void;
-  onDiscuss?(artifact: Artifact, reference: string, explicit: boolean, files?: File[]): void;
+  onDiscuss?(artifact: Artifact, version: number, reference: string, explicit: boolean, files?: File[]): void;
   chatOpen?: boolean;
   /** The conversation the page is beside, for Send to agent. */
   conversationId?: string;
@@ -147,10 +149,12 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   // History is closed until the person opens it; this window remembers the choice.
   const [historyOpen, setHistoryState] = useState(() => remembered(HISTORY_KEY) === 'open');
   const setHistoryOpen = useCallback((open: boolean) => { setHistoryState(open); remember(HISTORY_KEY, open ? 'open' : 'closed'); }, []);
+  const [filteredList, setFilteredList] = useState<string>();
   const [wide, setWide] = useState(true);
   const sizes = useRef<ResizeObserver | null>(null);
   const measureRef = useCallback((node: HTMLElement | null) => { sizes.current?.disconnect(); if (!node) return; sizes.current = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 860)); sizes.current.observe(node); }, []);
   const [republishing, setRepublishing] = useState(false);
+  const [launch, setLaunch] = useState<RoadmapSource>();
   const [roadmapInput, setRoadmapInput] = useState<{ version: number; markdown: string; existing?: Roadmap }>();
   const [renaming, setRenaming] = useState(false), [dialog, setDialog] = useState<'delete' | 'save' | 'issue'>();
   const [status, setStatus] = useState('');
@@ -242,8 +246,8 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     return parsed.schema === 'roadmap.v1' ? parsed : undefined;
   }, [artifact?.kind, structured, content]);
   const fieldDocument = useMemo(() => {
-    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan')) return;
-    return specOrPlanDocument(JSON.parse(content));
+    if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan' && artifact?.kind !== 'report' && artifact?.kind !== 'notes')) return;
+    return typedFieldDocument(JSON.parse(content));
   }, [artifact?.kind, structured, content]);
   const project = (body: string) => {
     if (!structured || !body) return body;
@@ -254,7 +258,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     if (artifact?.kind === 'spec' && parsed.schema === 'requirements.v1') return requirementsMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'delivery-outcome.v1') return deliveryOutcomeMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'lessons.v1') return lessonsMarkdown(parsed);
-    const typed = body === content ? fieldDocument : specOrPlanDocument(parsed);
+    const typed = body === content ? fieldDocument : typedFieldDocument(parsed);
     return typed?.markdown ?? structuredMarkdown(parsed);
   };
   const currentText = useMemo(() => content === undefined ? undefined : project(content), [content, fieldDocument, structured, artifact?.kind]);
@@ -358,10 +362,10 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const retiredBy = artifact.retired?.by?.kind === 'agent' ? 'an agent' : 'you';
   const copy = async (text: string, said: string) => { try { await navigator.clipboard.writeText(text); say(said); } catch (e) { setError(`Copy failed: ${humanError(e)}`); } };
   const exportContent = structured ? currentText : content;
-  const downloadFile = async (payload: string, extension: string, mime: string) => {
+  const downloadFile = async (payload: string, extension: string, mime: string, stem = slug(artifact.title)) => {
     if (savePending.current) return;
     setError('');
-    const filename = `${slug(artifact.title)}.${extension}`;
+    const filename = `${stem}.${extension}`;
     savePending.current = true;
     try {
       if (saveArtifactExport) {
@@ -379,6 +383,14 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       say(`Download started for ${filename}.`);
     } catch (error) { setError(`Could not export the artifact: ${humanError(error)}`); }
     finally { savePending.current = false; }
+  };
+  const handoff = async () => {
+    if (!info?.runnerId || content === undefined) return;
+    try {
+      const snapshot = await artifactHandoff(info.runnerId, artifact, shown, content);
+      await downloadFile(JSON.stringify(snapshot, null, 2), 'json', 'application/json',
+        slug(artifact.title).slice(0,38) + '-v' + shown + '-handoff');
+    } catch (error) { setError(humanError(error)); }
   };
   const download = (source = false) => {
     const payload = source ? content : exportContent;
@@ -434,7 +446,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         setDiscussionVersion(shown);
         setSelected(shown);
       }
-      onDiscuss(artifact, text, !!brief || !!excerpt, files);
+      onDiscuss(artifact, shown, text, !!brief || !!excerpt, files);
       return;
     }
     if (conversationId && onShowSession) {
@@ -452,6 +464,8 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const minutes = html ? readingMinutes(htmlText(html)) : reading === undefined || Preview ? 0 : readingMinutes(reading);
   const discussLabel = chatOpen ? (excerpt ? 'Add selection to companion' : 'Add to companion') : (excerpt ? 'Discuss selection with agent companion' : 'Agent companion');
   const progress = artifact.kind === 'todo-list' && content ? todoProgress(content) : undefined;
+  const fraction = progress?.total ? (progress.total - progress.remaining) / progress.total : 0;
+  const remainingOnly = filteredList === artifact.id && !!progress?.remaining && progress.remaining < progress.total;
   const historyLabel = `History · ${versions.length} version${versions.length === 1 ? '' : 's'}`;
 
   return <article ref={measureRef} className={`artifact-page${historyOpen ? ' has-history' : ''}${wide ? ' is-wide' : ''}${scrolled ? ' is-scrolled' : ''}`} aria-label={artifact.title} onKeyDown={toggleKey}>
@@ -481,9 +495,16 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           title={onDiscuss ? 'Discuss this version with the agent companion' : conversationId ? `Put a reference in the message box of “${conversationTitle || 'the conversation'}” (not sent)` : 'Copy a reference an agent can read'}>
           <Icon name={onDiscuss ? 'chat' : 'send'} size={14}/><span className={onDiscuss ? 'artifact-companion-label' : 'artifact-tool-label'}>{onDiscuss ? (chatOpen ? 'Add to companion' : 'Agent companion') : conversationId ? (excerpt ? 'Send selection' : 'Send to agent') : 'Copy reference'}</span>
         </button>
+        {roadmap && !artifact.retired && <button type="button" className="artifact-tool"
+          disabled={!roadmap.milestones.some(m => m.status !== 'accepted')}
+          onClick={() => setLaunch({ plan: roadmap, id: artifactId, version: shown, title: artifact.title, workspace: collectionId })}>
+          <Icon name="target"/>Start Factory project <span className="factory-stage">Experimental</span></button>}
         <ActionMenu label="Export" className="artifact-export-menu" summary={<><Icon name="download" size={14}/><span className="artifact-tool-label">Export</span></>}>
           <button type="button" disabled={exportContent === undefined} onClick={() => void copy(exportContent ?? '', `Copied ${formatLabel}.`)}><Icon name="copy"/><span>{Preview ? 'Copy HTML source' : 'Copy as Markdown'}</span></button>
           <button type="button" disabled={exportContent === undefined} onClick={() => download()}><Icon name="download"/><span>Download .{extension}</span></button>
+          <button type="button" disabled={!info?.runnerId || content === undefined}
+            title="Save this revision and its origin locally. Includes the full source. Nothing is uploaded."
+            onClick={() => void handoff()}><Icon name="download"/><span>Download handoff · v{shown}</span></button>
           {artifact.kind === 'plan' && artifact.format !== 'html' && <button type="button" disabled={currentText === undefined} onClick={() => {
             try {
               const plan = roadmap ? typedMissionPlan(roadmap, artifact.title, artifactId, shown) : roadmapMissionPlan(currentText ?? '', artifact.title, artifactId, shown);
@@ -503,6 +524,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           {artifact.kind === 'plan' && <button type="button" disabled={content === undefined} onClick={() => sendToAgent(
             `Prepare a mission proposal from this roadmap. Read the full pinned roadmap revision. Preserve milestone IDs, phases, dependencies, definitions of done, and open decisions in the task briefs. Carry forward existing verification evidence. Distinguish reported completion from owner acceptance. Leave execution for separate approval.\n\n${discussionReference()}`
           )}><Icon name="send"/><span>{conversationId || onDiscuss ? 'Draft mission proposal in chat…' : 'Copy mission proposal brief'}</span></button>}
+          <button type="button" disabled={content === undefined || !shown} onClick={() => sendToAgent(
+            `Read this exact revision and draft an executive summary (TL;DR) here in 2–4 sentences. Lead with the outcome or proposal, explain its impact and flag any decision, blocker or uncertainty. Use only this revision. Leave the artifact unchanged.\n\n${pinnedArtifactReference(artifact, shown)}`
+          )}><Icon name="sparkle"/><span>{conversationId || onDiscuss ? 'Draft TL;DR in chat…' : 'Copy TL;DR request'}</span></button>
           {onDiscuss && <button type="button" onClick={() => void copy(discussionReference(), 'Copied artifact reference.')}><Icon name="copy"/><span>Copy artifact reference</span></button>}
           <button type="button" onClick={() => { setView('document'); setRenaming(true); }}><Icon name="pencil"/><span>Rename</span></button>
           {!standalone && host.openArtifact && <button type="button" className="artifact-menu-window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(humanError(e)))}><Icon name="external"/><span>Open in its own window</span></button>}
@@ -563,12 +587,19 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                   <label className="doc-version" title="Choose a version"><span aria-hidden="true">v{shown}{shown === latestNumber ? ' · latest' : ''}</span>
                     <select aria-label="Version" value={shown} onChange={event => pick(Number(event.target.value))}>{[...versions].reverse().map(v => <option key={v.number} value={v.number}>v{v.number}{v.number === latestNumber ? ' · latest' : ` · ${ago(v.createdAtUnixMillis)}`}</option>)}</select>
                     <Icon name="chevron" size={11}/></label>
+                  {!!shown && <button type="button" className="doc-copy-pin" aria-label={`Copy v${shown} reference`}
+                    title="Copy the command for an agent to read this saved version"
+                    onClick={() => void copy(pinnedArtifactReference(artifact, shown), `Copied v${shown} reference.`)}>
+                    <Icon name="copy" size={12}/>Copy reference
+                  </button>}
                   {view === 'document' && minutes > 0 && <><span className="doc-dot" aria-hidden="true"/><span>{minutes} min read</span></>}
                   {/* Where the outline has no room beside the text, it is one click away instead. */}
                   {view === 'document' && outline.length > 0 && <ActionMenu label="On this page" className="doc-contents-menu" summary={<><Icon name="checklist" size={12}/><span>On this page</span></>}>
                     {outline.map(entry => <button key={entry.id} type="button" className={entry.level > Math.min(...outline.map(e => e.level)) ? 'is-sub' : undefined} onClick={() => requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`#${CSS.escape(entry.id)}`)?.scrollIntoView({ block: 'start' }))}><span>{entry.text}</span></button>)}
                   </ActionMenu>}
                 </div>
+                {view === 'document' && artifact.kind === 'report' && fieldDocument &&
+                  <ReportIndex sections={fieldDocument.sections} headings={headings} scroller={scroller}/>}
               </header>
               {shown !== latestNumber && (!updateReady || (!artifact.trackedPath && !artifact.retired)) && <div className="artifact-old-version" role="note">
                 <Icon name="history" size={14}/><span>You are viewing v{shown} of {latestNumber}.</span>
@@ -579,17 +610,29 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                 {!artifact.trackedPath && !artifact.retired && <button type="button" className="link-button" disabled={content === undefined || republishing}
                   onClick={() => content !== undefined && void saveRevision(content, `Republished v${shown}.`)}>Republish v{shown}</button>}
               </div>}
-              {progress && view === 'document' && <div className="artifact-task-progress">
-                <span>{progress.total - progress.remaining} of {progress.total} complete</span>
-                {progress.total > 0 && <progress aria-label="Task completion" value={progress.total - progress.remaining} max={progress.total}/>}
-                {progress.remaining > 0 && shown === latestNumber && !artifact.retired && <button type="button" className="link-button" onClick={() => sendToAgent(
-                  agentReference(artifact, '', 0, shown) + 'Work through the items marked todo in this revision. Check the latest version before starting each item and record completed work using the same item IDs.'
-                )}>{onDiscuss || (conversationId && onShowSession) ? 'Draft remaining tasks in chat' : 'Copy remaining tasks brief'}</button>}
+              {progress && view === 'document' && <div className="artifact-task-progress" data-complete={progress.total > 0 && !progress.remaining}>
+                <div className="task-summary">
+                  <div className="task-ring" role="progressbar" aria-label="Task completion" aria-valuemin={0} aria-valuenow={progress.total - progress.remaining} aria-valuemax={progress.total || 1} style={{ background: `conic-gradient(var(--task-ink) ${fraction}turn, var(--line) 0)` }}>
+                    <span>{Math.min(progress.remaining ? 99 : 100, Math.round(fraction * 100))}%</span>
+                  </div>
+                  <div role="status">
+                    <strong>{!progress.total ? 'No tasks yet' : progress.remaining ? `${progress.remaining} ${progress.remaining === 1 ? 'task' : 'tasks'} left` : 'All tasks checked'}</strong>
+                    <span>{progress.total - progress.remaining} of {progress.total} complete</span>
+                  </div>
+                </div>
+                {progress.remaining > 0 && <div className="task-tools">
+                  {progress.remaining < progress.total && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredList(remainingOnly ? undefined : artifact.id)}>
+                    <Icon name="checklist" size={14}/>Remaining only
+                  </button>}
+                  {shown === latestNumber && !artifact.retired && <button type="button" className="link-button" onClick={() => sendToAgent(
+                    agentReference(artifact, '', 0, shown) + 'Work through the items marked todo in this revision. Check the latest version before starting each item and record completed work using the same item IDs.'
+                  )}>{onDiscuss || (conversationId && onShowSession) ? 'Draft remaining tasks in chat' : 'Copy remaining tasks brief'}</button>}
+                </div>}
               </div>}
               <DiagramAnnotation.Provider value={onDiscuss || (conversationId && onShowSession) ? annotateDiagram : undefined}><div key={`${artifact.id}:${shown}:${view}`} ref={documentRef} className="artifact-document">{reading === undefined ? <p role="status" className="module-empty">Loading v{shown}…</p> : view === 'source' ? <ArtifactSource content={content ?? ''} language={structured ? 'json' : Preview ? 'html' : 'markdown'}
                 version={shown} latest={latestNumber} editable={!!collection && collection.state !== 'deleted' && collection.state !== 'deleting' && !artifact.retired && !artifact.trackedPath} saving={republishing}
                 draft={sourceDraft} onDraft={setSourceDraft} onPick={setSelected}
-                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
+                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} remainingOnly={remainingOnly} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
             </div>
             {view === 'document' && outline.length > 0 && <aside className="doc-toc-rail"><TableOfContents entries={outline} active={active} scroller={scroller}/></aside>}
           </div>
@@ -648,6 +691,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       <TerminalPanel key={terminal.id} workspaceId={collectionId} collections={collection ? [collection] : []} initialTerminalId={terminal.id} initialInput={terminal.command}
         sessionId={conversationId} onShowSession={onShowSession} onClosePanel={() => setTerminal(undefined)}/>
     </section>}
+    {launch && <RoadmapLaunch source={launch} collection={collection} close={() => setLaunch(undefined)}/> }
     {roadmapInput && <RoadmapDialog source={artifact} {...roadmapInput} reviews={siblings.artifacts.filter(item => item.kind === 'report' && item.id !== artifactId && item.versions.length > 0)}
       onClose={() => setRoadmapInput(undefined)} onSaved={plan => { setRoadmapInput(undefined); say('Roadmap saved.'); if (roadmapInput.existing) { setArtifact(plan); setSelected(0); } else onRelated({ id: plan.id }, shown); }}/>}
     {dialog === 'delete' && <DeleteArtifactDialog artifact={artifact} onClose={() => setDialog(undefined)} onDeleted={() => { setDialog(undefined); onDeleted?.(); }}/>}

@@ -12,7 +12,7 @@ import (
 )
 
 // An agent review (GITHUB.md, "Agent review"): one reviewer conversation,
-// read-only, started on a scope of another conversation's work. Its findings
+// started on a scope of another conversation's work. Its findings
 // are comments of the workspace's review written by the agent (Author is
 // AuthorAgent), so they share the store, the anchoring and the freshness of a
 // person's comments. A run is kept in the workspace's review file, so it

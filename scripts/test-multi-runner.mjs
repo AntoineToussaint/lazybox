@@ -24,6 +24,8 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const dev = await startRunnerFixture(), working = await startRunnerFixture();
+await working.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});
+await working.extensions.handle('ApproveExtension', {id: 'compound-engineering', grants: ['review:archives']});
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated, extra = {}) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated), ...extra }];
@@ -168,6 +170,17 @@ try {
     await page.locator('.panel-collections').screenshot({ path: `.cache/multi-runner-sidebar-${scheme}.png` }).catch(() => {});
 
     if (scheme === 'dark') {
+      // Open Lessons on Working without changing the active Dev workspace.
+      await migrate.locator('.agent-row').click({button:'right'});
+      await page.getByRole('menuitem', {name:/Compound Engineering Session/}).click();
+      const lessonDialog = page.getByRole('dialog', {name:'Lessons', exact:true});
+      await expect(lessonDialog).toContainText('Lessons from Migrate the invoices table');
+      const lesson = working.sessions.find(s => s.lessonReview);
+      assert.ok(lesson);
+      assert.equal(calls(dev,'StartLessonReview').length,0);
+      assert.equal(calls(dev,'WatchEvents').filter(c => c.body.sessionId === lesson.id).length,0);
+      await lessonDialog.getByRole('button',{name:'Close Lessons'}).click();
+
       // A pin goes to the Runner the row is on, and only there.
       const devPins = calls(dev, 'PinConversation').length;
       await migrate.hover();
@@ -390,6 +403,27 @@ try {
       await page.getByRole('tab', { name: 'Runners', exact: true }).click();
       const list = page.getByRole('list', { name: 'Runners' });
       await expect(list.locator('.runners-item')).toHaveCount(3);
+      await expect(list.locator('.runners-item[data-runner=release] .runner-select')).toBeDisabled();
+      await expect(page.getByRole('tab',{name:'Runner',exact:true})).toHaveCount(0);
+      const controls = page.locator('.runner-control');
+      await expect(controls.getByRole('heading',{level:2})).toContainText('Working');
+      const own = list.locator('.runners-item[data-runner=window] .runner-select');
+      const devWrites = dev.mutations.filter(m=>m.method==='SaveRunnerSettings').length;
+      const workingWrites = working.mutations.filter(m=>m.method==='SaveRunnerSettings').length;
+      await own.click();
+      await expect(own).toHaveAttribute('aria-pressed','true');
+      await expect(controls.getByRole('heading',{level:2})).toContainText('Dev');
+      await expect(controls.getByRole('button',{name:'Show processes'})).toHaveCount(0);
+      await controls.getByRole('radio',{name:/tmux/}).check();
+      await expect(controls).toContainText('New processes will run in tmux');
+      assert.equal(dev.mutations.filter(m=>m.method==='SaveRunnerSettings').length,devWrites+1);
+      assert.equal(working.mutations.filter(m=>m.method==='SaveRunnerSettings').length,workingWrites);
+      await controls.getByRole('button',{name:'Restart Runner…',exact:true}).click();
+      await expect(page.getByRole('dialog',{name:'Restart the Runner?'})).toContainText('Dev');
+      await page.keyboard.press('Escape');
+      await list.locator('.runners-item[data-runner=working] .runner-select').click();
+      await expect(controls.getByRole('radio',{name:/Session hosts/})).toBeChecked();
+      await expect(controls.getByRole('button',{name:'Show processes'})).toBeVisible();
       await reviewShot(page, { path: '.cache/multi-runner-settings-dark.png' });
       await list.locator('.runners-item[data-runner=release]').getByRole('switch').click();
       await expect(list.locator('.runners-item[data-runner=release]')).toHaveAttribute('data-hidden', 'true');

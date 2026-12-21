@@ -241,10 +241,14 @@ a client could reuse. Lazybox never reads the code
 
 A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
 starts the provider's sign-in for that subscription and names the address to
-use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
-another browser profile): a browser already signed in to another account uses that
-account, and the address Lazybox passes is only a hint
-(`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
+use (`AddSubscriptionRequest.profile_id`, enrollment `sign_in_again`).
+For renewals and additional managed accounts with the same provider, Settings
+waits for a browser choice. On Mac, **Open Chrome Incognito** asks Google
+Chrome to open the validated provider URL in Incognito. If launching fails,
+Settings leaves the choice to the person. **Open sign-in page** uses the
+default browser. **Copy link** supports other private windows and profiles
+for browser sign-in. A device code still goes on the provider's device page.
+Lazybox cannot see which account a browser will authorize in advance. The
 provider signs in inside the subscription's own private folder, so its ID,
 name, settings and the conversations on it stay. Cancelling, failing
 or timing out never removes the subscription or its folder. The Runner:
@@ -506,7 +510,8 @@ subscriptions (`SubscriptionState/shared`, `accounts.Share`):
 
 | What | Claude | Codex |
 | --- | --- | --- |
-| Skills (`skills/*`, not `skills/synced`, the account's own) | linked to the store | linked to the store |
+| Skills (`skills/*`, not `skills/synced`, the account's own) | linked to the store, the person's Codex skills included | linked to the store, the person's Claude Code skills included |
+| Skills chosen from a skill source ([SKILLS.md](SKILLS.md)) | linked to the store | linked to the store |
 | User instructions | `CLAUDE.md` linked | `AGENTS.md` linked |
 | Sub-agents, slash commands, output styles | `agents/*`, `commands/*`, `output-styles/*` linked | — |
 | Settings: hooks, permissions, model and other preferences | `settings.json` linked to the person's, without account keys | not shared (`config.toml` mixes providers and credentials) |
@@ -611,10 +616,16 @@ The shared conformance suite simulates subscription exhaustion, temporary thrott
 
 Real-provider verification requires two usable configured profiles for a provider. Exercise both native resume where supported and checkpoint fallback, while a sibling session keeps its original profile. Record exact provider/adapter versions and actual capabilities. Missing profiles mean that path remains unverified; simulated capacity events do not establish that provider account switching works.
 
-When Codex is installed as a symlink to a package that includes
-`codex-code-mode-host`, Lazybox launches the package executable directly so
-Codex can find the helper beside it. An already running Codex execution
-keeps the executable it started with.
+For a native Codex package with a sibling `codex-code-mode-host`, a new
+hosted session keeps the resolved executable, that helper and
+`codex-exec-server` (when present) in its private host directory. This lets
+Codex launch helpers on demand even after a package manager removes the
+old version. The files survive Runner detach and reconnect. Host cleanup
+removes them. New sessions pick up the currently installed package.
+
+This takes effect at launch. If an older process has already lost its
+helpers, start a fresh Codex execution. Reconnecting to the same process
+cannot restore missing files.
 
 ### Agent version updates
 

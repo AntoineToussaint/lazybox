@@ -6,5 +6,6 @@
   ],
   "acceptanceCriteria": [
     "Describe an observable outcome"
-  ]
+  ],
+  "executiveSummary": "State the main result or proposal, its impact and any decision needed. Omit this field for a short document."
 }

@@ -1,11 +1,12 @@
 {
   "schema": "report.v1",
-  "scope": "What was examined",
+  "scope": "What you examined and where the result applies",
   "findings": [
-    "What was observed"
+    "Lead with the main result. Explain what it changes for the reader."
   ],
   "evidence": [
-    "Source or observation"
+    "Identify the source revision, sample size and measurements with units."
   ],
-  "verificationGaps": []
+  "verificationGaps": [],
+  "executiveSummary": "State the main result or proposal, its impact and any decision needed. Omit this field for a short document."
 }

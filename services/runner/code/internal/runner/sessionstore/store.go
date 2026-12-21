@@ -13,7 +13,13 @@ import (
 
 // Record contains references to credentials, never resolved environment values.
 // Previous links immutable attempts within one stable ConversationID.
+type ArtifactPin struct {
+	ID      string
+	Version uint32
+}
+
 type Record struct {
+	Companion *ArtifactPin `json:",omitempty"`
 	// Native source point for retrying the first locally authored prompt of a fork.
 	ForkThread string `json:",omitempty"`
 	ForkTurn   string `json:",omitempty"`

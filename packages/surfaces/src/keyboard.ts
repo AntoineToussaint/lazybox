@@ -245,8 +245,14 @@ export function useVimPreferences(store?: ViewStateStore): VimPreferences {
   }, [store]);
   return preferences;
 }
-/** A user-defined entry in the ]] menu: one key that sends or inserts a snippet. */
-export type MenuEntry = { key: string; label: string; snippet: string; mode: "send" | "insert" };
+/**
+ * A user-defined entry in the ]] menu: one key that sends or inserts a
+ * snippet, or runs a slash command as if it were typed (`command`, without
+ * its slash: `diff`, `agent:diff`; insert puts it in the box for its arguments).
+ */
+export type MenuEntry = { key: string; label: string; snippet: string; mode: "send" | "insert"; command?: string };
+/** A slash command's name as an entry holds it (slash-commands.ts COMMAND_NAME). */
+const menuCommandPattern = /^[A-Za-z][\w:.-]{0,79}$/;
 /** What the ]] menu shows while a sequence is in progress. */
 export type KeyHint = { prefix: string; items: { keys: string; label: string }[] };
 const menuKey = "leader-menu:v1";
@@ -257,7 +263,7 @@ const builtInMenuKeys = (map: Keymap) => {
 export function readMenu(store?: ViewStateStore): MenuEntry[] {
   try {
     const raw = JSON.parse(readPreference(store, menuKey) || "[]");
-    return Array.isArray(raw) ? raw.filter((e) => e && typeof e.key === "string" && typeof e.snippet === "string" && typeof e.label === "string").map((e) => ({ key: e.key, label: e.label, snippet: e.snippet, mode: e.mode === "insert" ? "insert" : "send" })) : [];
+    return Array.isArray(raw) ? raw.filter((e) => e && typeof e.key === "string" && typeof e.snippet === "string" && typeof e.label === "string").map((e) => ({ key: e.key, label: e.label, snippet: e.snippet, mode: e.mode === "insert" ? "insert" : "send", ...(typeof e.command === "string" && e.command ? { command: e.command } : {}) })) : [];
   } catch {
     return [];
   }
@@ -267,11 +273,18 @@ export function validateMenu(entries: MenuEntry[], map: Keymap): string {
   for (const e of entries) {
     if (!/^(?:[a-z0-9]|Shift\+[a-z])$/.test(e.key)) return `Menu key "${e.key}" must be one letter or digit.`;
     if (taken.has(e.key)) return `Menu key "${e.key}" is already used.`;
-    if (!e.snippet.trim()) return `Choose a snippet for "${e.key}".`;
+    if (e.command !== undefined && !menuCommandPattern.test(e.command)) return `"${e.command}" is not a slash command. Write its name as you type it, such as diff.`;
+    if (e.command && e.snippet.trim()) return `"${e.key}" has a snippet and a command: keep one.`;
+    if (!e.command && !e.snippet.trim()) return `Choose a snippet or a command for "${e.key}".`;
     if (e.label.length > 60) return `Label for "${e.key}" is too long.`;
     taken.add(e.key);
   }
   return entries.length > 36 ? "The menu holds up to 36 entries." : "";
+}
+/** A key under the leader nothing uses yet, for a new entry: a letter of `hint` first, then a to z, then 0 to 9; '' when all are taken. */
+export function freeMenuKey(hint: string, map: Keymap, menu: MenuEntry[]): string {
+  const taken = takenLeaderKeys(map, menu);
+  return [...hint.toLowerCase(), ..."abcdefghijklmnopqrstuvwxyz0123456789"].find((key) => /^[a-z0-9]$/.test(key) && !taken.has(key)) || "";
 }
 export function saveMenu(entries: MenuEntry[], store?: ViewStateStore): Promise<ConfigWriteResult> {
   const error = validateMenu(entries, readKeymap(store));
@@ -298,7 +311,7 @@ export function takenLeaderKeys(map: Keymap, menu: MenuEntry[]): Map<string, str
   const leader = bindings(map["navigation.exit"])[0] || "] ]";
   // Every alternative binding of an action ("a or b") takes its key.
   for (const a of keyboardActions) for (const keys of bindings(map[a.id])) if (keys.startsWith(leader + " ")) taken.set(keys.slice(leader.length + 1), a.label);
-  for (const e of menu) taken.set(e.key, e.label || e.snippet);
+  for (const e of menu) taken.set(e.key, e.label || (e.command ? `/${e.command}` : e.snippet));
   return taken;
 }
 /** Extensions whose key is taken, with what took it. */

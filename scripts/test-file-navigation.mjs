@@ -21,6 +21,12 @@ try{
  browser=await webkit.launch({headless:true});const page=await browser.newPage({viewport:{width:1600,height:950}});page.setDefaultTimeout(20000);
  const errors=[];await collectPageErrors(page, errors);
  const url=`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${fixture.token}`;
+ // Hold the first folder open so Down arrives before its children.
+ const folder = Promise.withResolvers();
+ await page.route('**/ReadWorkspaceFile', async route => {
+  if (route.request().postDataJSON()?.path === 'api') await folder.promise;
+  await route.continue();
+ });
  await page.goto(url);
  await expect(page.locator('.workspace-agent-label').first()).toBeVisible();
  // Nothing ever says "Loading editor…".
@@ -34,7 +40,9 @@ try{
  await expect(tree.locator('[data-path="api"]')).toBeFocused();
  await expect(tree.locator('[data-path="api"] .is-repository')).toHaveCount(1);
  // Keyboard: down into api, open src with →, step in, Enter opens and focuses the editor.
- await page.keyboard.press('ArrowDown');await expect(tree.locator('[data-path="api/scripts"]')).toBeFocused();
+ await page.keyboard.press('ArrowDown');
+ folder.resolve();
+ await expect(tree.locator('[data-path="api/scripts"]')).toBeFocused();
  await page.keyboard.press('ArrowDown');await expect(tree.locator('[data-path="api/src"]')).toBeFocused();
  await page.keyboard.press('ArrowRight');await expect(tree.locator('[data-path="api/src"]')).toHaveAttribute('aria-expanded','true');
  await page.keyboard.press('ArrowRight');await expect(tree.locator('[data-path="api/src/components"]')).toBeFocused();

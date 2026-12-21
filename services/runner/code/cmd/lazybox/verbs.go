@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"google.golang.org/protobuf/encoding/protojson"
 	"io"
 	"sort"
 	"strings"
@@ -501,7 +502,7 @@ func (c *cli) wait(args []string) error {
 			continue
 		}
 		st, reason := state(s, c.now())
-		busy := s.Busy || s.Queued > 0 || st == stateNeedsInput
+		busy := s.Busy || s.Queued > 0 || st == stateNeedsInput || st == stateWorking || st == stateQueued || st == stateWaiting || st == stateUnknown
 		wasBusy = wasBusy || busy
 		result := func(code int, message string) error {
 			if c.json {
@@ -616,14 +617,21 @@ func (c *cli) decide(args []string, accept bool) error {
 	if p.request.Type == "conversation_request" {
 		// An agent asks to start a conversation: approve starts it as asked.
 		decision := map[bool]string{true: "start", false: "decline"}[accept]
-		r, err := got(cl.AnswerConversationStart(c.ctx, connect.NewRequest(&pb.AnswerConversationStartRequest{RequestId: p.request.RequestId, Decision: decision})))
+		answer := &pb.AnswerConversationStartRequest{RequestId: p.request.RequestId, Decision: decision}
+		var req pb.ConversationStartRequest
+		if accept && protojson.Unmarshal(p.request.ProviderDataJson, &req) == nil && req.Peer != nil {
+			answer.ConfirmPeerStartId = req.Peer.StartId
+		}
+		r, err := got(cl.AnswerConversationStart(c.ctx, connect.NewRequest(answer)))
 		if err != nil {
 			return err
 		}
 		if c.json {
 			return c.printProtoJSON(r)
 		}
-		if accept {
+		if accept && r.Peer != nil {
+			c.out("Sent follow-up to “%s”.\n", r.StartedTitle)
+		} else if accept {
 			c.out("Started “%s” (conversation %s), as “%s” asked.\n", r.StartedTitle, r.StartedConversationId, p.conversation.Title())
 		} else {
 			c.out("Declined in “%s”: %s\n", p.conversation.Title(), requestLine(p.request))

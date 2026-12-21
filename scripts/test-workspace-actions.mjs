@@ -96,6 +96,7 @@ try{
  assert.equal(!!scheduled.keepArtifacts,false);assert.equal(scheduled.stopSessions,true);assert.equal(scheduled.discardChanges,true);
  const undoNotice=page.getByText('Workspace moved to Recently deleted',{exact:true});
  await expect(undoNotice).toBeVisible();
+  await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
  await page.clock.fastForward(4_000);
  await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(1_001);
@@ -184,7 +185,23 @@ for(const viewport of [{width:900,height:420},{width:390,height:640}]){
  await repositories.getByRole('button',{name:'Close workspace repositories'}).click();
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();
  await page.getByRole('button',{name:'Archive workspace…',exact:true}).click();
- await page.getByRole('dialog',{name:'Archive workspace?'}).getByRole('button',{name:'Archive workspace',exact:true}).click();
+ const archive=page.getByRole('dialog',{name:'Archive workspace?'});
+ const active=fixture.sessions.filter(s=>s.collectionId==='alpha'&&!s.closed).map(s=>s.id);
+ assert.ok(active.length);
+ const finish=archive.getByRole('button',{name:/End .* and archive/});
+ await expect(finish).toBeEnabled();
+ await expect(archive.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+ // A new session after the preview must be shown before it can be stopped.
+ fixture.sessions.push({...fixture.sessions.find(s=>s.id===active[0]),id:'late-session',title:'Started during confirmation'});
+ await finish.click();
+ await expect(archive.getByRole('alert')).toContainText('sessions changed');
+ assert.ok(!fixture.sessions.some(s=>active.includes(s.id)&&s.closed));
+ active.push('late-session');
+ await expect(archive.getByRole('button',{name:`End ${active.length} sessions and archive`})).toBeEnabled();
+ await finish.click();
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='ArchiveCollection').map(m=>m.body.collectionId)).toEqual(['alpha']);
+assert.deepEqual(fixture.mutations.find(m=>m.method==='ArchiveCollection').body.endSessionIds,active);
+ assert.ok(fixture.sessions.filter(s=>active.includes(s.id)).every(s=>s.closed));
+ assert.ok(fixture.sessions.some(s=>s.collectionId==='beta'&&!s.closed));
 await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS: reachable top-layer actions in clipped/narrow panels; right-click, keyboard and outside dismissal; no toolbar overlap; focused cancel, dirty/running guards, Check all ticking the required consents (not the artifacts choice) and focusing Delete (Cancel while blocked), a held Enter not confirming, scoped workspace deletion and repository removal. Fixture only.');
 }finally{await browser?.close();await server.close();await fixture.close();}

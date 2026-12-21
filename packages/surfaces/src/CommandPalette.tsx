@@ -1,3 +1,4 @@
+import { useWorkspaceNotes } from './workspace-notes';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useBackdropDismiss } from './dismiss';
 import { restoreFocus } from './pending-focus';
@@ -120,6 +121,7 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
     requestAnimationFrame(() => item.run({ side }));
   };
 
+  const { notes } = useWorkspaceNotes(navigator.collections, tracked.links);
   const items = useMemo(() => {
     const workspaceName = (id: string) => navigator.collections.find(value => value.id === id)?.name || (id ? 'Unavailable workspace' : 'No workspace');
     const actions: Item[] = (actionDefinitions as readonly ActionDefinition[]).filter(definition => definition.palette !== false && actionEnabled(definition.id)).map(definition => ({
@@ -136,7 +138,8 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
     }));
     const workspaces: Item[] = navigator.collections.map((collection, index) => ({
       key: `workspace:${collection.id}`, kind: 'workspace', title: collection.name || collection.id,
-      detail: collection.members.map(member => member.spec?.name).filter(Boolean).join(', ') || 'No repositories', icon: <Icon name="collections" size={15}/>,
+      extra: notes.has(collection.id) ? [notes.get(collection.id)?.label, notes.get(collection.id)?.note.text, ...collection.members.map(member => member.spec?.name)].join(' ') : undefined,
+      detail: notes.has(collection.id) ? [notes.get(collection.id)?.label, notes.get(collection.id)?.note.text].filter(Boolean).join(' · ') : collection.members.map(member => member.spec?.name).filter(Boolean).join(', ') || 'No repositories', icon: <Icon name="collections" size={15}/>,
       keys: index < 9 ? firstKeys(keymap[`workspace.select.${index + 1}` as keyof Keymap]) : undefined, current: collection.id === workspaceId,
       runner: inbox.multi ? inbox.here : undefined,
       run: () => navigator.goTo({ collectionId: collection.id, sessionId: '', commandId: '' }),
@@ -192,7 +195,7 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
     // The person's own actions (POWER.md), after the built-in ones.
     actions.push(...userPaletteItems().map(item => ({ ...item, icon: <Icon name={item.icon || 'play'} size={15}/> })));
     return { actions, conversations, workspaces, settings, panels: [...windowItems, ...panels], artifactItems, pullItems, pullsNeedingYou: pulls.needsYou.map(pull => `pull:${pull.key}`) };
-  }, [keymap, navigator, inbox.rows, inbox.multi, inbox.here, directory, found, workspaceId, userActions, tracked.links]);
+  }, [keymap, navigator, inbox.rows, inbox.multi, inbox.here, directory, found, workspaceId, userActions, tracked.links, notes]);
 
   const fileItem = (path: string): Item => {
     const slash = path.lastIndexOf('/');

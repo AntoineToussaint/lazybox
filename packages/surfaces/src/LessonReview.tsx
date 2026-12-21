@@ -21,7 +21,7 @@ const FINISH: Record<Exclude<LessonClose, ''>, string> = {
  * bar above the chat ("Session done? → Delete workspace…") that opens the
  * close's own dialog, as the workspace's menu does.
  */
-export function LessonReviewBar({ session }: { session: Pick<Session, 'id' | 'lessonReview'> }) {
+export function LessonReviewBar({ session, onFinished }: { onFinished?(): void; session: Pick<Session, 'id' | 'lessonReview'> }) {
   const { api } = useRunner();
   const review = session.lessonReview;
   const [open, setOpen] = useState<{ workspace?: Collection; reviewed?: Session }>();
@@ -50,9 +50,9 @@ export function LessonReviewBar({ session }: { session: Pick<Session, 'id' | 'le
     <span>Session done? Finish closing {review.subject ? <>“{review.subject}”</> : 'the work'}.</span>
     <button type="button" disabled={loading} onClick={() => void finish()}>{FINISH[close]}</button>
     {error && <span className="lesson-review-error" role="alert">{error}</span>}
-    {open?.workspace && close === 'archive_workspace' && <ArchiveWorkspaceDialog workspace={open.workspace} endReview={session.id} offerReview={false} onClose={done}/>}
-    {open?.workspace && close === 'delete_workspace' && <DeleteWorkspaceDialog workspace={open.workspace} offerReview={false} onClose={done} onDeleted={done}/>}
-    {open?.reviewed && <ArchiveConversationDialog session={open.reviewed} offerReview={false} onClose={done}/>}
+    {open?.workspace && close === 'archive_workspace' && <ArchiveWorkspaceDialog workspace={open.workspace} endReview={session.id} onArchived={onFinished} offerReview={false} onClose={done}/>}
+    {open?.workspace && close === 'delete_workspace' && <DeleteWorkspaceDialog workspace={open.workspace} offerReview={false} onClose={done} onDeleted={onFinished || done}/>}
+    {open?.reviewed && <ArchiveConversationDialog session={open.reviewed} onArchived={onFinished} offerReview={false} onClose={done}/>}
   </section>;
 }
 

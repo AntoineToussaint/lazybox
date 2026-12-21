@@ -1,5 +1,6 @@
+import { startRequestOf } from './conversation-request-model';
 import type { JournalEvent, Session } from '@lazybox/protocol';
-import { awaitingFirstMessage, backgroundWork, statusLabel } from './agent-status';
+import { awaitingFirstMessage, backgroundWork, finishedRootStatus, statusLabel, workLabel } from './agent-status';
 import { limitStatus } from './subscription-model';
 
 /**
@@ -104,7 +105,7 @@ export function turnEndedInJournal(events: readonly JournalEvent[]): boolean {
     const e = events[i].event;
     if (!e || (e.agentId && e.agentId !== 'root')) continue;
     if (['turn_ended', 'session_closed'].includes(e.type)) return true;
-    if (['turn_started', 'operation_accepted', 'activity', 'message_delta', 'request_resolved'].includes(e.type)) return false;
+    if (['turn_started', 'operation_accepted', 'activity', 'message_delta'].includes(e.type)) return false;
   }
   return false;
 }
@@ -130,7 +131,7 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     if (session.pending[0]?.type === 'terminal_handoff') return fixed('waiting', 'Waiting for terminal approval' + more);
     if (session.pending[0]?.type === 'repository_request') return fixed('waiting', 'Waiting for a repository' + more);
     if (session.pending[0]?.type === 'browser_request') return fixed('waiting', 'Waiting for you' + more);
-    if (session.pending[0]?.type === 'conversation_request') return fixed('waiting', 'Waiting to start a conversation' + more);
+    if (session.pending[0]?.type === 'conversation_request') return fixed('waiting', (startRequestOf(session.pending[0]).peer ? 'Waiting to send a follow-up' : 'Waiting to start a conversation') + more);
     if (session.pending[0]?.type === 'profile_proposal') return fixed('waiting', 'Suggests a profile entry' + more);
     return fixed('waiting', (question ? 'Waiting for your answer' : 'Waiting for approval') + more);
   }
@@ -139,11 +140,14 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
   if (limit) return session.status === 'switching_profile' ? timed(limit, millis(session.agents.find(a => a.id === 'root')?.phaseSinceUnixMillis), now) : fixed('waiting', limit);
   if (session.fault || session.status === 'failed') return fixed('failed', 'Needs attention');
   if (session.status === 'switching_profile') return timed('Switching subscription', millis(session.agents.find(a => a.id === 'root')?.phaseSinceUnixMillis), now);
+  const work = workLabel(session);
+  if (work) return fixed(work === 'Status unknown' ? 'failed' : 'external', work);
   if (awaitingFirstMessage(session)) return fixed('idle', 'Ready');
   const root = session.agents.find(agent => agent.id === 'root');
   const background = backgroundWork(session, { subagentsShown });
   // The journal is fresher than the polled session: a turn it saw end is over.
-  const ended = !!events && turnEndedInJournal(events);
+  const finished = finishedRootStatus(session);
+  const ended = !!finished || (!!events && turnEndedInJournal(events));
   const rootWorking = !ended && (session.busy || root?.status === 'running' || (!root && session.status === 'running'));
   if (rootWorking) {
     const journal = events ? phaseFromEvents(events) : undefined;
@@ -155,14 +159,20 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     }
     const status = timed(phaseLabel(step.phase, step.tool), step.at, now);
     // Outside a tool call the agent reports as it goes; a long silence is worth saying.
-    const last = events ? lastReportAt(events) : 0, quietFor = last ? now - last : 0;
-    return quietFor >= SILENT_MS ? { ...status, text: `${status.text} · nothing new for ${elapsedLabel(quietFor)}`, quietFor } : status;
+    const reported = events ? lastReportAt(events) : 0;
+    const last = reported ? Math.max(reported, millis(root?.turnStartedAtUnixMillis) || 0) : 0;
+    const quietFor = last ? now - last : 0;
+    if (quietFor < SILENT_MS) return status;
+    // Keep the Runner's busy state for Stop, Steer and delivery.
+    const label = 'No recent activity';
+    return { ...status, label, text: `${label} · last update ${elapsedLabel(quietFor)} ago`, quietFor };
   }
   // Its turn ended. Sub-agents are work, and the ring turns for them. Background
   // commands are not the agent working: it does nothing until one ends (or the
   // person writes), so nothing turns, and the line says what it waits on.
   if (background.working) return fixed('busy', background.label);
   if (background.commands) return fixed('external', background.label);
+  if (finished && session.status === 'running') return fixed(finished === 'done' ? 'idle' : 'failed', statusLabel(finished));
   if (session.status === 'starting') return fixed('busy', 'Starting…');
   if (session.status === 'running' && !ended) return fixed('busy', 'Working…');
   if (ended && ['running', 'starting'].includes(session.status)) return fixed('idle', 'Turn done');

@@ -87,6 +87,7 @@ const KINDS: Record<string, Kind> = {
   continuation: { icon: 'history', tone: 'neutral', kind: 'Continuation', fallback: 'Continued from a checkpoint' },
   // A conversation another one asked the person to start: its brief; and, to the asking agent, the answer (runner/conversation_starts.go).
   conversation_brief: { icon: 'chat', tone: 'ask', kind: 'Brief from another conversation', fallback: 'Started at your request from another conversation' },
+  conversation_result: { icon: 'chat', tone: 'ok', kind: 'Peer reply', fallback: 'A peer replied' },
   conversation_started: { icon: 'chat', tone: 'ok', kind: 'Conversation started', fallback: 'The person started the conversation it asked for' },
   conversation_declined: { icon: 'chat', tone: 'muted', kind: 'Conversation declined', fallback: 'The person declined starting a conversation' },
   // Lessons' (Compound Engineering) brief to a conversation that reviews work for lessons with the person (runner/lesson_reviews.go).

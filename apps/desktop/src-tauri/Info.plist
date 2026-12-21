@@ -9,5 +9,7 @@
 	<string>Lazybox listens only while you dictate a message or a command. Audio is never saved.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Lazybox turns what you dictate into text on this Mac. Audio is never saved.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Lazybox records a short video without audio when you start silent dictation.</string>
 </dict>
 </plist>

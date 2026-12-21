@@ -14,15 +14,18 @@ import (
 
 // `lazybox conversation new` is how an agent starts another conversation
 // when the person asks it to (docs/guides/orchestrator.md, "Ask an agent to
-// start another conversation"): it asks, and the person approves it in one
+// start another conversation"): Full access starts peers here. Other starts need one
 // click in the agent's chat, the Inbox or on their phone.
 
 const conversationUsage = `Usage:
+  lazybox conversation peers [--json]
+  lazybox conversation ask [--no-wait] START_ID "message"  (or - for stdin)
   lazybox conversation new --title "…" (--brief "…" | --brief - | --brief-artifact ID)
                            [--workspace same|new [--repo OWNER/NAME] [--start-from BRANCH]] [--provider claude|codex|…]
                            [--profile ID] [--model M] [--reason "why"] [--timeout 90s] [--no-wait]
 
-Asks the person to start a conversation with this brief; they start it in one
+Ask sends a follow-up to the original peer after approval. Its reply returns here.
+Full access starts a peer in this workspace directly. Other starts need one
 click (Start, Edit… or Deny, in this conversation, the Inbox or on their
 phone). It is a conversation of its own, in this workspace (or, with
 --workspace new, one with new branches from this one's, or from origin's
@@ -38,11 +41,66 @@ func (c *cli) conversation(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "peers", "ask":
+		return c.conversationPeer(args[0], args[1:])
 	case "new", "start":
 		return c.conversationNew(args[1:])
 	}
 	fmt.Fprintln(c.stderr, conversationUsage)
 	return fail(exitUsage, "unknown conversation command %q", args[0])
+}
+
+func (c *cli) conversationPeer(verb string, args []string) error {
+	f := c.flags("conversation " + verb)
+	session := f.String("session", "", "the original starter's session")
+	wait := f.Duration("timeout", defaultRequestWait, "how long to wait for approval")
+	noWait := f.Bool("no-wait", false, "return after requesting approval")
+	rest, err := c.parse(f, args)
+	if err != nil {
+		return err
+	}
+	me, err := c.agentsCaller(*session)
+	if err != nil {
+		return err
+	}
+	if verb == "ask" {
+		if len(rest) < 2 {
+			return fail(exitUsage, "use lazybox conversation ask START_ID MESSAGE")
+		}
+		text, err := c.text(rest[1:])
+		if err != nil {
+			return err
+		}
+		if text == "" || len(text) > 4096 {
+			return fail(exitUsage, "give a message of 1–4096 bytes")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		return c.askToStart(cl, &pb.RequestConversationStartRequest{SessionId: me, Workspace: "follow-up", PeerStartId: rest[0], Brief: text}, *wait, *noWait)
+	}
+	if len(rest) != 0 {
+		return fail(exitUsage, "use lazybox conversation peers")
+	}
+	cl, err := c.dial()
+	if err != nil {
+		return err
+	}
+	result, err := got(cl.ListConversationPeers(c.ctx, connect.NewRequest(&pb.ListConversationPeersRequest{SessionId: me})))
+	if err != nil {
+		return err
+	}
+	if c.json {
+		return c.printProtoJSON(result)
+	}
+	if len(result.Peers) == 0 {
+		c.out("This conversation has not started any peers.\n")
+	}
+	for _, p := range result.Peers {
+		c.out("%s  %s  (conversation %s, workspace %s)\n", p.StartId, p.Title, p.ConversationId, p.CollectionId)
+	}
+	return nil
 }
 
 func (c *cli) conversationNew(args []string) error {
@@ -105,7 +163,11 @@ func (c *cli) askToStart(cl *client, ask *pb.RequestConversationStartRequest, wa
 		return c.startOutcome(r)
 	}
 	if !c.json {
-		c.out("Asked the person to start “%s” (request %s): they see it in this conversation, with Start, Edit… and Deny.\n", r.Title, r.Id)
+		if r.Peer != nil {
+			c.out("Asked the person to send a follow-up to %s (request %s).\n", r.Title, r.Id)
+		} else {
+			c.out("Asked the person to start “%s” (request %s): they see it in this conversation, with Start, Edit… and Deny.\n", r.Title, r.Id)
+		}
 		if r.Workspace == "same" && r.SharedWith > 1 {
 			c.out("It would share this workspace's files with %d running conversations; ask with --workspace new for branches of its own.\n", r.SharedWith)
 		}
@@ -155,16 +217,23 @@ func (c *cli) startOutcome(r *pb.ConversationStartRequest) error {
 		if c.json {
 			return nil
 		}
+		if r.Peer != nil {
+			c.out("Sent follow-up %s to %s (conversation %s, workspace %s). Its reply returns here.\n", r.Id, r.Title, r.StartedConversationId, r.StartedCollectionId)
+			return nil
+		}
 		where := "in this workspace"
 		if r.Workspace == "new" {
 			where = "in a new workspace"
 		}
-		c.out("Started %s (conversation %s), %s. The person approved it; it works on its own and answers to them, so do not do its work here.%s\n", r.StartedTitle, r.StartedConversationId, where, artifacts.PeerHandoff(r.Id, r.StartedCollectionId, true))
+		c.out("Started %s (conversation %s), %s. It works on its own and answers to the person, so do not do its work here.%s\n", r.StartedTitle, r.StartedConversationId, where, artifacts.PeerHandoff(r.Id, r.StartedCollectionId, true))
 		return nil
 	case "declined":
 		why := ""
 		if r.DeclineReason != "" {
 			why = " Their reason: " + r.DeclineReason
+		}
+		if r.Peer != nil {
+			return fail(exitDenied, "the person declined the follow-up to %s.%s", r.Title, why)
 		}
 		return fail(exitDenied, "the person declined starting “%s”.%s\nDo not start it another way; continue here, or ask them how to proceed.", r.Title, why)
 	case "expired":

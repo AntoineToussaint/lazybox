@@ -31,8 +31,12 @@ const doc = seedDesignDoc(fixture, { sessionId: session.id });
 const shellDoc = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Shell instructions',
   content: ['```sh', 'printf workspace', '```', '', 'For browser sign-in, run this in your home folder:', '',
     '`example-tool login --profile dev`', '', 'Use `/mcp` in the agent.', '', '```sh', 'printf first', 'printf second', '```', '', '```json', '{}', '```'].join('\n') });
-const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Tasks', kind: 'todo-list',
-  content: JSON.stringify({ schema: 'todo-list.v1', items: [{ id: 'verify', text: 'Verify phone', status: 'todo' }] }) });
+const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Definition of done', kind: 'todo-list',
+  content: JSON.stringify({ schema: 'todo-list.v1', items: [
+    { id: 'build', text: 'Build the desktop and mobile clients', status: 'done' },
+    { id: 'test', text: 'Pass all integration checks', status: 'done' },
+    { id: 'verify', text: 'You: Verify phone', status: 'todo' },
+  ] }) });
 const road = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Release map', kind: 'plan', format: 'json',
   content: JSON.stringify({ schema: 'roadmap.v1', milestones: [
     { id: 'alpha', title: 'Prototype', phase: 'Build', owner: 'Ada', status: 'accepted', deliverable: 'Prototype', dependsOn: [], definitionOfDone: ['Build passes'], evidence: ['Build 42'], openDecisions: [] },
@@ -81,6 +85,49 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
+  const replaySource = JSON.stringify({schema:'report.v1',
+    executiveSummary:'Live requests stayed responsive during the replay. **Production capacity remains unverified.**',
+    scope:'Local synthetic traffic on the main branch. No customer data or external services.',
+    findings:['Live traffic stayed responsive. The replay shared four slots with new arrivals, with a measured p95 of 154.87 ms across 31 arrivals.',
+      'Duplicate requests returned the original task. Changing intent under an existing key was rejected. See [the test run](https://example.org/run).'],
+    evidence:['90 replay windows · 363 unique admissions · 18 retries','362 completions and one permanent refusal.'],
+    verificationGaps:['Production traffic and cloud storage remain untested.']});
+  const replay = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,title:'Historical replay alongside live work',kind:'report',format:'json',content:replaySource});
+  await page.goto(standalone.replace(doc.id,replay.id));
+  const index = page.getByRole('navigation',{name:'Report overview'});
+  await expect(index.getByRole('button')).toHaveCount(3);
+  await expect(page.locator('.field-findings .report-lead').first()).toHaveText('Live traffic stayed responsive.');
+  await expect(page.locator('.field-findings a[href="https://example.org/run"]')).toBeVisible();
+  const summary = page.locator('.doc-body > .field-executiveSummary:first-child');
+  await expect(summary.locator('strong')).toHaveText('Production capacity remains unverified.');
+  await reviewShot(page,{path:'.cache/report-overview.png'});
+  await page.getByRole('button',{name:'Scan findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeHidden();
+  await expect(page.locator('.field-verificationGaps')).toBeVisible();
+  await page.getByRole('button',{name:'Show full findings'}).click();
+  await expect(page.locator('.report-detail').first()).toBeVisible();
+  await index.getByRole('button',{name:/Verification gap/}).click();
+  await expect(page.locator('.field-verificationGaps h2')).toBeFocused();
+  await page.setViewportSize({width:390,height:844});
+  await expect(index).toBeVisible();
+  await expect.poll(()=>index.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByLabel('Export',{exact:true}).click();
+  const handoffFile = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download handoff · v1'}).click();
+  const snapshot = JSON.parse(await readFile(await (await handoffFile).path(),'utf8'));
+  assert.equal(snapshot.content,replaySource);
+  assert.equal(snapshot.origin.artifactId,replay.id);
+  assert.equal(snapshot.parent,null);
+  await page.getByLabel('Artifact actions', {exact:true}).click();
+  await page.getByRole('button',{name:'Draft TL;DR in chat…'}).click();
+  const summaryChat = page.getByRole('complementary',{name:'Agent companion'});
+  await summaryChat.getByRole('combobox',{name:'Conversation',exact:true}).selectOption(session.id);
+  const summaryDraft = summaryChat.getByRole('textbox',{name:'Message',exact:true});
+  await expect(summaryDraft).toHaveValue(/executive summary.*Leave the artifact unchanged/);
+  await expect(summaryDraft).toHaveValue(new RegExp(replay.id + ' --version 1'));
+  await summaryDraft.fill('');
+  await summaryChat.getByRole('button',{name:'Close agent companion'}).click();
   await page.goto(standalone);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await page.getByLabel('Artifact actions', { exact: true }).click();
@@ -99,6 +146,30 @@ try {
   const savedMission = JSON.parse(await readFile(await (await missionDownload).path(), 'utf8'));
   assert.equal(savedMission.tasks[0].key, 'M1');
   assert.match(savedMission.tasks[0].brief, /Verify the original regression/);
+  await page.route('**/GetFactoryDraft', route => route.fulfill({ json: {} }));
+  await page.getByRole('button', { name: 'Start Factory project' }).click();
+  const factoryLaunch = page.getByRole('dialog', { name: 'Start Factory project' });
+  await expect(factoryLaunch.locator('.factory-stage')).toBeVisible();
+  await factoryLaunch.getByRole('button', { name: 'Preview project (1)' }).click();
+  await expect(factoryLaunch.getByText('Pinned roadmap brief')).toBeVisible();
+  await expect(factoryLaunch.locator('pre')).toContainText('v1 · workspace alpha');
+  await expect(factoryLaunch.locator('pre')).toContainText('Verify the original regression.');
+  const creation = /RunnerService\/SaveFactoryDraft$/;
+  let requested;
+  await page.route(creation, async route => {
+    requested = route.request().postDataJSON().request;
+    await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'Fixture received roadmap' }) });
+  });
+  await factoryLaunch.getByText('Advanced settings', { exact: true }).click();
+  await factoryLaunch.getByRole('combobox', { name: 'Delivery', exact: true }).selectOption('report');
+  await factoryLaunch.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  assert.equal(requested, undefined);
+  await factoryLaunch.getByRole('button', { name: 'Start planning' }).click();
+  await expect(factoryLaunch.getByText('Fixture received roadmap')).toBeVisible();
+  assert.match(requested.goal, /Source roadmap .+ v1 · workspace alpha/);
+  assert.match(requested.goal, /Verify the original regression/);
+  await page.unroute(creation);
+  await factoryLaunch.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByLabel('Artifact actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Edit roadmap milestones…' }).click();
   const editMilestones = page.getByRole('dialog', { name: 'Edit roadmap milestones' });
@@ -179,8 +250,12 @@ try {
   await page.getByRole('button', { name: 'Edit source' }).click();
   await specSource.fill(JSON.stringify({ ...editedSpec, problem: 'My unsaved revision' }));
   fixture.artifacts.agentPut({ collectionId: 'alpha', artifactId: structuredSpec.id, content: JSON.stringify({ ...editedSpec, problem: 'A concurrent revision' }) });
-  await page.getByRole('button', { name: 'Save version' }).click();
+  // The update may already have disabled Save. A native click then does
+  // nothing, just as it would for a person. Both orders must keep the draft.
+  const saveDraft = page.getByRole('button', { name: 'Save version' });
+  await saveDraft.evaluate(button => button.click());
   await expect(page.getByRole('button', { name: 'View v3' })).toBeVisible();
+  await expect(saveDraft).toBeDisabled();
   await expect(specSource).toHaveValue(/My unsaved revision/);
   await page.reload();
   await page.getByRole('tab', { name: 'Source' }).click();
@@ -191,8 +266,20 @@ try {
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(page.getByRole('button', { name: 'Edit source' })).toHaveCount(0);
   await page.goto(standalone.replace(doc.id, todo.id));
-  const checkbox = page.getByRole('checkbox', { name: 'Verify phone' });
-  await expect(page.getByText('0 of 1 complete', { exact: true })).toBeVisible();
+  const checkbox = page.getByRole('checkbox', { name: 'You: Verify phone' });
+  await expect(page.getByText('2 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 task left', {exact:true})).toBeVisible();
+  const remaining = page.getByRole('button', {name:'Remaining only', exact:true});
+  await expect(page.locator('.artifact-checklist .task-text').first()).toHaveCSS('font-size', '15px');
+  await reviewShot(page,{path:'.cache/checklist-reader.png'});
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await expect(checkbox).toBeVisible();
+  await page.setViewportSize({ width:390, height:844 });
+  await expect.poll(() => page.locator('.artifact-task-progress').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.setViewportSize({ width:1440, height:900 });
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('button', { name: 'Draft remaining tasks in chat' }).click();
   const taskChat = page.getByRole('complementary', { name: 'Agent companion' });
   await taskChat.getByRole('combobox', { name: 'Conversation' }).selectOption(session.id);
@@ -204,7 +291,9 @@ try {
   await checkbox.click();
   await expect(page.getByLabel('Version', { exact: true })).toHaveValue('2');
   await expect(checkbox).toBeChecked();
-  await expect(page.getByText('1 of 1 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('3 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('All tasks checked', {exact:true})).toBeVisible();
+  await expect(remaining).toHaveCount(0);
   await expect(page.getByRole('button', { name: /remaining tasks/i })).toHaveCount(0);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(checkbox).toBeDisabled();
@@ -345,6 +434,8 @@ try {
   await expect(draft).toHaveValue('');
   const started = fixture.mutations.find(call => call.method === 'OpenAssistant' && call.body.purpose === 'artifact');
   assert.match(started?.body.context, /Workspace note/);
+  assert.equal(started.body.artifactId, standaloneNote.id);
+  assert.equal(started.body.artifactVersion, 1);
   assert.equal(started?.body.collectionId, 'alpha');
   assert.equal(fixture.mutations.filter(call => call.method === 'Apply').length, sendsBefore, 'starting the selected conversation must not send a user message');
 
@@ -546,6 +637,12 @@ try {
   // An older version from the picker, with a way back.
   await article.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(article.locator('.artifact-old-version')).toContainText('You are viewing v1 of 2.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async text => { window.copiedPin = text; }}}));
+  const copyRevision = async version => {
+    await article.getByRole('button', {name: `Copy v${version} reference`}).click();
+    await expect.poll(() => page.evaluate(() => window.copiedPin)).toContain(`lazybox artifact get ${doc.id} --version ${version}`);
+  };
+  await copyRevision(1);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(2);
   await article.getByLabel('Export', { exact: true }).click();
   const [documentDownload] = await Promise.all([
@@ -578,6 +675,7 @@ try {
   await expect.poll(() => exported.locator('.mermaid-block img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await exported.close();
   await article.getByRole('button', { name: 'Back to latest' }).click();
+  await copyRevision(2);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(3);
 
   // Changes, rendered side by side: replaced blocks paired, changed rows marked.

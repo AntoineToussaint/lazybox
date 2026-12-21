@@ -6,6 +6,22 @@ file such as `module-datasource/docs/PLAN.md`. You can track either as an
 can compare its versions, export it, and hand it back to an agent. It keeps
 the link to where it came from.
 
+## Definition of done
+
+The chat header counts the outcomes in this conversation’s **Definition of
+done** checklist. If the agent has not published one, expand the header to
+see the latest request and any available plan or tracked pull requests.
+**Plan** counts come from completed plan updates for the current request.
+Neither finishing a plan nor merging an incidental pull request verifies the
+entire request. Without a checklist or delivery evidence the outcome stays
+unconfirmed.
+
+When the conversation is idle and ready for a new message, **Ask agent for
+checklist** sends a request to record concrete outcomes and mark only the
+verified ones complete. It does not approve new work.
+
+Checklist rows optionally carry `owner` (`you` or `agent`), `dependsOn` (an array of other row IDs), `blockedBy` (a wait reason), and `evidence` (a reported result). Unknown dependencies and cycles are rejected. An open manual row holds only its dependents. For a blocked agent step, record what prevents further authorized work in `blockedBy` and what you tried and observed in `evidence`. Update the checklist after rechecking the blocker. Clear a blocker when it resolves. For `Checks pass on owner/repo#N` and `Merge owner/repo#N`, an optional `head` pins a full 40-character SHA. A changed head leaves the row unverified. The [chat guide](docs/guides/chat.md) covers supervision and its limits.
+
 ## The model
 
 The Runner keeps artifacts for each workspace

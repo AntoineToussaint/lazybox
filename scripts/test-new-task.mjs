@@ -205,6 +205,14 @@ try {
       await expect(prompt).toBeFocused();
       await page.evaluate(() => { window.requestAnimationFrame = window.keptFrame; });
       // Escape keeps an unsent message for next time.
+      await expect(sheet.getByLabel('Delegation')).toHaveValue('default');
+      await sheet.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('yolo');
+      const follow = sheet.getByRole('checkbox', { name: /Continue until done/ });
+      await expect(follow).toBeChecked();
+      await follow.uncheck();
+      await sheet.getByLabel('Delegation').selectOption({ label: 'Parallel' });
+      await expect(sheet.getByLabel('Personality')).toHaveValue('autonomous-v1');
+      await expect(sheet.getByText(/Asks for sub-agents/)).toBeVisible();
       await prompt.fill('Write the migration notes');
       await page.keyboard.press('Escape');
       await expect(sheet).toHaveCount(0);
@@ -218,6 +226,9 @@ try {
       await expect(sheet).toHaveCount(0);
       await expect(page.getByText('Started “Write the migration notes”')).toBeVisible();
       await expect.poll(() => since('Apply').length).toBe(applied + 1);
+      assert.equal(since('OpenSession').at(-1).body.options.behaviorProfile, 'autonomous-v1');
+      assert.equal(since('OpenSession').at(-1).body.options.parallelDelegation, true);
+      assert.equal(since('OpenSession').at(-1).body.options.disableAutoContinue, true);
       assert.equal(since('Apply').at(-1).body.message.text, 'Write the migration notes');
       assert.notEqual(since('PrepareWorkspace').at(-1).body.requestKey, prepare.requestKey, 'a second task is a second workspace');
       await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toHaveValue(shown);
@@ -320,8 +331,19 @@ try {
   };
   await conversation.getByRole('button', { name: 'Sync models' }).click();
   await expect(conversation.getByText('Web catalog updated.')).toBeVisible();
-  await expect(conversation.locator('datalist option[value="gpt-6.2-sol"]')).toHaveCount(1);
-  await conversation.getByLabel('Model', { exact: true }).fill('gpt-6.2-sol');
+  const modelField = conversation.getByRole('combobox', {name:'Model', exact:true});
+  await modelField.click();
+  await expect(conversation.getByRole('option', {name:'GPT-6.2-Sol', exact:true})).toHaveCount(1);
+  await reviewShot(page, {path:'.cache/model-options.png'});
+  await modelField.press('Escape');
+  await expect(conversation).toBeVisible();
+  await modelField.fill('custom-id');
+  await expect(modelField).toHaveValue('custom-id');
+  await modelField.fill('sol');
+  await modelField.press('ArrowDown');
+  await modelField.press('Enter');
+  await expect(modelField).toHaveValue('gpt-6.2-sol');
+  await expect(modelField).toHaveAttribute('aria-expanded', 'false');
   await expect(conversation.getByRole('combobox', { name: 'Reasoning effort' }).locator('option[value=persistent]')).toHaveCount(1);
   await conversation.getByRole('combobox', { name: 'Reasoning effort', exact: true }).selectOption('high');
   await conversation.getByRole('combobox', { name: 'Permissions', exact: true }).selectOption('read-only');

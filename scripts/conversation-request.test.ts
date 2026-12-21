@@ -53,3 +53,15 @@ test("it needs the person: the Inbox, the status line and the phone say so", () 
   const plan = rowPlan(attention, true);
   assert.equal(plan.kind, "elsewhere");
 });
+
+test("a peer follow-up names the original destination and cannot be mistaken for a new chat", () => {
+  const peer = {startId: "start-a", conversationId: "original", collectionId: "beta"};
+  const entry = event({...request, workspace: "follow-up", peer});
+  const view = startRequestOf(entry);
+  assert.deepEqual(view.peer, peer);
+  assert.equal(view.mode, "follow-up");
+  assert.equal(workspaceWords(view).label, "beta");
+  const session = create(SessionSchema, {id: "s", pending: [entry]});
+  assert.equal(deriveAttention(session).reason, "Peer follow-up");
+  assert.equal(liveStatus(session).text, "Waiting to send a follow-up");
+});

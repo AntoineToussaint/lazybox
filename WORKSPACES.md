@@ -11,6 +11,32 @@ GitHub App installation and the GitHub CLI are **not prerequisites** for local
 repository setup. Git itself supplies branches and worktrees. The optional
 GitHub API connection supplies repository discovery/import and issue/PR lists.
 
+## Workspace notes
+
+Hover over a workspace and click the note icon, use its menu, or press
+**Shift+F2** on the focused row. Write a short note, choose a status, or
+do both. Enter saves, Shift+Enter adds a line and Escape cancels. Click
+the note below the workspace to edit it. Your mark is independent of what
+the agent is doing.
+
+Use the filter above the workspace list to find notes by status. Search
+workspace notes in the command palette with `#` followed by a phrase.
+A reminder resurfaces in the active Runner’s workspace list and Inbox
+when due. Clear or change its time to dismiss it. If Lazybox is closed,
+you will see it when you return.
+
+**Wait for merge** lets you choose a tracked pull request on this Runner,
+including one delivered by another workspace. Typing `owner/repo#123`
+or its URL offers a matching link. After you link it, a reported merge
+shows **Unblocked** and resurfaces the workspace in the Inbox. This uses
+the latest tracked state. A missing or closed PR cannot confirm a merge.
+Remove the link to return to the manual status.
+
+Notes and their last five revisions live in this app or browser profile
+on this device, scoped to the Runner and workspace. They are not sent to
+agents, shared with teammates or synced to other devices. Deleting a note
+also removes its history. Clearing site data removes local notes.
+
 ## Create or extend a workspace
 
 1. Open **New workspace** and search by repository name. Include a slash to search by owner and repository, such as `acme/api`. The
@@ -202,9 +228,15 @@ also answers a request for it.
 The command waits up to 90 seconds (`--timeout`; `--no-wait` returns at once)
 and prints the outcome: the new worktree's path and branch (exit 0), the
 person's refusal and reason (exit 4), or that there is no answer yet (exit 5).
-The request stays open for 24 hours; an answer the agent is no longer waiting
-for is sent into its conversation as a short message, queued behind a running
-turn. A request outlives a Runner restart, and so does an agent waiting on one.
+The request stays open for 24 hours. If the agent stopped waiting, Lazybox
+groups nearby additions for that conversation into one update. It shows
+the confirmation in the transcript and keeps it out of the editable prompt
+queue. During a turn, additions wait to accompany the next available prompt.
+Without a prompt they start one follow-up turn together. Project agents with
+per-turn spending reservations keep separate deliveries so each reservation
+can settle. If a prompt is refused, its repository updates wait for the next
+prompt. Lazybox never groups additions across a decline.
+A request outlives a Runner restart, and so does an agent waiting on one.
 
 Agents can only ask, and only for their own workspace (`RequestRepository`
 names the asking execution, from which the Runner takes the conversation and
@@ -1326,9 +1358,9 @@ Git checks and worktree removal for a deletion run outside the shared
 workspace registry lock. Other workspaces remain readable during cleanup.
 
 Deleting a workspace or conversation moves it out of the normal lists for
-five minutes. The **Undo** notification is visible for five seconds. Open
+one minute. The **Undo** notification is visible for five seconds. Open
 **Recently deleted** at the bottom of the Workspaces sidebar to undo during the rest of the
-five-minute window. The Runner persists the deadline, and
+one-minute window. The Runner persists the deadline, and
 existing files, messages and running processes stay in place during that
 window. At expiry the Runner checks the existing cleanup safeguards and
 permanently deletes the item. For a workspace, this removes the entire folder,
@@ -1481,7 +1513,7 @@ Unsaved drafts require an explicit discard before closing or refreshing.
 
 **Delete conversation** appears in conversation row actions and the chat session
 menu. One click moves it to **Recently deleted**. Use **Undo** in the notification or
-**Recently deleted** within five minutes to restore it. After five minutes, the Runner
+**Recently deleted** within one minute to restore it. After one minute, the Runner
 stops and waits for owned execution, releases
 workspace ownership, removes Lazybox attempts/transcripts/uploads and retains
 identity-only deletion tombstones so legacy import cannot resurrect them. Uncertain

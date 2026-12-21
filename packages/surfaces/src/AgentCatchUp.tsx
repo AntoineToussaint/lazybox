@@ -1,3 +1,4 @@
+import { dailyBrief } from './agents-model';
 import { useEffect, useRef, useState } from 'react';
 import { AttentionIcon } from './Inbox';
 import { Icon } from './Icons';
@@ -15,7 +16,7 @@ type Props = {
   close(): void;
 };
 
-const filters = ['All', 'Needs you', 'Failed', 'Highlights', 'Replies'] as const;
+const filters = ['All', 'Daily brief', 'Needs you', 'Failed', 'Highlights', 'Replies'] as const;
 type Filter = typeof filters[number];
 function category(row: RunnerRow): Filter {
   if (row.state === 'needs-input') return 'Needs you';
@@ -31,6 +32,7 @@ export function AgentCatchUp({ rows: queue, now, offline, location, mark, open, 
   const groups = new Map<Filter, RunnerRow[]>(filters.map(name => [name, []]));
   groups.set('All', queue);
   for (const row of queue) groups.get(category(row))!.push(row);
+  groups.set('Daily brief', dailyBrief(queue, now));
   const rows = groups.get(filter)!;
   const [key, select] = useState<string | undefined>(rows[0]?.key);
   const index = Math.max(0, rows.findIndex(row => row.key === key));
@@ -89,7 +91,7 @@ export function AgentCatchUp({ rows: queue, now, offline, location, mark, open, 
       <button className="icon-button" aria-label="Close catch up" onClick={dismiss}><Icon name="close"/></button>
     </header>
     <div className="catch-filters" role="group" aria-label="Catch up filters">
-      {filters.map(name => <button type="button" key={name} aria-pressed={filter === name}
+      {filters.map(name => <button type="button" key={name} title={name === 'Daily brief' ? 'Today’s unread updates and all outstanding requests and unread failures' : undefined} aria-pressed={filter === name}
         onClick={() => choose(name)}>{name} <strong>{groups.get(name)!.length}</strong></button>)}
     </div>
     {current ? <div className="catch-body">

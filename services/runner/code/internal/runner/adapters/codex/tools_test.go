@@ -138,3 +138,16 @@ func TestStartingItemsStateTheirFiles(t *testing.T) {
 		t.Fatalf("a script naming no file: %+v", got)
 	}
 }
+
+func TestCommandHostFailureSurvivesEmptyOutput(t *testing.T) {
+	raw := json.RawMessage(`{"item":{"id":"cmd","type":"commandExecution","status":"failed","aggregatedOutput":"","error":{"message":"codex-code-mode-host missing"}}}`)
+	data, err := normalizedToolCall(raw, true, noFiles)
+	var call struct{ Status, Output string }
+	if err != nil || json.Unmarshal(data, &call) != nil || call.Status != "failed" || call.Output != "codex-code-mode-host missing" {
+		t.Fatalf("%s %v", data, err)
+	}
+	events := collaborationEvents(json.RawMessage(`{"item":{"type":"collabAgentToolCall","agentsStates":{"child":{"status":"errored","message":"host missing"}}}}`), "root")
+	if len(events) != 1 || events[0].Status != "failed" || string(events[0].Data) != `{"error":"host missing"}` {
+		t.Fatal(events)
+	}
+}

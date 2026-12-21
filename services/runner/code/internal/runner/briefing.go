@@ -49,6 +49,10 @@ type builtinBriefing struct {
 	changes []briefingChange
 }
 
+const supervisionUpdate = "Continue independent, authorized work without routine check-ins. In Definition of done, use dependsOn (row IDs), blockedBy (wait reason), evidence (result) and head (full PR SHA). Run plain CI watches with lazybox run --background -- lazybox items wait NUMBER --head FULL_SHA. Respect approvals and ask for consequential decisions."
+
+const delegationBriefing = "Give sub-agents a short task title and purpose. Ask them to report progress and blockers. Summarize each result and next step in the parent chat."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -68,6 +72,9 @@ var builtinBriefings = []builtinBriefing{
 		{version: 14, since: "or a local folder the person names", note: "Ask for a local folder the person names as a project to work on the same way as for a repository, by its absolute path, instead of reading it elsewhere on disk. One that is not a Git repository yet is offered too; adding it makes it one."},
 		{version: 15, since: "For file delivery", note: fileDeliveryBriefing},
 		{version: 16, since: "Highlight consequential changes", note: highlightBriefing},
+		{version: 17, since: "Before stopping, check every requested outcome", note: followThroughBriefing},
+		{version: 18, since: "Use **Lesson learned**", note: lessonHighlightBriefing},
+		{version: 19, since: "Use **Blocker**", note: blockerHighlightBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -92,12 +99,20 @@ var builtinBriefings = []builtinBriefing{
 		{version: 7, since: "Artifacts of the person's other workspaces are yours to read", note: "Artifacts of the person's other workspaces are yours to read: `lazybox artifact get ID` reads one by its ID wherever it is, and `lazybox artifact list --collection WORKSPACE` lists another workspace's. You publish and retire only in your own workspace."},
 		{version: 8, since: "Publish a set of requirements as records", note: "Publish a set of requirements as records, not prose: start with `lazybox artifact template requirements` (schema requirements.v1, kind spec). Each requirement has a stable id, a group, a level (must, should or may), a statement and verifiedBy; groups and requirements nest with \"parent\"."},
 		{version: 9, since: "Definition of done", note: doneBriefing},
+		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
+		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
+		{version: 12, since: "Keep going while a ready step remains", note: supervisionUpdate},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
-		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`), which the person approves in one click. Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
-		{version: 3, since: "pass --repo OWNER/NAME", note: "When starting a conversation in a specific repository, pass --workspace new --repo OWNER/NAME. Without --repo the new workspace inherits the current repositories."},
-		{version: 4, since: "Give peers scope", note: peerBriefing},
+		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "Use --workspace new --repo OWNER/NAME for a specific repo. Omit --repo to inherit current repos."},
+		{version: 4, since: "Give peers scope", note: "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews."},
+		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
+		{version: 6, since: "lazybox conversation peers", note: followUpBriefing},
+	}},
+	{id: "delegation", text: "## Delegating to sub-agents\n" + delegationBriefing, changes: []briefingChange{
+		{version: 1, since: "Give sub-agents a short task title", note: delegationBriefing},
 	}},
 }
 

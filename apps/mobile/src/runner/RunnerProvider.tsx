@@ -185,13 +185,13 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(async () => {
     const ticket = life.begin();
     try {
-      await life.write(ticket, clearPairing);
+      await life.write(ticket, () => clearPairing(api));
       if (life.owns(ticket)) setPhase({ kind: 'unpaired' });
     } catch (error) {
       if (life.owns(ticket) && 'pairing' in phase) setPhase({ kind: 'offline', pairing: phase.pairing, message: 'Could not remove the saved key. Unlock your phone and try Forget this pairing again.' });
       throw error;
     }
-  }, [life, phase]);
+  }, [api, life, phase]);
 
   const device = phase.kind === 'ready' ? phase.session.device : phase.kind === 'signing-in' || phase.kind === 'offline' ? phase.pairing.stored.device : undefined;
   const value: RunnerState = { phase, device, api, info, collections, error, answeredAt, foreground, refresh, pair, retry, forget };

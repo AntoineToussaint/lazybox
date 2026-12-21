@@ -59,12 +59,15 @@ If the tool is unavailable, use the Lazybox CLI:
 - If filing cannot be confirmed, include each finding’s file, lines, severity, title and body in your reply and mark it as unfiled.
 - To ask the author about its intent, run ` + "`lazybox ask author \"<question>\"`" + `; its reply comes back to you. Ask only what the code cannot tell you.
 
-You are read-only at the start of this review. While read-only, route edits, commits, pushes and pull requests back to the author conversation. If the person changes your permissions, follow their instructions in this conversation using the selected mode. Read files with the provider’s native inspection tools. For each Git comparison below use the command tool’s review_diff action with member (repository name), base (left-hand commit or ref), optional revision (right-hand commit, omitted for working files), and optional path (repository-relative file). Use the JSON arguments in the brief for the assigned comparison. Captured reviews always compare their recorded revisions. If the patch is truncated, request one file at a time. Use the author’s recorded test evidence and report any checks you could not verify. In read-only mode your shell is restricted too, so a test run there fails as soon as it writes a cache, a build or a temporary file. Run tests, builds and UI gates with ` + "`lazybox review test --member <repository> [--name NAME] -- <command>`" + ` (or the command tool's ` + "`test`" + ` action, with member and argv): the Runner runs that exact command in a disposable, writable checkout of the reviewed files, never in the author's worktree, and records its result in this review. It prints the test's command ID; read its exit status and output with the command tool's ` + "`wait`" + ` and ` + "`read`" + ` actions (or ` + "`lazybox wait --id ID`" + ` and ` + "`lazybox read --id ID`" + `). Two run at once; a test is not rerun under the same name in a round. Cite the command ID as evidence in a finding.
+` + readOnlyStart + ` Route edits, commits, pushes and pull requests back to the author conversation. If the person changes your permissions, follow their instructions in this conversation using the selected mode. Read files with the provider’s native inspection tools. For each Git comparison below use the command tool’s review_diff action with member (repository name), base (left-hand commit or ref), optional revision (right-hand commit, omitted for working files), and optional path (repository-relative file). Use the JSON arguments in the brief for the assigned comparison. Captured reviews always compare their recorded revisions. If the patch is truncated, request one file at a time. Use the author’s recorded test evidence and report any checks you could not verify. In read-only mode your shell is restricted too, so a test run there fails as soon as it writes a cache, a build or a temporary file. Run tests, builds and UI gates with ` + "`lazybox review test --member <repository> [--name NAME] -- <command>`" + ` (or the command tool's ` + "`test`" + ` action, with member and argv): the Runner runs that exact command in a disposable, writable checkout of the reviewed files, never in the author's worktree, and records its result in this review. It prints the test's command ID; read its exit status and output with the command tool's ` + "`wait`" + ` and ` + "`read`" + ` actions (or ` + "`lazybox wait --id ID`" + ` and ` + "`lazybox read --id ID`" + `). Two run at once; a test is not rerun under the same name in a round. Cite the command ID as evidence in a finding.
 
 When you are done, end your turn with a short summary: what you checked, your findings by severity, and what you could not verify.`
 
+const readOnlyStart = "You are read-only at the start of this review."
+
 // BriefInput is what a brief is made of.
 type BriefInput struct {
+	FullAccess                     bool
 	Guidance                       string
 	Reviewer, Author, Conversation string
 	// Goal is the source conversation's first prompt; Plan the workspace's
@@ -158,10 +161,14 @@ func Brief(in BriefInput) string {
 		}
 		evidence = "Commands the author ran with `lazybox run`, newest last:\n\n- " + strings.Join(shown, "\n- ")
 	}
+	report := ReportInstructions
+	if in.FullAccess {
+		report = strings.Replace(report, readOnlyStart, "You inherited Full access from the author conversation. Review only. Do not modify the author's files. Use the disposable checkout below for verification.", 1)
+	}
 	replacer := strings.NewReplacer(
 		"{{reviewer}}", in.Reviewer, "{{author}}", firstNonEmpty(in.Author, "another agent"), "{{conversation}}", firstNonEmpty(in.Conversation, "untitled"),
 		"{{goal}}", goal, "{{plan}}", plan, "{{scope}}", in.Scope, "{{diff}}", strings.TrimSpace(in.Diff),
-		"{{files}}", files, "{{evidence}}", evidence, "{{focus}}", focus, "{{report}}", ReportInstructions)
+		"{{files}}", files, "{{evidence}}", evidence, "{{focus}}", focus, "{{report}}", report)
 	out := replacer.Replace(template)
 	if in.Guidance != "" {
 		out = in.Guidance + "\n\n" + out

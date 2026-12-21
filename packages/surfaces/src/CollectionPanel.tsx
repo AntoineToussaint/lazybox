@@ -1,6 +1,9 @@
-import { useKeyboardAction, useKeymap } from "./keyboard";
+import { focusWhenShown } from "./focus";
+import { NoteEditor, NoteFilter } from './WorkspaceNote';
+import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
+import { imeKey, useKeyboardAction, useKeymap } from "./keyboard";
 import { useConversationIndex } from "./useConversationIndex";
-import { isListed, reviewParent } from "./attention";
+import { isListed } from "./attention";
 import { useDeleteConversation } from "./useDeleteConversation";
 import { repositoryLabel } from "./repository-model";
 import { WorkspaceRepositories } from "./WorkspaceRepositories";
@@ -12,7 +15,9 @@ import { WorkspaceRepositoryDialog } from "./WorkspaceRepositoryDialog";
 import { ConversationList } from "./ConversationList";
 import { NewTaskStart } from "./NewTaskSheet";
 import { useEffect, useRef, useState } from "react";
-import type { Collection, Repository } from "@lazybox/protocol";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { conversationName } from "./conversation-model";
+import type { Collection, Repository, Session } from "@lazybox/protocol";
 import { useRunner } from "./RunnerContext";
 import { RunnerHealthDot, useMergedInbox, useRunnerDirectory, type RunnerView } from "./RunnerDirectory";
 import { groupByMachine, linkStateText, routeLabel, rttText, runnerCounts, runnerStateText, SLOW_RTT_MS, thisMachineLabel, type Machine, type RunnerRow } from "./runner-directory";
@@ -24,7 +29,7 @@ import { Icon } from "./Icons";
 import { useListReorder } from "./useListReorder";
 import { showToast } from "./toasts";
 import { useGitSummaries } from "./useGitSummaries";
-import { featuredConversation, rowGit } from "./workspace-row-model";
+import { featuredConversation, rowGit, workspaceConversations } from "./workspace-row-model";
 import { useTrackedItems } from "./useTrackedPulls";
 import { rowPull } from "./pull-requests-model";
 import { isArchivedAway } from "./agents-model";
@@ -138,7 +143,7 @@ function RunnerWorkspaces({ row, rows, onOpen, onNew }: { row: RunnerView; rows:
       {reorder.items.map((collection) => {
         const here = rows.filter((value) => value.session.collectionId === collection.id && !isArchivedAway(value.session));
         const top = here[0], waiting = here.filter((value) => value.state === "needs-input").length;
-        const summary = waiting ? `${waiting} waiting for you` : top?.state === "failed" ? "Failed" : top?.state === "review" ? "Ready for review" : top?.state === "working" ? `${here.filter((value) => value.state === "working").length} working` : here.length ? `${here.length} ${here.length === 1 ? "conversation" : "conversations"}` : "No conversations";
+        const summary = waiting ? `${waiting} waiting for you` : top?.state === "waiting" || top?.state === "unknown" ? top.reason : top?.state === "failed" ? "Failed" : top?.state === "review" ? "Ready for review" : top?.state === "working" ? `${here.filter((value) => value.state === "working").length} working` : here.length ? `${here.length} ${here.length === 1 ? "conversation" : "conversations"}` : "No conversations";
         return (
           <li key={collection.id} {...reorder.itemProps(collection.id)}>
             <button type="button" className="runner-workspace-row" data-state={top?.state} disabled={row.health !== "online"} title={`${collection.name || collection.id} on ${row.label}\nShow it here`} onClick={() => onOpen(collection.id)}>
@@ -238,6 +243,17 @@ function WorkspaceList({
   const git = useGitSummaries(index.sessions.map(s => `${s.id}:${s.busy ? 1 : 0}:${s.status}`).join(","));
   // The tracked pull requests: each row's one badge is its most urgent (pull-requests-model.ts).
   const tracked = useTrackedItems();
+  const { root, notes, pulls } = useWorkspaceNotes(collections, tracked.links);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [editor, setEditor] = useState<{ workspace: Collection; note?: WorkspaceNote; root: string }>();
+  const matches = (workspace: Collection) => {
+    const view = notes.get(workspace.id);
+    if (filter === 'all') return true;
+    if (!view) return false;
+    if (filter === 'noted') return true;
+    if (filter === 'due' || filter === 'unblocked') return view[filter];
+    return !view.unblocked && view.note.mark === filter;
+  };
   const deletion = useDeleteConversation();
   // Each workspace lists every conversation under it; a fold keeps one quiet.
   const [folded, setFolded] = useState<string[]>(() => { try { const value: unknown = JSON.parse(readPreference(viewState, "workspaces.folded") || "[]"); return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 256) : []; } catch { return []; } });
@@ -247,6 +263,68 @@ function WorkspaceList({
     try { writePreference(viewState, "workspaces.folded", JSON.stringify(next)); } catch { /* a convenience */ }
   };
   const panel = useRef<HTMLElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Session>();
+  useEffect(() => {
+    // Let controls, custom bindings and the sidebar's own keymap go first.
+    const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || imeKey(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (!["ArrowUp", "ArrowDown", "Backspace"].includes(event.key)) return;
+      // Holding the initiating key can deliver repeats to the confirmation's Cancel button.
+      if (event.key === "Backspace" && confirmDelete && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+        return;
+      }
+      const root = panel.current, from = event.target;
+      if (!root || !(from instanceof HTMLElement) || !root.getClientRects().length || getComputedStyle(root).visibility !== "visible") return;
+      const row = root.contains(from) && from.matches(".workspace-link, .conversation-link");
+      if (!row) {
+        if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
+      }
+      if (document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
+
+      // Only visible rows participate, in their displayed order (folds, filters and reviews included).
+      const rows = [...root.querySelectorAll<HTMLButtonElement>(".workspace-link, .conversation-link")]
+        .filter(button => !button.disabled && button.getClientRects().length);
+      const selected = rows.find(button => button.matches('.conversation-link[aria-current="page"]'))
+        ?? rows.find(button => button.matches('.workspace-link[aria-current="page"]'));
+      const current = row ? from : selected;
+      if (!current) return;
+      if (event.key === "Backspace") {
+        // Even a no-op must not send WebKit back through browser history.
+        event.preventDefault();
+        // Keyboard focus may have moved without selecting a conversation.
+        if (current !== selected || !target.sessionId || event.repeat) return;
+        // A folded workspace can feature a different conversation than the open tab.
+        if (current.matches(".workspace-link") && current.dataset.sessionId !== target.sessionId) return;
+        const session = index.sessions.find(item => item.id === target.sessionId && item.collectionId === target.collectionId);
+        if (!session || !isListed(session)) return;
+        setConfirmDelete(session);
+        return;
+      }
+      const position = rows.findIndex(button => button === current);
+      if (position < 0) return;
+      event.preventDefault();
+      const next = rows[position + (event.key === "ArrowDown" ? 1 : -1)];
+      if (next) {
+        // Moving focus after the click cancels a pending focus request for the chat.
+        next.click();
+        focusWhenShown(next, { preventScroll: true });
+        next.scrollIntoView({ block: "nearest" });
+      }
+    };
+    // The transcript records scroll intent on window. Claim its navigation keys
+    // first, even at a sidebar boundary, so they don't pause a following chat.
+    const transcriptKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.matches(".messages")) keydown(event);
+    };
+    document.addEventListener("keydown", transcriptKey);
+    window.addEventListener("keydown", keydown);
+    return () => {
+      document.removeEventListener("keydown", transcriptKey);
+      window.removeEventListener("keydown", keydown);
+    };
+  });
+
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       for (const menu of panel.current?.querySelectorAll<HTMLDetailsElement>(
@@ -300,7 +378,7 @@ function WorkspaceList({
     onError: (body) => showToast({ tone: "failed", title: "Workspaces not reordered", body }),
   });
   const choose = (collection: Collection) => {
-    const rows = index.sessions.filter((s) => s.collectionId === collection.id && isListed(s) && !reviewParent(s) && !isArchivedAway(s));
+    const { rows } = workspaceConversations(collection.id, index.sessions, tracked.links);
     // A multi-conversation workspace row leaves the saved tab selection to the layout.
     const sessionId =
       index.complete && rows.length === 1
@@ -311,7 +389,15 @@ function WorkspaceList({
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (
-    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}>
+    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
+      onClick={event => {
+        // WebKit leaves button clicks on the page body. Give just the clicked
+        // row keyboard focus after its open handler has run.
+        if (!event.detail || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        const link = event.target.closest<HTMLButtonElement>(".workspace-link, .conversation-link");
+        if (link) focusWhenShown(link, { preventScroll: true });
+      }}>
       {!embedded && <div className="explorer-heading">
         <span>Workspaces</span>
         <div>
@@ -384,25 +470,23 @@ function WorkspaceList({
           }}
         />
       )}
-      <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...reorder.listProps}>
+      {editor && editor.root === root && <NoteEditor {...editor} pulls={pulls} close={() => setEditor(undefined)}/>}
+      <NoteFilter notes={notes} value={filter} set={setFilter}/>
+      {filter !== 'all' && !collections.some(matches) && <p className="collection-status">No matching workspaces</p>}
+      <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...(filter === "all" ? reorder.listProps : {})}>
         <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>
-        {reorder.items.map((collection) => {
-          const rows = index.sessions.filter(
-            (s) => s.collectionId === collection.id && isListed(s) && !reviewParent(s) && !isArchivedAway(s),
-          );
-          const reviews = index.sessions.filter(s => s.collectionId === collection.id && reviewParent(s) && !isArchivedAway(s));
-          const reviewsOf = (author: typeof rows[number]) => reviews.filter(s => {
-            const parent = reviewParent(s);
-            return parent && (parent === author.id || parent === author.conversationId);
-          });
+        {reorder.items.filter(matches).map((collection) => {
+          const { rows, reviewsOf } = workspaceConversations(collection.id, index.sessions, tracked.links);
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.
           const single =
             index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (
-            <div key={collection.id} className="collection-group" {...reorder.itemProps(collection.id)}>
+            <div key={collection.id} className="collection-group" {...(filter === "all" ? reorder.itemProps(collection.id) : {})}>
               <WorkspaceRow
+                note={notes.get(collection.id)}
+                onNote={() => setEditor({ workspace: collection, root, note: notes.get(collection.id)?.note })}
                 conversation={single}
                 featured={single || (index.complete ? featuredConversation(rows) : undefined)}
                 git={rowGit(git.byWorkspace.get(collection.id), rowPull(tracked.links, collection.id, Date.now()))}
@@ -472,6 +556,17 @@ function WorkspaceList({
         target={target}
         onTarget={onTarget}
       />
+      {confirmDelete && <ConfirmDialog title="Delete conversation?" label="Delete conversation" closeLabel="Cancel conversation deletion"
+        subject={conversationName(confirmDelete)} confirm="Delete" working="Deleting…"
+        onClose={() => setConfirmDelete(undefined)}
+        onConfirm={async () => {
+          await deletion.remove(confirmDelete, () => {
+            if (target.sessionId === confirmDelete.id) onTarget({ ...target, sessionId: "", commandId: "" });
+          });
+          setConfirmDelete(undefined);
+        }}>
+        You can undo this for five minutes. After that, any running processes for this conversation will stop.
+      </ConfirmDialog>}
       {deletion.ownership}
       {historyOpen && (
         <DraggableDialog

@@ -130,7 +130,7 @@ func (b *Bench) ContinueElsewhere(ctx context.Context, c Continuation) (*Executi
 	}
 	// Permission and workflow carry over; a model, effort or gateway is the
 	// source subscription's, and the new agent starts with its own defaults.
-	options := accounts.Options{Permission: source.Options.Permission, Workflow: source.Options.Workflow, BehaviorProfile: source.Options.BehaviorProfile}
+	options := accounts.Options{Permission: source.Options.Permission, Workflow: source.Options.Workflow, BehaviorProfile: source.Options.BehaviorProfile, ParallelDelegation: source.Options.ParallelDelegation}
 	gateway := ""
 	if target.ID == b.currentProfile(source).ID {
 		options.Model, options.Effort = source.Options.Model, source.Options.Effort
@@ -138,9 +138,9 @@ func (b *Bench) ContinueElsewhere(ctx context.Context, c Continuation) (*Executi
 	}
 	var next *Execution
 	if source.CollectionID != "" {
-		next, err = b.OpenCollection(target.ID, source.CollectionID, "", options, gateway, "")
+		next, err = b.OpenCollectionContext(ctx, target.ID, source.CollectionID, "", options, gateway, "")
 	} else {
-		next, err = b.Open(target.ID, source.Cwd, "", options, gateway, "", "")
+		next, err = b.OpenContext(ctx, target.ID, source.Cwd, "", options, gateway, "", "")
 	}
 	if err != nil {
 		return nil, err

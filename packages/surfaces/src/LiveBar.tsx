@@ -1,4 +1,5 @@
-import { listSessionCommands } from './command-list';
+import { runningLabel } from './command-runs';
+import { waitsOnly, waitSubject } from './waits';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { agentTitle } from './providers';
 import { follow, type RunnerClient } from '@lazybox/client-core';
@@ -57,26 +58,6 @@ function useCommandTail(api: RunnerClient, commandId: string): string {
   return output.commandId === commandId ? output.text : '';
 }
 
-/** This conversation's commands, while it works: the Runner owns their output. */
-function useSessionCommands(api: RunnerClient, sessionId: string, active: boolean): CommandStatus[] {
-  const [commands, setCommands] = useState<CommandStatus[]>([]);
-  useEffect(() => {
-    if (!active || !sessionId) { setCommands([]); return; }
-    const control = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const update = async () => {
-      try {
-        const result = await listSessionCommands(api, sessionId, control.signal);
-        if (!control.signal.aborted) setCommands(result.commands);
-      } catch { /* Keep the last known command until a poll succeeds. */ }
-      if (!control.signal.aborted) timer = setTimeout(() => void update(), 1500);
-    };
-    void update();
-    return () => { control.abort(); clearTimeout(timer); };
-  }, [api, sessionId, active]);
-  return commands;
-}
-
 /**
  * What the running turn is doing, in one calm bar above the composer: the
  * step in words with its actual command and where it runs, how long it has
@@ -84,7 +65,8 @@ function useSessionCommands(api: RunnerClient, sessionId: string, active: boolea
  * on request, hidden when it is in the way, or the whole of it in the
  * console), the right Stop, and the sub-agents and background commands at work.
  */
-export function LiveBar({ api, session, sessionID, live, disconnected, activity, viewState, onInterrupt, onSendDuringWait, onOpenCommand, onOpenFile }: {
+export function LiveBar({ commands = [], api, session, sessionID, live, disconnected, activity, viewState, onInterrupt, onSendDuringWait, onOpenCommand, onOpenFile }: {
+  commands?: CommandStatus[];
   api: RunnerClient;
   session?: Session;
   sessionID: string;
@@ -103,10 +85,9 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
 }) {
   // In a turn: working (busy), or in a call that only waits on something else (external).
   const rootBusy = !!session?.busy && !session.closed && (live.tone === 'busy' || live.tone === 'external');
-  const tone = live.tone === 'external' ? 'external' : 'busy';
   const background = useBackgroundRunning();
   const candidate = useMemo(() => rootBusy ? rootStep(activity) : undefined, [rootBusy, activity]);
-  const commands = useSessionCommands(api, sessionID, rootBusy);
+
   const managed = rootBusy ? runningCommand(commands, sessionID) : undefined;
   // Behind another tab, the command's output is not followed (AgentWindow, the transcript's stream).
   const shown = useContext(PanelShownContext);
@@ -156,6 +137,8 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   const canMove = managed?.canBackground && (eligible || offeredFor === managed.id);
   // Fast tool calls stay in history. Only sustained work needs to change the live row.
   const step = candidate?.startedAt !== undefined && now - candidate.startedAt < 250 ? undefined : candidate;
+  const quiet = live.quietFor !== undefined && !managed && !step;
+  const tone = quiet ? 'idle' : live.tone === 'external' ? 'external' : 'busy';
   const label = live.toolPhase && live.since !== undefined && now - live.since < 250 && !managed ? 'Working' : live.label;
   useEffect(() => { setStopping(''); setMoving(''); setError(''); }, [managed?.id]);
   useEffect(() => { if (!moved) return; const timer = setTimeout(() => setMoved(''), 8000); return () => clearTimeout(timer); }, [moved]);
@@ -214,7 +197,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     }}>
       <LiveIndicator tone={tone}/>
       {/* The step and its time, as the status line says them. A step that only waits says what it waits on, not the tool. */}
-      <span className="live-activity" data-tone={tone} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
+      <span className="live-activity" data-tone={tone} title={quiet ? 'The Runner still reports this turn as active.' : undefined} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
       {detail.code && (openOutput
         ? <button type="button" className="live-bar-code live-bar-command" aria-label={`View command output: ${detail.code}`} title={detail.full} onClick={openOutput}>{detail.code}</button>
         : <code className="live-bar-code" title={detail.full}>{detail.code}</code>)}
@@ -247,5 +230,42 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     {movedNotice}
     {error && <p className="live-bar-error" role="alert">{error}</p>}
     {background > 0 && <SubagentTray live={live} rootBusy={false}/>}
+  </section>;
+}
+
+// A managed command can outlive the provider turn and its transcript.
+// Only the foreground command already shown in LiveBar is omitted here.
+export function ActiveRuns({api, commands, disconnected, session, live, onOpen}: {
+  api: RunnerClient; commands?: CommandStatus[] | null; disconnected: boolean;
+  session?: Session; live: LiveStatus; onOpen?(id: string): void;
+}) {
+  const now = useNow(!!commands?.length && !disconnected);
+  const [error, setError] = useState('');
+  useEffect(() => setError(''), [session?.id]);
+  if (commands === null || (disconnected && commands?.length)) return <div role="status" className="active-runs">Command status unavailable</div>;
+  const foreground = session?.busy && !session.closed && ['busy','external'].includes(live.tone)
+    ? runningCommand(commands || [], session.id) : undefined;
+  const rows = commands?.filter(c => c !== foreground);
+  if (!rows?.length) return null;
+  return <section className="active-runs" aria-label="Conversation commands">
+    {rows.map(c => {
+      const command = c.argv.join(' ') || c.title || c.id;
+      const start = Number(c.startedAtUnixMillis);
+      const label = !c.queued && waitsOnly({command}) ? 'Waiting on ' + waitSubject({command}) : runningLabel(c);
+      return <div key={c.id} className="live-bar-row">
+        <span title={label}>{label}</span>
+        <button className="live-bar-button" type="button" disabled={!onOpen} title={command} onClick={() => onOpen?.(c.id)}>
+          <Icon name="output" size={12}/><code>{command}</code>
+        </button>
+        {!c.queued && start > 0 && now >= start && <time>{elapsedLabel(now - start)}</time>}
+        <button type="button" className="live-bar-button live-bar-stop" aria-label={'Stop ' + command}
+          onClick={async () => {
+            setError('');
+            try { await api.cancelCommand({commandId:c.id}); }
+            catch (e) { setError('Could not stop ' + command + ' · ' + humanError(e)); }
+          }}>Stop</button>
+      </div>;
+    })}
+    {error && <div role="alert">{error}</div>}
   </section>;
 }

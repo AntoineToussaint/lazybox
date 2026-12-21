@@ -62,12 +62,12 @@ type sharedEntry struct {
 
 // SharedReport is what one Share did, for the Runner's log.
 type SharedReport struct {
-	Linked, Adopted, Merged, BackedUp, Personal, Restored int
-	Skipped                                               []string
+	Linked, Adopted, Merged, BackedUp, Personal, Restored, Sources int
+	Skipped                                                        []string
 }
 
 func (r SharedReport) String() string {
-	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration, %d restored", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal, r.Restored)
+	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration, %d restored, %d from skill sources", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal, r.Restored, r.Sources)
 }
 
 // Personal locates the person's own provider configuration: Claude Code's
@@ -133,6 +133,12 @@ func SharedStore(subscriptionState string) string {
 // without a private directory (the person's own sign-in, ACP agents) are left
 // untouched: their directory is the person's.
 func Share(store string, p Profile, personal Personal) (SharedReport, error) {
+	return ShareWith(store, p, personal, Skills{})
+}
+
+// ShareWith is Share, and links the skills a Runner chose from skill sources
+// (skillsources.go).
+func ShareWith(store string, p Profile, personal Personal, chosen Skills) (SharedReport, error) {
 	var report SharedReport
 	if p.Home == "" || p.Isolation != "environment" || (p.Provider != "claude" && p.Provider != "codex") {
 		return report, nil
@@ -151,8 +157,22 @@ func Share(store string, p Profile, personal Personal) (SharedReport, error) {
 	if p.Provider == "codex" {
 		own = personal.Codex
 	}
+	// Before the person's own layer: a source's skill gives its name back to
+	// a skill the person has added since.
+	if err := s.skillSourceLayer(chosen, personal); err != nil {
+		errs = append(errs, fmt.Errorf("skill sources: %w", err))
+	}
 	if err := s.personalLayer(own, p); err != nil {
 		errs = append(errs, fmt.Errorf("personal configuration: %w", err))
+	}
+	// Skills follow one format for both providers: a skill the person keeps
+	// for the other provider reaches this one too, after its own.
+	other := personal.Codex
+	if p.Provider == "codex" {
+		other = personal.Claude
+	}
+	if err := s.personalSkills(other, p); err != nil {
+		errs = append(errs, fmt.Errorf("personal skills: %w", err))
 	}
 	entries, err := sharedEntries(store, p)
 	if err != nil {
@@ -221,6 +241,37 @@ func (s sharer) personalLayer(own string, p Profile) error {
 	}
 	if p.Provider == "claude" {
 		errs = append(errs, s.deriveSettings(filepath.Join(own, "settings.json"), filepath.Join(s.store, "claude", "settings.json")))
+	}
+	return errors.Join(errs...)
+}
+
+// personalSkills links the skills of own, the person's configuration for
+// the other provider than p's, into the store where it has none of that
+// name, and removes the links to skills the person removed since.
+func (s sharer) personalSkills(own string, p Profile) error {
+	if own == "" || !filepath.IsAbs(own) {
+		return nil
+	}
+	own = filepath.Clean(own)
+	if own == filepath.Clean(p.Home) || strings.HasPrefix(own+string(filepath.Separator), filepath.Clean(s.store)+string(filepath.Separator)) {
+		return nil
+	}
+	var errs []error
+	list, _ := os.ReadDir(filepath.Join(own, "skills"))
+	for _, e := range list {
+		if strings.HasPrefix(e.Name(), ".") || e.Name() == "synced" {
+			continue
+		}
+		errs = append(errs, s.seed(filepath.Join(own, "skills", e.Name()), filepath.Join(s.store, "skills", e.Name())))
+	}
+	stale, _ := os.ReadDir(filepath.Join(s.store, "skills"))
+	for _, e := range stale {
+		at := filepath.Join(s.store, "skills", e.Name())
+		if target, err := os.Readlink(at); err == nil && strings.HasPrefix(target, own+string(filepath.Separator)) {
+			if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, os.Remove(at))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -394,6 +445,13 @@ func (s sharer) share(e sharedEntry) error {
 		if err == nil && filepath.Clean(target) == store {
 			if e.Kind == sharedDerived {
 				return s.withdrawDerived(home, store, e.Home)
+			}
+			// The store no longer has it (a skill no longer chosen from its
+			// source, an entry the person removed): a link to nothing goes.
+			if e.Kind == sharedChild {
+				if _, err := os.Lstat(store); errors.Is(err, fs.ErrNotExist) {
+					return os.Remove(home)
+				}
 			}
 			return nil
 		}

@@ -386,3 +386,44 @@ func TestLocalRepositoryRPCWorksWithNoGitHubConnection(t *testing.T) {
 		t.Fatal("local setup changed GitHub")
 	}
 }
+
+func TestArchiveCollectionEndsOnlyConfirmedSessions(t *testing.T) {
+	s, _ := collectionService(t)
+	ctx := t.Context()
+	c := createTestCollection(t, s)
+	open := func() string {
+		t.Helper()
+		e, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: c.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Session.Id
+	}
+	first := open()
+	execution, err := s.Bench.Get(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, err := s.Bench.Start(execution, "running during archive", []string{"sleep", "30"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = command.Cancel() })
+	preview, err := s.GetCollection(ctx, &pb.CollectionRequest{CollectionId: c.Id})
+	if err != nil || len(preview.ArchiveSessionIds) != 1 || preview.ArchiveSessionIds[0] != first {
+		t.Fatal("missing active session", preview, err)
+	}
+	second := open()
+	for _, ids := range [][]string{nil, preview.ArchiveSessionIds, {first, "unrelated"}} {
+		if _, err := s.ArchiveCollection(ctx, &pb.CollectionRequest{CollectionId: c.Id, EndSessionIds: ids}); err == nil {
+			t.Fatal("accepted stale archive confirmation", ids)
+		}
+		if !s.Bench.Active(first) || !s.Bench.Active(second) {
+			t.Fatal("stale confirmation stopped a session")
+		}
+	}
+	result, err := s.ArchiveCollection(ctx, &pb.CollectionRequest{CollectionId: c.Id, EndSessionIds: []string{second, first}})
+	if err != nil || result.Collection.State != "archived" || s.Bench.Active(first) || s.Bench.Active(second) {
+		t.Fatal("workspace still active", result, err)
+	}
+}

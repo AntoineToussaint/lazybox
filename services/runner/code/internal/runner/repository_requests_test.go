@@ -455,3 +455,42 @@ func TestRepositoryRequestProtectsPersonalFolders(t *testing.T) {
 		t.Fatalf("project inside Desktop should still be offered: %+v", top)
 	}
 }
+
+func TestRepositoryAdditionsWakeIdleAgentOnce(t *testing.T) {
+	f := newRequestFixture(t)
+	f.b.repositoryRequests.grace = 100 * time.Millisecond
+	a, b := f.ask(t, "tools", ""), f.ask(t, "module", "")
+	if _, err := f.b.PrepareWorkspace(context.Background(), "dialog", f.workspace.ID, "", "", []string{f.tools, f.module}, func(string, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	note := f.message(t)
+	for _, id := range []string{a.ID, b.ID} {
+		got, err := f.b.GetRepositoryRequest(id)
+		if err != nil || !got.Told || len(got.Added) != 1 || strings.Count(note, got.Added[0].Path) != 1 {
+			t.Fatalf("request %+v (%v), note %q", got, err, note)
+		}
+	}
+	f.fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	f.noMessage(t)
+}
+
+func TestRepositoryNoteGroupStopsAtDecline(t *testing.T) {
+	s := &repositoryRequests{items: map[string]*RepositoryRequest{}, grace: time.Second}
+	at := time.Now()
+	for i, id := range []string{"first", "second", "declined", "last"} {
+		r := &RepositoryRequest{ID: id, State: RequestAdded, Session: "agent", ResolvedAt: at.Add(time.Duration(i) * time.Millisecond)}
+		if id == "declined" {
+			r.State = RequestDeclined
+		}
+		s.items[id] = r
+	}
+	for _, id := range []string{"first", "second"} {
+		if group := s.noteGroupLocked(s.items[id]); len(group) != 2 || group[0].ID != "first" || group[1].ID != "second" {
+			t.Fatalf("%s grouped across decline: %d items", id, len(group))
+		}
+	}
+	s.items["declined"].Told = true
+	if group := s.noteGroupLocked(s.items["last"]); len(group) != 1 || group[0].ID != "last" {
+		t.Fatal("later request absorbed earlier additions")
+	}
+}

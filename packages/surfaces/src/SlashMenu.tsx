@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useRef } from 'react';
+import { menuPointerMoved } from './ContextMenu';
 import { Icon } from './Icons';
 import { highlight } from './QuickOpen';
 import { SLASH_GROUPS, type SlashChoice, type SlashCommand, type SlashGroup, type SlashMenuState } from './slash-commands';
@@ -69,7 +70,7 @@ export function SlashMenu({ menu, selected, sessionId, agentName, onSelect, onCh
 
 function CommandRow({ command, positions, id, selected, onHover, onChoose }: { command: SlashCommand; positions: number[]; id: string; selected: boolean; onHover(): void; onChoose(): void }) {
   return <div className="slash-item" id={id} role="option" aria-selected={selected} aria-disabled={command.disabled ? true : undefined} data-group={command.group}
-    title={command.disabled} onMouseMove={selected ? undefined : onHover} onClick={onChoose}>
+    title={command.disabled} onPointerMove={selected ? undefined : event => { if (event.pointerType === 'mouse' && menuPointerMoved(event.nativeEvent)) onHover(); }} onClick={onChoose}>
     <span className="slash-icon"><Icon name={command.icon} size={15}/></span>
     <code className="slash-name">/{highlight(command.name, positions)}</code>
     {command.argumentHint && <code className="slash-args">{command.argumentHint}</code>}
@@ -80,7 +81,7 @@ function CommandRow({ command, positions, id, selected, onHover, onChoose }: { c
 
 function ChoiceRow({ choice, id, selected, onHover, onChoose }: { choice: SlashChoice; id: string; selected: boolean; onHover(): void; onChoose(): void }) {
   return <div className="slash-item slash-choice" id={id} role="option" aria-selected={selected} aria-disabled={choice.disabled ? true : undefined} aria-current={choice.current || undefined}
-    title={choice.disabled} onMouseMove={selected ? undefined : onHover} onClick={onChoose}>
+    title={choice.disabled} onPointerMove={selected ? undefined : event => { if (event.pointerType === 'mouse' && menuPointerMoved(event.nativeEvent)) onHover(); }} onClick={onChoose}>
     <span className="slash-icon">{choice.current ? <Icon name="check" size={14}/> : null}</span>
     <span className="slash-choice-label">{choice.label}</span>
     {choice.current && <span className="slash-badge">Current</span>}

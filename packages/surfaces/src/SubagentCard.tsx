@@ -6,6 +6,7 @@ import { titleWhenTruncated } from './truncated-title';
 import { useNow } from './LiveIndicator';
 import { elapsedLabel } from './live-status';
 import { activeSubagent, agentElapsed, currentAction, mergedStatus, resultPreview, statusWord, stepRows, subagentLabel, tokenLabel, toolTotal, type Subagent, type SubagentStatus } from './subagent-model';
+import { missingCommandHost } from './subagent-model';
 import { usePresentation, useSubagent, useSubagentView, type SubagentView } from './subagent-view';
 import './subagents.css';
 import { contextMenu } from './ContextMenu';
@@ -143,7 +144,7 @@ export function SubagentTimeline({ agent, status, scroller, latest }: { agent: S
         <span className="tool-line-title subagent-now-text">{action.text}</span>
       </span></div>
     </li>}
-    {!rows.length && !action && <li className="subagent-empty">{active ? 'Waiting for its first step…' : 'It reported no steps.'}</li>}
+    {!rows.length && !action && !agent.result && <li className="subagent-empty">{active ? 'Waiting for its first step…' : 'It reported no steps.'}</li>}
   </ol></ToolLineContext.Provider>;
 }
 
@@ -157,19 +158,30 @@ export function SubagentPrompt({ agent, open = false }: { agent: Subagent; open?
 }
 
 /** How it ended, in a line, and what it handed back. */
-export function SubagentOutcome({ view, agent, status }: { view: SubagentView; agent: Subagent; status: SubagentStatus }) {
+export function SubagentOutcome({ view, agent, status, transcript = false }: { transcript?: boolean; view: SubagentView; agent: Subagent; status: SubagentStatus }) {
   const full = view.results.has(agent.id);
   // A result with a shape a view knows (findings, …) is shown by that view, and summed up by it.
   const matched = useResultView(agent.result);
   const preview = matched ? resultViewSummary(matched) : agent.result ? resultPreview(agent.result) : '';
   const word = status === 'stopped' ? (view.isStopping(agent) ? 'Stopped by you' : 'Stopped') : status === 'done' ? 'Done' : statusWord[status];
-  const line = status === 'failed' ? agent.error || agent.summary || preview
+  const hostError = agent.hostFailure || (status === 'failed' && missingCommandHost(agent.error) ? agent.error : '');
+  const line = status === 'failed' ? (hostError && agent.error === hostError ? '' : agent.error || agent.summary || preview)
     : status === 'unreported' ? preview || agent.summary || (view.gone.has(agent.id) ? 'It was no longer running when you asked to stop it; how it ended was never reported.' : 'Its turn ended, and how it ended was never reported.')
     : preview || agent.summary;
+  const last = agent.items.at(-1);
+  const streamed = last?.kind === 'message' && last.text.trim() === agent.result.trim();
+  const showLine = line && !(transcript && agent.result && (line === preview || line === agent.result));
   return <div className="subagent-outcome" data-status={status}>
-    <p><strong>{word}</strong>{line && <span className="subagent-outcome-text">{line}</span>}</p>
-    {agent.result && <button type="button" className="subagent-link" aria-expanded={full} onClick={() => view.toggleResult(agent.id)}>{full ? 'Hide full result' : 'Show full result'}</button>}
-    {full && agent.result && <div className="subagent-result"><ResultBody text={agent.result} view={matched} actions={view.actions}/></div>}
+    <p><strong>{word}</strong>{showLine && <span className="subagent-outcome-text">{line}</span>}</p>
+    {hostError && <details open className="subagent-prompt">
+      <summary>Command host unavailable</summary>
+      <div className="subagent-prompt-text">Start a fresh Codex session with the installed version and retry the failed command. Verify any partial changes first.
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{hostError}</pre>
+      </div>
+    </details>}
+    {transcript && agent.result && !streamed && <article className="message message_delta subagent-message"><ResultBody text={agent.result} view={matched} actions={view.actions}/></article>}
+    {!transcript && agent.result && <button type="button" className="subagent-link" aria-expanded={full} onClick={() => view.toggleResult(agent.id)}>{full ? 'Hide full result' : 'Show full result'}</button>}
+    {!transcript && full && agent.result && <div className="subagent-result"><ResultBody text={agent.result} view={matched} actions={view.actions}/></div>}
   </div>;
 }
 

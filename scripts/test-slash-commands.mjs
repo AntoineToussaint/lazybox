@@ -10,7 +10,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const data=value=>Buffer.from(JSON.stringify(value)).toString('base64');
-const catalog={commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'init',description:'Initialize a CLAUDE.md',argumentHint:'',builtin:true},{name:'model',description:'native',argumentHint:''}],models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast and capable'}]};
+const catalog={commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'init',description:'Initialize a CLAUDE.md',argumentHint:'',builtin:true},{name:'model',description:'native',argumentHint:'',builtin:true}],models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast and capable'}]};
 // Alpha switches models live; beta's agent was started by an older Lazybox: it lists no models and restarts to switch.
 // The Codex conversation lists its app-server's models and switches live.
 Object.assign(f.sessions[0],{title:'Fix the flaky login test',provider:'claude',model:'claude-opus-5-5',modelReported:true,busy:false,status:'ready',conversationId:'alpha-conversation',capabilities:{...f.sessions[0].capabilities,liveModel:true,resume:true},agents:[{id:'root',status:'ready'}]});
@@ -39,11 +39,66 @@ try{
  await expect(message).toBeEnabled();
  await expect(message).toHaveAttribute('placeholder',/\/ for commands/);
 
+ // An existing conversation can consult a peer without creating a workspace.
+ await message.fill('/coordinate backend');
+ await message.press('Enter');
+ const conductor=page.getByRole('dialog',{name:'Conductor'});
+ await expect(conductor).toBeVisible();
+ await expect(conductor).toContainText('2 workspaces');
+ await expect(conductor.getByText('This chat',{exact:true})).toBeVisible();
+ const spec=f.artifacts.agentPut({collectionId:'alpha',title:'API contract',kind:'spec',content:'First revision'});
+ f.shipState('alpha','api').files.push({path:'shared.go'});
+ f.shipState('beta','api').committed.push({path:'renamed.go',originalPath:'shared.go'});
+ await conductor.getByRole('button',{name:'Check file overlap and existing plans'}).click();
+ await expect(conductor).toContainText('1 shared path');
+ await expect(conductor).toContainText('shared.go');
+ await conductor.getByText(/Alpha feature · 1 planning/).click();
+ await conductor.getByRole('button',{name:'Pin revision'}).click();
+ await expect(conductor).toContainText('API contract · v1 · Latest');
+ f.shipState('alpha','api').files.pop();
+ f.shipState('beta','api').committed.pop();
+ const destination=conductor.getByRole('checkbox',{name:/Release notes/});
+ await destination.check();
+ await conductor.getByRole('textbox',{name:'Question'}).fill('What is the rollout plan?');
+ const beforeAsk=applies().length;
+ await conductor.getByRole('button',{name:/Ask selected/}).click();
+ await expect.poll(()=>applies().length).toBe(beforeAsk+1);
+ const asked=applies().at(-1).body;
+ assert.equal(asked.sessionId,'beta-session');
+ assert.ok(asked.message.text.startsWith('What is the rollout plan?'));
+ assert.ok(asked.message.text.includes(spec.id+' --collection alpha --version 1'));
+ f.artifacts.agentPut({collectionId:'alpha',artifactId:spec.id,title:'API contract',kind:'spec',content:'Changed revision'});
+ const response=f.openEvents('beta-session');
+ response.push({type:'turn_started'});
+ response.push({type:'message_delta',text:'Unrelated'});
+ response.push({type:'turn_ended',operationId:'another',status:'completed'});
+ await expect(conductor).toContainText('0 of 1 replied');
+ response.push({type:'turn_started'});
+ response.push({type:'message_delta',text:'Ship next Tuesday'});
+ response.push({type:'turn_ended',operationId:asked.operationId,status:'completed'});
+ await conductor.getByRole('button',{name:'Refresh'}).click();
+ await expect(conductor).toContainText('1 of 1 replied');
+ await conductor.getByRole('button',{name:'Close'}).click();
+ await message.fill('/coordinate');
+ await message.press('Enter');
+ await conductor.getByText(/Recent requests/).click();
+ await conductor.getByRole('button',{name:/1 chat/}).click();
+ await expect(conductor).toContainText('Ship next Tuesday');
+ await expect(conductor).toContainText('Now v2');
+ await expect(conductor).toContainText('Missing revision citation');
+ await conductor.getByRole('button',{name:'Draft shared plan'}).click();
+ await expect(message).toHaveValue(/Ship next Tuesday/);
+ await expect(message).toHaveValue(/Now v2/);
+ await expect(message).toHaveValue(/Missing revision citation/);
+ assert.ok(!(await message.inputValue()).includes('Unrelated'));
+ assert.equal(applies().length,beforeAsk+1);
+ await message.fill('');
+
  // `/` opens the menu: grouped, each entry with its icon, name, hint and words.
  await message.click();await page.keyboard.type('/');
  await expect(menu).toBeVisible();
  await expect(chat.locator('.slash-group-label')).toHaveText(['Lazybox','Claude','Snippets']);
- const lazyboxNames=['model','permissions','subscription','compact','clear','cost','context','review','artifact','mission','run','stop','detail','rename','help'];
+ const lazyboxNames=['model','permissions','subscription','compact','clear','cost','context','coordinate','review','artifact','mission','run','stop','detail','rename','help'];
  for(const name of lazyboxNames)await expect(menu.getByRole('option',{name:new RegExp(`^/${name}( |$)`)}).first()).toBeVisible();
  await expect(menu.getByRole('option',{name:/\/review-pr\s*<number>\s*Review a pull request/})).toBeVisible();
  await expect(menu.getByRole('option',{name:/^\/model( |$)/})).toHaveCount(1,'Lazybox\'s /model stands in for the agent\'s');
@@ -207,6 +262,28 @@ try{
  await page.keyboard.press('Enter');
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/deploy now');
  await expect(message).toHaveValue('');
+ // A previously used /review-pr should not crowd out the much closer /review.
+ const beforeSuggestion=applies().length;
+ // A menu reflow under a stationary mouse can replay a move at the same coordinates.
+ await page.mouse.move(1,1);
+ for(const query of ['/revw','/review'.replace('ie','ei')]){
+  await message.fill(query);
+  await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  if(query==='/revw'){
+   const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   // A touch elsewhere must not change the remembered mouse coordinates.
+   await message.dispatchEvent('pointerdown',{clientX:20,clientY:20,pointerType:'touch'});
+   for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
+  }
+  await message.press('Tab');
+  await expect(message).toHaveValue('/review ');
+ }
+ await message.fill('/revw');
+ const hovered=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+ await hovered.hover();
+ await expect(hovered).toHaveAttribute('aria-selected','true');
+ await page.mouse.move(1,1);
+ assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');
  await expect(menu.getByRole('option').filter({ hasText: '/model' })).toBeVisible();
@@ -429,9 +506,10 @@ try{
  await page.reload();
  await expect(codexMessage).toBeEnabled();
  const chooseWhileRunning=async model=>{
-   await codexMessage.click();
-   await page.keyboard.type('/model '+model);
-   await page.keyboard.press('Enter');
+   // Replace any draft restored after reload or retained after a failed model switch.
+   await codexMessage.fill('/model '+model);
+   await expect(codexMessage).toHaveValue('/model '+model);
+   await codexMessage.press('Enter');
  };
  const choice=codexChat.getByRole('group',{name:'Model change during a turn'});
  await page.route('**/Apply',route=>route.fulfill({json:{delivery:'failed',error:'Model unavailable on this subscription'}}),{times:1});
@@ -496,11 +574,58 @@ try{
  await expect(modelGroup.getByRole('button',{name:'Default',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
 
+ // Clear cuts at the first prompt in place. Only /new opens another conversation.
+ const opens=()=>f.mutations.filter(m=>m.method==='OpenSession').length;
+ const beforeClear=opens();
+ for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
+  const id='reset-'+provider;
+  const reads=f.holdCommandReads(id);
+  const build={id:id+'-build',sessionId:id,title:'Fixture build',mode:'managed',done:false};
+  f.commands.push(build);
+  f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
+  const stream=f.openEvents(id);
+  stream.push({type:'command_catalog',providerDataJson:data(catalog)});
+  for(const prompt of ['First reset prompt','Second reset prompt']){
+   stream.push({type:'operation_accepted',operationId:prompt,text:prompt});
+   stream.push({type:'message_delta',text:'Received '+prompt});
+   stream.push({type:'turn_ended',status:'completed'});
+  }
+  await go(`${base}/?view=workspace&collection=alpha&session=${id}#token=${f.token}`);
+  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
+  await page.getByText(id,{exact:true}).first().click();
+  await expect(chat).toContainText('Second reset prompt');
+  await message.fill('/clear'.slice(0, -1));
+  const clear=menu.getByRole('option').filter({hasText:'/clear'});
+  await expect(clear).toContainText('Wait for command status');
+  reads.release();
+  await expect(clear).toContainText('stop running commands');
+  await expect(clear).toBeDisabled();
+  build.done=true;
+  await expect(clear).toBeEnabled();
+  await message.press('Enter');
+  await expect(message).toHaveValue('/clear ');
+  assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));
+  await message.fill(command);
+  await message.press('Enter');
+  await expect.poll(()=>f.mutations.find(m=>m.method==='RewindSession'&&m.body.sessionId===id)?.body.beforePromptCursor).toBe('2');
+  await expect(chat).not.toContainText('First reset prompt');
+  await expect(chat).not.toContainText('Second reset prompt');
+  await expect(message).toBeEnabled();
+  assert.equal(opens(),beforeClear);
+  await message.fill('After reset');
+  await message.press('Enter');
+  await expect.poll(()=>applies().at(-1)?.body.sessionId).toMatch(new RegExp('^'+id+'-rewound-'));
+ }
+ await expect(message).toHaveValue('');
+ await message.fill('/new');await message.press('Enter');
+ await expect.poll(opens).toBe(beforeClear+1);
+
  // Vim: in insert mode the menu works and Esc closes it first; normal mode keeps its keys.
  await go(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Shortcuts'}).click();
  await page.getByRole('switch',{name:'Vim editing in the message box'}).check();
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button', { name: 'Work', exact: true }).click();
+ await page.getByRole('tab',{name:'Fix the flaky login test',exact:true}).click();
  await message.click();const chip=chat.locator('.vim-mode-chip');await expect(chip).toHaveText('INSERT');
  await page.keyboard.type('/perm');await expect(menu).toBeVisible();
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(chip).toHaveText('INSERT','the first Esc only closes the menu');

@@ -85,6 +85,20 @@ func TestAnAgentStartsAConversationThePersonApproves(t *testing.T) {
 		t.Fatal("a peer in the same workspace works elsewhere")
 	}
 
+	listed := r.cli(env, "", "conversation", "peers")
+	if listed.code != 0 || !strings.Contains(listed.stdout, "Review all modules") {
+		t.Fatalf("listing: %+v", listed)
+	}
+	startID := strings.Fields(listed.stdout)[0]
+	follow := r.cli(env, "Ask Claude for a second opinion.", "conversation", "ask", "--no-wait", startID, "-")
+	pending := r.pendingStart(asker.Id)
+	if follow.code != 0 || pending == nil || !strings.Contains(follow.stdout, "send a follow-up") {
+		t.Fatalf("ask: %+v", follow)
+	}
+	if result := r.cli(r.owner(), "", "approve", pending.RequestId); result.code != 0 || !strings.Contains(result.stdout, "Sent follow-up") {
+		t.Fatalf("confirm: %+v", result)
+	}
+
 	// Declined: exit 4 with the reason, read from stdin this time.
 	go func() {
 		done <- r.cli(env, "Rewrite the parser from scratch.", "conversation", "new", "--title", "Rewrite the parser", "--brief", "-", "--timeout", "15s")
@@ -217,7 +231,7 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 			}
 			starter, worker := "From starter "+id, "From peer "+id
 			for _, side := range []struct{ text, own, other, workspace string }{{brief, worker, starter, a}, {reply.String(), starter, worker, b}} {
-				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get --collection " + side.workspace + " --title \"" + side.other + "\"", "Depends on", "Outcome", "do not wake"} {
+				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get --collection " + side.workspace + " --title \"" + side.other + "\"", "Depends on", "Outcome", "do not wake", "recheck affected work", "unverified"} {
 					if !strings.Contains(side.text, want) {
 						t.Fatalf("missing %q in %s", want, side.text)
 					}
@@ -253,5 +267,19 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 			exchange(env["LAZYBOX_V2_ENDPOINT"], remote["LAZYBOX_V2_ENDPOINT"], a, b, starter, "Which release passed?")
 			exchange(remote["LAZYBOX_V2_ENDPOINT"], env["LAZYBOX_V2_ENDPOINT"], b, a, worker, "Release 2 passed.")
 		})
+	}
+}
+
+func TestFullAccessStartsConversationWithoutApproval(t *testing.T) {
+	r := newTestRunner(t)
+	opened, err := r.service.OpenSession(t.Context(), &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: r.collection.Id, Options: &pb.RunnerOptions{Permission: "yolo", NoRotation: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opened.Session.Id
+	env := agentEnv(t, <-r.provider.opened, id)
+	out := r.cli(env, "", "conversation", "new", "--title", "Roadmap review", "--brief", "Review the roadmap", "--no-wait")
+	if out.code != 0 || !strings.Contains(out.stdout, "Started Roadmap review (conversation ") || !strings.Contains(out.stdout, "From starter ") || strings.Contains(out.stdout, "approved") || r.pendingStart(id) != nil {
+		t.Fatalf("expected direct handoff: %+v", out)
 	}
 }

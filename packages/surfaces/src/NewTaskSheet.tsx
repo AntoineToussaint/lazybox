@@ -1,4 +1,5 @@
-import { BehaviorOptions, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
+import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
+import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -13,6 +14,7 @@ import { composeInConversation } from './compose';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
 import { Icon } from './Icons';
 import { agentTitle } from './providers';
+import { issueLaunchKey } from './factory-model';
 import { useRepositoryCatalog } from './repository-catalog';
 import { repositoryLabel } from './repository-model';
 import { useRunner } from './RunnerContext';
@@ -41,12 +43,12 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {example?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; autoContinue?: boolean; parallelDelegation?: boolean; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
+type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; autoContinue: boolean; parallelDelegation: boolean; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
-type Attempt = { spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
+type Attempt = { workspaceKey?: string; spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
   /** The repository the Runner refused because its history changed on GitHub (the error card's way forward). */
   replaced?: RepositoryReplacement };
 
@@ -60,7 +62,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
     progress(plan.identities.length ? 'Preparing the workspace…' : 'Creating the workspace…');
     let collection: { id: string } | undefined;
     attempt.replaced = undefined;
-    for await (const update of api.prepareWorkspace({ requestKey: attempt.requestKey, collectionId: '', name: plan.name, repositoryIdentities: [...plan.identities].sort(), branch: plan.empty ? '' : plan.branch, startFrom: plan.starts, item: plan.item }, { timeoutMs: 600_000 })) {
+    for await (const update of api.prepareWorkspace({ requestKey: attempt.workspaceKey || attempt.requestKey, collectionId: '', name: plan.name, repositoryIdentities: [...plan.identities].sort(), branch: plan.empty ? '' : plan.branch, startFrom: plan.starts, item: plan.item }, { timeoutMs: 600_000 })) {
       if (update.message) progress(update.message);
       if (update.collection) collection = update.collection;
       if (update.replaced) attempt.replaced = update.replaced;
@@ -83,7 +85,7 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
     const mode = modeOf(plan.mode);
-    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
+    const opened = await api.openSession({ profileId: plan.profileId, collectionId: attempt.collectionId, options: { model: plan.model, effort: plan.effort, permission: mode.permission, workflow: mode.workflow, behaviorProfile: plan.behaviorProfile, parallelDelegation: plan.parallelDelegation, disableAutoContinue: !plan.autoContinue, gatewayId: plan.gateway, rotationProfileIds: [], noRotation: false, instructions: '' } });
     if (!opened.session) throw new Error('The Runner did not start the conversation.');
     attempt.sessionId = opened.session.id;
   }
@@ -111,6 +113,7 @@ type RunnerChoice = { id: string; label: string; channel: string; health: Runner
  * repositories, agents and modes), and a started task opens on its page.
  */
 export function NewTaskHost({ viewState, onStarted }: { viewState?: ViewStateStore; onStarted(target: ViewTarget): void }) {
+  const [starter, setStarter] = useState('');
   const [open, setOpen] = useState(false);
   const [failure, setFailure] = useState('');
   const sheet = useRef<HTMLDialogElement | null>(null);
@@ -126,14 +129,16 @@ export function NewTaskHost({ viewState, onStarted }: { viewState?: ViewStateSto
     // Opened (or moved) by the person, not from the sheet's own Runner menu: the message has the focus.
     runnerPickedAt = 0;
     if (sheet.current?.open) { if (newTaskRunner(argument)) setRunner(asked(argument)); sheet.current.querySelector<HTMLTextAreaElement>('.new-task-prompt')?.focus(); }
-    else { setFailure(''); setRunner(asked(argument)); setPick(0); setOpen(true); }
+    else {
+      setStarter(argument && typeof argument === 'object' && 'starterProfile' in argument && typeof argument.starterProfile === 'string' ? argument.starterProfile : '');
+      setFailure(''); setRunner(asked(argument)); setPick(0); setOpen(true); }
   });
-  useAction('task.fromIssue', () => { if (!sheet.current?.open) { runnerPickedAt = 0; setFailure(''); setRunner(here); } setPick(n => n + 1); setOpen(true); });
+  useAction('task.fromIssue', () => { if (!sheet.current?.open) { runnerPickedAt = 0; setStarter(''); setFailure(''); setRunner(here); } setPick(n => n + 1); setOpen(true); });
   if (!open) return null;
   const choices: RunnerChoice[] | undefined = directory?.multi ? directory.shown.map(row => ({ id: row.id, label: row.label, channel: row.channel, health: row.health })) : undefined;
   const chosen = choices?.some(choice => choice.id === runner) ? runner : here;
   const started = (target: ViewTarget) => onStarted(chosen === here ? target : { ...target, runner: chosen } as ViewTarget);
-  const body = <NewTaskSheet key={chosen} ref={sheet} viewState={viewState} failure={failure} pickIssue={pick} onClose={() => setOpen(false)} runners={choices} runner={chosen} onRunner={setRunner}
+  const body = <NewTaskSheet starter={chosen === here ? starter : undefined} key={chosen} ref={sheet} viewState={viewState} failure={failure} pickIssue={pick} onClose={() => setOpen(false)} runners={choices} runner={chosen} onRunner={setRunner}
     onStarted={started} onFailed={message => { setFailure(message); setOpen(true); }}/>;
   return chosen === here ? body : <RunnerScope runner={chosen}>{body}</RunnerScope>;
 }
@@ -185,13 +190,18 @@ function RunnerPick({ runners, runner, disabled, onPick }: { runners: RunnerChoi
   </span>;
 }
 
-function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
+function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { starter?: string; ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
   const { api, info } = useRunner();
   const { settings } = useRunnerSettings();
   const { catalog, loading: catalogLoading, refreshing: catalogRefreshing, reload: reloadCatalog } = useRepositoryCatalog(api);
   const [remembered] = useState<TaskChoices>(() => { try { return parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)); } catch { return parseTaskChoices(null); } });
   const [draft, setDraft] = useState<Draft>(() => {
     if (unsent) return unsent;
+    const profile = starter && info?.profiles.find(p => p.id === starter);
+    if (profile) return {
+      example: true, prompt: 'Suggest three small coding tasks I can try with an agent. Do not use tools or change files.',
+      identities: [], empty: true, provider: profile.provider, profile: profile.id, mode: 'read-only',
+    };
     const last = conversationDefaults(viewState, info);
     return {
       prompt: '', identities: remembered.identities, empty: !!remembered.empty,
@@ -201,6 +211,8 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
   });
   /** A change to the draft; a function reads the draft as it is when the change applies (after an await, say). */
   const change = (next: Partial<Draft> | ((current: Draft) => Partial<Draft>)) => setDraft(current => { const value = { ...current, ...(typeof next === 'function' ? next(current) : next) }; unsent = value; return value; });
+  const autoContinue = draft.autoContinue ?? readAutoContinue(viewState);
+  const parallelDelegation = draft.parallelDelegation ?? readDelegation(viewState);
   const behaviorProfile = behaviorForProvider(draft.behaviorProfile ?? readDefaultBehavior(viewState), draft.provider);
   const [query, setQuery] = useState(''), [listOpen, setListOpen] = useState(false), [active, setActive] = useState(0);
   const [editingName, setEditingName] = useState(draft.name !== undefined || draft.branch !== undefined);
@@ -311,17 +323,21 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive project spend cap.'); return undefined;
     }
-    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, autoContinue: autoContinue || (safe.mode !== 'yolo' && !(safe.mode === 'default' && runnerPermission === 'yolo')), parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
     if (busy) { if (inBackground) moveToBackground(); return; }
     const value = plan();
     if (!value) return;
-    const spec = JSON.stringify({ ...value, prompt: '', message: '' });
+    const spec = JSON.stringify(value.planned ? { ...value, identities: [...value.identities].sort(), starts: Object.entries(value.starts).sort() } : { ...value, prompt: '', message: '' });
     if (spec !== attempt.current.spec) attempt.current = { spec, requestKey: crypto.randomUUID(), operationId: crypto.randomUUID() };
     else if (value.message !== attempt.current.message) attempt.current.operationId = crypto.randomUUID();
-    try { if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile); } catch { /* the task can still start */ }
+    try {
+      if (draft.behaviorProfile !== undefined) saveDefaultBehavior(viewState, value.behaviorProfile);
+      if (draft.autoContinue !== undefined) rememberAutoContinue(viewState, autoContinue);
+      if (draft.parallelDelegation !== undefined) saveDelegation(viewState, value.parallelDelegation);
+    } catch { /* the task can still start */ }
     attempt.current.message = value.message;
     setBusy(true); setError(''); setReplaced(undefined); setProgress('');
     background.current = inBackground;
@@ -329,9 +345,14 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     if (inBackground) { announceBackground(value); onClose(); }
     const run = attempt.current;
     try {
+      if (value.planned && !another) {
+        const key = await issueLaunchKey(spec);
+        run.operationId = key;
+        run.workspaceKey = key;
+      }
       const target = await startTask(api, value, run, message => { if (!background.current) setProgress(message); });
       try {
-        writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
+        if (!draft.example) writePreference(viewState, TASK_CHOICES_PREFERENCE, JSON.stringify(rememberTask(parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)), { identities: value.identities, empty: value.empty, provider: value.provider, profile: value.profileId, mode: draft.mode })));
         writeLaunchChoices(viewState, { provider: value.provider, profile: value.profileId, model: value.model, effort: value.effort, gateway: value.gateway, behaviorProfile: value.behaviorProfile });
       } catch { /* The task has already started. */ }
       unsent = undefined;
@@ -418,7 +439,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project</label>}
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project <span className="factory-stage">Experimental</span></label>}
       {itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}
@@ -489,12 +510,19 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
         {behaviorProfile === CHECK_IN_FIRST && <p className="new-task-hint">Starts read only so you can review the plan before edits.</p>}
       </div>
       <div className="new-task-field">
+        <label className="new-task-label" htmlFor={`${id}-delegation`}>Delegation</label>
+        <div className="new-task-controls"><DelegationSelect id={`${id}-delegation`} enabled={parallelDelegation} disabled={busy} onChange={parallelDelegation => change({ parallelDelegation })}/></div>
+        {parallelDelegation && <p className="new-task-hint">{PARALLEL_HINT}</p>}
+      </div>
+      <div className="new-task-field">
         <label className="new-task-label" htmlFor={`${id}-mode`}><Icon name="shield" size={13}/>Mode</label>
         <div className="new-task-controls">
           <select id={`${id}-mode`} aria-label="Mode" value={readOnly ? 'read-only' : draft.mode} disabled={busy || readOnly} onChange={event => change({ mode: event.target.value as TaskMode })}>
             {TASK_MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.id === 'default' ? defaultModeLabel(info, settings?.permission) : mode.label}</option>)}
           </select>
         </div>
+        {!readOnly && !draft.planned && (safe.mode === 'yolo' || (safe.mode === 'default' && runnerPermission === 'yolo')) &&
+          <AutoContinueChoice enabled={autoContinue} disabled={busy} change={autoContinue => change({ autoContinue })}/>}
         {safe.guarded && !readOnly && <p className="new-task-hint" data-testid="new-task-item-mode">Tasks from an issue start with approvals. Choose Full access to change that.</p>}
       </div>
 

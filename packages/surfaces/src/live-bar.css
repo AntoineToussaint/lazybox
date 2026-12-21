@@ -60,3 +60,9 @@
   html:not([data-motion=reduce]) .live-bar:not([data-only]){animation:live-bar-arrive 180ms ease-out}
 }
 @keyframes live-bar-arrive{from{opacity:.65;translate:0 3px}}
+
+.active-runs{flex:none;min-width:0;max-height:18vh;overflow:auto;margin:0 16px 6px;padding:4px 8px;border-top:1px solid var(--line);font-size:calc(12px * var(--text-scale));color:var(--text-muted);overflow-wrap:anywhere}
+.active-runs .live-bar-row>span{max-width:38%}
+.active-runs button:first-of-type{min-width:0;flex:1}
+.active-runs code,.active-runs .live-bar-row>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.active-runs time{font-variant-numeric:tabular-nums}

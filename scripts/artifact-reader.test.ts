@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockDiff, cellTone, extractToc, markdownBlocks, parseCallout, plainText, readingMinutes, repeatsTitle, tocOutline, withoutRepeatedTitle } from '../packages/surfaces/src/artifact-reader.ts';
+import { isSummaryHeading, blockDiff, cellTone, extractToc, markdownBlocks, parseCallout, plainText, readingMinutes, repeatsTitle, tocOutline, withoutRepeatedTitle } from '../packages/surfaces/src/artifact-reader.ts';
 import { designDocV1, designDocV2, reportDoc, reportTitle } from './fixtures/artifact-sample.mjs';
 
 test('the table of contents lists headings outside code, with unique ids and their source lines', () => {
@@ -76,4 +76,9 @@ test('the rendered diff pairs replaced blocks and keeps the rest', () => {
   assert.ok(changes.filter(c => c.kind === 'same').length > 20);
   assert.deepEqual(blockDiff('a\n\nb', 'a\n\nb\n\nc'), [{ kind: 'same', before: 'a', after: 'a' }, { kind: 'same', before: 'b', after: 'b' }, { kind: 'changed', before: [], after: ['c'] }]);
   assert.deepEqual(blockDiff('x\\ny', 'x\\ny'), [{ kind: 'same', before: 'x\\ny', after: 'x\\ny' }]);
+});
+
+test('Markdown and HTML recognize summary headings without matching prose', () => {
+  for (const heading of ['Executive summary','Executive  Summary:', 'TL;DR','tldr','Summary']) assert.ok(isSummaryHeading(heading));
+  for (const heading of ['Executive summary of changes', 'Summarize this', 'Details']) assert.equal(isSummaryHeading(heading), false);
 });

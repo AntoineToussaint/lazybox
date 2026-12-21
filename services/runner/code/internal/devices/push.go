@@ -11,14 +11,15 @@ import (
 	// database this machine has.
 	_ "time/tzdata"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 )
 
-// Push is a device's Web Push subscription and what it wants to be told
+// Push is a device's native or Web Push subscription and what it wants to be told
 // (REMOTE.md). It lives on the device record, so revoking the device ends its
 // notifications with it.
 type Push struct {
-	// Subscription is nil while notifications are off on the phone.
+	Native       nativepush.Target     `json:"native,omitzero"`
 	Subscription *webpush.Subscription `json:"subscription,omitempty"`
 	PushPreferences
 	LastSentAt time.Time `json:"lastSentAt,omitzero"`
@@ -64,6 +65,8 @@ const (
 	KindReview   = "review"
 	KindTest     = "test"
 	KindSummary  = "summary"
+	KindPaused   = "paused"
+	KindComplete = "complete"
 	// A tracked pull request needs the person (checks failed, changes
 	// requested, conflicts) or is good news (checks passed, approved,
 	// merged): told under the failures and the ready-for-review settings.
@@ -96,11 +99,11 @@ func (d Device) PushSettings() Push {
 // Wants reports whether these preferences ask to be told about kind.
 func (p PushPreferences) Wants(kind string) bool {
 	switch kind {
-	case KindApproval, KindQuestion:
+	case KindApproval, KindQuestion, KindPaused:
 		return p.NeedsInput
 	case KindFailed, KindPRFailed:
 		return p.Failed
-	case KindReview, KindPRReady:
+	case KindReview, KindPRReady, KindComplete:
 		return p.Review
 	case KindSummary:
 		return p.NeedsInput || p.Failed || p.Review
@@ -177,6 +180,7 @@ func CheckSubscription(s webpush.Subscription) error {
 
 // PushChange is what a phone changes about its own notifications.
 type PushChange struct {
+	Native nativepush.Target
 	// Subscription replaces the device's subscription.
 	Subscription *webpush.Subscription
 	// Unsubscribe removes it.
@@ -187,6 +191,14 @@ type PushChange struct {
 
 // SetPush applies a phone's change to its own push record and persists it.
 func (m *Manager) SetPush(id string, change PushChange) (Push, error) {
+	if change.Native != (nativepush.Target{}) {
+		if change.Subscription != nil || change.Unsubscribe {
+			return Push{}, errors.New("choose one notification service")
+		}
+		if err := change.Native.Validate(); err != nil {
+			return Push{}, err
+		}
+	}
 	if change.Subscription != nil && change.Unsubscribe {
 		return Push{}, errors.New("subscribe or unsubscribe, not both")
 	}
@@ -215,6 +227,9 @@ func (m *Manager) SetPush(id string, change PushChange) (Push, error) {
 	m.pushChanges[id] = append(recent, now)
 	previous := d.Push
 	next := d.PushSettings()
+	if change.Native.Handle != "" || change.Subscription != nil || change.Unsubscribe {
+		next.Native, next.Subscription, next.LastError = change.Native, nil, ""
+	}
 	if change.Subscription != nil {
 		s := *change.Subscription
 		next.Subscription, next.LastError = &s, ""
@@ -239,7 +254,7 @@ func (m *Manager) PushTargets() []Device {
 	defer m.mu.Unlock()
 	var out []Device
 	for _, d := range m.devices {
-		if d.Push != nil && d.Push.Subscription != nil {
+		if d.Push != nil && d.Push.Destination() != "" {
 			out = append(out, d.clone())
 		}
 	}
@@ -265,7 +280,7 @@ func (m *Manager) RecordPush(id, endpoint string, at time.Time, sendErr error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d := m.devices[id]
-	if d == nil || d.Push == nil || d.Push.Subscription == nil || d.Push.Subscription.Endpoint != endpoint {
+	if d == nil || d.Push == nil || endpoint == "" || d.Push.Destination() != endpoint {
 		return
 	}
 	message := ""
@@ -278,10 +293,19 @@ func (m *Manager) RecordPush(id, endpoint string, at time.Time, sendErr error) {
 		d.Push.LastSentAt = at
 	}
 	if errors.Is(sendErr, webpush.ErrGone) {
+		d.Push.Native = nativepush.Target{}
 		d.Push.Subscription = nil
 		changed = true
 	}
 	if changed {
 		_ = m.save() // Advisory; the next change writes it again.
 	}
+}
+
+// Destination identifies the active registration, including its transport.
+func (p Push) Destination() string {
+	if p.Subscription != nil {
+		return p.Subscription.Endpoint
+	}
+	return p.Native.Handle
 }

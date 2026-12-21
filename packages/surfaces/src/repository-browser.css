@@ -314,7 +314,9 @@
 .workspace-branch-field input{flex:1;font-family:var(--font-mono);font-size:calc(12px * var(--code-scale))!important}
 
 .workspace-branch-field input[aria-invalid="true"] { border-color: var(--danger); }
-.workspace-branch-error { margin: 6px 0 0; color: var(--danger); font-size: 0.875rem; }
+.workspace-branch-alternative { margin-top: 8px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.workspace-branch-alternative code { color: var(--accent); }
+.workspace-branch-error { overflow-wrap: anywhere; margin: 6px 0 0; color: var(--danger); font-size: 0.875rem; }
 
 .repository-selected-results {
   margin-top: 6px;

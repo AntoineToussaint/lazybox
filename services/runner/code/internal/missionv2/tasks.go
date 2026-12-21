@@ -25,6 +25,7 @@ type Attempt struct {
 	Dependencies                                           map[string]string
 }
 type Pull struct {
+	DeliveryEvidence                                              string `json:",omitempty"`
 	Member, Head, Branch, Repository, URL, Checks, IssueReference string
 	Number                                                        int64
 }
@@ -130,6 +131,65 @@ func (s State) approvedTask(id string) (Task, error) {
 	}
 	return Task{}, fmt.Errorf("unknown task %q", id)
 }
+
+// StartBlocks projects the same dependency, writer and capacity checks used
+// by NewAttempt. Parse the plan once even for a large directory view.
+func (s State) StartBlocks() map[string]string {
+	out := map[string]string{}
+	if s.Status != "approved" || s.Approved == nil || s.Held {
+		return out
+	}
+	p, err := s.ActivePlan()
+	if err != nil {
+		return out
+	}
+	policy, err := s.ManifestPolicy()
+	if err != nil {
+		return out
+	}
+	limited := len(pruneHour(s.Starts, time.Now())) >= policy.StartsPerHour
+	for _, t := range p.Tasks {
+		if limited {
+			out["start/"+t.ID] = "hourly task start limit reached"
+			continue
+		}
+		if _, err := s.startInputs(t); err != nil {
+			out["start/"+t.ID] = err.Error()
+		}
+	}
+	return out
+}
+
+func (s State) startInputs(t Task) (map[string]string, error) {
+	active := uint32(0)
+	for _, a := range s.Attempts {
+		if a.Status == "starting" || a.Status == "running" || a.Status == "retaining" || a.Status == "reported" {
+			active++
+			if a.Task == t.ID {
+				return nil, errors.New("task already active")
+			}
+			for _, m := range a.Inputs {
+				if slices.Contains(t.Members, m.Key) {
+					return nil, errors.New("member already has an active writer")
+				}
+			}
+		}
+	}
+	if active >= max(uint32(1), s.MaxRunning) {
+		return nil, errors.New("running task capacity reached")
+	}
+	deps := map[string]string{}
+	for _, id := range t.DependsOn {
+		dep := s.CurrentAttempt(id)
+		if dep == nil || dep.Status != "done" {
+			return nil, fmt.Errorf("dependency %s has no current accepted output", id)
+		}
+		maps.Copy(deps, dep.Dependencies)
+		deps[id] = dep.ID
+	}
+	return deps, nil
+}
+
 func (s State) NewAttempt(task string) (Attempt, error) {
 	p, err := s.ManifestPolicy()
 	if err != nil {
@@ -142,31 +202,9 @@ func (s State) NewAttempt(task string) (Attempt, error) {
 	if err != nil {
 		return Attempt{}, err
 	}
-	active := uint32(0)
-	for _, a := range s.Attempts {
-		if a.Status == "starting" || a.Status == "running" || a.Status == "retaining" || a.Status == "reported" {
-			active++
-			if a.Task == task {
-				return Attempt{}, errors.New("task already active")
-			}
-			for _, m := range a.Inputs {
-				if slices.Contains(t.Members, m.Key) {
-					return Attempt{}, errors.New("member already has an active writer")
-				}
-			}
-		}
-	}
-	if active >= max(uint32(1), s.MaxRunning) {
-		return Attempt{}, errors.New("running task capacity reached")
-	}
-	deps := map[string]string{}
-	for _, id := range t.DependsOn {
-		dep := s.CurrentAttempt(id)
-		if dep == nil || dep.Status != "done" {
-			return Attempt{}, fmt.Errorf("dependency %s has no current accepted output", id)
-		}
-		maps.Copy(deps, dep.Dependencies)
-		deps[id] = dep.ID
+	deps, err := s.startInputs(t)
+	if err != nil {
+		return Attempt{}, err
 	}
 	// History is in reservation order. Activation ensures the writers of any
 	// one member form a chain, so the last consumed writer supplies that member.
@@ -209,7 +247,7 @@ func (s State) NewAttempt(task string) (Attempt, error) {
 	}
 	var posts []Post
 	for _, p := range s.Board {
-		if p.Recipient == "all" || p.Recipient == t.ID {
+		if p.ForWorker(t.ID, a.Plan) {
 			posts = append(posts, p)
 			a.BoardThrough = p.Sequence
 		}
@@ -257,14 +295,8 @@ func (s State) NewCandidate() (Candidate, error) {
 	if s.Deliverable == "report" {
 		// A single terminal task supplies the attested delivery document even
 		// when its prerequisites were listed later in the artifact.
-		required := map[string]bool{}
-		for _, t := range p.Tasks {
-			for _, id := range t.DependsOn {
-				required[id] = true
-			}
-		}
 		for i, r := range c.Reports {
-			if !required[r.Task] {
+			if p.finalReport(r.Task) {
 				c.Reports[i], c.Reports[len(c.Reports)-1] = c.Reports[len(c.Reports)-1], c.Reports[i]
 				break
 			}
@@ -277,7 +309,7 @@ func foldAttempt(s *State, e Event) {
 	a := e.Attempt.Copy()
 	if e.Type == "task.running" {
 		for _, p := range s.Board {
-			if p.Sequence <= a.BoardThrough && (p.Recipient == "all" || p.Recipient == a.Task) {
+			if p.Sequence <= a.BoardThrough && p.ForWorker(a.Task, a.Plan) {
 				s.recordBoardDelivery(BoardReceipt{Sequence: p.Sequence, Execution: a.Execution, State: "queued"})
 			}
 		}
@@ -321,6 +353,20 @@ func (s State) RevisionImpact(next *Pin) map[string]bool {
 	proposed, err := ParsePlan(next.Content)
 	if err != nil {
 		return changed
+	}
+	// A repair belongs only to the candidate it repaired. A proposed task
+	// with the same ID must not inherit the repair's accepted attempt.
+	for _, repair := range s.Repairs {
+		changed[repair.ID] = true
+	}
+	// Only the final report was required to cite every audit source.
+	// Removing its consumers promotes an intermediate report to delivery.
+	if len(s.AuditSources) > 0 {
+		for _, task := range proposed.Tasks {
+			if proposed.finalReport(task.ID) && !previous.finalReport(task.ID) {
+				changed[task.ID] = true
+			}
+		}
 	}
 	keys := map[string]string{}
 	for _, t := range proposed.Tasks {

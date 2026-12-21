@@ -76,6 +76,7 @@ const (
 	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
 	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	RunnerService_RecognizeSilent_FullMethodName              = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
 	RunnerService_TranscribeWispr_FullMethodName              = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
 	RunnerService_SearchItems_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SearchItems"
 	RunnerService_GetItem_FullMethodName                      = "/lazybox.bench.v1.RunnerService/GetItem"
@@ -118,6 +119,8 @@ const (
 	RunnerService_GiveBrowser_FullMethodName                  = "/lazybox.bench.v1.RunnerService/GiveBrowser"
 	RunnerService_SwitchSubscription_FullMethodName           = "/lazybox.bench.v1.RunnerService/SwitchSubscription"
 	RunnerService_SetSessionRotation_FullMethodName           = "/lazybox.bench.v1.RunnerService/SetSessionRotation"
+	RunnerService_SetFollowThrough_FullMethodName             = "/lazybox.bench.v1.RunnerService/SetFollowThrough"
+	RunnerService_SetWorkspaceSupervision_FullMethodName      = "/lazybox.bench.v1.RunnerService/SetWorkspaceSupervision"
 	RunnerService_GetSession_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetSession"
 	RunnerService_Apply_FullMethodName                        = "/lazybox.bench.v1.RunnerService/Apply"
 	RunnerService_ReadAttachment_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReadAttachment"
@@ -221,6 +224,10 @@ const (
 	RunnerService_MissionMaintenance_FullMethodName           = "/lazybox.bench.v1.RunnerService/MissionMaintenance"
 	RunnerService_ActOnPlannedMission_FullMethodName          = "/lazybox.bench.v1.RunnerService/ActOnPlannedMission"
 	RunnerService_MissionCheck_FullMethodName                 = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	RunnerService_GetFactoryDraft_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetFactoryDraft"
+	RunnerService_SaveFactoryDraft_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveFactoryDraft"
+	RunnerService_ConfirmFactoryDraft_FullMethodName          = "/lazybox.bench.v1.RunnerService/ConfirmFactoryDraft"
+	RunnerService_ReadMissionSource_FullMethodName            = "/lazybox.bench.v1.RunnerService/ReadMissionSource"
 	RunnerService_CreatePlannedMission_FullMethodName         = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
 	RunnerService_GetPlannedMission_FullMethodName            = "/lazybox.bench.v1.RunnerService/GetPlannedMission"
 	RunnerService_ListPlannedMissions_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListPlannedMissions"
@@ -276,6 +283,7 @@ const (
 	RunnerService_RequestRepository_FullMethodName            = "/lazybox.bench.v1.RunnerService/RequestRepository"
 	RunnerService_WaitRepositoryRequest_FullMethodName        = "/lazybox.bench.v1.RunnerService/WaitRepositoryRequest"
 	RunnerService_DeclineRepositoryRequest_FullMethodName     = "/lazybox.bench.v1.RunnerService/DeclineRepositoryRequest"
+	RunnerService_ListConversationPeers_FullMethodName        = "/lazybox.bench.v1.RunnerService/ListConversationPeers"
 	RunnerService_RequestConversationStart_FullMethodName     = "/lazybox.bench.v1.RunnerService/RequestConversationStart"
 	RunnerService_WaitConversationStart_FullMethodName        = "/lazybox.bench.v1.RunnerService/WaitConversationStart"
 	RunnerService_AnswerConversationStart_FullMethodName      = "/lazybox.bench.v1.RunnerService/AnswerConversationStart"
@@ -292,6 +300,7 @@ const (
 	RunnerService_SaveSnippet_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SaveSnippet"
 	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 	RunnerService_ListSubagentActivity_FullMethodName         = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
+	RunnerService_SecondOpinion_FullMethodName                = "/lazybox.bench.v1.RunnerService/SecondOpinion"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -412,6 +421,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error)
 	TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -504,6 +515,10 @@ type RunnerServiceClient interface {
 	// Owner only. Turns automatic switching at a subscription limit on or off
 	// for a conversation that already runs, or for every running one.
 	SetSessionRotation(ctx context.Context, in *SetSessionRotationRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. Opt in, resume after a pause, or stop automatic turns.
+	SetFollowThrough(ctx context.Context, in *SetFollowThroughRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(ctx context.Context, in *SetWorkspaceSupervisionRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	GetSession(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	Apply(ctx context.Context, in *ApplyRequest, opts ...grpc.CallOption) (*Receipt, error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -753,6 +768,11 @@ type RunnerServiceClient interface {
 	MissionMaintenance(ctx context.Context, in *MissionMaintenanceRequest, opts ...grpc.CallOption) (*MissionMaintenanceStatus, error)
 	ActOnPlannedMission(ctx context.Context, in *PlannedActionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	MissionCheck(ctx context.Context, in *MissionCheckRequest, opts ...grpc.CallOption) (*PlannedCheckRun, error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(ctx context.Context, in *GetFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error)
+	SaveFactoryDraft(ctx context.Context, in *SaveFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error)
+	ConfirmFactoryDraft(ctx context.Context, in *ConfirmFactoryDraftRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	ReadMissionSource(ctx context.Context, in *ReadMissionSourceRequest, opts ...grpc.CallOption) (*MissionSourceContent, error)
 	CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	GetPlannedMission(ctx context.Context, in *GetPlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
 	ListPlannedMissions(ctx context.Context, in *ListPlannedMissionsRequest, opts ...grpc.CallOption) (*ListPlannedMissionsResponse, error)
@@ -915,6 +935,8 @@ type RunnerServiceClient interface {
 	WaitRepositoryRequest(ctx context.Context, in *WaitRepositoryRequestRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(ctx context.Context, in *DeclineRepositoryRequestRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(ctx context.Context, in *ListConversationPeersRequest, opts ...grpc.CallOption) (*ListConversationPeersResponse, error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -960,6 +982,8 @@ type RunnerServiceClient interface {
 	GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*ListSubagentActivityResponse, error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error)
 }
 
 type runnerServiceClient struct {
@@ -1539,6 +1563,16 @@ func (c *runnerServiceClient) WisprStatus(ctx context.Context, in *WisprStatusRe
 	return out, nil
 }
 
+func (c *runnerServiceClient) RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecognizeSilentResponse)
+	err := c.cc.Invoke(ctx, RunnerService_RecognizeSilent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TranscribeWisprResponse)
@@ -1953,6 +1987,26 @@ func (c *runnerServiceClient) SetSessionRotation(ctx context.Context, in *SetSes
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SessionResponse)
 	err := c.cc.Invoke(ctx, RunnerService_SetSessionRotation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SetFollowThrough(ctx context.Context, in *SetFollowThroughRequest, opts ...grpc.CallOption) (*SessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_SetFollowThrough_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SetWorkspaceSupervision(ctx context.Context, in *SetWorkspaceSupervisionRequest, opts ...grpc.CallOption) (*CollectionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CollectionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_SetWorkspaceSupervision_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3016,6 +3070,46 @@ func (c *runnerServiceClient) MissionCheck(ctx context.Context, in *MissionCheck
 	return out, nil
 }
 
+func (c *runnerServiceClient) GetFactoryDraft(ctx context.Context, in *GetFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FactoryDraft)
+	err := c.cc.Invoke(ctx, RunnerService_GetFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SaveFactoryDraft(ctx context.Context, in *SaveFactoryDraftRequest, opts ...grpc.CallOption) (*FactoryDraft, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FactoryDraft)
+	err := c.cc.Invoke(ctx, RunnerService_SaveFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ConfirmFactoryDraft(ctx context.Context, in *ConfirmFactoryDraftRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_ConfirmFactoryDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReadMissionSource(ctx context.Context, in *ReadMissionSourceRequest, opts ...grpc.CallOption) (*MissionSourceContent, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionSourceContent)
+	err := c.cc.Invoke(ctx, RunnerService_ReadMissionSource_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PlannedMission)
@@ -3575,6 +3669,16 @@ func (c *runnerServiceClient) DeclineRepositoryRequest(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *runnerServiceClient) ListConversationPeers(ctx context.Context, in *ListConversationPeersRequest, opts ...grpc.CallOption) (*ListConversationPeersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConversationPeersResponse)
+	err := c.cc.Invoke(ctx, RunnerService_ListConversationPeers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) RequestConversationStart(ctx context.Context, in *RequestConversationStartRequest, opts ...grpc.CallOption) (*ConversationStartRequest, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ConversationStartRequest)
@@ -3744,6 +3848,25 @@ func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, in *Sess
 	return out, nil
 }
 
+func (c *runnerServiceClient) SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[6], RunnerService_SecondOpinion_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SecondOpinionRequest, SecondOpinionResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_SecondOpinionClient = grpc.ServerStreamingClient[SecondOpinionResponse]
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -3862,6 +3985,8 @@ type RunnerServiceServer interface {
 	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error)
 	TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -3954,6 +4079,10 @@ type RunnerServiceServer interface {
 	// Owner only. Turns automatic switching at a subscription limit on or off
 	// for a conversation that already runs, or for every running one.
 	SetSessionRotation(context.Context, *SetSessionRotationRequest) (*SessionResponse, error)
+	// Owner only. Opt in, resume after a pause, or stop automatic turns.
+	SetFollowThrough(context.Context, *SetFollowThroughRequest) (*SessionResponse, error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *SetWorkspaceSupervisionRequest) (*CollectionResponse, error)
 	GetSession(context.Context, *SessionRequest) (*SessionResponse, error)
 	Apply(context.Context, *ApplyRequest) (*Receipt, error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -4203,6 +4332,11 @@ type RunnerServiceServer interface {
 	MissionMaintenance(context.Context, *MissionMaintenanceRequest) (*MissionMaintenanceStatus, error)
 	ActOnPlannedMission(context.Context, *PlannedActionRequest) (*PlannedMission, error)
 	MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *GetFactoryDraftRequest) (*FactoryDraft, error)
+	SaveFactoryDraft(context.Context, *SaveFactoryDraftRequest) (*FactoryDraft, error)
+	ConfirmFactoryDraft(context.Context, *ConfirmFactoryDraftRequest) (*PlannedMission, error)
+	ReadMissionSource(context.Context, *ReadMissionSourceRequest) (*MissionSourceContent, error)
 	CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error)
 	GetPlannedMission(context.Context, *GetPlannedMissionRequest) (*PlannedMission, error)
 	ListPlannedMissions(context.Context, *ListPlannedMissionsRequest) (*ListPlannedMissionsResponse, error)
@@ -4365,6 +4499,8 @@ type RunnerServiceServer interface {
 	WaitRepositoryRequest(context.Context, *WaitRepositoryRequestRequest) (*RepositoryRequest, error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *DeclineRepositoryRequestRequest) (*RepositoryRequest, error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *ListConversationPeersRequest) (*ListConversationPeersResponse, error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -4410,6 +4546,8 @@ type RunnerServiceServer interface {
 	GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -4588,6 +4726,9 @@ func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *Synthe
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
 }
+func (UnimplementedRunnerServiceServer) RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecognizeSilent not implemented")
+}
 func (UnimplementedRunnerServiceServer) TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TranscribeWispr not implemented")
 }
@@ -4713,6 +4854,12 @@ func (UnimplementedRunnerServiceServer) SwitchSubscription(context.Context, *Swi
 }
 func (UnimplementedRunnerServiceServer) SetSessionRotation(context.Context, *SetSessionRotationRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetSessionRotation not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetFollowThrough(context.Context, *SetFollowThroughRequest) (*SessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetFollowThrough not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetWorkspaceSupervision(context.Context, *SetWorkspaceSupervisionRequest) (*CollectionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetWorkspaceSupervision not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetSession(context.Context, *SessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSession not implemented")
@@ -5023,6 +5170,18 @@ func (UnimplementedRunnerServiceServer) ActOnPlannedMission(context.Context, *Pl
 func (UnimplementedRunnerServiceServer) MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error) {
 	return nil, status.Error(codes.Unimplemented, "method MissionCheck not implemented")
 }
+func (UnimplementedRunnerServiceServer) GetFactoryDraft(context.Context, *GetFactoryDraftRequest) (*FactoryDraft, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) SaveFactoryDraft(context.Context, *SaveFactoryDraftRequest) (*FactoryDraft, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) ConfirmFactoryDraft(context.Context, *ConfirmFactoryDraftRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConfirmFactoryDraft not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadMissionSource(context.Context, *ReadMissionSourceRequest) (*MissionSourceContent, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadMissionSource not implemented")
+}
 func (UnimplementedRunnerServiceServer) CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePlannedMission not implemented")
 }
@@ -5188,6 +5347,9 @@ func (UnimplementedRunnerServiceServer) WaitRepositoryRequest(context.Context, *
 func (UnimplementedRunnerServiceServer) DeclineRepositoryRequest(context.Context, *DeclineRepositoryRequestRequest) (*RepositoryRequest, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeclineRepositoryRequest not implemented")
 }
+func (UnimplementedRunnerServiceServer) ListConversationPeers(context.Context, *ListConversationPeersRequest) (*ListConversationPeersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConversationPeers not implemented")
+}
 func (UnimplementedRunnerServiceServer) RequestConversationStart(context.Context, *RequestConversationStartRequest) (*ConversationStartRequest, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestConversationStart not implemented")
 }
@@ -5235,6 +5397,9 @@ func (UnimplementedRunnerServiceServer) GetPullRequestEvidence(context.Context, 
 }
 func (UnimplementedRunnerServiceServer) ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListSubagentActivity not implemented")
+}
+func (UnimplementedRunnerServiceServer) SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error {
+	return status.Error(codes.Unimplemented, "method SecondOpinion not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -6258,6 +6423,24 @@ func _RunnerService_WisprStatus_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_RecognizeSilent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecognizeSilentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RecognizeSilent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RecognizeSilent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RecognizeSilent(ctx, req.(*RecognizeSilentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_TranscribeWispr_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TranscribeWisprRequest)
 	if err := dec(in); err != nil {
@@ -7010,6 +7193,42 @@ func _RunnerService_SetSessionRotation_Handler(srv interface{}, ctx context.Cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).SetSessionRotation(ctx, req.(*SetSessionRotationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SetFollowThrough_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetFollowThroughRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetFollowThrough(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetFollowThrough_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetFollowThrough(ctx, req.(*SetFollowThroughRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SetWorkspaceSupervision_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetWorkspaceSupervisionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetWorkspaceSupervision(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetWorkspaceSupervision_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetWorkspaceSupervision(ctx, req.(*SetWorkspaceSupervisionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -8847,6 +9066,78 @@ func _RunnerService_MissionCheck_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_GetFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetFactoryDraft(ctx, req.(*GetFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SaveFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SaveFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SaveFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SaveFactoryDraft(ctx, req.(*SaveFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ConfirmFactoryDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmFactoryDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ConfirmFactoryDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ConfirmFactoryDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ConfirmFactoryDraft(ctx, req.(*ConfirmFactoryDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReadMissionSource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadMissionSourceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadMissionSource(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadMissionSource_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadMissionSource(ctx, req.(*ReadMissionSourceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_CreatePlannedMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreatePlannedMissionRequest)
 	if err := dec(in); err != nil {
@@ -9830,6 +10121,24 @@ func _RunnerService_DeclineRepositoryRequest_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ListConversationPeers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConversationPeersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListConversationPeers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListConversationPeers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListConversationPeers(ctx, req.(*ListConversationPeersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_RequestConversationStart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RequestConversationStartRequest)
 	if err := dec(in); err != nil {
@@ -10111,6 +10420,17 @@ func _RunnerService_ListSubagentActivity_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_SecondOpinion_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(SecondOpinionRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RunnerServiceServer).SecondOpinion(m, &grpc.GenericServerStream[SecondOpinionRequest, SecondOpinionResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_SecondOpinionServer = grpc.ServerStreamingServer[SecondOpinionResponse]
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -10339,6 +10659,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_WisprStatus_Handler,
 		},
 		{
+			MethodName: "RecognizeSilent",
+			Handler:    _RunnerService_RecognizeSilent_Handler,
+		},
+		{
 			MethodName: "TranscribeWispr",
 			Handler:    _RunnerService_TranscribeWispr_Handler,
 		},
@@ -10505,6 +10829,14 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSessionRotation",
 			Handler:    _RunnerService_SetSessionRotation_Handler,
+		},
+		{
+			MethodName: "SetFollowThrough",
+			Handler:    _RunnerService_SetFollowThrough_Handler,
+		},
+		{
+			MethodName: "SetWorkspaceSupervision",
+			Handler:    _RunnerService_SetWorkspaceSupervision_Handler,
 		},
 		{
 			MethodName: "GetSession",
@@ -10907,6 +11239,22 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_MissionCheck_Handler,
 		},
 		{
+			MethodName: "GetFactoryDraft",
+			Handler:    _RunnerService_GetFactoryDraft_Handler,
+		},
+		{
+			MethodName: "SaveFactoryDraft",
+			Handler:    _RunnerService_SaveFactoryDraft_Handler,
+		},
+		{
+			MethodName: "ConfirmFactoryDraft",
+			Handler:    _RunnerService_ConfirmFactoryDraft_Handler,
+		},
+		{
+			MethodName: "ReadMissionSource",
+			Handler:    _RunnerService_ReadMissionSource_Handler,
+		},
+		{
 			MethodName: "CreatePlannedMission",
 			Handler:    _RunnerService_CreatePlannedMission_Handler,
 		},
@@ -11123,6 +11471,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_DeclineRepositoryRequest_Handler,
 		},
 		{
+			MethodName: "ListConversationPeers",
+			Handler:    _RunnerService_ListConversationPeers_Handler,
+		},
+		{
 			MethodName: "RequestConversationStart",
 			Handler:    _RunnerService_RequestConversationStart_Handler,
 		},
@@ -11212,6 +11564,11 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchBrowser",
 			Handler:       _RunnerService_WatchBrowser_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "SecondOpinion",
+			Handler:       _RunnerService_SecondOpinion_Handler,
 			ServerStreams: true,
 		},
 	},

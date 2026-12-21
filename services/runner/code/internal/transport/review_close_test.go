@@ -93,3 +93,75 @@ func TestReviewerTypeClosesOnceItsFindingsAreAllHandedOn(t *testing.T) {
 		t.Fatalf("its findings and review outlive it: %+v %v", tray, err)
 	}
 }
+
+func TestReviewerAutoArchiveAfterAuthorCompletesSummary(t *testing.T) {
+	f := newReviewFixture(t)
+	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied(t, f.codex, "What to review")
+	f.codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	applied(t, f.claude, "Review complete · no open findings")
+	reviewer, err := f.bench.Get(started.Session.Id)
+	if err != nil || reviewer.Engine.Snapshot().Closed {
+		t.Fatalf("reviewer ended before author finished: %v", err)
+	}
+	f.claude.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	for until := time.Now().Add(8 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		got, err := f.client.GetSession(f.owner, &pb.SessionRequest{SessionId: started.Session.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Session.Closed && got.Session.ArchivedAtUnixMillis != 0 {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("completed reviewer still open or unarchived")
+		}
+	}
+	if f.conversation.Engine.Snapshot().Closed {
+		t.Fatal("author closed with reviewer")
+	}
+	tray, err := f.client.ListReviewComments(f.owner, &pb.ListReviewCommentsRequest{CollectionId: f.mine.Id})
+	if err != nil || len(tray.Runs) != 1 || tray.Runs[0].ReviewerSessionId != reviewer.ID {
+		t.Fatalf("lost review: %v %v", tray, err)
+	}
+}
+
+func TestEndingAuthorArchivesOnlySettledReview(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		f := newReviewFixture(t)
+		settings, err := f.client.GetRunnerSettings(f.owner, &pb.InfoRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings.Review.Loop = "off"
+		if _, err = f.client.SaveRunnerSettings(f.owner, settings); err != nil {
+			t.Fatal(err)
+		}
+		started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		applied(t, f.codex, "What to review")
+		if open {
+			reviewer := bearer(timeout(t), agentToken(t, f.codex.Session.Open.Env))
+			if _, err = f.client.AddReviewFinding(reviewer, &pb.AddReviewFindingRequest{SessionId: started.Session.Id, File: "api/handler.go", StartLine: 3, Severity: "major", Title: "Still pending"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+		runUntil(t, f, func(r *pb.ReviewRun) bool { return r.State == "done" })
+		if _, err = f.client.CloseSession(f.owner, &pb.SessionRequest{SessionId: f.conversation.ID}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.client.GetSession(f.owner, &pb.SessionRequest{SessionId: started.Session.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Session.Closed == open || (got.Session.ArchivedAtUnixMillis != 0) == open {
+			t.Fatalf("open finding %v, reviewer closed %v, archive time %d", open, got.Session.Closed, got.Session.ArchivedAtUnixMillis)
+		}
+	}
+}

@@ -185,7 +185,7 @@ try {
   await expect(agents).toContainText('nothing to do');
   await expect(agents.getByRole('status')).toHaveText('Fixed');
   fixture.versionInfo.agentCli = { ...fixture.versionInfo.agentCli, fixed: false, unfixed: ['sh -lc finds /usr/local/bin/lazybox'], notice: 'Agents\' shells reach another lazybox before this Lazybox\'s (sh -lc finds /usr/local/bin/lazybox), even with Lazybox\'s shell integration. Agents are told to call it by its full path.' };
-  await page.getByRole('tab', { name: 'Runner', exact: true }).click();
+  await page.getByRole('tab', { name: 'Runners', exact: true }).click();
   await page.getByRole('tab', { name: 'About & updates', exact: true }).click();
   await expect(agents.getByRole('status')).toHaveText('Needs full path');
   await expect(agents).toContainText('sh -lc finds /usr/local/bin/lazybox');
@@ -200,6 +200,17 @@ try {
     await expect(tab).toBeInViewport();
     await expect(page.locator('.settings-content > .settings-panel:visible')).toBeVisible();
     assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${await tab.textContent()} scrolls sideways on a phone`);
+    if (await tab.getAttribute('id') === 'keyboard-tab') {
+      const menu = page.locator('.leader-menu-settings');
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(menu.getByRole('button', { name: 'Save menu' })).toBeVisible();
+        assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), `Keyboard scrolls sideways at ${width}px`);
+        await menu.getByRole('button', { name: 'Add command' }).click();
+        assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), `Command editor overflows at ${width}px`);
+        await menu.getByRole('button', { name: /Remove entry/ }).last().click();
+      }
+    }
     if (await tab.getAttribute('id') === 'appearance-tab') {
       const toggle = page.getByRole('button', { name: /Token reference/ });
       for (const width of [320, 390]) {
@@ -210,9 +221,10 @@ try {
       }
     }
     if (await tab.getAttribute('id') === 'runners-tab') {
-      const row = page.locator('.runners-item').first();
-      await expect(row).toBeVisible();
-      assert.ok(await row.locator('.runners-item-main').evaluate(n => n.scrollWidth <= n.clientWidth), 'Runner labels overlap the controls');
+      await expect(page.locator('.runners-list')).toHaveCount(0);
+      await expect(page.locator('.runner-control')).toHaveCount(1);
+      await expect(page.getByRole('button',{name:'Restart Runner…',exact:true})).toBeVisible();
+      assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), 'Runners scrolls sideways on a phone');
       await reviewShot(page, { path: '.cache/settings-runners-phone.png' });
     }
   }

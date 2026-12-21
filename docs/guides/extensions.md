@@ -9,7 +9,25 @@ read your files, terminals or messages, run commands, change a setting, see a
 credential, or reach any site you did not allow.
 
 Know Me and Lessons (Compound Engineering) are background workflows run by the Runner; **Settings → Learning** groups them.
-Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, open the **Know Me** page to say how you work. Lessons checks applicable repository instructions and proposes lessons, each with its exact edit and a quote from the conversation it rests on. Use **Archive workspace…** in the workspace menu, **Archive conversation**, or **Compound Engineering Session** to start a review; decide on its proposals in **Settings → Learning**.
+Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, open the **Know Me** page to say how you work. Lessons checks applicable repository instructions and proposes lessons, each with its exact edit and a quote from the conversation it rests on. Choose **Compound Engineering Session** to start a review at any time. Decide on its proposals in **Settings → Learning**.
+
+### Closing a workspace
+
+Choose **Archive workspace…** to keep files, artifacts and conversation history.
+If sessions are open, check the list and choose **End sessions and archive**.
+That single action stops those sessions and their commands, then archives the
+workspace. If the list changes before confirmation, check the refreshed list.
+If a stop fails, some sessions may already have ended. The workspace stays open.
+
+When Lessons is enabled, **Review lessons first (Compound Engineering)** is
+optional and starts unchecked. Select it and choose **Start review** to keep
+the workspace open for discussion in a separate Lessons panel. Dismiss the
+panel to return to your work. The panel stays connected to the Runner
+that owns the review, even when you open it from another Runner’s Agents list.
+**Compound Engineering Session** reopens it.
+Archive and Delete skip the checkbox once a workspace review exists. A
+conversation has its own review when you archive it.
+Deleting files always requires its own confirmation.
 
 The **Know Me** page holds, in one place:
 

@@ -8,6 +8,7 @@ import { getAppearance } from './appearance/apply';
 import { APPEARANCE_UNSYNCED, saveAppearancePreferences } from './appearance/useAppearance';
 import { parseSavedLayouts, SAVED_LAYOUTS_KEY } from './layout-presets';
 import { applyKeysFromFile, keyboardPreset, readKeymap, readMenu, readVimPreferences } from './keyboard';
+import { applyNameChoices, readNameChoices } from './command-names';
 import { useNotificationPreferences } from './useAttention';
 import { readPreference, writePreference } from './view-state';
 import { settingsError } from './settings-parts';
@@ -64,6 +65,8 @@ const markSeen = (store: ViewStateStore | undefined, name: string) => { const se
 
 /** settings.yaml's appearance section was in force here, so its absence means "back to the defaults". */
 const APPEARANCE_SEEN = 'settings#appearance';
+/** keys.yaml's commands section: the names chosen before the file held them have moved in. */
+const NAMES_SEEN = 'keys#commands';
 
 /**
  * One per workspace window: keeps the config files loaded (polled, and at
@@ -99,7 +102,7 @@ export function useConfigFilesBridge(primary: boolean, viewState?: ViewStateStor
     window.addEventListener('focus', focus);
     const editsFor = (request: ConfigWrite, doc: ConfigDoc<unknown> | undefined): ConfigEdit[] => {
       const { viewState: store } = live.current;
-      if (request.file === 'keys') return keysEdits({ map: readKeymap(store), menu: readMenu(store), vim: readVimPreferences(store), preset: request.preset }, doc?.exists ? doc.value as KeysValue : undefined);
+      if (request.file === 'keys') return keysEdits({ map: readKeymap(store), menu: readMenu(store), vim: readVimPreferences(store), preset: request.preset, names: readNameChoices(store) }, doc?.exists ? doc.value as KeysValue : undefined);
       const file = doc?.exists ? doc.value as SettingsValue : undefined;
       if ('notifications' in request) return settingsEdits(request.notifications, file);
       // A window that does not know the zoom (a browser) leaves the file's as it is.
@@ -175,7 +178,14 @@ export function useConfigFilesBridge(primary: boolean, viewState?: ViewStateStor
         if (name === 'keys') {
           const next = keysFromFile(doc.value as KeysValue);
           if (next.problem) problems.keys = `The keys do not apply: ${next.problem} The last keys that worked stay in force.`;
-          else applyKeysFromFile(store, next);
+          else {
+            applyKeysFromFile(store, next);
+            // Names chosen before the file held them (COMMANDS.md) move into it once; after that the file is what holds.
+            const chosen = readNameChoices(store);
+            if (!seen[NAMES_SEEN] && Object.keys(chosen).length && !Object.keys(next.names).length)
+              void updateConfigFile({ name, edits: keysEdits({ map: next.map, menu: next.menu, vim: next.vim, names: chosen }, doc.value as KeysValue) }).then(() => markSeen(store, NAMES_SEEN), () => { /* Tried again at the next load. */ });
+            else { applyNameChoices(store, next.names); markSeen(store, NAMES_SEEN); }
+          }
         } else {
           const value = doc.value as SettingsValue;
           const next = notificationsFromFile(value);
@@ -189,15 +199,15 @@ export function useConfigFilesBridge(primary: boolean, viewState?: ViewStateStor
         }
         markSeen(store, name);
       } else if (!doc.exists) {
-        const keys = { map: readKeymap(store), menu: readMenu(store), vim: readVimPreferences(store) };
+        const keys = { map: readKeymap(store), menu: readMenu(store), vim: readVimPreferences(store), names: readNameChoices(store) };
         if (name === 'keys') {
           const isDefault = defaultKeys(keys);
           // The file was removed: back to the defaults.
-          if (seen.keys) { if (!isDefault) applyKeysFromFile(store, { map: keyboardPreset(), menu: [], vim: { composer: false, editor: false } }); }
+          if (seen.keys) { if (!isDefault) { applyKeysFromFile(store, { map: keyboardPreset(), menu: [], vim: { composer: false, editor: false } }); applyNameChoices(store, {}); } }
           else if (!isDefault) {
             // What the person set before files existed becomes their file, once.
             void updateConfigFile({ name, edits: keysEdits(keys, undefined) }).then(() => {
-              markSeen(store, name);
+              markSeen(store, name); markSeen(store, NAMES_SEEN);
               showToast({ id: 'config-moved-keys', tone: 'info', title: `Your shortcuts are now in ${fileLabel(name)}`, body: 'Edit it in any editor; Lazybox applies it as you save.', timeout: 6000 });
             }, () => { /* Shown when the person next saves. */ });
           }

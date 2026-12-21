@@ -200,12 +200,12 @@ test('a structured spec reads as sections, with named criteria by ID and require
 });
 
 test('spec.v2 keeps named criteria in the specialized acceptance section', async () => {
-  const { specOrPlanDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
+  const { typedFieldDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
   const spec = { schema: 'spec.v2', problem: 'Reconnect', requirements: ['Persist the item'], acceptanceCriteria: [
     { id: 'retain-item', required: true, expected: 'One item after reconnect' },
     { id: 'usage-guide', required: false, expected: 'Publish the guide' },
   ] };
-  const doc = specOrPlanDocument(spec);
+  const doc = typedFieldDocument(spec);
   assert.ok(doc);
   assert.equal(doc.markdown, structuredMarkdown(spec));
   assert.deepEqual(doc.sections.map(s => [s.field, doc.markdown.split('\n')[s.line - 1]]), [
@@ -255,7 +255,7 @@ test('the requirements starter the Runner validates renders in the reader', asyn
   assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
 });
 
-import { factoryProgress, handoffDraft } from '../packages/surfaces/src/factory-model.ts';
+import { factoryProgress, handoffDraft, scopeCatalog, scopeRecommendations, scopeSuggestions, planChanges, issueLaunchKey, decisionSubject, deliveryBlocker } from '../packages/surfaces/src/factory-model.ts';
 
 test('Factory keeps proposed work separate and uses the latest attempt for each input', () => {
   const task = (id: string, dependsOn: string[] = []) => ({
@@ -271,16 +271,154 @@ test('Factory keeps proposed work separate and uses the latest attempt for each 
   const pending = factoryProgress(project as never);
   assert.equal(pending.status, 'Plan awaiting approval');
   assert.equal(pending.count, 0);
+  assert.deepEqual(pending.blocker, {id:'api', title:'API', count:1});
+  const fanout = { ...project, approvedPlan: pin(task('api'), task('client', ['api','api']), task('docs', ['api','client'])) };
+  assert.deepEqual(factoryProgress(fanout as never).blocker, {id:'api', title:'API', count:2});
   assert.deepEqual(pending.rows.map(t => t.id), ['api', 'client']);
   assert.equal(pending.rows[1].state, 'Waiting for API');
   assert.match(handoffDraft(pending.rows[1], 4), /Plan v4.*Input · API .*pending.*Tests pass/s);
   const approved = { ...project, proposedPlan: undefined };
   approved.attempts.push({ taskId: 'api', status: 'done' });
+  assert.equal(factoryProgress(approved as never).blocker, undefined);
   assert.equal(factoryProgress(approved as never).status, 'Next · CLIENT');
+  approved.attempts.push({ taskId: 'client', status: 'retaining' });
+  assert.equal(factoryProgress(approved as never).status, 'In progress · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'reported' });
   assert.equal(factoryProgress(approved as never).status, 'Review output · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'done' });
   assert.equal(factoryProgress(approved as never).status, 'Delivery pending');
   assert.equal(factoryProgress({ ...approved, held: true } as never).status, 'On hold');
   assert.equal(factoryProgress({ ...approved, status: 'accepted' } as never).status, 'Delivery accepted');
+});
+
+test('project scope includes transitive prerequisites once and omits accepted and unrelated work', async () => {
+  const { newMilestone, projectScope } = await import('../packages/surfaces/src/roadmap.ts');
+  const milestones = ['accepted', 'api', 'client', 'ship', 'extra'].map(id => newMilestone(id, id));
+  milestones[0].status = 'accepted';
+  milestones[1].dependsOn = ['accepted'];
+  milestones[2].dependsOn = ['api'];
+  milestones[3].dependsOn = ['client', 'api'];
+  assert.deepEqual(projectScope({ schema: 'roadmap.v1', milestones }, ['ship']).map(m => m.id), ['api', 'client', 'ship']);
+});
+
+test('a report leads with findings, keeps every detail and anchors its actual fields', async () => {
+  const { typedFieldDocument } = await import('../packages/surfaces/src/artifact-sections.ts');
+  const doc = typedFieldDocument({schema:'report.v1',scope:'Lab only',findings:['Replay finished. No duplicates.'],evidence:['363 tasks'],verificationGaps:['Cloud']});
+  assert.deepEqual(doc?.sections.map(s=>s.field), ['findings','verificationGaps','evidence','scope']);
+  assert.ok(doc);
+  for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
+  assert.match(doc.markdown,/Replay finished. No duplicates./);
+});
+
+test('handoffs pin the requested source, omit machine metadata and detect mismatches', async () => {
+  const {artifactHandoff} = await import('../packages/surfaces/src/artifact-handoff.ts');
+  const {createHash} = await import('node:crypto');
+  for (const [format,body] of [['html','<b>Résumé</b>'],['markdown','# Résumé'],['json','{ "schema": "report.v1" }\n']]) {
+    const versions = ['first',body,'first'].map((text,i) => ({number:i+1,size:BigInt(Buffer.byteLength(text)),
+      digest:createHash('sha256').update(text).digest('hex'),createdAtUnixMillis:10n,author:{kind:'agent',name:'PRIVATE'},
+      source:{path:'/PRIVATE'},schema:format==='json'?'report.v1':''}));
+    const doc = made('a','w',1,{format,versions,trackedPath:'/PRIVATE'});
+    const snapshot = await artifactHandoff('runner',doc,2,body);
+    assert.equal(snapshot.content,body);
+    assert.deepEqual(snapshot.origin,{runnerId:'runner',collectionId:'w',artifactId:'a',version:2});
+    assert.deepEqual(snapshot.parent,{version:1,sha256:versions[0].digest});
+    assert.equal(snapshot.revision.sha256,versions[1].digest);
+    assert.ok(!JSON.stringify(snapshot).includes('PRIVATE'));
+    await assert.rejects(artifactHandoff('runner',doc,2,body+'!'));
+    await assert.rejects(artifactHandoff('',doc,2,body));
+    await assert.rejects(artifactHandoff('runner',doc,4,body));
+  }
+});
+
+test('executive summaries lead standard documents without changing old revisions', async () => {
+  const {typedFieldDocument} = await import('../packages/surfaces/src/artifact-sections.ts');
+  for (const fields of [
+    {schema:'report.v1',scope:'Lab',findings:['Stable'],evidence:['Build'],verificationGaps:[]},
+    {schema:'plan.v1',goal:'Ship',steps:['Build'],completionChecks:['Test']},
+    {schema:'notes.v1',topic:'Release',entries:['Friday']},
+    {schema:'spec.v1',problem:'Latency',requirements:['Fast'],acceptanceCriteria:['100ms']},
+  ]) {
+    const original = typedFieldDocument(fields)?.markdown ?? structuredMarkdown(fields);
+    const doc = typedFieldDocument({...fields, executiveSummary:'Release is blocked.\n\n**Owner** needs a decision.'});
+    assert.ok(doc);
+    assert.equal(doc.markdown,'## Executive summary\n\nRelease is blocked.\n\n**Owner** needs a decision.\n\n'+original);
+    for (const section of doc.sections) assert.equal(doc.markdown.split('\n')[section.line-1],'## '+section.label);
+  }
+});
+
+test('Factory chat keeps private identities local and binds suggestions to the original catalog', () => {
+  const entries = [
+    { identity: 'local:/private/api', name: 'api', description: 'Orders', topics: ['server'] },
+    { identity: 'github:org/api', name: 'org/api' },
+  ];
+  const { choices, context } = scopeCatalog(entries);
+  assert.ok(context.includes('Orders'));
+  assert.ok(!context.includes('private'));
+  const resolve = (text: string) => scopeRecommendations(text, choices, [...entries].reverse());
+  assert.deepEqual(resolve('Consider the service.\nSuggest: R2, R1, R2, R99'), [choices[1], choices[0]]);
+  assert.deepEqual(resolve('Suggest: none'), []);
+  assert.deepEqual(resolve('Suggest: R1\nActually, no'), []);
+  assert.deepEqual(resolve('Suggest: local:/private/api'), []);
+  assert.deepEqual(scopeRecommendations('Suggest: R1', choices, [entries[1]!]), []);
+  assert.deepEqual(scopeRecommendations('Suggest: R1', choices, [{ ...entries[0]!, name: 'renamed' }]), []);
+  const large = scopeCatalog(Array(1000).fill({ ...entries[0], description: '✨'.repeat(300) }));
+  assert.ok(large.choices.length > 0 && large.choices.length < 1000);
+  assert.ok(new TextEncoder().encode(large.context).length < 50 * 1024);
+});
+
+test('Factory ranks local hints without selecting unrelated repositories', () => {
+  const description = { identity: 'a', name: 'org/lazybox', description: 'Make Factory simpler' };
+  const topic = { identity: 'b', name: 'org/platform', topics: ['factory-tools'] };
+  const recent = { identity: 'c', name: 'org/frontend', repositoryId: 'web' };
+  const partial = { identity: 'd', name: 'org/my-api' };
+  const entries = [description, topic, recent, partial];
+  const workspace = { name: 'Factory launch', state: 'ready', createdAtUnixMillis: 1n, members: [{ spec: { repositoryId: 'web' } }] };
+  assert.deepEqual(scopeSuggestions('Make the Factory launch simpler', entries, [workspace]), [topic, recent, description]);
+  assert.deepEqual(scopeSuggestions('Make my API work', entries), [partial]);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [{ ...workspace, state: 'failed' }]), []);
+  assert.deepEqual(scopeSuggestions('Launch', entries, [workspace, ...Array(10).fill({ ...workspace, name: 'Other', createdAtUnixMillis: 2n })]), []);
+});
+
+test('Factory suggests only matching catalog entries and preserves owner ambiguity', () => {
+  const names = ['api', 'client', 'design-kit', 'mobile', 'workers', 'docs', 'orders', 'payments', 'search', 'web'];
+  const entries = names.map(name => ({ identity: 'github:org/' + name, name: 'org/' + name }));
+  for (const entry of entries) {
+    const name = entry.name.split('/')[1]!;
+    for (const goal of ['Audit ' + name, 'Fix ' + name.toUpperCase() + '!', 'Improve org/' + name, 'Test ' + name.replace('-', ' ') + ' on Linux']) {
+      assert.deepEqual(scopeSuggestions(goal, entries), [entry], goal);
+    }
+  }
+  assert.deepEqual(scopeSuggestions('Review the website and apis', entries), []);
+  const both = [entries[0]!, { identity: 'other/api', name: 'other/api' }];
+  assert.deepEqual(scopeSuggestions('Audit api', both), both);
+  assert.deepEqual(scopeSuggestions('Audit payments and orders', entries), entries.slice(6, 8));
+});
+
+test('Factory highlights changed milestones and checks before approval', () => {
+  const before = { tasks: [{ id: 'a', title: 'Audit', milestone: 'Start', doneWhen: [] }] };
+  const after = { tasks: [{ id: 'a', title: 'Audit', milestone: 'Finish', doneWhen: [{ signoff: 'person' }] }] };
+  assert.deepEqual(planChanges(before as never, after as never), ['Audit · changed milestone, doneWhen']);
+});
+
+test('Factory issue retry keys survive a reload and distinguish scope changes', async () => {
+  const spec = JSON.stringify({ item: 'org/api#1', mode: 'ask' });
+  assert.equal(await issueLaunchKey(spec), await issueLaunchKey(spec));
+  assert.notEqual(await issueLaunchKey(spec), await issueLaunchKey(spec.replace('ask', 'full')));
+});
+
+test('Factory binds decision drafts to review subjects and blocks incomplete delivery', () => {
+  const m = { id: 'mission', status: 'approved', candidate: { id: 'one', manifestDigest: 'same', status: 'ready' },
+    requiredExceptions: [], attempts: [], pulls: [], blockedActions: { 'delivery-note': 'Sign first' } };
+  const subject = (fields: object) => decisionSubject({ ...m, ...fields } as never);
+  assert.equal(subject({ generation: 1n }), subject({ generation: 2n }));
+  assert.notEqual(subject({}), subject({ candidate: { ...m.candidate, id: 'two' } }));
+  assert.notEqual(subject({}), subject({ attempts: [{ id: 'a', status: 'reported', manifestDigest: 'd' }] }));
+  assert.notEqual(subject({}), subject({ council: { cycle: 2, round: 1 } }));
+  const reason = (fields: object, note = 'Signed') => deliveryBlocker({ ...m, ...fields } as never, note);
+  assert.equal(reason({}, '  '), 'Sign first');
+  assert.equal(reason({}), '');
+  assert.match(reason({ held: true }), /active/);
+  assert.match(reason({ council: { state: 'open' } }), /review/);
+  assert.match(reason({ pulls: [{ number: 0n }] }), /publication/);
+  assert.equal(reason({ blockedActions: { delivery: 'Check failed' } }), 'Check failed');
 });

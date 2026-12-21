@@ -23,7 +23,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
   onClose(): void; onDeleted(): void;
 }) {
   const { api, refresh } = useRunner();
-  const alternative = useLessonOffer({ collectionId: workspace.id }, 'delete_workspace', onClose, offerReview && workspace.state === 'ready');
+  const review = useLessonOffer({ collectionId: workspace.id }, 'delete_workspace', onClose, offerReview && workspace.state === 'ready');
   const [preview, setPreview] = useState<WorkspaceDeletionPreview>();
   const [error, setError] = useState('');
   const [discard, setDiscard] = useState(false);
@@ -78,11 +78,11 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     details={busy => <>
       {preview && (preview.supportsKeepArtifacts
         ? <div><ConfirmCheckbox label="Permanently delete workspace artifacts and all their versions" checked={deleteArtifacts} disabled={busy} onChange={setDeleteArtifacts}/>
-          <p>{deleteArtifacts ? 'Artifacts will be removed when the five-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
+          <p>{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
         : <p>This Runner deletes workspace artifacts. Update the Runner to keep them.</p>)}
       {unconfirmed && <OwnershipPanel target={{ collectionId: workspace.id }} what="Deleting this workspace waits" onSettled={() => setSettled(true)}/>}
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
-        <p>When the five minutes end, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
+        <p>After one minute, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
         <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session' : 'sessions'} and their owned commands`} checked={stop} disabled={busy} onChange={setStop}/>
       </ConfirmWarning>}
       {!unconfirmed && !!preview?.repairs.length && <ConfirmWarning title="Repair instead of deleting">
@@ -110,7 +110,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
         <ConfirmCheckbox label="Discard these workspace files permanently" checked={discard} disabled={busy} onChange={setDiscard}/>
       </ConfirmWarning>}
     </>}
-    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} alternative={alternative}
+    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}
     onConfirm={async () => {
       const entry = await api.scheduleDeletion({ target: { case: 'workspace', value: {
         collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && !deleteArtifacts,
@@ -119,6 +119,6 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
       refresh();
       onDeleted();
     }}>
-    The workspace moves to Recently deleted for five minutes. Then Lazybox permanently removes the workspace folder and everything inside it.
+    The workspace moves to Recently deleted for one minute. Then Lazybox permanently removes the workspace folder and everything inside it.
   </ConfirmDialog>;
 }

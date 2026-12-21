@@ -27,6 +27,7 @@ var ErrConflict = errors.New("mission changed")
 type Member struct{ Key, Repository, Commit string }
 type Start struct{ Key, Repository, Branch string }
 type Creation struct {
+	RequireMerged                                   []DeliveryGate `json:",omitempty"`
 	Deliverable                                     string
 	Origin                                          *sources.Origin
 	Members                                         []Start
@@ -46,14 +47,16 @@ type Mission struct {
 	PolicyPin                PolicyPin
 	ID, Key, Workspace, Head string
 	Creation
-	Baseline []Member
-	Created  time.Time
+	Baseline     []Member
+	AuditSources []Member `json:",omitempty"`
+	Created      time.Time
 }
 type Pin struct {
 	Workspace, Artifact, Digest, Content string
 	Version                              uint32
 }
 type Post struct {
+	PlanDigest             string `json:",omitempty"`
 	Sequence, ReplyTo      uint64
 	Actor, Recipient, Text string
 }
@@ -569,6 +572,10 @@ func fold(s *State, e Event) {
 		if e.Repair != nil {
 			s.Repairs = append(s.Repairs, *e.Repair)
 			s.Candidate.Status = "repair-required"
+			if e.Held {
+				s.Held = true
+				s.RecoveryDetail = e.Note
+			}
 		}
 		for i, r := range s.Checks {
 			if r.ID == e.Check.ID {
@@ -762,6 +769,7 @@ func clone(s State) State {
 	}
 	s.Reservations = maps.Clone(s.Reservations)
 	s.Baseline = slices.Clone(s.Baseline)
+	s.AuditSources = slices.Clone(s.AuditSources)
 	s.Rounds = slices.Clone(s.Rounds)
 	for i := range s.Rounds {
 		s.Rounds[i] = s.Rounds[i].Copy()
@@ -786,6 +794,9 @@ func Digest(content string) string {
 func (s *Store) stream(id string) (*stream, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if _, bad := s.unreadable[id]; bad {
+		return nil, fmt.Errorf("mission %s is unreadable; recover the journal before retrying", id)
+	}
 	if st := s.streams[id]; st != nil {
 		return st, nil
 	}
@@ -826,17 +837,24 @@ func (s *Store) List() []State {
 	return all
 }
 
+// CreationID is stable across lost create replies and Runner restarts.
+func CreationID(key string) string { return "m2-" + Digest(key)[:32] }
+
 // Create resolves the immutable baseline only for a new request. beforeWrite
 // raises the Runner generation before any shared runtime resource can exist.
 func (s *Store) Create(key string, req Creation, baseline func() ([]Member, error), beforeWrite func() error) (State, error) {
 	if err := validOperation(key); err != nil {
 		return State{}, err
 	}
-	id := "m2-" + Digest(key)[:32]
+	id := CreationID(key)
 	s.mu.Lock()
 	if s.streams == nil {
 		s.mu.Unlock()
 		return State{}, os.ErrClosed
+	}
+	if _, bad := s.unreadable[id]; bad {
+		s.mu.Unlock()
+		return State{}, fmt.Errorf("mission %s is unreadable; recover the journal before retrying", id)
 	}
 	st := s.streams[id]
 	if st == nil {
@@ -851,6 +869,14 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 		members, err := baseline()
 		if err != nil {
 			return Event{}, err
+		}
+		if err := validateDeliveryGates(req.RequireMerged); err != nil {
+			return Event{}, err
+		}
+		for _, gate := range req.RequireMerged {
+			if req.Deliverable != "pull-requests" || !slices.ContainsFunc(members, func(m Member) bool { return m.Key == gate.Member }) {
+				return Event{}, fmt.Errorf("verification requires a pull request for selected member %s", gate.Member)
+			}
 		}
 		if err := beforeWrite(); err != nil {
 			return Event{}, err
@@ -867,7 +893,15 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 			return Event{}, err
 		}
 
-		return Event{Type: "mission.created", Mission: &Mission{PolicyPin: policy, ID: id, Key: key, Creation: req, Baseline: members, Workspace: rand.Text(), Head: rand.Text(), Created: time.Now().UTC()}}, nil
+		// Report inputs are immutable Git objects, never workspace members.
+		var audit []Member
+		if req.Deliverable == "report" && len(members) > 0 {
+			if req.Permission != "read-only" || len(req.RequireMerged) > 0 {
+				return Event{}, errors.New("repository audits require read-only access and no publication gates")
+			}
+			audit, members = members, []Member{}
+		}
+		return Event{Type: "mission.created", Mission: &Mission{AuditSources: audit, PolicyPin: policy, ID: id, Key: key, Creation: req, Baseline: members, Workspace: rand.Text(), Head: rand.Text(), Created: time.Now().UTC()}}, nil
 	})
 	if err == nil {
 		s.actors.Store(state.Head, id)

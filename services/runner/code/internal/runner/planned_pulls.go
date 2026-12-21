@@ -52,6 +52,15 @@ func (b *Bench) PlanMissionPulls(ctx context.Context, s missionv2.State, c missi
 	if len(pulls) == 0 {
 		return nil, errors.New("the candidate has no changed members to publish")
 	}
+	plan, err := s.ActivePlan()
+	if err != nil {
+		return nil, err
+	}
+	for _, gate := range plan.RequireMerged {
+		if heads[gate.Member] == base[gate.Member] {
+			return nil, fmt.Errorf("no changes to publish for required member %s", gate.Member)
+		}
+	}
 	return pulls, nil
 }
 
@@ -156,22 +165,65 @@ func (b *Bench) publishMissionPull(ctx context.Context, s missionv2.State, c mis
 
 // ConfirmMissionPulls reads every PR in the same acceptance operation. A cached
 // success from the branch's previous head cannot satisfy current delivery.
-func (b *Bench) ConfirmMissionPulls(ctx context.Context, c missionv2.Candidate) error {
+func (b *Bench) ConfirmMissionPulls(ctx context.Context, c *missionv2.Candidate, gates []missionv2.DeliveryGate) error {
 	if len(c.Pulls) == 0 || b.GitHub == nil || b.GitHubPulls == nil {
 		return errors.New("publish the candidate and connect GitHub before acceptance")
 	}
+	required := make(map[string]missionv2.DeliveryGate)
+	for _, gate := range gates {
+		required[gate.Member] = gate
+	}
+	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
 	return b.GitHub.WithCredential(ctx, func(token string) error {
-		for _, p := range c.Pulls {
+		for i, p := range c.Pulls {
 			if p.Number == 0 {
 				return errors.New("candidate publication is still pending")
 			}
-			status, err := b.GitHubPulls.PullRequestStatus(ctx, token, p.Repository, p.Branch)
+			reader, ok := b.GitHubPulls.(interface {
+				PullRequestByNumber(context.Context, string, string, int64) (github.PullRequestStatus, error)
+				DeliveryEvidence(context.Context, string, string, string, string, string) (string, error)
+			})
+			gate, mustMerge := required[p.Member]
+			var status github.PullRequestStatus
+			var err error
+			if ok {
+				status, err = reader.PullRequestByNumber(ctx, token, p.Repository, p.Number)
+			} else if mustMerge {
+				return errors.New("GitHub delivery verification is unavailable")
+			} else {
+				status, err = b.GitHubPulls.PullRequestStatus(ctx, token, p.Repository, p.Branch)
+			}
 			if err != nil {
 				return err
 			}
-			if !status.Found || status.Number != p.Number || status.State != "open" || status.HeadSHA != p.Head || status.ChecksState != "success" || status.ReviewDecision == "changes_requested" {
+			if !status.Found || status.Number != p.Number || status.HeadSHA != p.Head || status.ChecksState != "success" || status.ReviewDecision == "changes_requested" {
 				return fmt.Errorf("%s#%d needs passing CI on %s", p.Repository, p.Number, p.Head)
 			}
+			if mustMerge && status.State != "merged" {
+				return fmt.Errorf("waiting for %s#%d to merge", p.Repository, p.Number)
+			}
+			if status.State == "merged" {
+				if status.MergeCommit == "" || status.Base == "" || status.Base != status.DefaultBranch {
+					return fmt.Errorf("%s#%d needs a confirmed merge into the default branch", p.Repository, p.Number)
+				}
+				proof := "Merged into " + status.Base + " at " + status.MergeCommit
+				if gate.ReleaseTag != "" || gate.Environment != "" {
+					receipt, err := reader.DeliveryEvidence(ctx, token, p.Repository, status.MergeCommit, gate.ReleaseTag, gate.Environment)
+					if err != nil {
+						return fmt.Errorf("%s#%d: %w", p.Repository, p.Number, err)
+					}
+					proof += " · " + receipt
+				}
+				c.Pulls[i].DeliveryEvidence = proof
+			} else if status.State != "open" {
+				return fmt.Errorf("%s#%d closed without merging", p.Repository, p.Number)
+			}
+			c.Pulls[i].Checks = status.ChecksState
+			delete(required, p.Member)
+		}
+		if len(required) > 0 {
+			return errors.New("missing required pull request")
 		}
 		return nil
 	})

@@ -71,18 +71,31 @@
 .dock-tab-badge{flex:none;display:inline-flex;align-items:center;gap:4px;height:15px;padding:0 5px;border-radius:8px;background:var(--surface-selected);color:var(--text-subtle);font-size:calc(10px * var(--text-scale));font-variant-numeric:tabular-nums;line-height:1}
 .dock-tab-badge[hidden]{display:none}
 .dock-tab-badge[data-tone=busy]{padding:0 4px;background:transparent;color:var(--attention-working,var(--running))}
-.dock-tab-badge[data-tone=busy]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;animation:dock-tab-badge-pulse 1.4s ease-in-out infinite}
+.dock-tab-badge[data-tone=busy]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 .dock-tab-badge[data-tone=done]{color:var(--ok)}
 .dock-tab-badge[data-tone=warn]{background:var(--warn-bg-strong,var(--surface-selected));color:var(--warn)}
 .dock-tab-badge[data-tone=failed]{background:var(--danger-bg-strong,var(--surface-selected));color:var(--danger)}
-@keyframes dock-tab-badge-pulse{50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.dock-tab-badge[data-tone=busy]::before{animation:none}}
+/* Draw attention once at the destination. Leave the tab and its neighbours in place. */
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .dock-tab-badge[data-tone=busy]::before{animation:review-arrival 550ms ease-out}
+  html:not([data-motion=reduce]) .dock-tab-badge[data-result]{animation:review-result 420ms ease-out}
+}
+@keyframes review-arrival{
+  from{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 50%,transparent)}
+  to{box-shadow:0 0 0 7px transparent}
+}
+@keyframes review-result{
+  from{box-shadow:inset 0 0 0 10px color-mix(in srgb,currentColor 22%,transparent)}
+  to{box-shadow:inset 0 0 0 10px transparent}
+}
 /* A chat group's preview tab: the next conversation chosen with a single click replaces it (double-click keeps it). */
 .dock-tab[data-preview] .dock-tab-title{font-style:italic}
 /* A conversation's status before its title: working, needs you, failed, done. */
 .dock-tab-status{flex:none;width:7px;height:7px;margin:0 -2px;border-radius:50%;background:var(--text-tertiary)}
 .dock-tab-status[hidden]{display:none}
 .dock-tab-status[data-state=working]{background:var(--running,var(--accent))}
+.dock-tab-status[data-state=waiting]{background:transparent;border:1px solid var(--attention-external,var(--text-muted))}
+.dock-tab-status[data-state=unknown]{background:transparent;border:1px dashed var(--warn)}
 .dock-tab-status[data-state=needs-you]{background:var(--warn)}
 .dock-tab-status[data-state=failed]{background:var(--danger)}
 .dock-tab-status[data-state=done]{background:var(--ok)}

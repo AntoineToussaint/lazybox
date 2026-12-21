@@ -63,7 +63,7 @@ push(-118700,{type:'tool_activity',agentId:D,data:call('dq',undefined,'completed
 for(const [n,offset] of [['d0a',-118000],['d0b',-117000]]){push(offset,{type:'tool_activity',agentId:D,data:call(n,'Read','running',{input:{file_path:'/tmp/rev.diff'}})});push(offset+100,{type:'tool_activity',agentId:D,data:call(n,undefined,'completed',{output:'diff --git a/x b/x'})});}
 push(-110000,{type:'tool_activity',agentId:D,data:call('d1','Bash','running',{input:{command:'go test ./... -run TestLogin -count 50',description:'Rerun the login test'}})});
 push(-101000,{type:'tool_activity',agentId:D,data:call('d1',undefined,'failed',{output:'panic: test timed out after 10m0s'})});
-push(-100000,{type:'agent_status',agentId:D,status:'failed',data:{toolUseId:'toolu_flaky',error:'The test binary timed out after 10m.'}});
+push(-100000,{type:'agent_status',agentId:D,status:'failed',data:{toolUseId:'toolu_flaky',message:'codex-code-mode-host missing at /old/bin/codex-code-mode-host'}});
 push(-4000,{type:'activity',status:'thinking'});
 // A background command whose name is a whole script, as Claude reports it.
 const SCRIPT='cd /work/api && source .venv/bin/activate\n# the MCP suite is slow\nPYTHONPATH=src uv run pytest tests/test_mcp.py -x -q 2>&1 | tail -80';
@@ -119,6 +119,16 @@ try{
  {const head=await card(A).locator(':scope > .subagent-head').boundingBox(),box=await card(A).boundingBox(),open=await card(A).getByRole('button',{name:/in a panel$/}).boundingBox();
   assert.ok(open.y>=head.y&&open.y+open.height<=head.y+head.height+0.5&&open.x+open.width<=box.x+box.width-4,'the panel button sits inside the header row');}
  await expect(card(A).locator('.subagent-progress')).toHaveText('Reading the transcript fold');
+ const overview=chat.locator('.delegation-overview');
+ await overview.locator('summary').click();
+ await expect(overview).toContainText('Reading the transcript fold');
+ await overview.getByRole('button',{name:/Survey every adapter/}).click();
+ await expect(chat.locator('.subagent-panel .subagent-outcome article')).toContainText('LONG_RESULT_END');
+ await chat.getByRole('button',{name:'Ask for update'}).click();
+ const draft=chat.getByRole('textbox',{name:'Message',exact:true});
+ await expect(draft).toHaveValue(/Survey every adapter/);
+ await draft.fill('');
+ await overview.locator('summary').click();
  {const first=await card(A).locator('.subagent-stats time').textContent();await expect.poll(()=>card(A).locator('.subagent-stats time').textContent(),{timeout:4000}).not.toBe(first);}
  await expect(messages.locator('.message').filter({hasText:'skips every event'}),'a sub-agent\'s prose is not a main message').toHaveCount(0);
  // Finished ones: outcome and result.
@@ -130,7 +140,8 @@ try{
  await expect(card(E).locator('.subagent-result')).toContainText('LONG_RESULT_END');
  await expect(card(E).locator('.subagent-result')).not.toContainText('agentId: a1b2');
  await expect(card(D)).toHaveAttribute('data-status','failed');
- await expect(card(D).locator('.subagent-outcome')).toContainText('The test binary timed out after 10m.');
+ await expect(card(D).locator('.subagent-outcome')).toContainText('codex-code-mode-host missing at /old/bin/codex-code-mode-host');
+ await expect(card(D).locator('.subagent-outcome')).toContainText('Start a fresh Codex session');
  await reviewShot(page, {path:'.cache/subagents-polish-cards.png'});
 
  // Live: the current action moves with the sub-agent.

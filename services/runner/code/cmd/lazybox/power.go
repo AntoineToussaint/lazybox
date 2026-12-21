@@ -55,7 +55,7 @@ func init() {
 		{Name: "repo", Args: "home <name|owner/repo> [--create [--path P] | --adopt PATH | --forget | --update]", Summary: "print a repository's home checkout; create, adopt, forget or update one", Subs: []string{"home"}, Flags: []string{"--json", "--create", "--path", "--adopt", "--forget", "--update"}, run: (*cli).repo},
 		{Name: "review", Args: "add --file F --line N[-M] --severity S --title T [--body B] | list | resolve ID | reopen ID | cancel [ID]", Summary: "a reviewer agent files its findings in the person's Review tray, and settles them in later rounds; you cancel a review under way", Subs: []string{"add", "list", "resolve", "reopen", "cancel"}, Flags: []string{"--json", "--file", "--line", "--severity=blocker|major|minor|nit", "--title", "--body", "--key", "--note", "--workspace"}, run: (*cli).review},
 		{Name: "ask", Args: "author|reviewer \"question\" [--timeout 90s] [--no-wait]", Summary: "the author and the reviewer of a review ask each other; the reply comes back", Flags: []string{"--json", "--timeout", "--no-wait"}, run: (*cli).askAgent},
-		{Name: "conversation", Args: "new --title T (--brief B|-|--brief-artifact ID) [--workspace same|new [--start-from B]] [--provider P] [--model M]", Summary: "an agent asks the person to start a conversation; they approve it in one click", Subs: []string{"new"}, Flags: []string{"--json", "--session", "--title", "--brief", "--brief-artifact", "--workspace=same|new", "--start-from", "--provider", "--profile", "--model", "--reason", "--timeout", "--no-wait"}, run: (*cli).conversation},
+		{Name: "conversation", Args: "new --title T (--brief B|-|--brief-artifact ID) [--workspace same|new [--start-from B]] [--provider P] [--model M]", Summary: "start a conversation, list peers or ask an original peer for follow-up work", Subs: []string{"new", "peers", "ask"}, Flags: []string{"--json", "--session", "--title", "--brief", "--brief-artifact", "--workspace=same|new", "--start-from", "--provider", "--profile", "--model", "--reason", "--timeout", "--no-wait"}, run: (*cli).conversation},
 		missionVerb("mission"),
 		{Name: "new", Args: "<workspace-name> --repo R [--repo R…] [--branch B] [--start-from B] | --from <url|owner/name#N> [MESSAGE]", Summary: "create a workspace from catalog repositories, or start one from an issue", Flags: []string{"--json", "--repo", "--branch", "--start-from", "--from", "--name", "--profile", "--permission=ask|read-only|yolo", "--another", "--no-comments"}, run: (*cli).newWorkspace},
 		{Name: "approve", Args: "<request|conversation>", Summary: "allow a pending approval", Flags: []string{"--json"}, Complete: "conversations", legacy: legacyUnless("--request", "--decision", "--session", "--id"), run: func(c *cli, args []string) error { return c.decide(args, true) }},
@@ -78,7 +78,7 @@ func init() {
 		{Name: "link", Args: "[--dir DIR] [--shell zsh|bash|fish] | --remove-older [--yes] | <pull request URL> [--role delivers|mentions] | connect <name> | serve --stdio | owners [ls|add|revoke] | up", Summary: "put this lazybox on your PATH and install shell completions (no sudo); with a URL, track a pull request this workspace delivers; connect, serve, owners and up are the link to a Runner on another computer", Subs: []string{"connect", "serve", "owners", "up"}, Flags: []string{"--json", "--dir", "--shell=zsh|bash|fish", "--no-completions", "--force", "--dry-run", "--remove-older", "--yes", "--role=delivers|mentions", "--workspace", "--stdio"}, run: (*cli).link},
 		{Name: "remote", Args: "add <ssh-host> [--name N] [--bundle FILE --sha256 HEX] | add-kubernetes | ls | rm <name> [--keep-on-host] | hosts", Summary: "Add, list and remove remote Runners over SSH or Kubernetes", Subs: []string{"add", "add-kubernetes", "ls", "rm", "hosts"}, Flags: []string{"--json", "--name", "--context", "--namespace", "--workload", "--container", "--bundle", "--sha256", "--service=auto|none", "--progress=text|json", "--upgrade", "--no-connect", "--keep-on-host"}, run: (*cli).remote},
 		{Name: "pr-evidence", Args: "[--session ID] [--update-body]", Summary: "preview shareable PR evidence or refresh its block in a description from stdin", Flags: []string{"--session", "--update-body"}, run: (*cli).prEvidence},
-		{Name: "items", Args: "[--workspace W | --all] | wait [<pull request>] [--head SHA] [--timeout 45m]", Summary: "the pull requests a workspace delivers, their checks and reviews, and what it mentions; wait blocks until a pull request's checks settle on one commit", Flags: []string{"--json", "--workspace", "--all", "--head", "--timeout"}, run: (*cli).items},
+		{Name: "items", Args: "[--workspace W | --all] | wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]", Summary: "the pull requests a workspace delivers, their checks and reviews, and what it mentions; wait blocks until a pull request's checks settle on one commit", Flags: []string{"--json", "--workspace", "--all", "--head", "--timeout", "--merge", "--archive"}, run: (*cli).items},
 		{Name: "uninstall", Args: "[--dry-run] [--remove-data [--yes]]", Summary: "remove the service, links and completions (and, if asked, your data)", Flags: []string{"--json", "--dry-run", "--remove-data", "--yes"}, run: (*cli).uninstall},
 		{Name: "version", Summary: "this lazybox's version (also --version)", Flags: []string{"--json"}, run: (*cli).version},
 		{Name: "schema", Args: "[actions|workspace|keys|settings|layout|theme] [--write DIR]", Summary: "the JSON Schemas of the files you write, for your editor (no web address)", Subs: []string{"actions", "workspace", "keys", "settings", "layout", "theme"}, Flags: []string{"--json", "--write"}, run: (*cli).schema},
@@ -238,15 +238,15 @@ const (
 )
 
 func stateColour(s string) string {
-	return map[string]string{stateNeedsInput: yellow, stateFailed: red, stateWorking: cyan, stateReview: green, stateIdle: dim, stateEnded: dim}[s]
+	return map[string]string{stateNeedsInput: yellow, stateFailed: red, stateWorking: cyan, stateWaiting: yellow, stateQueued: yellow, stateUnknown: dim, stateReview: green, stateIdle: dim, stateEnded: dim}[s]
 }
 
 func stateLabel(s string) string {
-	return map[string]string{stateNeedsInput: "needs input", stateFailed: "failed", stateWorking: "working", stateReview: "review", stateIdle: "idle", stateEnded: "ended"}[s]
+	return map[string]string{stateNeedsInput: "needs input", stateFailed: "failed", stateWorking: "working", stateWaiting: "waiting", stateQueued: "queued", stateUnknown: "unknown", stateReview: "review", stateIdle: "idle", stateEnded: "ended"}[s]
 }
 
 func stateIcon(s string) string {
-	return map[string]string{stateNeedsInput: "●", stateFailed: "✗", stateWorking: "◐", stateReview: "✓", stateIdle: "○", stateEnded: "·"}[s]
+	return map[string]string{stateNeedsInput: "●", stateFailed: "✗", stateWorking: "◐", stateWaiting: "◷", stateQueued: "◌", stateUnknown: "?", stateReview: "✓", stateIdle: "○", stateEnded: "·"}[s]
 }
 
 // powerUsage lists the power verbs for `lazybox` with no arguments.

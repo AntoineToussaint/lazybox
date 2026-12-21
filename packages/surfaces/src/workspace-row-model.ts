@@ -1,7 +1,45 @@
-import { runningChild } from './agent-status';
-import type { Profile, RepositoryGitSummary, Session, WorkspaceGitSummary } from '@lazybox/protocol';
+import { sessionWork } from './agent-status';
+import type { ItemLink, Profile, RepositoryGitSummary, Session, WorkspaceGitSummary } from '@lazybox/protocol';
 import { conversationDetails, conversationName } from './conversation-model';
-import type { RowPull } from './pull-requests-model';
+import { refParts, type RowPull } from './pull-requests-model';
+import { isListed, reviewParent } from './attention';
+import { isArchivedAway, isPinned } from './agents-model';
+
+/** Sidebar placement only. A peer chat is never granted native reviewer status. */
+export function workspaceConversations(id: string, sessions: readonly Session[], links: readonly ItemLink[]) {
+  const visible = sessions.filter(s => s.collectionId === id && !isArchivedAway(s));
+  const authors = visible.filter(s => isListed(s) && !reviewParent(s));
+  const children = new Map<Session, Session[]>();
+  const nested = new Set<Session>();
+  function attach(author: Session, child: Session) {
+    const group = children.get(author) ?? [];
+    group.push(child);
+    children.set(author, group);
+    nested.add(child);
+  }
+  for (const child of visible) {
+    const parent = reviewParent(child);
+    if (!parent) continue;
+    const author = authors.find(s => s.conversationId === parent || s.id === parent);
+    if (author) attach(author, child);
+  }
+
+  // Separate PR review chats lack review lineage. Require a unique delivery
+  // link and a visible author. Never hide a pin or another review tree.
+  const reviewTitle = /^Review #(\d+)\s+·\s+\S/u;
+  for (const child of authors) {
+    const match = reviewTitle.exec(child.title);
+    if (!match || child.lineage || child.lessonReview || isPinned(child) || children.has(child)) continue;
+    const pulls = links.filter(link => link.collectionId === id && !link.collectionDeleted &&
+      link.role === 'delivers' && link.item?.kind === 'pull_request' &&
+      refParts(link.item.ref?.key || '').number === Number(match[1]));
+    if (pulls.length !== 1) continue;
+    const { conversationId, sessionId } = pulls[0];
+    const author = authors.find(s => conversationId ? (s.conversationId || s.id) === conversationId : s.id === sessionId);
+    if (author && !reviewTitle.test(author.title)) attach(author, child);
+  }
+  return { rows: authors.filter(s => !nested.has(s)), reviewsOf: (author: Session) => children.get(author) ?? [] };
+}
 
 /**
  * A workspace row's git line and agent line, the pure half (WorkspaceRow.tsx
@@ -107,9 +145,10 @@ export function rowGit(summary: WorkspaceGitSummary | undefined, tracked?: RowPu
 /** The conversation a row speaks for: one that needs the person, else one at work, else the newest. */
 export function featuredConversation(sessions: readonly Session[]): Session | undefined {
   const rank = (session: Session) => {
+    const state = sessionWork(session);
+    if (state === 'needs-input' || state === 'failed') return 0;
+    if (state === 'working' || state === 'waiting' || state === 'queued') return 1;
     if (session.closed) return 3;
-    if (session.status === 'waiting_approval' || session.status === 'waiting_input' || session.fault) return 0;
-    if (session.busy || session.agents.some(runningChild) || session.status === 'running' || session.status === 'starting') return 1;
     return 2;
   };
   return [...sessions].sort((a, b) => rank(a) - rank(b) || (a.createdAtUnixMillis === b.createdAtUnixMillis ? 0 : a.createdAtUnixMillis > b.createdAtUnixMillis ? -1 : 1))[0];

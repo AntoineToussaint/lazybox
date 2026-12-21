@@ -229,7 +229,9 @@ func TestItemsWaitSettlesOnlyOnAnEnd(t *testing.T) {
 		{item("review", newHead, "success"), true, true},
 		{item("review", newHead, "failure"), true, false},
 		{item("review", newHead, "incomplete"), true, false},
-		{item("merged", oldHead, "pending"), true, true},
+		{item("merged", oldHead, "pending"), true, false},
+		{item("merged", newHead, "pending"), true, true},
+		{item("merged", "", "success"), true, false},
 		{item("closed", oldHead, "pending"), true, false},
 		{&pb.Item{Ref: &pb.ItemRef{Key: "acme/api#1"}}, false, false},
 	} {
@@ -262,5 +264,17 @@ func TestItemsWaitIgnoresPreviousAndTransientHeads(t *testing.T) {
 	}
 	if !p.superseded(oldHead, newHead[:10]) {
 		t.Fatal("did not recognize confirmed replacement")
+	}
+}
+
+func TestPlainCheckWait(t *testing.T) {
+	watch := []string{"lazybox", "items", "wait", "407", "--head", newHead}
+	if key, head := plainCheckWait(watch); key != "#407" || head != newHead {
+		t.Fatal(key, head)
+	}
+	for _, argv := range [][]string{append(watch, "--merge", "squash"), {"sh", "-c", strings.Join(watch, " ")}, watch[:4]} {
+		if key, _ := plainCheckWait(argv); key != "" {
+			t.Fatal(argv)
+		}
 	}
 }

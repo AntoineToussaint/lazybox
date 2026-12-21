@@ -22,8 +22,6 @@ export type AttentionHost = {
   requestNotificationPermission?(): Promise<NotificationPermission>;
   /** Where the person allows or blocks notifications for this app, when the system owns it ("System Settings → Notifications → Lazybox"); absent in a browser. */
   systemSettings?: string;
-  /** Ask for permission at start, while undecided: the system prompts once and remembers (macOS). A browser only asks after a click. */
-  askAtStart?: boolean;
 };
 /** A region of the window in CSS pixels, from its top-left corner. */
 export type WindowRect = { x: number; y: number; width: number; height: number };
@@ -243,7 +241,7 @@ export type WorkspaceHost = AttentionHost & PowerHost & {
   webViews?: NativeWebViews;
   /** Opens a web page in its own window, with the viewer's toolbar. */
   openWebWindow?(target: WebWindowTarget): Promise<void>;
- /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; /** Several folders to search for repositories at once; [] when cancelled. */ chooseRepositoryFolders?(): Promise<string[]>; chooseMarkdownFile?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
+ /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; /** Several folders to search for repositories at once; [] when cancelled. */ chooseRepositoryFolders?(): Promise<string[]>; chooseMarkdownFile?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; openIncognitoSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
   /** Closes a chat's own window and brings this window forward, where the chat now is. */
   dockChat(panelId: string): Promise<void>;
   /** Chats of this window whose own window asks to come back, or closed; returns the unsubscribe. */

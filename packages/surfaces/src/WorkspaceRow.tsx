@@ -1,3 +1,6 @@
+import { SupervisionDialog } from './Supervision';
+import { NoteLine } from './WorkspaceNote';
+import type { NoteView } from './workspace-notes';
 import { humanError } from './human-error';
 import { ArchiveWorkspaceDialog } from './CloseDialogs';
 import { REVIEW_FOR_LESSONS, useLessonReviews } from './useLessonReviews';
@@ -59,6 +62,7 @@ export function WorkspaceRow({
   onDeleteConversation,
   fold,
   listedBelow = false,
+  note, onNote,
   hover,
 }: {
   /** What its hover card shows beyond the row (WorkspaceHover.tsx); without it, no card. */
@@ -73,6 +77,8 @@ export function WorkspaceRow({
   featured?: Session;
   /** The git line; undefined until the Runner answered. */
   git?: RowGit;
+  note?: NoteView;
+  onNote?(): void;
   conversationCount: number;
   onNewConversation(): void;
   onDeleteConversation(): void;
@@ -87,6 +93,13 @@ export function WorkspaceRow({
   onSaved(): void;
 }) {
   const { api, info } = useRunner();
+  const [supervising, setSupervising] = useState(false);
+  const changeSupervision = async (mode: 'paused' | 'off') => {
+    try {
+      await api.setWorkspaceSupervision({ collectionId: workspace.id, mode, archiveWhenDone: mode === 'paused' && workspace.archiveWhenDone });
+      onSaved();
+    } catch (error) { showMenuNotice(humanError(error)); }
+  };
   const [archiving,setArchiving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
@@ -130,9 +143,13 @@ export function WorkspaceRow({
     { label: "New conversation", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: newConversation },
     workspace.ownershipUncertain && { label: "Settle unconfirmed processes…", icon: "alert", run: () => setSettling({ then: onSaved }) },
     "separator",
+    workspace.state === "ready" && !workspace.missionId && { label: workspace.supervision === "paused" ? "Resume supervision…" : workspace.supervision ? "Supervision settings…" : "Supervise workspace…", icon: "checklist", run: () => setSupervising(true) },
+    workspace.supervision === "supervised" && { label: "Pause supervision", icon: "pause", run: () => void changeSupervision("paused") },
+    !!workspace.supervision && { label: "Remove supervision", run: () => void changeSupervision("off") },
     { label: "Add repositories…", icon: "repository", run: onAdd },
     { label: "Manage repositories…", icon: "sliders", run: onManage },
     !!onClone && { label: "Clone workspace…", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: onClone },
+    !!onNote && { label: note ? "Edit workspace note…" : "Add workspace note…", icon: "notes", shortcut: "Shift+F2", run: () => onNote?.() },
     { label: "Rename workspace", icon: "pencil", shortcut: "F2", run: rename },
     workspaceTerminalItem(api, workspace.id),
     // Compound Engineering, while it is on: a conversation that reviews this workspace's work with the person.
@@ -144,6 +161,7 @@ export function WorkspaceRow({
   ];
   return (
     <div ref={card.row} className="workspace-row" data-unread={marker || undefined} data-folded={fold?.folded || undefined} onContextMenu={editing ? undefined : contextMenu("workspace", () => items, { workspaceId: workspace.id })} onKeyDown={event => {
+      if (event.key === 'F2' && event.shiftKey && !editing && onNote) { event.preventDefault(); onNote(); return; }
       if (event.key === 'F2' && !editing) { event.preventDefault(); setName(workspace.name); setError(''); setEditing(true); }
     }}>
       {editing ? (
@@ -213,13 +231,14 @@ export function WorkspaceRow({
           className="workspace-link"
           {...(featured ? peekProps({ kind: "conversation", sessionId: featured.id, workspaceId: workspace.id, title: featured.title }) : {})}
           data-navigation-item
+          data-session-id={conversation?.id}
           aria-current={selected ? "page" : undefined}
           onClick={onSelect}
           {...(hover ? { ...card.props, "data-hover-card": "" } : {})}
         >
           <Icon name="folder" size={16} />
           <span className="workspace-label">
-            <strong>{workspace.name}{workspace.state === "archived" && <small> · Archived</small>}</strong>
+            <strong>{workspace.name}{workspace.supervision && workspace.state === "ready" && <small className="supervision-tag" data-paused={workspace.supervision === "paused" || undefined}>{workspace.supervision === "paused" ? "Paused" : "Supervised"}</small>}{workspace.state === "archived" && <small> · Archived</small>}</strong>
             <RepositorySummary names={repositoryNames} />
             <GitLine git={git} fallback={branchSummary(workspace)} empty={!workspace.members.length} />
             {(fold && !fold.folded) || listedBelow ? null : featured && line ? (
@@ -252,6 +271,7 @@ export function WorkspaceRow({
           )}
         </button>
       )}
+      {!editing && onNote && <NoteLine view={note} open={onNote} name={workspace.name}/>}
       {!editing && fold && (
         <button
           className="workspace-fold"
@@ -290,6 +310,7 @@ export function WorkspaceRow({
           <Icon name="plus" size={15} />
         </button>
       )}
+      {supervising && <SupervisionDialog workspace={workspace} current={conversation} close={() => setSupervising(false)} saved={onSaved}/>}
       {archiving && <ArchiveWorkspaceDialog workspace={workspace} onClose={() => setArchiving(false)} onArchived={onSaved}/>}
       {settling && (
         <OwnershipDialog target={{ collectionId: workspace.id }} title="Settle what a previous Lazybox left here" subject={workspace.name}

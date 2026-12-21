@@ -349,6 +349,10 @@ export async function startRunnerFixture(nowMs = Date.now) {
   const themeFolder={directory:'/fixture/state/themes',files:[]};
   const themeReply=()=>({directory:themeFolder.directory,files:themeFolder.files,revision:createHash('sha256').update(JSON.stringify(themeFolder.files)).digest('hex').slice(0,16)});
   let runnerSettings={revision:'1',naming:'repositories',permission:'',context:'You are running inside Lazybox.',claudeContext:'',codexContext:'',suggestedName:'gentle-copper-otter',prices:[],processBackend:'',rotationExcludedProfileIds:[],claudeSubscriptionSignIn:false,claudeSignInCarriedOver:false,notices:[]};
+  // Skill sources (SKILLS.md): the folders of the Runner's computer, each with the skills it offers ({name,description,own}),
+  // or a sentence saying why it cannot be read. A suite fills it; a folder not listed does not exist.
+  const skillFolders={},skillHome='/Users/fixture',skillPersonal=[];
+  const skillSourceViews=sources=>({personal:skillPersonal,sources:(sources||[]).map(s=>{const offered=skillFolders[s.path];return Array.isArray(offered)?{path:s.path,skills:(s.skills||[]).filter(n=>offered.some(o=>o.name===n)),available:offered}:{path:s.path,skills:s.skills||[],available:[],problem:offered||'no such directory'};})});
   // How Claude agents sign in (GetClaudeAuth), explicitly fake: a key is kept in memory and only its last four characters are answered.
   const claudeAuth={key:'',cloudProvider:''};
   const claudeAuthReply=()=>({apiKeySet:!!claudeAuth.key,apiKeyHint:claudeAuth.key.slice(-4),cloudProvider:claudeAuth.cloudProvider});
@@ -611,7 +615,7 @@ actions:
         if(!/^sk-ant-[\w-]{8,}$/.test(key))return error('invalid_argument','that is not an Anthropic API key (it starts with sk-ant-)');
         claudeAuth.key=key;return json(claudeAuthReply());
       }
-      case 'GetRunnerSettings': return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching(),review:{reviewer:'',template:'',autoStart:false,...runnerSettings.review,defaultTemplate:'You are an independent reviewer ({{reviewer}}) of work {{author}} did.\n\n{{goal}}\n\n## What to review: {{scope}}\n\n{{diff}}\n\n{{report}}'}});
+      case 'GetRunnerSettings': return json({...runnerSettings,skillSources:skillSourceViews(runnerSettings.skillSources?.sources),automaticSwitchingProviders:await extensions.switching(),review:{reviewer:'',template:'',autoStart:false,...runnerSettings.review,defaultTemplate:'You are an independent reviewer ({{reviewer}}) of work {{author}} did.\n\n{{goal}}\n\n## What to review: {{scope}}\n\n{{diff}}\n\n{{report}}'}});
       case 'UpdateReviewRun': {
         mutations.push({method,body});const run=reviewOf(body.collectionId).runs.find(r=>r.id===body.reviewId);if(!run)return error('not_found','review not found');
         const ended=()=>error('failed_precondition','this review\'s loop has ended');
@@ -675,7 +679,7 @@ actions:
         else if(scope==='pr'){const pr=shipState(collection.id,body.member).pr;if(!pr)return error('failed_precondition','this branch has no pull request to review');scopeLabel=`PR #${pr.number}`;}
         else scopeLabel=!body.compare?'Changes':body.compare===':uncommitted'?'Uncommitted changes':`Changes vs ${body.compare}`;
         const label=providerName(profile.provider),title=`${body.templateId==='behavior-verification-v1'?'Behavior verification':body.templateId==='security-review-v1'?'Security review':'Review'} · ${scopeLabel} · ${label}`;
-        const reviewer={id:`review-${sessions.length}`,purpose:'reviewer',lineage:{role:'reviewer',parentConversationId:source.conversationId||source.id},collectionId:collection.id,workId:collection.id,profileId:profile.id,provider:profile.provider,model,permission:'read-only',title,status:'running',busy:true,capabilities:{files:true,livePermission:true},pending:[]};sessions.push(reviewer);
+        const reviewer={id:`review-${sessions.length}`,purpose:'reviewer',lineage:{role:'reviewer',parentConversationId:source.conversationId||source.id},collectionId:collection.id,workId:collection.id,profileId:profile.id,provider:profile.provider,model,permission:!body.templateId && source.permission==='yolo' && source.workflow!=='plan' && source.behaviorProfile!=='check-in-first-v1' && (!source.purpose || source.purpose==='coding') && !source.lineage?.missionId && ['turn','changes','pr'].includes(body.scope)?'yolo':'read-only',title,status:'running',busy:true,capabilities:{files:true,livePermission:true},pending:[]};sessions.push(reviewer);
         const now=String(Math.floor(nowMs()/1000));
         const loop=body.templateId==='behavior-verification-v1'?'auto':body.templateId?'off':runnerSettings.review?.loop||'ask',maxRounds=Math.min(10,Math.max(1,runnerSettings.review?.maxRounds||3));
         const run={templateId:body.templateId||'',loop,maxRounds,round:1,phase:'reviewing',paused:false,stopReason:'',rounds:[{number:1,trigger:'start',startedAtUnix:now}],timeline:[],id:'rv-'+randomUUID().slice(0,8),reviewerSessionId:reviewer.id,reviewerTitle:title,reviewerLabel:label,reviewerProvider:profile.provider,reviewerProfileId:profile.id,sourceSessionId:source.id,sourceTitle:source.title||'',sourceLabel:providerName(authorProvider),sourceProvider:authorProvider,scope,scopeLabel,turn:body.turn||0,compare:body.compare||'',state:'running',detail:`${label} is reviewing ${scopeLabel.toLowerCase()}.${fallback?' '+fallback:''}`,fallback,focus:(body.focus||'').trim(),createdAtUnix:now,updatedAtUnix:now};
@@ -709,6 +713,11 @@ actions:
         // A save never adds a notice; it dismisses the ones it leaves out. The switching providers are the Runner's own.
         // Read-only on the wire: the proposals waiting are the Runner's, and one the saved profile now says is answered, like a confirmed review.
         const {automaticSwitchingProviders:__,aboutSuggestions:___,...saved}=body;
+        // A save without the sources keeps them; one with them gives each path in full (~/ is the person's home), and a folder
+        // added by this save is refused unless it holds skills.
+        if(saved.skillSources){const known=(runnerSettings.skillSources?.sources||[]).map(x=>x.path),sources=(saved.skillSources.sources||[]).map(x=>({path:x.path.startsWith('~/')?skillHome+x.path.slice(1):x.path,skills:x.skills||[]}));
+          for(const x of sources)if(!known.includes(x.path)){const offered=skillFolders[x.path];if(!x.path.startsWith('/'))return error('invalid_argument',`${x.path}: give the full path of the directory`);if(!Array.isArray(offered))return error('invalid_argument',`${x.path}: ${offered||'no such directory'}`);if(!offered.length)return error('invalid_argument',`${x.path}: no skills found: a skill is a directory holding a SKILL.md, in the source or in its skills directory`);}
+          saved.skillSources=skillSourceViews(sources);}else saved.skillSources=runnerSettings.skillSources;
         if(saved.aboutYou){const has=s=>s.field==='expertise'?(saved.aboutYou.expertise||[]).some(e=>e.area.toLowerCase()===s.text.toLowerCase()&&e.level===s.level):(saved.aboutYou[s.field]||'').toLowerCase().includes(s.text.toLowerCase());
           runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!has(s));
           if(saved.aboutYou.confirm){const {confirm:____,...kept}=saved.aboutYou;saved.aboutYou={...kept,stale:false,reviewedAt:String(Math.floor(nowMs()/1000))};}}
@@ -760,6 +769,9 @@ actions:
       case 'ArchiveCollection': {
         const workspace=collections.find(c=>c.id===body.collectionId);
         if (!workspace) return error('not_found','workspace missing');
+        const active=sessions.filter(s=>s.collectionId===workspace.id&&!s.closed);
+        if(active.length!==(body.endSessionIds||[]).length||active.some(s=>!body.endSessionIds?.includes(s.id)))return error('failed_precondition','workspace sessions changed');
+        for(const session of active)Object.assign(session,{closed:true,busy:false,status:'stopped'});
         workspace.state='archived'; mutations.push({method,body}); return json({collection:workspace});
       }
       // Lessons' (Compound Engineering) review of work for lessons (runner/lesson_reviews.go): refused while the
@@ -851,6 +863,15 @@ actions:
         setTimeout(() => { runner.down = true; setTimeout(() => { runner.instanceId = randomUUID(); runner.down = false; }, runner.restartMs); }, 50);
         return json({ instanceId: stopping });
       }
+      case 'SecondOpinion': {
+        if (device) return error('permission_denied', 'owner only');
+        runner.opinion = body;
+        res.writeHead(200, { 'Content-Type':'application/connect+json' });
+        res.write(frame({delta:'Try a smaller '}));
+        if (runner.holdOpinion) res.once('close', () => { runner.opinionCancelled = true; });
+        else res.end(stream([{delta:'parser.'}]));
+        return;
+      }
       case 'GetProviderAvailability': {
         if (device) return error('permission_denied', 'this device is not allowed to do that');
         if (body.refresh) availability.refreshes++;
@@ -858,7 +879,7 @@ actions:
         if (body.syncModelsProfileId && availability.sync) availability.sync(report, body.syncModelsProfileId);
         return json(report);
       }
-      case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
+      case 'Info': return json({ runnerId, silentDictationAvailable: runner.silentDictationAvailable, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
         // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
         const signInTerminal = label => { const t={id:'terminal-'+(++terminalCount),requestKey:'',collectionId:'lazybox-runner',place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+label,cols:80,rows:16,createdAt:nowMs(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()}; terminals.set(t.id,t); terminalOutput(t,"If the browser didn't open, visit:\r\nhttps://claude.ai/oauth/authorize?state=fixture\r\nPaste code here if prompted > "); return t.id; };
@@ -904,7 +925,7 @@ actions:
         return json({collection:workspace});
       }
       case 'ArrangeWorkspaces': { if (runner.arrangeError) return error('unavailable', runner.arrangeError); mutations.push({method,body}); arrangement.splice(0, arrangement.length, ...new Set((body.collectionIds || []).filter(id => collections.some(c => c.id === id)))); return json({ collections: visibleCollections() }); }
-      case 'GetCollection': { const collection = collections.find(c => c.id === body.collectionId); return collection ? json({ collection }) : error('not_found', 'Workspace missing'); }
+      case 'GetCollection': { const collection = collections.find(c => c.id === body.collectionId); return collection ? json({ collection, archiveSessionIds: sessions.filter(s=>s.collectionId===collection.id&&!s.closed).map(s=>s.id) }) : error('not_found', 'Workspace missing'); }
       case 'AddLocalRepository': {
         mutations.push({ method, body });
         let repository = library.find(repo => repo.path === body.path);
@@ -974,6 +995,7 @@ actions:
        const asked=JSON.parse(Buffer.from(pending.providerDataJson,'base64').toString());
        for(const s of sessions)s.pending=(s.pending||[]).filter(p=>p.requestId!==body.requestId);
        if(body.decision==='decline'){repositoryRequests.set(body.requestId,{state:'declined',reason:body.reason||''});return json({...asked,state:'declined',declineReason:body.reason||''});}
+       if(asked.peer)return json({...asked,state:'started',startedSessionId:asked.peer.conversationId,startedCollectionId:asked.peer.collectionId,startedTitle:asked.title});
        const mode=body.workspace||asked.workspace||'same';let collection=collections.find(c=>c.id===asked.collectionId);
        if(mode==='new'){const id='created-'+collections.length;collection={...structuredClone(collection),id,name:body.title||asked.title,root:'/fixture/collections/'+id,ownerExecutionId:''};collections.push(collection);}
        const title=body.title||asked.title;const started={id:`started-${sessions.length}`,collectionId:collection.id,workId:collection.id,profileId:body.profileId||asked.profileId,title,capabilities:{files:true},status:'ready',pending:[]};sessions.push(started);
@@ -1018,7 +1040,7 @@ actions:
         const entry = pendingDeletions.get(id) || {
           id, workspaceId: workspace?.id || session.collectionId, sessionId: session?.id,
           workspaceName: owner?.name, repositoryNames: owner?.members.map(member => member.spec.name),
-          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 300_000),
+          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 60_000),
         };
         pendingDeletions.set(id, entry);
         mutations.push({method, body});
@@ -1714,7 +1736,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, skillFolders, skillPersonal, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

@@ -118,6 +118,8 @@ service RunnerService {
   rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
   rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
+  // Single silent clip for review in the composer. Never submits a turn.
+  rpc RecognizeSilent(RecognizeSilentRequest) returns (RecognizeSilentResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
   // picker, read one item with the context an agent is given, turn a pasted
@@ -210,6 +212,10 @@ service RunnerService {
   // Owner only. Turns automatic switching at a subscription limit on or off
   // for a conversation that already runs, or for every running one.
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
+  // Owner only. Opt in, resume after a pause, or stop automatic turns.
+  rpc SetFollowThrough(SetFollowThroughRequest) returns (SessionResponse);
+  // Owner only. Future coding tasks and optionally one selected conversation.
+  rpc SetWorkspaceSupervision(SetWorkspaceSupervisionRequest) returns (CollectionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
   // The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -459,6 +465,11 @@ service RunnerService {
   rpc MissionMaintenance(MissionMaintenanceRequest) returns (MissionMaintenanceStatus);
   rpc ActOnPlannedMission(PlannedActionRequest) returns (PlannedMission);
   rpc MissionCheck(MissionCheckRequest) returns (PlannedCheckRun);
+  // Owner-only draft. Saving never resolves repositories or starts a paid turn.
+  rpc GetFactoryDraft(GetFactoryDraftRequest) returns (FactoryDraft);
+  rpc SaveFactoryDraft(SaveFactoryDraftRequest) returns (FactoryDraft);
+  rpc ConfirmFactoryDraft(ConfirmFactoryDraftRequest) returns (PlannedMission);
+  rpc ReadMissionSource(ReadMissionSourceRequest) returns (MissionSourceContent);
   rpc CreatePlannedMission(CreatePlannedMissionRequest) returns (PlannedMission);
   rpc GetPlannedMission(GetPlannedMissionRequest) returns (PlannedMission);
   rpc ListPlannedMissions(ListPlannedMissionsRequest) returns (ListPlannedMissionsResponse);
@@ -621,6 +632,8 @@ service RunnerService {
   rpc WaitRepositoryRequest(WaitRepositoryRequestRequest) returns (RepositoryRequest);
   // Owner only. Declines a request; the agent is told the reason.
   rpc DeclineRepositoryRequest(DeclineRepositoryRequestRequest) returns (RepositoryRequest);
+  // Only peers started by this conversation, across execution restarts.
+  rpc ListConversationPeers(ListConversationPeersRequest) returns (ListConversationPeersResponse);
   // Agents ask the person to start a conversation (docs/guides/orchestrator.md,
   // "Ask an agent to start another conversation"). An agent credential may
   // ask for its own execution and wait for its own requests: it never starts
@@ -667,6 +680,8 @@ service RunnerService {
   rpc GetPullRequestEvidence(SessionRequest) returns (PullRequestEvidence);
   // A conversation's reported subagent activity, without transcript content.
   rpc ListSubagentActivity(SessionRequest) returns (ListSubagentActivityResponse);
+  // A tool-free consultation without a workspace conversation or journal.
+  rpc SecondOpinion(SecondOpinionRequest) returns (stream SecondOpinionResponse);
 }
 
 message InfoRequest {}
@@ -717,6 +732,40 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // a server added with `claude mcp add` or in ~/.codex/config.toml reaches
   // every agent, whichever subscription runs it (MCP.md).
   bool ignore_local_mcp_servers = 20;
+  // Directories of Agent Skills the person takes skills from, such as a
+  // checkout of a team's shared skills, and the skills chosen in each
+  // (SKILLS.md). New agents get the chosen skills on every subscription;
+  // nothing is chosen by default. A save without it keeps the saved sources,
+  // so an older client never clears them.
+  SkillSources skill_sources = 21;
+}
+message SkillSources {
+  repeated SkillSource sources = 1;
+  // Read only: the skills of the person's own configuration, for either
+  // provider (~/.claude/skills, ~/.codex/skills), each name once. Settings
+  // says which slash names they share with a command (COMMANDS.md).
+  repeated SourceSkill personal = 2;
+}
+message SkillSource {
+  // The directory's full path on the Runner's computer; a save may give it
+  // from the person's home directory, as ~/….
+  string path = 1;
+  // The chosen skills, by name. A save keeps only names the source offers.
+  repeated string skills = 2;
+  // Read only: the skills the source offers now.
+  repeated SourceSkill available = 3;
+  // Read only: why the source cannot be read. Its skills reach no agent
+  // until it can be.
+  string problem = 4;
+}
+message SourceSkill {
+  // The name of its directory, which is what agents call it.
+  string name = 1;
+  // Its SKILL.md's own description, on one line.
+  string description = 2;
+  // Read only: a skill of the person's own configuration has this name and
+  // is the one agents get.
+  bool own = 3;
 }
 // AboutYou describes the person, not the agent: every new coding agent is
 // told it, and running ones hear a change with their next message.
@@ -960,6 +1009,7 @@ message InfoResponse {
   string instance_id = 10;
   // Stable across restarts of the same Runner database.
   string runner_id = 11;
+  bool silent_dictation_available = 12;
 }
 message ProviderAvailabilityRequest {
   // Probe the provider programs again (path and version) instead of answering
@@ -1256,6 +1306,9 @@ message RunnerOptions {
   // A versioned behavior profile for a new coding conversation.
   string behavior_profile = 8;
   string effort = 9;
+  // Request independent sub-agent work without changing permissions or personality.
+  bool parallel_delegation = 10;
+  bool disable_auto_continue = 11;
 }
 message OpenSessionRequest {
   string profile_id = 1;
@@ -1285,6 +1338,8 @@ message OpenAssistantRequest {
   string context = 3;
   RunnerOptions options = 4;
   string collection_id = 5;
+  string artifact_id = 6;
+  uint32 artifact_version = 7;
 }
 message AccountObservation {
   string state = 1;
@@ -1318,6 +1373,8 @@ message AgentActivity {
   string tool = 12;
   // When phase or tool last changed.
   int64 phase_since_unix_millis = 13;
+  // Short provider-reported progress or outcome for a sub-agent row.
+  string activity_summary = 14;
 }
 message ListHistoryRequest { uint32 limit = 1; uint32 offset = 2; optional string collection_id = 3; string search = 4; }
 message RenameConversationRequest { string session_id = 1; string title = 2; }
@@ -1827,6 +1884,44 @@ message Session {
   // repository or for them, and the ones they kept. Dismissed ones are not
   // listed. Kept in the Runner's state, so they outlive a reload or restart.
   repeated RememberChip remember_chips = 53;
+  // Latest live Definition of done. Only ordinary rows count here. Tracked
+  // pull requests need live provider evidence in the conversation.
+  ChecklistProgress checklist_progress = 54;
+  // Effective mission limit (read-only, ask, yolo or revoked). Empty outside missions.
+  string mission_permission_ceiling = 55;
+  FollowThrough follow_through = 56;
+  bool parallel_delegation = 57;
+  // Present on Runners that distinguish turn completion from background work.
+  SessionWork work = 58;
+}
+
+message SetWorkspaceSupervisionRequest {
+  string collection_id = 1;
+  string session_id = 2;
+  // supervised, paused or off
+  string mode = 3;
+  bool archive_when_done = 4;
+}
+message SetFollowThroughRequest {
+  string session_id = 1;
+  bool enabled = 2;
+}
+message FollowThrough {
+  bool enabled = 1;
+  string state = 2;
+  string reason = 3;
+  uint32 attempts = 4;
+  string next_action = 5;
+  // Exact checklist rows confirmed against their tracked revision.
+  repeated string verified_rows = 6;
+  string artifact_id = 7;
+  uint32 version = 8;
+  string source = 9;
+  bool supervised = 10;
+  int64 changed_at_unix_millis = 11;
+  uint32 stalls = 12;
+  bool workspace_paused = 13;
+  bool archive_when_done = 14;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -2059,6 +2154,8 @@ message Collection {
   string mission_id = 16;
   string mission_role = 17;
   string mission_task = 18;
+  string supervision = 19;
+  bool archive_when_done = 20;
 }
 // Why a workspace repository does not work, in plain words.
 message CollectionMemberHealth {
@@ -2083,8 +2180,17 @@ message RemoveCollectionRepositoryRequest {
   string collection_id = 1;
   string member_name = 2;
 }
-message CollectionRequest { string collection_id = 1; }
-message CollectionResponse { Collection collection = 1; }
+message CollectionRequest {
+  string collection_id = 1;
+  // ArchiveCollection only. Explicit consent to end these sessions and their
+  // commands before archiving. An empty list never stops anything.
+  repeated string end_session_ids = 2;
+}
+message CollectionResponse {
+  Collection collection = 1;
+  // GetCollection only. Active owners that would block archiving.
+  repeated string archive_session_ids = 2;
+}
 message ListCollectionsRequest { bool include_retained_artifact_workspaces = 1; }
 // The person's order (ArrangeWorkspaces): a workspace they never placed
 // (created since) comes first, newest first; with no order kept, by ID.
@@ -2433,6 +2539,9 @@ message RegisterPipeRequest {
   // The criterion this run is a prerequisite of (`lazybox run --needs ID`): a
   // non-zero exit records a failed prerequisite. At most one of check and needs.
   string needs = 7;
+  // Only a plain, read-only items wait for a specific revision.
+  string wait_pr = 8;
+  string wait_head = 9;
 }
 message BindDeliveryRequest {
   string session_id = 1;
@@ -2922,7 +3031,13 @@ message DeleteConversationResponse {}
 message RemoveRepositoryRequest { string repository_id = 1; string git_identity = 2; }
 
 message GetRepositoryCatalogRequest { bool refresh = 1; }
-message RepositoryCatalogEntry { string identity = 1; string name = 2; string repository_id = 3; }
+message RepositoryCatalogEntry {
+  string identity = 1;
+  string name = 2;
+  string repository_id = 3;
+  string description = 4;
+  repeated string topics = 5;
+}
 message RepositoryCatalogSource { string id = 1; string state = 2; string detail = 3; int64 updated_at = 4; }
 message RepositoryCatalog { repeated RepositoryCatalogEntry entries = 1; repeated RepositoryCatalogSource sources = 2; uint32 refresh_seconds = 3; }
 message PrepareWorkspaceRequest {
@@ -3717,6 +3832,9 @@ message PushSettings {
   int64 last_sent_at_unix_millis = 5;
   // Why the last delivery failed, if it did.
   string last_error = 6;
+  // Enabled only for a configured native gateway. Ed25519, base64.
+  string native_runner_key = 7;
+  string native_registration_ticket = 8;
 }
 message SetPushSettingsRequest {
   // Replaces the phone's subscription.
@@ -3725,6 +3843,9 @@ message SetPushSettingsRequest {
   bool unsubscribe = 2;
   // Absent keeps the current preferences.
   PushPreferences preferences = 3;
+  // Mutually exclusive with subscription and unsubscribe. No APNs token.
+  string native_handle = 4;
+  string native_public_key = 5;
 }
 message SendTestPushRequest {
   // The owner names a device; a phone may only test itself (empty or its own id).
@@ -4221,7 +4342,19 @@ message DeclineRepositoryRequestRequest {
   string reason = 2;
 }
 
-// An agent's request that the person start a conversation.
+message ListConversationPeersRequest {
+  string session_id = 1;
+}
+message ListConversationPeersResponse {
+  repeated ConversationPeer peers = 1;
+}
+message ConversationPeer {
+  string start_id = 1;
+  string conversation_id = 2;
+  string collection_id = 3;
+  string title = 4;
+}
+// Request a new conversation or an approved follow-up to an existing peer.
 message RequestConversationStartRequest {
   // The asking execution; an agent may only name its own.
   string session_id = 1;
@@ -4233,7 +4366,7 @@ message RequestConversationStartRequest {
   // conversation's first message names it.
   string brief_artifact_id = 4;
   // same (default): the asking conversation's workspace; new: a workspace of
-  // its own, with new branches from this one's.
+  // its own, with new branches from this one's. Use follow-up with peer_start_id.
   string workspace = 5;
   // claude, codex or an ACP agent's provider; empty: the asking agent's.
   string provider = 6;
@@ -4247,6 +4380,8 @@ message RequestConversationStartRequest {
   // fetched first, instead of this workspace's branches.
   string start_from = 10;
   string repository = 11;
+  // With workspace "follow-up", ask this original peer instead of opening a session.
+  string peer_start_id = 12;
 }
 message ConversationStartRequest {
   string id = 1;
@@ -4292,6 +4427,8 @@ message ConversationStartRequest {
   string repository = 30;
   // Current parent members shown on an inherited workspace approval.
   repeated string inherited_repositories = 31;
+  // Present only when the brief is a follow-up to an existing peer.
+  ConversationPeer peer = 32;
 }
 message WaitConversationStartRequest {
   string request_id = 1;
@@ -4313,6 +4450,8 @@ message AnswerConversationStartRequest {
   string model = 8;
   optional string repository = 9;
   optional string start_from = 10;
+  // Required on follow-up approval so older clients cannot approve a different action.
+  string confirm_peer_start_id = 11;
 }
 
 // One conversation's agent browser (BROWSER.md).
@@ -4852,6 +4991,15 @@ message SynthesizeReplyRequest {
   double rate = 3;
 }
 message SynthesizeReplyResponse { bytes mp3 = 1; }
+message RecognizeSilentRequest {
+  bytes video = 1;
+  string mime_type = 2;
+}
+message RecognizeSilentResponse {
+  string text = 1;
+  repeated string alternatives = 2;
+  bool ambiguous = 3;
+}
 message WisprStatusRequest {}
 message WisprStatusResponse { bool configured = 1; }
 message TranscribeWisprRequest {
@@ -4972,7 +5120,34 @@ message PullCommentMark { bool read = 1; }
 message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
 message PullReply { string url = 1; }
 
+message PlannedDeliveryGate {
+  string member = 1;
+  string release_tag = 2;
+  string environment = 3;
+}
+message GetFactoryDraftRequest { string slot = 1; }
+message SaveFactoryDraftRequest {
+  string slot = 1;
+  string expected_revision = 2;
+  CreatePlannedMissionRequest request = 3;
+  // Only set when opening a fresh form after observing a confirmed revision.
+  bool new_project = 4;
+}
+message ConfirmFactoryDraftRequest { string slot = 1; string revision = 2; }
+message FactoryDraft {
+  string revision = 1;
+  CreatePlannedMissionRequest request = 2;
+  bool confirmed = 3;
+}
+message ReadMissionSourceRequest {
+  string mission_id = 1;
+  string member = 2;
+  string path = 3;
+  bool tree = 4;
+}
+message MissionSourceContent { string commit = 1; string content = 2; }
 message CreatePlannedMissionRequest {
+  repeated PlannedDeliveryGate require_merged = 18;
   string request_key = 1;
   string title = 2;
   string goal = 3;
@@ -5021,7 +5196,7 @@ message MissionPolicyFolder {
 // when that is empty, a repository catalog identity (as PrepareWorkspace
 // takes): the Runner adds or clones it first. An empty branch is origin's default.
 message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; string identity = 4; }
-message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7;}
+message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7; string delivery_evidence = 8;}
 message GetPlannedMissionRequest { string mission_id = 1; }
 message ListPlannedMissionsRequest {}
 message ListPlannedMissionsResponse { repeated PlannedMission missions = 1; }
@@ -5059,6 +5234,9 @@ message PlannedMission {
   repeated PlannedRepair repairs = 31;
   PlannedMissionMetrics metrics = 32;
   string policy_content = 33;
+  repeated PlannedMember audit_sources = 34;
+  // Blocked owner actions and the reason each is unavailable at this generation.
+  map<string,string> blocked_actions = 35;
 }
 message PlannedMissionMetrics {
   uint64 charged_microusd = 1;
@@ -5103,6 +5281,7 @@ message MissionBoardReadRequest {
   uint64 after_sequence = 2;
 }
 message MissionBoardPostRequest {
+  string approved_plan_digest = 6;
   string mission_id = 1;
   string operation_id = 2;
   string text = 3;
@@ -5449,4 +5628,33 @@ message ListSubagentActivityResponse {
   // never listed in agents: the count lets a reader say that this other work
   // exists. Served with read:subagents, as a number alone.
   int32 background_commands = 5;
+}
+
+message ChecklistProgress {
+  string artifact_id = 1;
+  uint32 version = 2;
+  uint32 open = 3;
+  uint32 manual = 4;
+}
+
+message SecondOpinionRequest {
+  string profile_id = 1;
+  string model = 2;
+  string question = 3;
+  string excerpt = 4;
+  // Usage attribution only. Never passed to the model.
+  string session_id = 5;
+}
+message SecondOpinionResponse { string delta = 1; }
+
+// Session-owned work only. Command details require ListCommands.
+message SessionWork {
+  // working, waiting, queued, idle, unknown, needs-input or failed.
+  string state = 1;
+  uint32 running_commands = 2;
+  uint32 queued_commands = 3;
+  uint32 running_children = 4;
+  uint32 background_shells = 5;
+  // True for a wait on external evidence with no active agent turn.
+  bool supervising = 6;
 }

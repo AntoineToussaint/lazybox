@@ -200,6 +200,9 @@ const (
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	// RunnerServiceRecognizeSilentProcedure is the fully-qualified name of the RunnerService's
+	// RecognizeSilent RPC.
+	RunnerServiceRecognizeSilentProcedure = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
 	// RunnerServiceTranscribeWisprProcedure is the fully-qualified name of the RunnerService's
 	// TranscribeWispr RPC.
 	RunnerServiceTranscribeWisprProcedure = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
@@ -325,6 +328,12 @@ const (
 	// RunnerServiceSetSessionRotationProcedure is the fully-qualified name of the RunnerService's
 	// SetSessionRotation RPC.
 	RunnerServiceSetSessionRotationProcedure = "/lazybox.bench.v1.RunnerService/SetSessionRotation"
+	// RunnerServiceSetFollowThroughProcedure is the fully-qualified name of the RunnerService's
+	// SetFollowThrough RPC.
+	RunnerServiceSetFollowThroughProcedure = "/lazybox.bench.v1.RunnerService/SetFollowThrough"
+	// RunnerServiceSetWorkspaceSupervisionProcedure is the fully-qualified name of the RunnerService's
+	// SetWorkspaceSupervision RPC.
+	RunnerServiceSetWorkspaceSupervisionProcedure = "/lazybox.bench.v1.RunnerService/SetWorkspaceSupervision"
 	// RunnerServiceGetSessionProcedure is the fully-qualified name of the RunnerService's GetSession
 	// RPC.
 	RunnerServiceGetSessionProcedure = "/lazybox.bench.v1.RunnerService/GetSession"
@@ -629,6 +638,18 @@ const (
 	// RunnerServiceMissionCheckProcedure is the fully-qualified name of the RunnerService's
 	// MissionCheck RPC.
 	RunnerServiceMissionCheckProcedure = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	// RunnerServiceGetFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// GetFactoryDraft RPC.
+	RunnerServiceGetFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/GetFactoryDraft"
+	// RunnerServiceSaveFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// SaveFactoryDraft RPC.
+	RunnerServiceSaveFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/SaveFactoryDraft"
+	// RunnerServiceConfirmFactoryDraftProcedure is the fully-qualified name of the RunnerService's
+	// ConfirmFactoryDraft RPC.
+	RunnerServiceConfirmFactoryDraftProcedure = "/lazybox.bench.v1.RunnerService/ConfirmFactoryDraft"
+	// RunnerServiceReadMissionSourceProcedure is the fully-qualified name of the RunnerService's
+	// ReadMissionSource RPC.
+	RunnerServiceReadMissionSourceProcedure = "/lazybox.bench.v1.RunnerService/ReadMissionSource"
 	// RunnerServiceCreatePlannedMissionProcedure is the fully-qualified name of the RunnerService's
 	// CreatePlannedMission RPC.
 	RunnerServiceCreatePlannedMissionProcedure = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
@@ -793,6 +814,9 @@ const (
 	// RunnerServiceDeclineRepositoryRequestProcedure is the fully-qualified name of the RunnerService's
 	// DeclineRepositoryRequest RPC.
 	RunnerServiceDeclineRepositoryRequestProcedure = "/lazybox.bench.v1.RunnerService/DeclineRepositoryRequest"
+	// RunnerServiceListConversationPeersProcedure is the fully-qualified name of the RunnerService's
+	// ListConversationPeers RPC.
+	RunnerServiceListConversationPeersProcedure = "/lazybox.bench.v1.RunnerService/ListConversationPeers"
 	// RunnerServiceRequestConversationStartProcedure is the fully-qualified name of the RunnerService's
 	// RequestConversationStart RPC.
 	RunnerServiceRequestConversationStartProcedure = "/lazybox.bench.v1.RunnerService/RequestConversationStart"
@@ -841,6 +865,9 @@ const (
 	// RunnerServiceListSubagentActivityProcedure is the fully-qualified name of the RunnerService's
 	// ListSubagentActivity RPC.
 	RunnerServiceListSubagentActivityProcedure = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
+	// RunnerServiceSecondOpinionProcedure is the fully-qualified name of the RunnerService's
+	// SecondOpinion RPC.
+	RunnerServiceSecondOpinionProcedure = "/lazybox.bench.v1.RunnerService/SecondOpinion"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -959,6 +986,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -1051,6 +1080,10 @@ type RunnerServiceClient interface {
 	// Owner only. Turns automatic switching at a subscription limit on or off
 	// for a conversation that already runs, or for every running one.
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Opt in, resume after a pause, or stop automatic turns.
+	SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -1300,6 +1333,11 @@ type RunnerServiceClient interface {
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
 	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
 	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error)
+	ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error)
 	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
@@ -1462,6 +1500,8 @@ type RunnerServiceClient interface {
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *connect.Request[gen.DeclineRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -1507,6 +1547,8 @@ type RunnerServiceClient interface {
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -1856,6 +1898,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		recognizeSilent: connect.NewClient[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse](
+			httpClient,
+			baseURL+RunnerServiceRecognizeSilentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RecognizeSilent")),
+			connect.WithClientOptions(opts...),
+		),
 		transcribeWispr: connect.NewClient[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse](
 			httpClient,
 			baseURL+RunnerServiceTranscribeWisprProcedure,
@@ -2106,6 +2154,18 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceSetSessionRotationProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("SetSessionRotation")),
+			connect.WithClientOptions(opts...),
+		),
+		setFollowThrough: connect.NewClient[gen.SetFollowThroughRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceSetFollowThroughProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetFollowThrough")),
+			connect.WithClientOptions(opts...),
+		),
+		setWorkspaceSupervision: connect.NewClient[gen.SetWorkspaceSupervisionRequest, gen.CollectionResponse](
+			httpClient,
+			baseURL+RunnerServiceSetWorkspaceSupervisionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetWorkspaceSupervision")),
 			connect.WithClientOptions(opts...),
 		),
 		getSession: connect.NewClient[gen.SessionRequest, gen.SessionResponse](
@@ -2726,6 +2786,30 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
 			connect.WithClientOptions(opts...),
 		),
+		getFactoryDraft: connect.NewClient[gen.GetFactoryDraftRequest, gen.FactoryDraft](
+			httpClient,
+			baseURL+RunnerServiceGetFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		saveFactoryDraft: connect.NewClient[gen.SaveFactoryDraftRequest, gen.FactoryDraft](
+			httpClient,
+			baseURL+RunnerServiceSaveFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SaveFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmFactoryDraft: connect.NewClient[gen.ConfirmFactoryDraftRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceConfirmFactoryDraftProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ConfirmFactoryDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		readMissionSource: connect.NewClient[gen.ReadMissionSourceRequest, gen.MissionSourceContent](
+			httpClient,
+			baseURL+RunnerServiceReadMissionSourceProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReadMissionSource")),
+			connect.WithClientOptions(opts...),
+		),
 		createPlannedMission: connect.NewClient[gen.CreatePlannedMissionRequest, gen.PlannedMission](
 			httpClient,
 			baseURL+RunnerServiceCreatePlannedMissionProcedure,
@@ -3056,6 +3140,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("DeclineRepositoryRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		listConversationPeers: connect.NewClient[gen.ListConversationPeersRequest, gen.ListConversationPeersResponse](
+			httpClient,
+			baseURL+RunnerServiceListConversationPeersProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListConversationPeers")),
+			connect.WithClientOptions(opts...),
+		),
 		requestConversationStart: connect.NewClient[gen.RequestConversationStartRequest, gen.ConversationStartRequest](
 			httpClient,
 			baseURL+RunnerServiceRequestConversationStartProcedure,
@@ -3152,6 +3242,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
 			connect.WithClientOptions(opts...),
 		),
+		secondOpinion: connect.NewClient[gen.SecondOpinionRequest, gen.SecondOpinionResponse](
+			httpClient,
+			baseURL+RunnerServiceSecondOpinionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3213,6 +3309,7 @@ type runnerServiceClient struct {
 	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
 	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
+	recognizeSilent              *connect.Client[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse]
 	transcribeWispr              *connect.Client[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse]
 	searchItems                  *connect.Client[gen.SearchItemsRequest, gen.ItemPage]
 	getItem                      *connect.Client[gen.ItemRequest, gen.ItemDetail]
@@ -3255,6 +3352,8 @@ type runnerServiceClient struct {
 	giveBrowser                  *connect.Client[gen.GiveBrowserRequest, gen.SessionResponse]
 	switchSubscription           *connect.Client[gen.SwitchSubscriptionRequest, gen.SessionResponse]
 	setSessionRotation           *connect.Client[gen.SetSessionRotationRequest, gen.SessionResponse]
+	setFollowThrough             *connect.Client[gen.SetFollowThroughRequest, gen.SessionResponse]
+	setWorkspaceSupervision      *connect.Client[gen.SetWorkspaceSupervisionRequest, gen.CollectionResponse]
 	getSession                   *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	apply                        *connect.Client[gen.ApplyRequest, gen.Receipt]
 	readAttachment               *connect.Client[gen.ReadAttachmentRequest, gen.AttachmentContent]
@@ -3358,6 +3457,10 @@ type runnerServiceClient struct {
 	missionMaintenance           *connect.Client[gen.MissionMaintenanceRequest, gen.MissionMaintenanceStatus]
 	actOnPlannedMission          *connect.Client[gen.PlannedActionRequest, gen.PlannedMission]
 	missionCheck                 *connect.Client[gen.MissionCheckRequest, gen.PlannedCheckRun]
+	getFactoryDraft              *connect.Client[gen.GetFactoryDraftRequest, gen.FactoryDraft]
+	saveFactoryDraft             *connect.Client[gen.SaveFactoryDraftRequest, gen.FactoryDraft]
+	confirmFactoryDraft          *connect.Client[gen.ConfirmFactoryDraftRequest, gen.PlannedMission]
+	readMissionSource            *connect.Client[gen.ReadMissionSourceRequest, gen.MissionSourceContent]
 	createPlannedMission         *connect.Client[gen.CreatePlannedMissionRequest, gen.PlannedMission]
 	getPlannedMission            *connect.Client[gen.GetPlannedMissionRequest, gen.PlannedMission]
 	listPlannedMissions          *connect.Client[gen.ListPlannedMissionsRequest, gen.ListPlannedMissionsResponse]
@@ -3413,6 +3516,7 @@ type runnerServiceClient struct {
 	requestRepository            *connect.Client[gen.RequestRepositoryRequest, gen.RepositoryRequest]
 	waitRepositoryRequest        *connect.Client[gen.WaitRepositoryRequestRequest, gen.RepositoryRequest]
 	declineRepositoryRequest     *connect.Client[gen.DeclineRepositoryRequestRequest, gen.RepositoryRequest]
+	listConversationPeers        *connect.Client[gen.ListConversationPeersRequest, gen.ListConversationPeersResponse]
 	requestConversationStart     *connect.Client[gen.RequestConversationStartRequest, gen.ConversationStartRequest]
 	waitConversationStart        *connect.Client[gen.WaitConversationStartRequest, gen.ConversationStartRequest]
 	answerConversationStart      *connect.Client[gen.AnswerConversationStartRequest, gen.ConversationStartRequest]
@@ -3429,6 +3533,7 @@ type runnerServiceClient struct {
 	saveSnippet                  *connect.Client[gen.SaveSnippetRequest, gen.Snippet]
 	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
 	listSubagentActivity         *connect.Client[gen.SessionRequest, gen.ListSubagentActivityResponse]
+	secondOpinion                *connect.Client[gen.SecondOpinionRequest, gen.SecondOpinionResponse]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -3711,6 +3816,11 @@ func (c *runnerServiceClient) WisprStatus(ctx context.Context, req *connect.Requ
 	return c.wisprStatus.CallUnary(ctx, req)
 }
 
+// RecognizeSilent calls lazybox.bench.v1.RunnerService.RecognizeSilent.
+func (c *runnerServiceClient) RecognizeSilent(ctx context.Context, req *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error) {
+	return c.recognizeSilent.CallUnary(ctx, req)
+}
+
 // TranscribeWispr calls lazybox.bench.v1.RunnerService.TranscribeWispr.
 func (c *runnerServiceClient) TranscribeWispr(ctx context.Context, req *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error) {
 	return c.transcribeWispr.CallUnary(ctx, req)
@@ -3919,6 +4029,16 @@ func (c *runnerServiceClient) SwitchSubscription(ctx context.Context, req *conne
 // SetSessionRotation calls lazybox.bench.v1.RunnerService.SetSessionRotation.
 func (c *runnerServiceClient) SetSessionRotation(ctx context.Context, req *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.setSessionRotation.CallUnary(ctx, req)
+}
+
+// SetFollowThrough calls lazybox.bench.v1.RunnerService.SetFollowThrough.
+func (c *runnerServiceClient) SetFollowThrough(ctx context.Context, req *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.setFollowThrough.CallUnary(ctx, req)
+}
+
+// SetWorkspaceSupervision calls lazybox.bench.v1.RunnerService.SetWorkspaceSupervision.
+func (c *runnerServiceClient) SetWorkspaceSupervision(ctx context.Context, req *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return c.setWorkspaceSupervision.CallUnary(ctx, req)
 }
 
 // GetSession calls lazybox.bench.v1.RunnerService.GetSession.
@@ -4436,6 +4556,26 @@ func (c *runnerServiceClient) MissionCheck(ctx context.Context, req *connect.Req
 	return c.missionCheck.CallUnary(ctx, req)
 }
 
+// GetFactoryDraft calls lazybox.bench.v1.RunnerService.GetFactoryDraft.
+func (c *runnerServiceClient) GetFactoryDraft(ctx context.Context, req *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return c.getFactoryDraft.CallUnary(ctx, req)
+}
+
+// SaveFactoryDraft calls lazybox.bench.v1.RunnerService.SaveFactoryDraft.
+func (c *runnerServiceClient) SaveFactoryDraft(ctx context.Context, req *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return c.saveFactoryDraft.CallUnary(ctx, req)
+}
+
+// ConfirmFactoryDraft calls lazybox.bench.v1.RunnerService.ConfirmFactoryDraft.
+func (c *runnerServiceClient) ConfirmFactoryDraft(ctx context.Context, req *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.confirmFactoryDraft.CallUnary(ctx, req)
+}
+
+// ReadMissionSource calls lazybox.bench.v1.RunnerService.ReadMissionSource.
+func (c *runnerServiceClient) ReadMissionSource(ctx context.Context, req *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error) {
+	return c.readMissionSource.CallUnary(ctx, req)
+}
+
 // CreatePlannedMission calls lazybox.bench.v1.RunnerService.CreatePlannedMission.
 func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, req *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
 	return c.createPlannedMission.CallUnary(ctx, req)
@@ -4711,6 +4851,11 @@ func (c *runnerServiceClient) DeclineRepositoryRequest(ctx context.Context, req 
 	return c.declineRepositoryRequest.CallUnary(ctx, req)
 }
 
+// ListConversationPeers calls lazybox.bench.v1.RunnerService.ListConversationPeers.
+func (c *runnerServiceClient) ListConversationPeers(ctx context.Context, req *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error) {
+	return c.listConversationPeers.CallUnary(ctx, req)
+}
+
 // RequestConversationStart calls lazybox.bench.v1.RunnerService.RequestConversationStart.
 func (c *runnerServiceClient) RequestConversationStart(ctx context.Context, req *connect.Request[gen.RequestConversationStartRequest]) (*connect.Response[gen.ConversationStartRequest], error) {
 	return c.requestConversationStart.CallUnary(ctx, req)
@@ -4789,6 +4934,11 @@ func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, req *c
 // ListSubagentActivity calls lazybox.bench.v1.RunnerService.ListSubagentActivity.
 func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, req *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error) {
 	return c.listSubagentActivity.CallUnary(ctx, req)
+}
+
+// SecondOpinion calls lazybox.bench.v1.RunnerService.SecondOpinion.
+func (c *runnerServiceClient) SecondOpinion(ctx context.Context, req *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error) {
+	return c.secondOpinion.CallServerStream(ctx, req)
 }
 
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
@@ -4907,6 +5057,8 @@ type RunnerServiceHandler interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -4999,6 +5151,10 @@ type RunnerServiceHandler interface {
 	// Owner only. Turns automatic switching at a subscription limit on or off
 	// for a conversation that already runs, or for every running one.
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Opt in, resume after a pause, or stop automatic turns.
+	SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -5248,6 +5404,11 @@ type RunnerServiceHandler interface {
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
 	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
 	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	// Owner-only draft. Saving never resolves repositories or starts a paid turn.
+	GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error)
+	ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error)
+	ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error)
 	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
 	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
@@ -5410,6 +5571,8 @@ type RunnerServiceHandler interface {
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *connect.Request[gen.DeclineRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -5455,6 +5618,8 @@ type RunnerServiceHandler interface {
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 	// A conversation's reported subagent activity, without transcript content.
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
+	// A tool-free consultation without a workspace conversation or journal.
+	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -5800,6 +5965,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceRecognizeSilentHandler := connect.NewUnaryHandler(
+		RunnerServiceRecognizeSilentProcedure,
+		svc.RecognizeSilent,
+		connect.WithSchema(runnerServiceMethods.ByName("RecognizeSilent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceTranscribeWisprHandler := connect.NewUnaryHandler(
 		RunnerServiceTranscribeWisprProcedure,
 		svc.TranscribeWispr,
@@ -6050,6 +6221,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceSetSessionRotationProcedure,
 		svc.SetSessionRotation,
 		connect.WithSchema(runnerServiceMethods.ByName("SetSessionRotation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSetFollowThroughHandler := connect.NewUnaryHandler(
+		RunnerServiceSetFollowThroughProcedure,
+		svc.SetFollowThrough,
+		connect.WithSchema(runnerServiceMethods.ByName("SetFollowThrough")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSetWorkspaceSupervisionHandler := connect.NewUnaryHandler(
+		RunnerServiceSetWorkspaceSupervisionProcedure,
+		svc.SetWorkspaceSupervision,
+		connect.WithSchema(runnerServiceMethods.ByName("SetWorkspaceSupervision")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceGetSessionHandler := connect.NewUnaryHandler(
@@ -6670,6 +6853,30 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceGetFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceGetFactoryDraftProcedure,
+		svc.GetFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("GetFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSaveFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceSaveFactoryDraftProcedure,
+		svc.SaveFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("SaveFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceConfirmFactoryDraftHandler := connect.NewUnaryHandler(
+		RunnerServiceConfirmFactoryDraftProcedure,
+		svc.ConfirmFactoryDraft,
+		connect.WithSchema(runnerServiceMethods.ByName("ConfirmFactoryDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReadMissionSourceHandler := connect.NewUnaryHandler(
+		RunnerServiceReadMissionSourceProcedure,
+		svc.ReadMissionSource,
+		connect.WithSchema(runnerServiceMethods.ByName("ReadMissionSource")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceCreatePlannedMissionHandler := connect.NewUnaryHandler(
 		RunnerServiceCreatePlannedMissionProcedure,
 		svc.CreatePlannedMission,
@@ -7000,6 +7207,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("DeclineRepositoryRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceListConversationPeersHandler := connect.NewUnaryHandler(
+		RunnerServiceListConversationPeersProcedure,
+		svc.ListConversationPeers,
+		connect.WithSchema(runnerServiceMethods.ByName("ListConversationPeers")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceRequestConversationStartHandler := connect.NewUnaryHandler(
 		RunnerServiceRequestConversationStartProcedure,
 		svc.RequestConversationStart,
@@ -7094,6 +7307,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceListSubagentActivityProcedure,
 		svc.ListSubagentActivity,
 		connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSecondOpinionHandler := connect.NewServerStreamHandler(
+		RunnerServiceSecondOpinionProcedure,
+		svc.SecondOpinion,
+		connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -7210,6 +7429,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
+		case RunnerServiceRecognizeSilentProcedure:
+			runnerServiceRecognizeSilentHandler.ServeHTTP(w, r)
 		case RunnerServiceTranscribeWisprProcedure:
 			runnerServiceTranscribeWisprHandler.ServeHTTP(w, r)
 		case RunnerServiceSearchItemsProcedure:
@@ -7294,6 +7515,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSwitchSubscriptionHandler.ServeHTTP(w, r)
 		case RunnerServiceSetSessionRotationProcedure:
 			runnerServiceSetSessionRotationHandler.ServeHTTP(w, r)
+		case RunnerServiceSetFollowThroughProcedure:
+			runnerServiceSetFollowThroughHandler.ServeHTTP(w, r)
+		case RunnerServiceSetWorkspaceSupervisionProcedure:
+			runnerServiceSetWorkspaceSupervisionHandler.ServeHTTP(w, r)
 		case RunnerServiceGetSessionProcedure:
 			runnerServiceGetSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceApplyProcedure:
@@ -7500,6 +7725,14 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceActOnPlannedMissionHandler.ServeHTTP(w, r)
 		case RunnerServiceMissionCheckProcedure:
 			runnerServiceMissionCheckHandler.ServeHTTP(w, r)
+		case RunnerServiceGetFactoryDraftProcedure:
+			runnerServiceGetFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceSaveFactoryDraftProcedure:
+			runnerServiceSaveFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceConfirmFactoryDraftProcedure:
+			runnerServiceConfirmFactoryDraftHandler.ServeHTTP(w, r)
+		case RunnerServiceReadMissionSourceProcedure:
+			runnerServiceReadMissionSourceHandler.ServeHTTP(w, r)
 		case RunnerServiceCreatePlannedMissionProcedure:
 			runnerServiceCreatePlannedMissionHandler.ServeHTTP(w, r)
 		case RunnerServiceGetPlannedMissionProcedure:
@@ -7610,6 +7843,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceWaitRepositoryRequestHandler.ServeHTTP(w, r)
 		case RunnerServiceDeclineRepositoryRequestProcedure:
 			runnerServiceDeclineRepositoryRequestHandler.ServeHTTP(w, r)
+		case RunnerServiceListConversationPeersProcedure:
+			runnerServiceListConversationPeersHandler.ServeHTTP(w, r)
 		case RunnerServiceRequestConversationStartProcedure:
 			runnerServiceRequestConversationStartHandler.ServeHTTP(w, r)
 		case RunnerServiceWaitConversationStartProcedure:
@@ -7642,6 +7877,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetPullRequestEvidenceHandler.ServeHTTP(w, r)
 		case RunnerServiceListSubagentActivityProcedure:
 			runnerServiceListSubagentActivityHandler.ServeHTTP(w, r)
+		case RunnerServiceSecondOpinionProcedure:
+			runnerServiceSecondOpinionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -7875,6 +8112,10 @@ func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.WisprStatus is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RecognizeSilent is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.TranscribeWispr is not implemented"))
 }
@@ -8041,6 +8282,14 @@ func (UnimplementedRunnerServiceHandler) SwitchSubscription(context.Context, *co
 
 func (UnimplementedRunnerServiceHandler) SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetSessionRotation is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetFollowThrough(context.Context, *connect.Request[gen.SetFollowThroughRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetFollowThrough is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetWorkspaceSupervision(context.Context, *connect.Request[gen.SetWorkspaceSupervisionRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetWorkspaceSupervision is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error) {
@@ -8455,6 +8704,22 @@ func (UnimplementedRunnerServiceHandler) MissionCheck(context.Context, *connect.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionCheck is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) GetFactoryDraft(context.Context, *connect.Request[gen.GetFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SaveFactoryDraft(context.Context, *connect.Request[gen.SaveFactoryDraftRequest]) (*connect.Response[gen.FactoryDraft], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ConfirmFactoryDraft(context.Context, *connect.Request[gen.ConfirmFactoryDraftRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ConfirmFactoryDraft is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReadMissionSource(context.Context, *connect.Request[gen.ReadMissionSourceRequest]) (*connect.Response[gen.MissionSourceContent], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadMissionSource is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CreatePlannedMission is not implemented"))
 }
@@ -8675,6 +8940,10 @@ func (UnimplementedRunnerServiceHandler) DeclineRepositoryRequest(context.Contex
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DeclineRepositoryRequest is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) ListConversationPeers(context.Context, *connect.Request[gen.ListConversationPeersRequest]) (*connect.Response[gen.ListConversationPeersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListConversationPeers is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) RequestConversationStart(context.Context, *connect.Request[gen.RequestConversationStartRequest]) (*connect.Response[gen.ConversationStartRequest], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RequestConversationStart is not implemented"))
 }
@@ -8737,4 +9006,8 @@ func (UnimplementedRunnerServiceHandler) GetPullRequestEvidence(context.Context,
 
 func (UnimplementedRunnerServiceHandler) ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListSubagentActivity is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SecondOpinion is not implemented"))
 }

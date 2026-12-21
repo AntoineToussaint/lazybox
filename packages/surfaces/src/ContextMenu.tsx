@@ -259,6 +259,10 @@ function selectionAt(point: { x: number; y: number } | null): { text: string; ra
 
 const keyboardEvents = new WeakSet<Event>();
 const movedPointerEvents = new WeakSet<Event>();
+/** Ignore hover events replayed when a menu moves under a stationary pointer. */
+export function menuPointerMoved(event: PointerEvent) {
+  return movedPointerEvents.has(event);
+}
 let selectionAtPress: ReturnType<typeof selectionAt> | null = null;
 
 /** The whole menu for a contextmenu event that reached the window: its items now, its label, and items still on their way. */
@@ -415,15 +419,17 @@ function installListeners() {
     if (event.button !== 0 || event.detail === 0) return; // a keyboard click is its own gesture
     event.preventDefault(); event.stopImmediatePropagation();
   };
-  let pointerPosition: { x: number; y: number } | undefined;
+  // Touching a preview does not move the mouse parked over the chat.
+  const positions = new Map<string, { x: number; y: number }>();
   const pointerMove = (event: PointerEvent) => {
     // Some WebKit builds report movementX/Y as zero even for real movement.
+    const pointerPosition = positions.get(event.pointerType);
     if (!pointerPosition || pointerPosition.x !== event.clientX || pointerPosition.y !== event.clientY) movedPointerEvents.add(event);
-    pointerPosition = { x: event.clientX, y: event.clientY };
+    positions.set(event.pointerType, { x: event.clientX, y: event.clientY });
     press.move(event);
   };
   const pointerDown = (event: PointerEvent) => {
-    pointerPosition = { x: event.clientX, y: event.clientY };
+    positions.set(event.pointerType, { x: event.clientX, y: event.clientY });
     menuPress = false;
     selectionAtPress = event.pointerType === 'mouse' && (event.button === 2 || (event.button === 0 && event.ctrlKey))
       ? selectionAt({ x: event.clientX, y: event.clientY }) : null;
@@ -587,7 +593,7 @@ function Menu({ entries, at, anchor, origin, keyboard, depth, label, onRun, onCl
           onPointerMove={event => {
             // Layout can put an item under a stationary pointer and emit a
             // zero-motion event. It must not replace keyboard focus.
-            if (!movedPointerEvents.has(event.nativeEvent)) return;
+            if (!menuPointerMoved(event.nativeEvent)) return;
             if (active !== index) setActive(action.disabled ? -1 : index);
             clearTimeout(hover.current);
             if (entry.submenu && open?.index !== index) hover.current = setTimeout(() => openSubmenu(index, false), 120);

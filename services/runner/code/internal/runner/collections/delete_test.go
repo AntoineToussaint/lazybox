@@ -78,6 +78,11 @@ func TestDeletedWorkspaceBranchCanBeReusedWithItsCommits(t *testing.T) {
 	if _, err := m.BeginDeletion(ctx, first.ID, first.Name, false, false, false, inactive); err != nil {
 		t.Fatal(err)
 	}
+	// The dialog can submit while cleanup still owns the branch. This
+	// conflict must leave the same request key usable after cleanup.
+	if _, err := m.Create(ctx, "second", spec); !errors.Is(err, ErrBranchExists) {
+		t.Fatalf("expected branch conflict during deletion, got %v", err)
+	}
 	if _, err := m.FinishDeletion(ctx, first.ID, false, inactive); err != nil {
 		t.Fatal(err)
 	}

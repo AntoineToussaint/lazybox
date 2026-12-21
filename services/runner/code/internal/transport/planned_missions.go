@@ -60,14 +60,48 @@ func wireMembers(members []missionv2.Member) []*pb.PlannedMember {
 }
 func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, CoordinatorWorkspace: st.Workspace, CoordinatorSession: st.Head, Status: st.Status, RequestKey: st.Key, ProposedPlan: wirePin(st.Proposed), ApprovedPlan: wirePin(st.Approved), SpendCapMicrousd: st.SpendCap, Baseline: wireMembers(st.Baseline)}
-	out.Detail = st.RecoveryDetail
+	out.BlockedActions = st.StartBlocks()
+	if st.Held && st.Tick != nil && st.Tick.Action == "escalate" {
+		out.Detail = st.Tick.Text
+	}
+	if st.RecoveryDetail != "" {
+		out.Detail = st.RecoveryDetail
+	}
+	if st.Status == "approved" && !st.Held && st.Approved != nil {
+		if plan, err := st.ActivePlan(); err == nil {
+			for _, task := range plan.Tasks {
+				attempt := st.CurrentAttempt(task.ID)
+				if attempt == nil || attempt.Status != "done" {
+					out.BlockedActions["candidate"] = "Accept the output of " + task.Title + " first"
+				}
+				if attempt != nil && attempt.Status == "reported" {
+					if err := criteriaPassed(st, attempt.ID, attempt.OutputDigest(), task.DoneWhen, true, "sign-off"); err != nil {
+						out.BlockedActions["finish/"+task.ID] = err.Error()
+					} else if err := criteriaPassed(st, attempt.ID, attempt.OutputDigest(), task.DoneWhen, true, ""); err != nil {
+						out.BlockedActions["note/"+task.ID] = err.Error()
+					}
+				}
+			}
+			if c := st.Candidate; c != nil && c.Status == "ready" {
+				if err := deliveryReviewReady(st); err != nil {
+					out.BlockedActions["delivery-review"] = err.Error()
+					out.BlockedActions["delivery"] = err.Error()
+				} else if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, "sign-off"); err != nil {
+					out.BlockedActions["delivery"] = err.Error()
+				} else if err := criteriaPassed(st, c.ID, c.Digest, plan.DoneWhen, true, ""); err != nil {
+					out.BlockedActions["delivery-note"] = err.Error()
+				}
+			}
+		}
+	}
+	out.AuditSources = wireMembers(st.AuditSources)
 	out.Deliverable = st.Deliverable
 	if o := st.Origin; o != nil {
 		out.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: o.Provider, Key: o.Key}, Kind: o.Kind, Title: o.Title, Url: o.URL, ClosingReference: o.ClosingReference}
 	}
 	if c := st.Candidate; c != nil {
 		for _, p := range c.Pulls {
-			out.Pulls = append(out.Pulls, &pb.PlannedPull{Member: p.Member, Head: p.Head, Repository: p.Repository, Branch: p.Branch, Url: p.URL, Number: p.Number, Checks: p.Checks})
+			out.Pulls = append(out.Pulls, &pb.PlannedPull{Member: p.Member, Head: p.Head, Repository: p.Repository, Branch: p.Branch, Url: p.URL, Number: p.Number, Checks: p.Checks, DeliveryEvidence: p.DeliveryEvidence})
 		}
 	}
 	out.PolicyDigest = st.PolicyPin.Digest
@@ -118,7 +152,7 @@ func plannedParticipantView(st missionv2.State, execution string) *pb.PlannedMis
 	if execution == "" || execution == "owner" || execution == st.Head {
 		return wirePlannedMission(st)
 	}
-	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, Status: st.Status, Held: st.Held}
+	out := &pb.PlannedMission{Id: st.ID, Title: st.Title, Goal: st.Goal, Generation: st.Generation, Status: st.Status, Held: st.Held, AuditSources: wireMembers(st.AuditSources)}
 	for _, a := range st.Attempts {
 		if a.Execution != execution {
 			continue
@@ -146,6 +180,9 @@ func wireSubject(st missionv2.State, r missionv2.Round) *pb.MissionReviewSubject
 		state = "open"
 	}
 	members := r.Members
+	if len(st.AuditSources) > 0 {
+		members = st.AuditSources
+	}
 	out := &pb.MissionReviewSubject{MissionId: st.ID, Goal: st.Goal, Phase: r.Phase, Digest: r.Digest, Plan: wirePin(pin), Cycle: r.Cycle, Round: r.Number, DeadlineUnixMillis: r.Deadline.UnixMilli(), State: state, Members: wireMembers(members), Role: r.Role}
 	for _, p := range r.Reports {
 		out.Reports = append(out.Reports, wireReport(p))
@@ -181,7 +218,11 @@ func (s *Service) CreatePlannedMission(ctx context.Context, r *pb.CreatePlannedM
 			origin = ws.Origin
 		}
 	}
-	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised == nil || *r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel, PolicyDigest: r.PolicyDigest})
+	var gates []missionv2.DeliveryGate
+	for _, g := range r.RequireMerged {
+		gates = append(gates, missionv2.DeliveryGate{Member: g.GetMember(), ReleaseTag: g.GetReleaseTag(), Environment: g.GetEnvironment()})
+	}
+	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{RequireMerged: gates, Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised == nil || *r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel, PolicyDigest: r.PolicyDigest})
 	if err != nil {
 		return nil, pilotError(err)
 	}
@@ -201,7 +242,13 @@ func (s *Service) ListPlannedMissions(context.Context, *pb.ListPlannedMissionsRe
 	out := &pb.ListPlannedMissionsResponse{}
 	if s.Bench.Planned != nil {
 		for _, st := range s.Bench.Planned.List() {
-			out.Missions = append(out.Missions, wirePlannedMission(st))
+			view := wirePlannedMission(st)
+			if !st.Held && st.Status != "accepted" && st.Status != "cancelled" {
+				if reason := s.Bench.MissionAttention(st); reason != "" {
+					view.BlockedActions["attention"] = reason
+				}
+			}
+			out.Missions = append(out.Missions, view)
 		}
 	}
 	return out, nil
@@ -239,6 +286,11 @@ func (s *Service) AttachMissionPlan(ctx context.Context, r *pb.AttachMissionPlan
 		}
 		if err = p.ActivateDelivery(members, st.DeliveryReview, st.Deliverable); err != nil {
 			return missionv2.Event{}, err
+		}
+		for _, gate := range st.RequireMerged {
+			if !slices.Contains(p.RequireMerged, gate) {
+				return missionv2.Event{}, fmt.Errorf("plan must preserve the requested merge and delivery checks for %s", gate.Member)
+			}
 		}
 		pin := &missionv2.Pin{Workspace: st.Workspace, Artifact: doc.ID, Version: r.Version, Content: doc.Content, Digest: missionv2.Digest(doc.Content)}
 		e := missionv2.Event{Type: "plan.proposed", Plan: pin}
@@ -341,6 +393,9 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 		if st.Status == "accepted" || st.Status == "cancelled" || actor != "owner" && st.ActiveRole(actor) != "worker" && st.ActiveRole(actor) != "head" {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
+		if r.ApprovedPlanDigest != "" && (st.Approved == nil || st.Approved.Digest != r.ApprovedPlanDigest) {
+			return missionv2.Event{}, missionv2.ErrConflict
+		}
 		if strings.TrimSpace(r.Text) == "" || len(r.Text) > 32<<10 {
 			return missionv2.Event{}, errors.New("board post needs text of at most 32 KiB")
 		}
@@ -360,11 +415,37 @@ func (s *Service) MissionBoardPost(ctx context.Context, r *pb.MissionBoardPostRe
 				return missionv2.Event{}, errors.New("unknown task recipient")
 			}
 		}
-		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
+		return missionv2.Event{Type: "board.posted", Post: &missionv2.Post{Sequence: st.Generation + 1, Actor: actor, Recipient: target, PlanDigest: r.ApprovedPlanDigest, ReplyTo: r.ReplyTo, Text: r.Text}}, nil
 	})
 	if err != nil {
 		return nil, pilotError(err)
 	}
 	s.Bench.SchedulePlanned(st.ID)
 	return wireBoardRows(st, st.Generation-1), nil
+}
+
+// ReadMissionSource accepts only a member key. Repository and commit always
+// come from the approved source selection, never from the agent.
+func (s *Service) ReadMissionSource(ctx context.Context, r *pb.ReadMissionSourceRequest) (*pb.MissionSourceContent, error) {
+	st, err := s.pilot(r.MissionId)
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	if actor := callerSession(ctx); actor != "" && actor != "owner" {
+		role := st.ActiveRole(actor)
+		if role != "head" && role != "worker" {
+			return nil, grpcError(codes.PermissionDenied, errors.New("audit assignment ended"))
+		}
+	}
+	for _, src := range st.AuditSources {
+		if src.Key != r.Member {
+			continue
+		}
+		data, err := s.Bench.Collections.ReadAuditObject(ctx, src.Repository, src.Commit, r.Path, r.Tree)
+		if err != nil {
+			return nil, pilotError(err)
+		}
+		return &pb.MissionSourceContent{Commit: src.Commit, Content: data}, nil
+	}
+	return nil, grpcError(codes.PermissionDenied, errors.New("member outside audit scope"))
 }

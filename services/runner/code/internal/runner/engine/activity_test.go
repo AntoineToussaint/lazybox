@@ -95,6 +95,13 @@ func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
 	if a.Brief != "Review the input format." || a.Outcome != "The format is compatible." || a.Detail != "" {
 		t.Fatalf("finished excerpts: %+v", a)
 	}
+	e.observe(agent.Event{Type: "turn_started", AgentID: "claude-tool:scout"})
+	for _, part := range []string{"Checking ", "the lexer"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: "claude-tool:scout", Text: part})
+	}
+	if next := e.state.Agents["claude-tool:scout"]; next.ResponseTail != "Checking the lexer" || next.Outcome != "" {
+		t.Fatalf("follow-up progress: %+v", next)
+	}
 	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:long", Status: "running",
 		Data: data(map[string]string{"prompt": strings.Repeat("é", briefRunes+1000)})})
 	if brief := e.state.Agents["claude-tool:long"].Brief; utf8.RuneCountInString(brief) != briefRunes+1 || !strings.HasSuffix(brief, "…") {
@@ -502,5 +509,77 @@ func TestClaudeCallbackFollowsTheTaskAcrossApprovals(t *testing.T) {
 	await(t, e, "turn_ended")
 	if snap = e.Snapshot(); len(snap.Agents) != 2 || snap.Agents[task].Status != agent.Done || snap.Status != agent.Done || len(snap.Pending) != 0 {
 		t.Fatalf("finished task left work behind: %+v", snap)
+	}
+}
+
+func TestLateResolutionDoesNotRestartFinishedRoot(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "turn_started"}
+	s.Events <- agent.Event{Type: "approval", RequestID: "last"}
+	s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	await(t, e, "turn_ended")
+	// A tool can acknowledge a request the turn end already resolved.
+	s.Events <- agent.Event{Type: "request_resolved", RequestID: "last"}
+	s.Events <- agent.Event{Type: "activity", Status: "working"}
+	await(t, e, "activity")
+	snap := e.Snapshot()
+	root := snap.Agents["root"]
+	if snap.Busy || snap.Status != agent.Done || root.Status != agent.Done || root.Phase != "" {
+		t.Fatalf("late callback restarted the idle root: %+v", root)
+	}
+}
+
+func TestRepairFinishedRootSnapshot(t *testing.T) {
+	root := agent.Activity{ID: "root", Status: agent.Running, LastTurnStatus: "completed", TurnEndedAt: time.Now(), Phase: "working"}
+	s := Snapshot{Status: agent.Running, Agents: map[string]agent.Activity{"root": root, "worker": {Status: agent.Running}}}
+	s.ReconcileActivity()
+	if s.Agents["root"].Status != agent.Done || s.Status != agent.Running {
+		t.Fatal("only the child should be running")
+	}
+	delete(s.Agents, "worker")
+	s.Agents["root"] = root
+	s.ReconcileActivity()
+	if s.Status != agent.Done {
+		t.Fatal("saved running status survived a completed turn")
+	}
+	s.Busy = true
+	s.Agents["root"] = root
+	s.ReconcileActivity()
+	if s.Agents["root"].Status != agent.Running {
+		t.Fatal("hid a new turn before its start timestamp arrived")
+	}
+}
+
+func TestChildStreamLeavesProgressIntactWhenAToolStarts(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "agent_status", AgentID: id, Status: "running", Data: json.RawMessage(`{"summary":"Checking tests"}`)})
+	e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: "Looking at config"})
+	if got := e.state.Agents[id].Detail; got != "Checking tests" {
+		t.Errorf("prose replaced provider progress: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Grep"})
+	if a := e.state.Agents[id]; a.Phase != "tool" || a.Tool != "Grep" || a.ResponseTail != "" || a.Detail != "Checking tests" {
+		t.Fatalf("unexpected tool activity: %+v", a)
+	}
+}
+
+func TestChildStreamRetainsNewestRunesUntilTheNextStep(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "turn_started", AgentID: id})
+	for _, part := range []string{strings.Repeat("界", 450), "new", "est"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: part})
+	}
+	if got := e.state.Agents[id].ResponseTail; got != strings.Repeat("界", agent.ActivitySummaryRunes-6)+"newest" {
+		t.Fatalf("unexpected response tail: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Bash"})
+	if a := e.state.Agents[id]; a.ResponseTail != "" || a.Detail != "" {
+		t.Fatalf("prose survived tool start: %+v", a)
 	}
 }

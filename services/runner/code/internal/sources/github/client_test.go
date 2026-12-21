@@ -77,7 +77,7 @@ func TestAPIMappingPaginationAndErrors(t *testing.T) {
 			}
 			w.Write([]byte(`{"total_count":250,"installations":[{"id":9,"account":{"login":"team"},"repository_selection":"selected"}]}`))
 		case "/user/installations/9/repositories":
-			w.Write([]byte(`{"total_count":1,"repositories":[{"id":22,"name":"api","full_name":"team/api","private":true,"default_branch":"main"}]}`))
+			w.Write([]byte(`{"total_count":1,"repositories":[{"id":22,"name":"api","full_name":"team/api","description":"Factory","topics":["developer-tools"],"private":true,"default_branch":"main"}]}`))
 		case "/repositories/22":
 			w.Write([]byte(`{"id":22,"name":"api","full_name":"team/api"}`))
 		case "/repos/team/api/issues":
@@ -110,7 +110,7 @@ func TestAPIMappingPaginationAndErrors(t *testing.T) {
 		t.Fatal(installs, more, err)
 	}
 	repos, more, err := c.Repositories(ctx, "fixture", 9, 1)
-	if err != nil || more || !repos[0].Private {
+	if err != nil || more || len(repos) != 1 || !repos[0].Private || repos[0].Description != "Factory" || len(repos[0].Topics) != 1 || repos[0].Topics[0] != "developer-tools" {
 		t.Fatal(repos, more, err)
 	}
 	repo, err := c.Repository(ctx, "fixture", 22)

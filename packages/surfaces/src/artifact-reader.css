@@ -51,6 +51,9 @@ html[data-scheme=light] .artifact-page,html[data-scheme=light] .doc-diff{--reade
 .doc-version:hover{background:var(--surface-hover);color:var(--text)}
 .doc-version:focus-within{outline:2px solid var(--focus);outline-offset:1px}
 .doc-version svg{pointer-events:none;color:var(--text-faint)}
+.artifact-page .doc-copy-pin{display:inline-flex;align-items:center;gap:4px;padding:2px 5px;border:0;border-radius:5px;color:var(--accent);font:inherit;background:transparent}
+.artifact-page .doc-copy-pin:hover{background:var(--accent-bg)}
+@media print{.artifact-page .doc-copy-pin{display:none}}
 .doc-meta .doc-contents-menu{margin-left:auto}
 .doc-meta .doc-contents-menu>summary{opacity:1;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--line-subtle);color:var(--text-tertiary);list-style:none;cursor:pointer;font-size:calc(12px * var(--text-scale))}
 .doc-meta .doc-contents-menu>summary:hover,.doc-meta .doc-contents-menu[open]>summary{border-color:var(--line-strong);color:var(--text)}
@@ -252,15 +255,30 @@ html[data-motion=reduce] .doc-anchor,html[data-motion=reduce] .doc-toc li a{tran
 .artifact-source-edit p{margin:8px 12px;font-size:calc(12px * var(--text-scale))}
 
 .artifact-task-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .65em;
-  margin: 1em 0;
-  color: var(--reader-text);
-  font-family: var(--font-ui);
+  --task-ink:var(--accent);
+  display:flex;align-items:center;flex-wrap:wrap;gap:1em;justify-content:space-between;
+  box-sizing:border-box;
+  max-inline-size:var(--measure);
+  padding:1em 1.15em;
+  margin:1em 0;
+  border:1px solid color-mix(in srgb,var(--task-ink) 24%,var(--line));
+  border-radius:16px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--task-ink) 11%,var(--reader-bg)),var(--reader-bg));
+  font-family:var(--font-ui);
 }
-.artifact-task-progress progress { width: 6em; height: .45em; accent-color: var(--accent); }
+.artifact-task-progress[data-complete=true]{--task-ink:var(--ok)}
+.task-summary{display:flex;align-items:center;gap:1em;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.task-summary [role=status]{display:grid;gap:.22em;font-size:.88em;color:var(--text-soft)}
+.task-summary strong{font:600 1.5em/1.15 var(--font-display);letter-spacing:-.025em;color:var(--reader-heading)}
+.task-ring,.task-ring span{display:grid;place-items:center;border-radius:50%;aspect-ratio:1}
+.task-ring{flex:none;width:4.1em;color:var(--task-ink)}
+.task-ring span{width:84%;background:var(--reader-bg);font-size:.92em;font-weight:650}
+.task-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.65em;font-size:.85em}
+.task-tools:empty{display:none}
+.task-tools button{white-space:normal;text-align:start}
+.task-tools button[aria-pressed]{display:inline-flex;align-items:center;gap:.45em;font:inherit;border:1px solid var(--line);background:var(--reader-bg);color:var(--text);border-radius:8px;padding:.45em .7em}
+.task-tools button[aria-pressed=true],.task-tools button[aria-pressed]:hover{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+@media print{.task-tools{display:none}.artifact-checklist li[hidden]{display:list-item}}
 
 /* A spec's contract and a plan's checks have distinct reading surfaces. */
 .doc-body > .typed-field { margin-block:1.35em; padding:1em 1.15em; border:1px solid var(--line); border-radius:9px; overflow-wrap:anywhere }
@@ -282,8 +300,57 @@ html[data-motion=reduce] .doc-anchor,html[data-motion=reduce] .doc-toc li a{tran
 .roadmap-detail{border-top:1px solid var(--line-subtle);padding-top:.65em;margin-top:.7em}
 .doc-body .roadmap-detail h4,.roadmap-detail .doc-body>ul{margin:0 0 .4em}
 
-.artifact-checklist{list-style:none;margin:0;padding:0;max-width:var(--measure)}
+.artifact-checklist{list-style:none;margin:0;padding:0;max-width:var(--measure);font-family:var(--font-ui)}
 .artifact-checklist li{border-bottom:1px solid var(--line-subtle)}
-.artifact-checklist label{display:flex;align-items:baseline;gap:.7em;padding:.65em .25em;color:var(--reader-text);overflow-wrap:anywhere}
-.artifact-checklist input{flex:none;accent-color:var(--accent-solid)}
-.artifact-checklist [data-status=done] span{text-decoration:line-through;color:var(--text-muted)}
+.artifact-checklist li > label{font:inherit;font-size:calc(15px * var(--text-scale));display:grid;grid-template-columns:3ch 1.1em minmax(0,1fr);align-items:start;gap:.75em;padding:.85em .65em;line-height:1.5;border-radius:9px;color:var(--reader-heading);overflow-wrap:anywhere}
+.artifact-checklist label:has(input:enabled){cursor:pointer}
+.artifact-checklist label:has(input:enabled):hover{background:var(--surface-hover)}
+.artifact-checklist label:focus-within{outline:2px solid var(--focus)}
+.artifact-checklist .task-index{font:.78em/1.92 var(--font-mono);color:var(--text-muted);text-align:end}
+.artifact-checklist input{width:1.1em;height:1.1em;margin:.2em 0 0;accent-color:var(--ok);cursor:inherit;font:inherit}
+.artifact-checklist [data-status=done] .task-text{color:var(--text-soft)}
+.artifact-checklist [data-manual=true] label{color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,transparent)}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=reduce]) .artifact-checklist label{transition:background-color 150ms ease}}
+
+/* Reports keep one source, with a short index and directly addressable sections. */
+.report-index{display:flex;flex-wrap:wrap;gap:.55em;margin-top:1.35em}
+.report-index:empty{display:none}
+.artifact-page .report-index button{--tone:var(--accent);display:flex;align-items:center;gap:.65em;flex:1 1 145px;padding:.8em 1em;border-radius:10px;text-align:left;background:color-mix(in srgb,var(--tone) 7%,var(--reader-bg));border:1px solid color-mix(in srgb,var(--tone) 22%,transparent);font-size:.8em;font-weight:550;color:var(--reader-heading)}
+.report-index button[data-section=verificationGaps]{--tone:var(--warn)}
+.report-index button[data-section=evidence]{--tone:var(--ok)}
+.report-index strong{font-size:1.6em;line-height:1.1;color:var(--tone);font-variant-numeric:tabular-nums}
+.report-index svg{margin-left:auto;color:var(--tone)}
+.artifact-page .report-index button:is(:hover,:focus-visible){border-color:var(--tone)}
+.doc-body>.typed-field:is(.field-findings,.field-scope,.field-evidence){border:0;padding:0;margin-block:2em}
+.doc-body>.field-findings>ul{list-style:none;padding:0;counter-reset:finding}
+.doc-body>.field-findings>ul>li{position:relative;counter-increment:finding;padding-left:3em;line-height:1.65}
+.doc-body>.field-findings>ul>li+li{padding-top:1.15em;margin-top:1.15em}
+.doc-body>.field-findings>ul>li::before{content:counter(finding,decimal-leading-zero);position:absolute;left:0;font:600 .86em/1.9 var(--font-reading);font-variant-numeric:tabular-nums;color:var(--accent)}
+.doc-body .report-lead{display:block;margin-bottom:.3em;font-size:1.1em;line-height:1.4;letter-spacing:-.015em;color:var(--reader-heading)}
+.doc-body>.field-verificationGaps{background:color-mix(in srgb,var(--warn) 6%,transparent);border-color:color-mix(in srgb,var(--warn) 26%,transparent);border-left:3px solid var(--warn)}
+.doc-body>.field-evidence{font-variant-numeric:tabular-nums}
+.doc-body>.field-evidence>ul>li::marker{color:var(--ok)}
+.doc-body>.field-scope{font-size:.93em}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduce]) .report-index button{transition:transform .16s ease,border-color .16s ease}
+ html:not([data-motion=reduce]) .report-index button:hover{transform:translateY(-2px)}
+}
+.artifact-page .field-findings .report-scan{display:none}
+@media screen {
+  .doc-layout .field-findings:has(.report-detail) .report-scan{display:inline-flex;align-items:center;gap:5px;float:right;position:relative;z-index:1;padding:5px 8px;border:1px solid var(--line);background:var(--reader-bg);color:var(--accent);font-size:.78em;border-radius:6px}
+  .doc-layout .field-findings .report-scan:is(:hover,[aria-pressed=true]){background:var(--accent-bg)}
+  .doc-layout .field-findings[data-scan=true] .report-detail{display:none}
+}
+
+.doc-body>.typed-field.field-executiveSummary{
+  border-color:color-mix(in srgb,var(--accent) 30%,var(--line));
+  border-inline-start:3px solid var(--accent);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 9%,transparent),color-mix(in srgb,var(--accent) 3%,transparent));
+  color:var(--reader-heading);line-height:1.6;padding:1.15em 1.35em
+}
+.doc-body .field-executiveSummary>h2,.doc-body>.doc-heading[data-summary]{
+  font:650 .8em/1.4 var(--font-reading);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)
+}
+.doc-body>.doc-heading[data-summary]+:is(p,ol,ul){
+  border-inline-start:3px solid var(--accent);padding-inline-start:1.5em;color:var(--reader-heading)
+}

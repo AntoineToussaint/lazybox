@@ -1,3 +1,5 @@
+import { Conductor } from './Conductor';
+import { onNameChoices, readNameChoices, rememberCommands } from './command-names';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { blockedReviewer } from './review-client';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -16,7 +18,7 @@ import { SlashMenu, SLASH_MENU_ID, slashOptionId } from './SlashMenu';
 import { useDismiss } from './dismiss';
 import { useConfirmCard } from './confirm-card';
 import {
-  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, slashCommandList, slashMenu, snippetCommands,
+  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, slashCommandList, slashMenu, snippetCommands, parseSlash, typedName, unqualifiedName,
   isReasoningEffort, parseModelSwitch,
   type CommandCatalog, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
 } from './slash-commands';
@@ -39,11 +41,13 @@ export type SlashActions = {
   /** A conversation that continues in a new agent (a restart with another model). */
   adopt(next: Session): void;
   /** A new conversation in the same workspace; this one is kept. */
+  newConversation(): Promise<void>;
   clear(): Promise<void>;
   rename(title: string): Promise<void>;
 };
 
 type Options = {
+  clearBlocked?: string;
   costDashboard: boolean;
   api: RunnerClient;
   viewState?: ViewStateStore;
@@ -77,7 +81,7 @@ type Options = {
 
 /** The palette's names for Lazybox's commands (actions.ts). */
 const ACTIONS: Partial<Record<string, ActionId>> = {
-  model: 'chat.model', permissions: 'chat.permissions', subscription: 'chat.subscription', browser: 'chat.browser', compact: 'chat.compact', clear: 'chat.clear',
+  model: 'chat.model', permissions: 'chat.permissions', subscription: 'chat.subscription', browser: 'chat.browser', compact: 'chat.compact', clear: 'chat.clear-context', new: 'chat.clear',
   context: 'chat.usage', review: 'chat.review', artifact: 'chat.artifact', stop: 'chat.stop', rename: 'chat.rename',
 };
 const PERMISSION_WORDS: Record<string, string> = { ask: 'ask', approve: 'ask', default: 'ask', 'read-only': 'read-only', readonly: 'read-only', 'read only': 'read-only', read: 'read-only', plan: 'read-only', 'full access': 'yolo', yolo: 'yolo', bypass: 'yolo' };
@@ -136,16 +140,25 @@ export function useSlashCommands(o: Options) {
     [availability.report, provider, session?.profileId, catalog.models]);
   const context: SlashContext = {
     costDashboard: o.costDashboard,
+    clearBlocked: o.clearBlocked,
+    cleanTaken: catalog.commands.some(c => [c.name, ...(c.aliases || [])].some(name => name.toLowerCase() === 'clean')) || snippetRows.some(s => s.key.toLowerCase() === 'clean'),
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
     permission: session?.permission || '', planWorkflow: session?.workflow === 'plan', livePermission: !!session?.capabilities?.livePermission,
+    missionPermissionCeiling: session?.missionPermissionCeiling,
     model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models,
     agentMessage: !!lastAgentMessage, shellBlock: o.shellBlock, compact: provider === 'claude' || provider === 'codex', detail: o.detail, subscriptions: o.subscriptions,
+    reviewAccess: reviewLauncher.accessLabel,
     reviewers: workspaceId && !reviewLauncher.unavailable ? reviewLauncher.choices : [],
     browser: session?.browserAccess || '',
   };
   const lazybox = lazyboxCommands(context);
   const modelsRef = useRef(models); modelsRef.current = models;
-  const commands: SlashCommand[] = slashCommandList(lazybox, providerCommands(catalog, lazybox, o.canCompose ? undefined : 'The conversation cannot take a message now'), snippetCommands(snippetRows, nextSnippets));
+  // Whose command a contested name runs (Settings → Shortcuts, command-names.ts), kept current across windows.
+  const [nameChoices, setNameChoices] = useState(() => readNameChoices(o.viewState));
+  useEffect(() => onNameChoices(() => setNameChoices(readNameChoices(o.viewState))), [o.viewState]);
+  // The agent's own commands are remembered, so Settings can list them without a running conversation.
+  useEffect(() => { rememberCommands(o.viewState, provider, catalog); }, [o.viewState, provider, catalog]);
+  const commands: SlashCommand[] = slashCommandList(lazybox, providerCommands(catalog, lazybox, o.canCompose ? undefined : 'The conversation cannot take a message now'), snippetCommands(snippetRows, nextSnippets), nameChoices);
   const byName = (name: string) => lazybox.find(command => command.name === name)!;
 
   // ---- The menu --------------------------------------------------------
@@ -201,6 +214,7 @@ export function useSlashCommands(o: Options) {
     } catch (e) { latest.current.onError(humanError(e)); }
     finally { setRetrying(false); }
   };
+  const [coordination, coordinate] = useState<{query:string; source:string}>();
   const [tracking, setTracking] = useState<Tracking>();
   const notice = (text: string) => showMenuNotice(text);
   const switchModel = async (value: string) => {
@@ -256,6 +270,7 @@ export function useSlashCommands(o: Options) {
     const args = rawArgs.trim();
     const { actions, onError } = latest.current;
     if (command.disabled) { notice(command.disabled); return; }
+    if (args && (command.name === 'clear' || command.name === 'new')) { notice(`/${command.name} takes no arguments`); return; }
     // `/review` alone starts the default reviewer: one Enter, not a menu.
     if (!args && (command.choices?.length || command.needsArgument) && !(command.name === 'review' && reviewLauncher.choices.length)) { borrow(`/${command.name} `); return; }
     if (from === 'box') saveCommandUse(latest.current.viewState, command.key);
@@ -306,6 +321,7 @@ export function useSlashCommands(o: Options) {
           })
           .catch(e => onError(humanError(e)));
         break;
+      case 'new': void actions.newConversation().catch(e => onError(humanError(e))); break;
       case 'clear': void actions.clear().catch(e => onError(humanError(e))); break;
       case 'skills': case 'apps': case 'plugins':
         void api.apply({ sessionId: latest.current.sessionID, operationId: crypto.randomUUID(), operation: { case: 'listProviderCatalog', value: { section: command.name } } })
@@ -324,6 +340,7 @@ export function useSlashCommands(o: Options) {
       case 'cost': case 'context':
         if (!openUsage(latest.current.sessionID, command.name)) notice('The usage of this conversation shows in its header');
         break;
+      case 'coordinate': coordinate({query:args,source:sessionID}); break;
       case 'review': {
         const request = reviewRequest(reviewLauncher.choices, args);
         if (request.tray || !request.reviewer) {
@@ -365,7 +382,7 @@ export function useSlashCommands(o: Options) {
     if (!command) return;
     if (command.group === 'snippet') { saveCommandUse(latest.current.viewState, command.key); saveSnippetUse(latest.current.viewState, command.name); stash.current = null; setText(command.body || '', command.name); return; }
     if (command.disabled) { notice(command.disabled); return; }
-    if (complete || command.argumentHint || command.choices?.length || command.needsArgument) { setText(`/${command.name} `); return; }
+    if (complete || command.argumentHint || command.choices?.length || command.needsArgument) { setText(`/${typedName(command)} `); return; }
     if (command.group === 'provider') {
       const text = `/${command.name}`;
       finish();
@@ -407,6 +424,10 @@ export function useSlashCommands(o: Options) {
         const typed = menu.query.toLowerCase();
         // Fuzzy matches stay available for an explicit selection.
         if (!command || ![command.name, ...(command.aliases || [])].some(name => name.toLowerCase().startsWith(typed))) return false;
+        // Never erase a transcript on a prefix match such as /cl.
+        if (command?.key === 'lazybox:clear' && ![command.name, ...(command.aliases || [])].includes(typed)) {
+          event.preventDefault(); choose(selected, true); return true;
+        }
       }
       event.preventDefault(); choose(selected); return true;
     }
@@ -423,7 +444,17 @@ export function useSlashCommands(o: Options) {
     switch (decision.kind) {
       case 'text': return false;
       case 'lazybox': run(decision.command, decision.args); return true;
-      case 'provider': if (decision.command.disabled) { notice(decision.command.disabled); return true; } saveCommandUse(latest.current.viewState, decision.command.key); return false;
+      case 'provider': {
+        if (decision.command.disabled) { notice(decision.command.disabled); return true; }
+        saveCommandUse(latest.current.viewState, decision.command.key);
+        // Typed with its qualifier (`/agent:status`, where another command has the name): the agent gets its own name.
+        const typed = parseSlash(text.trimEnd())?.name || '';
+        if (unqualifiedName(commands, typed).toLowerCase() === typed.toLowerCase()) return false;
+        const plain = `/${decision.command.name}${decision.args ? ` ${decision.args}` : ''}`;
+        finish();
+        void latest.current.actions.sendText(plain).then(sent => { if (!sent && !latest.current.message) latest.current.setText(text); });
+        return true;
+      }
       case 'snippet': saveCommandUse(latest.current.viewState, decision.command.key); setText(decision.command.body || '', decision.command.name); return true;
     }
   };
@@ -463,7 +494,9 @@ export function useSlashCommands(o: Options) {
       <button disabled={retrying} onClick={() => void retryTurn()}>Stop and retry with {retry.label}</button>
       <button disabled={retrying} onClick={() => setRetry(undefined)}>Finish current turn</button>
     </div> : null;
-  const dialogs: ReactNode = tracking && workspaceId && <>
+  const dialogs: ReactNode = coordination && coordination.source === sessionID ?
+    <Conductor source={sessionID} query={coordination.query} store={o.viewState} close={() => coordinate(undefined)}
+      draft={text => { coordinate(undefined); setText([latest.current.message, text].filter(Boolean).join('\n\n')); }}/> : tracking && workspaceId && <>
     {tracking.kind === 'track' && <TrackArtifactDialog collectionId={workspaceId} content={tracking.message.text}
       source={{ kind: 'message', sessionId: sessionID, conversationId: session?.conversationId, messageId: tracking.message.id, turnId: tracking.message.turnId }} existing={tracking.existing}
       onClose={() => setTracking(undefined)} onTracked={artifact => { setTracking(undefined); if (!openArtifact({ collectionId: artifact.collectionId, artifactId: artifact.id })) notice(`Tracked “${artifact.title}”`); }}

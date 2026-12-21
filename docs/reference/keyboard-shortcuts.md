@@ -63,8 +63,8 @@ Move between conversations and workspaces. Chords with ⌘ (Ctrl) work even whil
 | Focus the sidebar | `]]` | `]]` |
 | Show PR cost dashboard | — | — |
 | Open Know Me | — | — |
-| Show Factory | — | — |
-| Open Factory | — | — |
+| Show Factory (Experimental) | — | — |
+| Open Factory (Experimental) | — | — |
 
 ## Workspace
 
@@ -141,6 +141,7 @@ Act on the conversation you last clicked or focused.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
+| Get a second opinion | `]] ⇧o` | `]] Shift+o` |
 | Open snippets | `]] s` | `]] s` |
 | Focus the message box | — | — |
 | Cycle activity detail | `]] v` | `]] v` |
@@ -156,6 +157,7 @@ Act on the conversation you last clicked or focused.
 | Give the agent the browser | — | — |
 | Compact the context | — | — |
 | Start over in a new conversation | — | — |
+| Clear agent context in this conversation | — | — |
 | Show context and token cost | — | — |
 | Open the review tray | — | — |
 | Track the last reply as an artifact… | — | — |

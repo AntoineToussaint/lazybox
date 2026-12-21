@@ -46,7 +46,24 @@ export type SlashCommand = {
   badge?: string;
   /** Extra words the filter matches (the action registry's keywords). */
   keywords?: string;
+  /**
+   * Names (lowercased) this command answers to that another command runs
+   * when typed (slashCommandList): it is still listed, and chosen from the
+   * menu it runs. Typed, it is `/lazybox:name`, `/agent:name` or `/snippet:name`.
+   */
+  yields?: string[];
 };
+
+/**
+ * Which command a contested name runs, by name (lowercased): the person's
+ * choice in Settings → Shortcuts. A name without one runs Lazybox's command,
+ * else the agent's, else a snippet.
+ */
+export type NameChoices = Readonly<Record<string, SlashGroup>>;
+/** How a command is typed when another one has its name: `/agent:status`. */
+export const GROUP_QUALIFIER: Record<SlashGroup, string> = { lazybox: 'lazybox', provider: 'agent', snippet: 'snippet' };
+/** `/name` for the command a name runs, `/agent:name` for one that yields it. */
+export const typedName = (command: SlashCommand) => command.yields?.includes(command.name.toLowerCase()) ? `${GROUP_QUALIFIER[command.group]}:${command.name}` : command.name;
 
 // ---- What is typed ------------------------------------------------------
 
@@ -66,48 +83,108 @@ export const COMMAND_NAME = /^[A-Za-z][\w:.-]*$/;
 
 /** Every name a command answers to, lowercased. */
 const names = (command: SlashCommand) => [command.name, ...(command.aliases || [])].map(name => name.toLowerCase());
-/** The command a name means: Lazybox's own first, then the agent's, then a snippet. */
+/**
+ * The command a name means: the one that does not yield it (the person's
+ * choice, else Lazybox's own first, then the agent's, then a snippet). A
+ * qualified name (`agent:status`) means that group's command of the name.
+ */
 export function findCommand(commands: readonly SlashCommand[], name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();
-  for (const group of SLASH_GROUPS) {
-    const found = commands.find(command => command.group === group && names(command).includes(lower));
+  for (const yielding of [false, true]) for (const group of SLASH_GROUPS) {
+    const found = commands.find(command => command.group === group && names(command).includes(lower) && !!command.yields?.includes(lower) === yielding);
     if (found) return found;
   }
-  return undefined;
+  const [qualifier, ...rest] = lower.split(':');
+  const group = SLASH_GROUPS.find(g => GROUP_QUALIFIER[g] === qualifier);
+  if (!group || !rest.length) return undefined;
+  const bare = rest.join(':');
+  return commands.find(command => command.group === group && names(command).includes(bare));
+}
+/** What a typed name is without its qualifier: `agent:status` → `status`, when it names that group's command. */
+export function unqualifiedName(commands: readonly SlashCommand[], name: string): string {
+  const lower = name.toLowerCase();
+  if (commands.some(command => names(command).includes(lower))) return name;
+  return findCommand(commands, name)?.name || name;
 }
 
 // ---- Filtering and ranking ----------------------------------------------
 
 export type RankedCommand = { command: SlashCommand; score: number; positions: number[] };
-/**
- * The commands a typed name matches, grouped (Lazybox · the agent · snippets)
- * and best first within each group. Frequently used name prefixes win, then an exact name, a
- * prefix, then letters in order; aliases count almost as much as the name,
- * and the description or keywords much less (`/tokens` finds `/cost`).
- * `best` is the index of the strongest match overall: the one Enter takes.
- */
+// Optimal string alignment distance (Levenshtein with adjacent swaps).
+// Only close whole names qualify. Keep the work per keystroke bounded even
+// for a pasted line or a catalog with hundreds of commands.
+function spellingDistance(query: string, name: string): number {
+  const limit = query.length >= 5 ? 2 : 1;
+  if (query.length < 4 || query.length > 64 || Math.abs(query.length - name.length) > limit) return Infinity;
+  let previous = Array.from({ length: name.length + 1 }, (_, i) => i);
+  let older = new Array<number>(previous.length), row = new Array<number>(previous.length);
+  for (let i = 1; i <= query.length; i++) {
+    row[0] = i;
+    let minimum = i;
+    for (let j = 1; j <= name.length; j++) {
+      let cost = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + Number(query[i - 1] !== name[j - 1]));
+      if (i > 1 && j > 1 && query[i - 1] === name[j - 2] && query[i - 2] === name[j - 1]) {
+        cost = Math.min(cost, older[j - 2] + 1);
+      }
+      row[j] = cost;
+      minimum = Math.min(minimum, cost);
+    }
+    if (minimum > limit) return Infinity;
+    [older, previous, row] = [previous, row, older];
+  }
+  return previous[name.length] <= limit ? previous[name.length] : Infinity;
+}
+
+function commandMatch(q: string, name: string, runs: boolean) {
+  const lower = name.toLowerCase();
+  const match = fuzzyMatch(q, name);
+  // Separate score ranges keep exact names and prefixes ahead of corrections.
+  let score = -Infinity;
+  if (lower === q && runs) score = 5000;
+  else if (lower.startsWith(q)) score = 2400 - name.length * 0.5;
+  else {
+    // Ordered matches already give the minimum edit cost (insertions only).
+    const distance = match && q.length >= 4 ? lower.length - q.length : spellingDistance(q, lower);
+    if (distance <= 2) score = 1800 - 150 * distance;
+    else if (match) score = 200 + Math.min(1100, match.score);
+  }
+  return { score, positions: match?.positions || [] };
+}
+
 type CommandUsage = Readonly<Record<string, { count: number }>>;
+/** Group by source but select the strongest enabled match across all groups.
+ * Only suggestions use spelling distance. Sending still resolves literal names. */
 export function rankCommands(query: string, commands: readonly SlashCommand[], usage: CommandUsage = {}): { items: RankedCommand[]; best: number } {
   const q = query.toLowerCase();
   const scored: RankedCommand[] = [];
   commands.forEach((command, order) => {
     if (!q) { scored.push({ command, score: -order, positions: [] }); return; }
-    const main = fuzzyMatch(q, command.name);
-    let score = main ? main.score + (command.name.toLowerCase() === q ? 5000 : command.name.toLowerCase().startsWith(q) ? 1000 : 0) : -Infinity;
+    const runs = !command.yields?.includes(q);
+    let { score, positions } = commandMatch(q, command.name, runs);
     for (const alias of command.aliases || []) {
-      const match = fuzzyMatch(q, alias);
-      if (match) score = Math.max(score, match.score * 0.9 + (alias.toLowerCase() === q ? 4500 : 0));
+      const aliasScore = commandMatch(q, alias, runs).score - 10;
+      if (aliasScore > score) { score = aliasScore; positions = []; }
     }
+    // Keep the existing /rev shortcut behavior. An exact snippet inserts
+    // text, and can yield to a more frequently used command prefix.
+    const exactCommand = command.group !== 'snippet' && runs && names(command).includes(q);
+    if (command.group === 'snippet' && command.name.toLowerCase() === q && runs) score = 2410;
+    // Diminishing returns let habit resolve similarly good matches without
+    // letting a frequent but distant name win or promoting keyword-only hits.
+    const count = usage[command.key]?.count || 0;
+    if (!exactCommand && count > 0) score += Math.min(90, 18 * Math.log2(1 + count));
     // Words of the description or keywords: only a whole word start, so a stray letter run does not match.
     if (score === -Infinity && q.length >= 3) {
       const words = `${command.description} ${command.keywords || ''}`.toLowerCase().split(/[^a-z0-9]+/);
       if (words.some(word => word.startsWith(q))) score = 100 - command.name.length;
     }
-    if (score > -Infinity) scored.push({ command, score, positions: main && score >= main.score ? main.positions : [] });
+    if (score > -Infinity) scored.push({ command, score, positions });
   });
   const groupIndex = (command: SlashCommand) => SLASH_GROUPS.indexOf(command.group);
-  const frequency = (item: RankedCommand) => q && item.command.name.toLowerCase().startsWith(q) ? usage[item.command.key]?.count || 0 : 0;
-  const compare = (a: RankedCommand, b: RankedCommand) => frequency(b) - frequency(a) || b.score - a.score;
+  // A command that yields the typed name to another never comes before it, however often it was used: Enter on
+  // `/diff` runs what `/diff` means, as decideSend does. Among other matches, habit still decides.
+  const yielded = (item: RankedCommand) => !!q && !!item.command.yields?.includes(q);
+  const compare = (a: RankedCommand, b: RankedCommand) => Number(yielded(a)) - Number(yielded(b)) || b.score - a.score;
   const items = scored.sort((a, b) => groupIndex(a.command) - groupIndex(b.command) || compare(a, b));
   let best = items.length ? 0 : -1;
   if (q) items.forEach((item, i) => { if (!item.command.disabled && (best < 0 || items[best].command.disabled || compare(item, items[best]) < 0)) best = i; });
@@ -252,7 +329,12 @@ const PERMISSION_DETAILS: Record<PermissionMode, string> = { ask: 'Asks before c
  * The mode it is in is never blocked: every list shows it as the current,
  * selected choice, and choosing it again changes nothing.
  */
-export const permissionBlocked = (workflow: string | undefined, mode: string) => mode === 'yolo' && workflow === 'plan' ? 'Full access is unavailable in plan mode' : '';
+export function permissionBlocked(workflow: string | undefined, mode: string, ceiling?: string) {
+  if (ceiling === 'revoked') return 'This mission assignment has ended';
+  if ((ceiling === 'ask' && mode === 'yolo') || (ceiling === 'read-only' && mode !== 'read-only'))
+    return 'This mode exceeds the project permission limit';
+  return mode === 'yolo' && workflow === 'plan' ? 'Full access is unavailable in plan mode' : '';
+}
 /** The model choices the ⋯ menu shows before "More": the first of the provider's list, and the current one wherever it is. */
 export const MODEL_CHOICES_SHOWN = 4;
 export function shownModelChoices<T extends { current?: boolean }>(choices: readonly T[], expanded: boolean): { shown: T[]; more: number } {
@@ -285,6 +367,7 @@ export type SlashContext = {
   permission: string;
   planWorkflow: boolean;
   livePermission: boolean;
+  missionPermissionCeiling?: string;
   model: string;
   effort?: string;
   liveModel: boolean;
@@ -298,10 +381,13 @@ export type SlashContext = {
   shellBlock: boolean;
   /** The agent's catalog has /compact. */
   compact: boolean;
+  clearBlocked?: string;
+  cleanTaken?: boolean;
   detail: string;
   /** More than one subscription of this provider: switching means something. */
   subscriptions: number;
   /** Who can review this conversation's work, the default first (review-model.ts reviewerChoices). */
+  reviewAccess?: string;
   reviewers?: readonly { key: string; label: string; /** Why it cannot review now (review-model.ts ReviewerChoice.blocked). */ blocked?: string }[];
   /** Whether the agent has the agent browser (Session.browserAccess): has, can_give, off, or "" where it does not apply. */
   browser?: string;
@@ -325,7 +411,7 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
   };
   const efforts = [...new Set(levels)].sort((a, b) => priority(a) - priority(b) || modelOrder.compare(a, b))
     .map(level => ({ value: level, label: level, effort: level, current: level === ctx.effort, detail: current?.label }));
-  const permissions: SlashChoice[] = (['ask', 'read-only', 'yolo'] as PermissionMode[]).map(mode => ({ value: mode, label: PERMISSION_LABELS[mode], detail: PERMISSION_DETAILS[mode] + restart(ctx.livePermission), current: ctx.permission === mode, disabled: permissionBlocked(ctx.planWorkflow ? 'plan' : '', mode) || undefined, keywords: mode === 'yolo' ? 'yolo bypass dangerous skip' : mode === 'ask' ? 'approve default' : 'plan readonly' }));
+  const permissions: SlashChoice[] = (['ask', 'read-only', 'yolo'] as PermissionMode[]).map(mode => ({ value: mode, label: PERMISSION_LABELS[mode], detail: PERMISSION_DETAILS[mode] + restart(ctx.livePermission), current: ctx.permission === mode, disabled: permissionBlocked(ctx.planWorkflow ? 'plan' : '', mode, ctx.missionPermissionCeiling) || undefined, keywords: mode === 'yolo' ? 'yolo bypass dangerous skip' : mode === 'ask' ? 'approve default' : 'plan readonly' }));
   return [
     { key: 'lazybox:model', name: 'model', group: 'lazybox', icon: 'sparkle', argumentHint: '<name> [effort]', description: ctx.liveModel ? `Switch ${agentName}'s model` : `Switch ${agentName}'s model${restart(false)}`, choices: models, freeArgument: true, disabled: unless(notLive), keywords: 'opus sonnet haiku gpt' },
     { key: 'lazybox:permissions', name: 'permissions', group: 'lazybox', icon: 'shield', argumentHint: 'ask|read-only|yolo', aliases: ['permission', 'yolo'], description: 'Change agent and Lazybox command permissions', choices: permissions, disabled: unless(notLive, !ctx.coding && !ctx.reviewer && 'Assistants are read-only') },
@@ -334,7 +420,11 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
       disabled: unless(notLive, ctx.browser === 'has' && `${agentName} has the browser`, ctx.browser === 'off' && 'The agent browser is off in Settings → Browser', !ctx.browser && 'The agent browser is not available in this conversation'),
       unsupported: !ctx.browser, keywords: 'chromium web page preview playwright' },
     { key: 'lazybox:compact', name: 'compact', group: 'lazybox', icon: 'collapse', description: 'Compact the context: summarize the conversation so far', disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.compact && (isAcp(ctx.provider) ? `${agentName} has no /compact; see its own commands` : 'Not available until the agent reports its commands')), unsupported: !ctx.compact, keywords: 'summarize context shrink tokens' },
-    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', aliases: ['new'], disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
+    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'collapse', description: 'Clear agent context and messages in this conversation (files stay unchanged)',
+      aliases: ctx.cleanTaken || isAcp(ctx.provider) ? [] : ['clean'],
+      disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.coding && 'Only in a coding conversation', !['claude', 'codex'].includes(ctx.provider) && 'Use the agent’s own context command', ctx.clearBlocked),
+      unsupported: isAcp(ctx.provider), keywords: 'reset context history' },
+    { key: 'lazybox:new', name: 'new', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
     ...(ctx.costDashboard ? [{ key: 'lazybox:pr-cost', name: 'pr-cost', group: 'lazybox', icon: 'activity', description: 'Show workspace and pull request cost estimates', keywords: 'dashboard spend' } as SlashCommand] : []),
     { key: 'lazybox:cost', name: 'cost', group: 'lazybox', icon: 'activity', description: 'Token cost of this conversation', aliases: ['usage'], keywords: 'tokens price money spend' },
     // Claude and Codex report what a running conversation connected to; the
@@ -350,20 +440,34 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
       { key: 'lazybox:effort', name: 'effort', group: 'lazybox' as const, icon: 'sliders', description: 'Show or change the current model’s reasoning effort', choices: efforts, freeArgument: true, disabled: unless(notLive) },
     ] : []),
     { key: 'lazybox:context', name: 'context', group: 'lazybox', icon: 'activity', description: 'How full the context window is', keywords: 'tokens window memory' },
+    { key: 'lazybox:coordinate', name: 'coordinate', group: 'lazybox', icon: 'subagent', description: 'Conductor · Ask existing chats for plans. Optionally add a repository name.', freeArgument: true },
     // `/review` has the default reviewer review this conversation's changes; `/review claude` names one; `/review <focus>`
     // (or `/review codex <focus>`) adds what to look at to the brief; `/review tray` opens the tray.
-    { key: 'lazybox:review', name: 'review', group: 'lazybox', icon: 'review', argumentHint: reviewHint(ctx), description: ctx.reviewers?.length ? `${ctx.reviewers[0].label} reviews this conversation’s changes, read-only` : 'Open the review tray of this workspace', freeArgument: true,
-      choices: [...(ctx.reviewers || []).map((reviewer, index) => ({ value: reviewer.key, label: `Review with ${reviewer.label}`, detail: reviewer.blocked ? `Cannot review now: it ${reviewer.blocked}` : index === 0 ? 'Default reviewer · a read-only conversation; findings land in the Review tray' : 'A read-only conversation; findings land in the Review tray', keywords: reviewer.label.toLowerCase() })),
+    { key: 'lazybox:review', name: 'review', group: 'lazybox', icon: 'review', argumentHint: reviewHint(ctx), description: ctx.reviewers?.length ? `${ctx.reviewers[0].label} reviews this conversation’s changes · ${ctx.reviewAccess || 'Uses the author’s review permissions'}` : 'Open the review tray of this workspace', freeArgument: true,
+      choices: [...(ctx.reviewers || []).map((reviewer, index) => ({ value: reviewer.key, label: `Review with ${reviewer.label}`, detail: reviewer.blocked ? `Cannot review now: it ${reviewer.blocked}` : index === 0 ? 'Default reviewer · findings land in the Review tray' : 'Findings land in the Review tray', keywords: reviewer.label.toLowerCase() })),
         { value: 'tray', label: 'Open the review tray', detail: 'Comments and findings of this workspace', keywords: 'comments findings diff' }],
       disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'diff changes comments codex claude second opinion findings' },
     { key: 'lazybox:artifact', name: 'artifact', group: 'lazybox', icon: 'artifact', description: `Track ${agentName}'s last message as an artifact`, disabled: unless(!ctx.workspace && 'Only in a workspace', !ctx.agentMessage && `${agentName} has not said anything yet`), keywords: 'document report save' },
-    { key: 'lazybox:mission', name: 'mission', group: 'lazybox', icon: 'target', description: 'Open Factory', aliases: ['missions', 'factory'], keywords: 'tasks goals plan' },
+    { key: 'lazybox:mission', name: 'mission', group: 'lazybox', icon: 'target', description: 'Open Factory (Experimental)', aliases: ['missions', 'factory'], keywords: 'tasks goals plan' },
     { key: 'lazybox:run', name: 'run', group: 'lazybox', icon: 'play', description: `Open the last command block ${agentName} wrote in the terminal, ready to run`, disabled: unless(!ctx.coding && 'Assistants have no commands to run', !ctx.shellBlock && 'No command block to run yet'), keywords: 'shell bash script execute' },
     { key: 'lazybox:stop', name: 'stop', group: 'lazybox', icon: 'stop', description: `Interrupt ${agentName}`, aliases: ['interrupt'], disabled: unless(notLive, !ctx.busy && `${agentName} is not working`), keywords: 'cancel abort halt' },
     { key: 'lazybox:detail', name: 'detail', group: 'lazybox', icon: 'activity', argumentHint: 'quiet|verbose', description: 'How much tool activity this conversation shows', choices: DETAIL_CHOICES.map(choice => ({ ...choice, current: choice.value === ctx.detail })), keywords: 'activity tools noise' },
     { key: 'lazybox:rename', name: 'rename', group: 'lazybox', icon: 'pencil', argumentHint: '<title>', needsArgument: true, description: 'Rename this conversation', aliases: ['title'], disabled: unless(!ctx.live && !ctx.resumable && 'The conversation is still connecting') },
     { key: 'lazybox:help', name: 'help', group: 'lazybox', icon: 'keyboard', description: 'Keyboard shortcuts', aliases: ['shortcuts', 'keys'] },
   ];
+}
+/**
+ * Lazybox's commands across every kind of conversation, each name once: the
+ * ones only a running Codex conversation has (`/skills`, `/apps`,
+ * `/plugins`), the agent browser's, the cost dashboard's. Settings lists
+ * names from this, whichever conversation is in front.
+ */
+export function everyLazyboxCommand(): SlashCommand[] {
+  const base: SlashContext = { provider: 'claude', live: true, busy: false, coding: true, workspace: true, permission: '', planWorkflow: false, livePermission: false,
+    model: '', liveModel: false, resumable: false, models: [], agentMessage: false, shellBlock: false, compact: true, detail: '', subscriptions: 1, browser: 'can_give', costDashboard: true };
+  const seen = new Set<string>();
+  return [base, { ...base, provider: 'codex' }].flatMap(ctx => lazyboxCommands(ctx)).filter(command => !command.unsupported && !seen.has(command.key) && !!seen.add(command.key))
+    .map(command => ({ ...command, disabled: undefined }));
 }
 function reviewHint(ctx: SlashContext): string {
   const names = [...new Set((ctx.reviewers || []).filter(r => !r.key.startsWith('profile:')).map(r => r.key))];
@@ -445,18 +549,26 @@ export function modelRestartText(provider: string, agentName: string, label: str
 
 /**
  * The agent's own commands, as listed by its catalog: Lazybox's command of
- * the same name stands in for it (Lazybox's `/model` switches live; the
- * agent's would wait for a terminal), unless Lazybox's does nothing for this
- * agent (`unsupported`: an ACP agent's own `/compact`), and terminal-only
- * ones are left out.
+ * the same name stands in for a built-in one (Lazybox's `/model` switches
+ * live; the agent's would wait for a terminal), unless Lazybox's does nothing
+ * for this agent (`unsupported`: an ACP agent's own `/compact`), and
+ * terminal-only ones are left out.
+ *
+ * A command the person or their team wrote (a skill, a custom command) is
+ * never hidden by a Lazybox name: both are listed, and slashCommandList
+ * decides which one the name runs. That needs an agent that says which of
+ * its commands are built in (Claude); for any other, Lazybox's stands in as
+ * before.
  */
 export function providerCommands(catalog: CommandCatalog, lazybox: readonly SlashCommand[], disabled?: string): SlashCommand[] {
   const taken = new Set(lazybox.filter(command => !command.unsupported).flatMap(names));
   const terminal = new Set(catalog.terminal.map(name => name.toLowerCase()));
+  const tellsBuiltIns = catalog.commands.some(command => command.builtin);
   const seen = new Set<string>();
   return catalog.commands.flatMap(command => {
     const lower = command.name.toLowerCase();
-    if (taken.has(lower) || terminal.has(lower) || seen.has(lower)) return [];
+    const own = tellsBuiltIns && !command.builtin;
+    if ((taken.has(lower) && !own) || terminal.has(lower) || seen.has(lower)) return [];
     seen.add(lower);
     return [{ key: `provider:${command.name}`, name: command.name, group: 'provider' as const, icon: command.builtin ? 'sparkle' : 'notes', description: command.description || (command.builtin ? 'Built-in command' : 'Custom command'), argumentHint: command.argumentHint || undefined, aliases: command.aliases?.filter(alias => !taken.has(alias.toLowerCase())), disabled }];
   });
@@ -488,10 +600,35 @@ export function boxAfterCommand(from: 'box' | 'palette', setAside: string | null
  * Every command the menu lists: Lazybox's, the agent's, the snippets. A
  * Lazybox command that does nothing for this agent gives way to the agent's
  * own command of the same name.
+ *
+ * Where several commands answer to one name, one of them runs it: the group
+ * the person chose for that name (`choices`), else Lazybox's, the agent's,
+ * a snippet, in that order. The others keep their place in the menu, marked,
+ * and yield the name (`yields`).
  */
-export function slashCommandList(lazybox: readonly SlashCommand[], provider: readonly SlashCommand[], snippets: readonly SlashCommand[]): SlashCommand[] {
+export function slashCommandList(lazybox: readonly SlashCommand[], provider: readonly SlashCommand[], snippets: readonly SlashCommand[], choices: NameChoices = {}): SlashCommand[] {
   const own = new Set(provider.flatMap(names));
-  return [...lazybox.filter(command => !command.unsupported || !own.has(command.name.toLowerCase())), ...provider, ...snippets];
+  const list = [...lazybox.filter(command => !command.unsupported || !own.has(command.name.toLowerCase())), ...provider, ...snippets];
+  const claims = nameClaims(list);
+  const yields = new Map<string, string[]>();
+  for (const [name, claimants] of claims) {
+    if (claimants.length < 2) continue;
+    const winner = claimants.find(command => command.group === choices[name]) || claimants[0];
+    for (const command of claimants) if (command !== winner) yields.set(command.key, [...(yields.get(command.key) || []), name]);
+  }
+  return list.map(command => yields.has(command.key) ? { ...command, yields: yields.get(command.key), badge: command.badge || (yields.get(command.key)!.includes(command.name.toLowerCase()) ? `/${typedName({ ...command, yields: yields.get(command.key) })}` : undefined) } : command);
+}
+/** The commands answering to each name (lowercased), in the default order: Lazybox's, the agent's, a snippet. One per group. */
+export function nameClaims(commands: readonly SlashCommand[]): Map<string, SlashCommand[]> {
+  const claims = new Map<string, SlashCommand[]>();
+  for (const group of SLASH_GROUPS) for (const command of commands) {
+    if (command.group !== group) continue;
+    for (const name of names(command)) {
+      const claimants = claims.get(name) || [];
+      if (!claimants.some(other => other.group === group)) claims.set(name, [...claimants, command]);
+    }
+  }
+  return claims;
 }
 
 /** Snippets by name; those the last one sent chains to (`next:`) come first, marked Next. */

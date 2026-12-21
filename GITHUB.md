@@ -343,6 +343,28 @@ when the pull request is closed, 5 on timeout. Agents run it as
 `lazybox run --background -- lazybox items wait NUMBER`, and the Runner
 delivers the result to the conversation.
 
+An owner can opt into automatic merge on a workspace branch with a named
+pull request, the full reviewed commit and an explicit merge method. Run
+from an owner terminal with a connected GitHub account. Agent credentials
+cannot merge or archive through the Runner.
+
+```sh
+lazybox items wait OWNER/REPO#NUMBER --workspace NAME --head FULL_SHA --merge squash --archive
+```
+
+Choose `squash`, `merge` or `rebase`. Keep the command running until it
+finishes. This works with GitHub auto-merge disabled. After green checks
+the CLI reads GitHub again through the Runner and requires the same pull
+request and commit, a clean merge state and no outstanding review request.
+A new blocker stops the command. GitHub checks the commit again on merge.
+
+Optional `--archive` closes the workspace only after a confirmed merge at
+that commit, including a merge another person completed. It keeps files
+and never stops sessions. If the workspace is active, the command reports
+the merge and the archive failure separately. End those sessions and
+retry the same command to archive. Omit `--archive` to leave the workspace
+open.
+
 With no pull request named it waits for the workspace's only open one, chosen
 on its first read and kept: that one merging is the end it reports, and
 another opened meanwhile changes nothing.
@@ -477,6 +499,12 @@ takes inline comments, and the agent receives them as one message.
   pending again. With **Close the reviewer after sending** on (the default, remembered on this device), a reviewer whose
   review is over and has nothing left to hand on is ended and archived, never
   deleted ([agent types](AGENT_TYPES.md)).
+- **After the author finishes.** For an automatic handoff, the Runner ends
+  and archives the idle reviewer after the author successfully finishes the
+  turn for that review's summary, findings or PR and CI request. Ending the
+  main session explicitly also releases settled reviewers. Active loops,
+  outstanding questions, unhanded findings and running work keep the reviewer
+  open. The review card, transcript and findings remain available.
 
 ### Anchoring and freshness
 
@@ -520,11 +548,17 @@ comments in the Editor (it has no diff view), and replies within a thread.
 
 ## Agent review
 
-Another agent reviews a conversation's work in one click, read-only, and its
+Another agent reviews a conversation's work in one click, and its
 findings land in the same Review tray as your comments. It is the first,
 person-triggered step of the reviewer loop.
 
-Review conversations are read-only. Use **Open author conversation** on
+Manual reviews of a turn, changes or a pull request inherit **Full access**
+from a Full access coding conversation. Reviewers can then run commands and
+write files, though their brief directs them to leave the workspace unchanged.
+Automatic reviews, templates, artifact reviews and reviews of Factory tasks
+stay read-only, as do reviews from plan mode or Check in first.
+
+Use **Open author conversation** on
 the review banner to ask for implementation or merging. Reviewers file
 findings through the Runner's dedicated tool, which returns a saved finding
 ID without needing the review shell to reach the Runner over the network.
@@ -621,8 +655,8 @@ conversation shown in a pinned tab brings that tab to the front and focuses
 it, rather than switching the page's conversation.
 
 **What starting does** (`StartReview`, owner only). The Runner opens a
-conversation in the same workspace with permission **read-only** (Codex's
-read-only sandbox; Claude's plan mode), titled `Review · <scope> · Codex`
+conversation in the same workspace with the permissions above,
+titled `Review · <scope> · Codex`
 (`Turn 3`, `Changes vs main`, `PR #12`), linked to the source conversation,
 and sends it a brief generated from what it already records:
 
@@ -633,7 +667,7 @@ and sends it a brief generated from what it already records:
   `diff origin/<base>...HEAD` for a pull request (with its number, title, URL);
 - the files in scope with their status;
 - the source's `lazybox run` reports (command, exit status, full-output path);
-- how to report (below), that it is read-only, and to end with a summary.
+- how to report (below), the reviewer's access and the request for a summary.
 
 The brief is a template (**Review brief** in the same settings; Reset returns
 to the built-in one, stored as empty so it improves with Lazybox).
@@ -799,7 +833,7 @@ records it (`review_finished` with the state, who and when), and a mission task
 it was evidence on gets no verdict from it (a blocker it filed still fails it).
 The card then reads **Review cancelled · 2 findings kept**, *You cancelled it in
 round 2*, with **Review again**: the same scope by the same reviewer, with the
-same focus, in a new read-only conversation.
+same focus, in a new reviewer conversation.
 
 **Ending the reviewer by hand** stops its review too, so a card never stays
 *reviewing* on a reviewer that will not report: **Stop** while it reviews (an
@@ -918,7 +952,7 @@ gates the same way: `lazybox review test --member <repository> -- <command>`
 (the `test` command tool action) runs the command in a disposable, writable
 checkout of the captured candidate, with loopback network for the servers a
 gate starts, never in the author's worktree and never in the reviewer's own
-read-only shell. The result is recorded in the review: the author's
+shell. The result is recorded in the review: the author's
 conversation hears it with the review's outcome ("2 tests: 2 passed"), the
 Review tray lists each test with its output, and the report keeps them. A test is evidence,
 not an acceptance check: it never makes a verification review clean.

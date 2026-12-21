@@ -202,7 +202,7 @@ func AdoptStopped(ctx context.Context, adapter agent.Adapter, open agent.Open, s
 	// it, and a Runner that died in between left a stale one. What waits on
 	// the person, and whether a turn runs, are read from the journal.
 	saved.Pending = scan.pending
-	saved.ReconcileClaudeCallbacks()
+	saved.ReconcileActivity()
 	responded := map[string]agent.Operation{}
 	for id, response := range scan.responded {
 		if _, pending := saved.Pending[id]; pending {

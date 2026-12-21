@@ -1,3 +1,4 @@
+import { LessonPanel } from './LessonPanel';
 import { humanError } from './human-error';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { useExtensions } from './useExtensions';
@@ -316,7 +317,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     livePage, layout: () => current.current, changePage, commit: next => commit(next), closePanel: panel => closePanel(panel), scope: workspaceID, tabs: tabsOn, store: viewState,
     shown: (id, how) => { setSettings(false); selectShownPanel(id); if (how === 'focus') focusAfter.ask({ panel: id }); },
     title: target => conversationTitle(info?.sessions.find(session => session.id === target.sessionId)) || 'Conversation',
-    announce: text => dock.current?.announce(text), error: setError,
+    announce: text => dock.current?.notify(text), error: setError,
   });
   const restorePageSelection = (destination: WorkspacePage, target: ViewTarget) => {
     if (sameConversation(destination.selection, target)) return destination;
@@ -449,9 +450,14 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   });
   // A new conversation opens in a tab: the page needs room for one, or a preview tab to show it in.
   const canShowNewSession = shownPanels(page).some(p => isChatTab(p) && p.preview) || allPanels(page).length < PANEL_LIMIT;
+  const [lessonPanel, setLessonPanel] = useState<ViewTarget & { runner: string }>();
   const showSession = (requested: RunnerTarget, mode: 'preview' | 'tab' = 'preview') => {
     if (switched(requested)) { setSettings(false); setNewSession(false); return; }
     const selection = localTarget(requested);
+    if (info?.sessions.some(s => s.id === selection.sessionId && s.lessonReview)) {
+      setLessonPanel({ ...selection, runner: here });
+      return;
+    }
     setMobilePanelId('');
     if (selection.collectionId !== workspaceID) { select(selection, mode); setSettings(false); setNewSession(false); return; }
     const live = livePage();
@@ -794,12 +800,19 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   };
   useEffect(() => { const open = pendingOpen.current; if (!open || localTarget(open.target).collectionId !== workspaceID) return; pendingOpen.current = undefined; runOpen(open); }, [workspaceID]);
   useProvideConversationOpeners({
+    lessons: (session, runner) => setLessonPanel({ runner, collectionId: session.collectionId, sessionId: session.id, commandId: '' }),
     beside: target => inWorkspace({ how: 'right', target }),
     below: target => inWorkspace({ how: 'bottom', target }),
     open: (target, mode) => inWorkspace({ how: mode, target }),
     related: (parent, target, options) => tabs.related(parent, target, options),
     newPage: (target, title) => inWorkspace({ how: 'page', target, title }),
-    forget: sessionId => tabs.forget(sessionId),
+    forget: sessionId => {
+      // The deletion receipt arrives before the next Info snapshot. Back
+      // must skip the deleted chat even in that interval.
+      setTrail(previous => previous.filter(entry => entry.sessionId !== sessionId));
+      if (lastPlace.current?.sessionId === sessionId) lastPlace.current = undefined;
+      tabs.forget(sessionId);
+    },
     tabOf: target => tabs.tabOf(target),
     closeTabs: (target, which) => { const tab = tabs.tabOf(target)?.panel; if (tab) tabs.closeTabs(tab, which); },
     window: chatHost ? target => {
@@ -1224,7 +1237,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       onBrowseFiles={focusFiles}
       onShowTerminal={showTerminal}
       onNewConversation={() => beginConversation()}
-      onOpenRunner={() => { setSettingsTab('runner'); setSettings(true); }}
+      onOpenRunner={() => { setSettingsTab('runners'); setSettings(true); }}
       onOpenWorkspaceWindow={() => void host!.openWorkspace!(workspaceID)}
       onToggleEditing={() => setEditing(value => !value)}
       onToggleConfiguring={() => { setJSON(JSON.stringify(layout, null, 2)); setConfiguring(value => !value); }}
@@ -1271,7 +1284,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
             onManageAccounts={() => { setSettingsTab('subscriptions'); setSettings(true); }}/>
         </section>
       : settings
-      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseMarkdownFile={host?.chooseMarkdownFile} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
+      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseMarkdownFile={host?.chooseMarkdownFile} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} openIncognitoSignIn={host?.openIncognitoSignIn} copySignInCode={host?.copySignInCode}/>
       : <>
         {locked && <div className="layout-locked" role="status">
           <Icon name="lock" size={14}/>
@@ -1351,6 +1364,9 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     {quickOpen && workbench && <QuickOpen key={workbench.workspaceId} workbench={workbench} onClose={() => setQuickOpen(false)}/>}
     {quickLook && workspaceID && <FilePreview key={`${workspaceID}:${quickLook.path}`} workspaceId={workspaceID} reference={quickLook} viewState={viewState} onClose={() => setQuickLook(undefined)}/>}
     {!missionOpen && workspaceID && <ReviewActions workspaceId={workspaceID} sessionId={page.selection.collectionId === workspaceID ? page.selection.sessionId : ''}/>}
+    {lessonPanel && <RunnerScope key={lessonPanel.runner} runner={lessonPanel.runner} here={lessonPanel.runner === here}>
+      <LessonPanel target={lessonPanel} viewState={viewState} onClose={() => setLessonPanel(undefined)}/>
+    </RunnerScope>}
     {!missionOpen && workspaceID && <LessonReviewActions workspaceId={workspaceID} session={page.selection.collectionId === workspaceID ? info?.sessions.find(session => session.id === page.selection.sessionId) : undefined}/>}
     {importing !== null && <LayoutImportDialog initial={importing} onClose={() => setImporting(null)} onImported={layout => { applyLayout(layout); showToast({ id: 'layout-file', tone: 'info', title: `Imported “${layout.name}”`, body: `${layout.file}.yaml in your layouts folder`, timeout: 3600 }); }}/>}
     <PowerLayer workspaceId={missionOpen ? '' : workspaceID} selection={missionOpen ? emptyTarget() : { collectionId: page.selection.collectionId || workspaceID, sessionId: page.selection.sessionId }} primary={!fixedWorkspaceId && ownWindows} host={host} viewState={viewState}

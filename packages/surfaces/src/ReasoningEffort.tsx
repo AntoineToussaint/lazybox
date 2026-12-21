@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { ModelPicker } from './ModelPicker';
+import { useState } from 'react';
 import { profileModels, sameModel } from './conversation-model';
 import { useProviderAvailability } from './useProviderAvailability';
 
@@ -13,7 +14,6 @@ export function ModelFields({ profile, onModel, provider, model, value, disabled
 }) {
   const supported = provider === 'claude' || provider === 'codex';
   const { report, checking, syncModels } = useProviderAvailability();
-  const list = useId();
   const [result, setResult] = useState<{ profile: string; message: string }>();
   const models = profileModels(report, provider, profile);
   const selected = models.find(entry => sameModel(entry, model));
@@ -24,8 +24,7 @@ export function ModelFields({ profile, onModel, provider, model, value, disabled
   // override is still available before then, and the CLI resolves it.
   const choices = levels.length ? levels : ['low', 'medium', 'high', 'xhigh', 'max'];
   return <>
-    <label>Model<input aria-label="Model" list={list} placeholder="Provider default" value={model} disabled={disabled} onChange={event => onModel(event.target.value)}/></label>
-    <datalist id={list}>{models.map(m => <option key={m.value} value={m.value}>{m.displayName}</option>)}</datalist>
+    <ModelPicker models={models} value={model} disabled={disabled} onChange={onModel}/>
     {supported && <label className="reasoning-effort">Reasoning effort
       <select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
         <option value="">Provider default</option>

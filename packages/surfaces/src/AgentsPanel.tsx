@@ -1,3 +1,7 @@
+import { NoteInbox } from './WorkspaceNote';
+import { useNoteInbox } from './workspace-notes';
+import { useTrackedItems } from './useTrackedPulls';
+import { Conductor } from './Conductor';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
@@ -9,7 +13,8 @@ import { conversationDetails, conversationName } from './conversation-model';
 import { brokenRepositories, healthBadgeTitle } from './workspace-health';
 import { ageLabel, attentionOrder, type AttentionState, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
 import { AgentCatchUp } from './AgentCatchUp';
-import { catchUpRows, agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
+import { selectSubagent } from './SubagentHost';
+import { catchUpRows, agentSections, isPinned, lineageLabel, sidebarSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -48,13 +53,19 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [catchingUp, catchUp] = useState(false);
   const queue = useMemo(() => catchUpRows(inbox.rows), [inbox.rows]);
+  const [conducting, conduct] = useState(false);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
-  const [scope, setScope] = useState<AttentionState | 'highlights'>();
+  const [scope, setScope] = useState<AttentionState | 'highlights' | 'unfinished' | 'supervised'>();
   const clearFilters = () => { setScope(undefined); setFilter(''); };
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
   const open = (row: RunnerRow) => onShowSession?.(row.runner === inbox.here ? { collectionId: row.session.collectionId, sessionId: row.session.id, commandId: '' } : rowTarget(row));
+  const openChild = (row: RunnerRow, agentId: string) => {
+    const owner = row.runner === inbox.here ? api : directory?.runners.find(runner => runner.id === row.runner)?.state?.api;
+    if (owner) selectSubagent({ api: owner, sessionId: row.session.id, agentId });
+    open(row);
+  };
   const actions = useConversationActions({ onOpen: next => onShowSession?.(next) });
   // Another Runner's rows act through that Runner (its pins, renames, deletes).
   const others = useRunnerActionHosts(() => useConversationActions({ onOpen: next => onShowSession?.(next) }), value => value.dialogs);
@@ -69,7 +80,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const matches = useMemo(() => agentSections(inbox, grouping, workspace, filter, runnerName), [inbox, grouping, collections, filter, directory?.runners]);
   // Count the same rows the list can display, once each, including pins.
   const counts = useMemo(() => {
-    const result: Record<AttentionState, number> = { working: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
+    const result: Record<AttentionState, number> = { working: 0, waiting: 0, unknown: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
     for (const section of matches) for (const row of section.rows) result[row.state]++;
     return result;
   }, [matches]);
@@ -81,9 +92,14 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     }
     return result;
   }, [matches]);
+  const unfinished = useMemo(() => new Set(matches.flatMap(section => section.rows
+    .filter(row => row.state === 'review' && (row.session.checklistProgress?.open || (row.session.followThrough?.state && row.session.followThrough.state !== 'done')))
+    .map(row => row.key))), [matches]);
+  const supervised = useMemo(() => new Set(matches.flatMap(section => section.rows.filter(({session}) =>
+    session.followThrough?.supervised || session.followThrough?.workspacePaused).map(row => row.key))), [matches]);
   const sections = useMemo(() => scope ? matches.map(section => ({
-    ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : row.state === scope),
-  })).filter(section => section.rows.length) : matches, [scope, matches, highlights]);
+    ...section, rows: section.rows.filter(row => scope === 'supervised' ? supervised.has(row.key) : scope === 'highlights' ? highlights.has(row.key) : scope === 'unfinished' ? unfinished.has(row.key) : row.state === scope),
+  })).filter(section => section.rows.length) : matches, [scope, matches, highlights, unfinished, supervised]);
   const filtering = !!filter.trim() || !!scope;
   // While filtering every match shows: a folded section would hide what was asked for.
   const closed = filtering ? [] : folded;
@@ -171,14 +187,15 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     if (event.key === 'p') { event.preventDefault(); void acts.pin(row.session); }
     else if (event.key === 'm') { if (acts.unread(row.session)) { event.preventDefault(); acts.markRead(row.session); } }
     else if (event.key === 'F2') { event.preventDefault(); setRenaming(row.key); }
-    else if (event.key === 'ArrowRight' && liveSubagents(row.session).length) { event.preventDefault(); toggleExpanded(row.key, true); }
+    else if (event.key === 'ArrowRight' && sidebarSubagents(row.session).total) { event.preventDefault(); toggleExpanded(row.key, true); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); toggleExpanded(row.key, false); element.closest<HTMLElement>('[data-key]')?.querySelector<HTMLElement>('.agent-row')?.focus(); }
   };
 
   const waiting = inbox.counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
+  const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
+  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'Nothing needs you' : '';
   return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
@@ -186,6 +203,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <input ref={filterInput} type="search" aria-label="Filter agents" placeholder="Filter agents" autoComplete="off" spellCheck={false} value={filter} onChange={event => setFilter(event.target.value)}/>
         {filter && <button type="button" className="icon-button agents-filter-clear" aria-label="Clear filter" title="Clear (Esc)" onClick={() => { setFilter(''); filterInput.current?.focus(); }}><Icon name="close" size={11}/></button>}
       </label>
+      <button className="icon-button" aria-label="Conductor" title="Conductor · Coordinate by repository" onClick={() => conduct(true)}><Icon name="subagent" size={15}/></button>
+      {conducting && <Conductor store={viewState} close={() => conduct(false)}/>}
       <button className="agents-compare" title="Compare implementations" aria-label="Compare implementations" onClick={() => compare(true)}><Icon name="columns" size={14}/>Compare</button>
       {comparing && <ImplementationComparison collections={collections} close={() => compare(false)}
         open={s => onShowSession?.({ collectionId: s.collectionId, sessionId: s.id, commandId: '' })}/>}
@@ -201,14 +220,14 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agent-counts" role="group" aria-label="Filter by agent status">
-      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' ? undefined : scope}
-        style={{ transform: `translateX(${scope && scope !== 'highlights' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
+      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' || scope === 'unfinished' || scope === 'supervised' ? undefined : scope}
+        style={{ transform: `translateX(${scope && scope !== 'highlights' && scope !== 'unfinished' && scope !== 'supervised' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
       {attentionOrder.map(state => {
         const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
         return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
           aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
           <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
-          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', idle: 'Idle' })[state]}</span>
+          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', waiting: 'Wait', unknown: 'Unknown', idle: 'Idle' })[state]}</span>
         </button>;
       })}
     </div>
@@ -216,6 +235,16 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     <div className="agent-shortcuts">
     {!filtering && queue.length > 0 && onShowSession && <button type="button" className="catch-trigger" aria-haspopup="dialog"
       onClick={() => catchUp(true)}>Catch up · {queue.length}</button>}
+    {(supervised.size > 0 || scope === 'supervised') && <button type="button" className="agents-unfinished"
+      aria-pressed={scope === 'supervised'} onClick={() => setScope(scope === 'supervised' ? undefined : 'supervised')}>
+      <Icon name="checklist" size={13}/>{supervised.size} supervised
+      <span>{scope === 'supervised' ? 'Show all' : 'Filter'}</span>
+    </button>}
+    {(unfinished.size > 0 || scope === 'unfinished') && <button type="button" className="agents-unfinished"
+      aria-pressed={scope === 'unfinished'} onClick={() => setScope(scope === 'unfinished' ? undefined : 'unfinished')}>
+      <Icon name="checklist" size={13}/>{unfinished.size} unfinished
+      <span>{scope === 'unfinished' ? 'Show all' : 'Filter'}</span>
+    </button>}
     {(highlights.size > 0 || scope === 'highlights') && <button type="button" className="agents-highlights"
       aria-pressed={scope === 'highlights'} onClick={() => setScope(scope === 'highlights' ? undefined : 'highlights')}>
       <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
@@ -225,6 +254,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     {catchingUp && <AgentCatchUp rows={queue} now={now} offline={inbox.offline.length}
       location={row => inbox.multi ? workspace(row) + ' · ' + runnerName(row) : workspace(row)}
       close={() => catchUp(false)} open={open} mark={row => inbox.mark([{ key: row.key, at: seenMark(row) }])}/>}
+    {!scope && onShowSession && <NoteInbox rows={reminders} open={collectionId => onShowSession({ collectionId, sessionId: '', commandId: '' })}/>}
     {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}
@@ -245,11 +275,12 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const highlight = highlights.get(row.key);
           const broken = brokenRepositories(collection);
           const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
-          const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);
+          const { rows: subagents, active, label: childLabel, limitNote } = sidebarSubagents(row.session);
+          const open_ = expanded.includes(row.key);
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
           return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
             data-runner={inbox.multi ? row.runner : undefined}
-            onContextMenu={contextMenu('conversation', () => acts?.items(row.session, { rename: () => setRenaming(row.key) }) || [], { sessionId: row.session.id, workspaceId: row.session.collectionId }, `Conversation ${title}`)}>
+            onContextMenu={contextMenu('conversation', () => actionsFor(row)?.items(row.session, { rename: () => setRenaming(row.key) }) || [], { sessionId: row.session.id, workspaceId: row.session.collectionId }, `Conversation ${title}`)}>
             {renaming === row.key
               ? <div className="agent-renaming"><AttentionIcon state={row.state} size={14}/><RunnerScope runner={row.runner} here={!elsewhere}><InlineConversationRename session={row.session} onDone={() => { setRenaming(''); requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"] .agent-row`)?.focus()); }}/></RunnerScope></div>
               : <button className="agent-row" {...peekProps({ kind: 'conversation', sessionId: row.session.id, workspaceId: row.session.collectionId, title: row.session.title, ...(inbox.multi ? { runner: row.runner } : {}) })}
@@ -262,8 +293,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                       {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
-                    <span className="agent-meta">{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
-                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
+                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{scope === 'supervised' && row.session.followThrough?.reason && !row.session.busy ? <span>{row.reason} · {ageLabel(Number(row.session.followThrough.changedAtUnixMillis),now)}</span> : row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={active > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
+                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : (grouping === 'recent' || (row.state === 'review' && row.session.followThrough?.nextAction)) && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>
                 </button>}
@@ -272,10 +303,10 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <button className="icon-button agent-pin" tabIndex={-1} aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${title}`} title={pinned ? 'Unpin (p)' : 'Pin to the top (p)'} disabled={!acts} onClick={() => void acts?.pin(row.session)}><Icon name="pin" size={12}/></button>
             </span>}
             {subagents.length > 0 && <button className="agent-subagents-toggle" aria-expanded={open_} onClick={() => toggleExpanded(row.key)} title={open_ ? 'Hide sub-agents (←)' : 'Show sub-agents (→)'}>
-              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} working
+              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{childLabel}
             </button>}
-            {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
-              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
+            {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{limitNote && <li className="agent-subagent-limit">{limitNote}</li>}{subagents.map(agent =>
+              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} data-status={agent.status} title={`${agent.name}\n${agent.detail}`} onClick={() => openChild(row, agent.id)}>
                 <LiveIndicator tone={agent.tone}/><span className="agent-subagent-name">{agent.name}</span><span className="agent-subagent-detail">{agent.detail}</span>{agent.since > 0 && <time>{ageLabel(agent.since, now)}</time>}
               </button></li>)}</ul>}
           </li>;

@@ -32,6 +32,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/version"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
@@ -40,7 +41,9 @@ import (
 )
 
 type Service struct {
+	silentBusy    sync.Mutex
 	savingSnippet sync.Mutex
+	factoryDrafts sync.Map // draft slot -> closed when the current request finishes
 	Inspector     gitinspect.Inspector
 	pb.UnimplementedRunnerServiceServer
 	Bench       *runner.Bench
@@ -139,6 +142,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	w.CutCursor = e.Saved.Cut
 	w.Permission, w.Workflow = e.Options.Permission, e.Options.Workflow
 	w.BehaviorProfile = e.Options.BehaviorProfile
+	w.ParallelDelegation = e.Options.ParallelDelegation
 	w.Effort = e.Options.Effort
 	w.Title = s.Title
 	if w.Title == "" {
@@ -277,6 +281,17 @@ func wireActivity(a agent.Activity) *pb.AgentActivity {
 		w.TurnStartedAtUnixMillis = a.TurnStartedAt.UnixMilli()
 	}
 	w.Phase, w.Tool = a.Phase, a.Tool
+	if a.ParentID != "" {
+		switch a.Status {
+		case agent.Done, agent.Failed, agent.Stopped, agent.Interrupted:
+			w.ActivitySummary = agent.BoundedRunes(a.Outcome, agent.ActivitySummaryRunes)
+		case agent.Running, agent.Starting:
+			w.ActivitySummary = agent.BoundedRunes(a.Detail, agent.ActivitySummaryRunes)
+			if w.ActivitySummary == "" && a.Phase == "responding" {
+				w.ActivitySummary = a.ResponseTail
+			}
+		}
+	}
 	if !a.PhaseSince.IsZero() && a.Phase != "" {
 		w.PhaseSinceUnixMillis = a.PhaseSince.UnixMilli()
 	}
@@ -322,7 +337,8 @@ func (s *Service) Info(ctx context.Context, r *pb.InfoRequest) (*pb.InfoResponse
 	if err := s.Bench.RefreshProfiles(); err != nil {
 		return nil, rpcError(err)
 	}
-	w := &pb.InfoResponse{InstanceId: instance, RestartAvailable: s.Restart != nil, SharedSubscriptions: s.Bench.Config.SubscriptionState != s.Bench.Config.State, DefaultModel: s.Bench.Config.Defaults.Model, DefaultPermission: s.Bench.Config.Defaults.Permission, AttachmentLimits: &pb.AttachmentLimits{MaxFiles: attachments.MaxFiles, MaxFileBytes: attachments.MaxFileBytes, MaxMessageBytes: attachments.MaxMessageBytes}}
+	_, silent := silentCommands()
+	w := &pb.InfoResponse{SilentDictationAvailable: silent, InstanceId: instance, RestartAvailable: s.Restart != nil, SharedSubscriptions: s.Bench.Config.SubscriptionState != s.Bench.Config.State, DefaultModel: s.Bench.Config.Defaults.Model, DefaultPermission: s.Bench.Config.Defaults.Permission, AttachmentLimits: &pb.AttachmentLimits{MaxFiles: attachments.MaxFiles, MaxFileBytes: attachments.MaxFileBytes, MaxMessageBytes: attachments.MaxMessageBytes}}
 	if s.Bench.History != nil {
 		id, err := s.Bench.History.Identity(ctx)
 		if err != nil {
@@ -343,11 +359,12 @@ func (s *Service) Info(ctx context.Context, r *pb.InfoRequest) (*pb.InfoResponse
 		w.Gateways = append(w.Gateways, &pb.Gateway{Id: "metered", Provider: provider})
 	}
 	hidden := s.hiddenConversations()
+	activity := s.Bench.Commands.ActivityBySession()
 	for _, e := range s.Bench.List() {
 		if hidden[e.ID] {
 			continue
 		}
-		record, err := s.sessionView(ctx, e)
+		record, err := s.sessionViewWithWork(ctx, e, activity[e.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -380,6 +397,8 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 		options.ModelTyped = true
 		options.Instructions = p.Options.Instructions
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 		options.Workflow = p.Options.Workflow
 		options.Permission = p.Options.Permission
 		options.RotationProfiles = p.Options.RotationProfileIds
@@ -395,11 +414,11 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 	var e *runner.Execution
 	var err error
 	if p.EmptyWorkspace {
-		e, err = s.Bench.OpenEmptyWorkspace(p.ProfileId, options, gateway)
+		e, err = s.Bench.OpenEmptyWorkspaceContext(ctx, p.ProfileId, options, gateway)
 	} else if p.CollectionId != "" {
-		e, err = s.Bench.OpenCollection(p.ProfileId, p.CollectionId, p.ResumeReference, options, gateway, "")
+		e, err = s.Bench.OpenCollectionContext(ctx, p.ProfileId, p.CollectionId, p.ResumeReference, options, gateway, "")
 	} else {
-		e, err = s.Bench.Open(p.ProfileId, p.Cwd, p.ResumeReference, options, gateway, "", "")
+		e, err = s.Bench.OpenContext(ctx, p.ProfileId, p.Cwd, p.ResumeReference, options, gateway, "", "")
 	}
 	if err != nil {
 		return nil, rpcError(err)
@@ -421,8 +440,20 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 		options.Permission = p.Options.Permission
 		options.Workflow = p.Options.Workflow
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 	}
-	e, err := s.Bench.OpenAssistant(p.ProfileId, p.Purpose, p.Context, options, gateway, p.CollectionId)
+	if p.ArtifactId != "" || p.ArtifactVersion != 0 {
+		if p.Purpose != agent.Artifact {
+			return nil, rpcError(errors.New("only artifact companions accept a document revision"))
+		}
+		e, err := s.Bench.OpenCompanionContext(ctx, p.ProfileId, p.CollectionId, p.ArtifactId, p.ArtifactVersion, p.Context, options, gateway)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return s.sessionResponse(ctx, e)
+	}
+	e, err := s.Bench.OpenAssistantContext(ctx, p.ProfileId, p.Purpose, p.Context, options, gateway, p.CollectionId)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -440,10 +471,14 @@ func (s *Service) CloseSession(ctx context.Context, r *pb.SessionRequest) (*pb.S
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	if err = s.Bench.EndFollow(e); err != nil {
+		return nil, rpcError(err)
+	}
 	if err = e.Engine.Close(); err != nil {
 		return nil, rpcError(err)
 	}
 	s.Bench.ReviewerEndedByHand(s.Bench.ReviewerRuns(r.SessionId), reviews.EndedSession)
+	s.Bench.CloseAuthorReviewers(e)
 	return s.sessionResponse(ctx, e)
 }
 
@@ -544,7 +579,11 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		// since the last one.
 		briefing = s.Bench.BriefingForMessage(e)
 		reverted = s.Bench.CodeRevertNote(e)
-		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted)
+		source, err := s.Bench.CompanionSource(e)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted + "\n\n" + source)
 	case *pb.ApplyRequest_Permission:
 		receipt, err := s.Bench.SetPermission(ctx, e, p.OperationId, o.Permission.GetMode(), o.Permission.GetExitPlanRequestId())
 		if err != nil {
@@ -577,6 +616,9 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		prompt = o.Steer
 	case *pb.ApplyRequest_Interrupt:
 		op.Kind = agent.Interrupt
+		if err := s.Bench.SetFollow(e, false); err != nil {
+			return nil, rpcError(err)
+		}
 		if callerSession(ctx) == "" {
 			if mid, role := s.Bench.PlannedPrincipal(e.ID); mid != "" && role == "head" {
 				_, err := s.Bench.Planned.Change(mid, "owner", "interrupt/"+op.ID, op.ID, func(st missionv2.State) (missionv2.Event, error) {
@@ -988,9 +1030,9 @@ func (s *Service) ContinueSession(ctx context.Context, r *pb.ContinueSessionRequ
 	options := e.Options
 	var next *runner.Execution
 	if e.CollectionID != "" {
-		next, err = s.Bench.OpenCollection(profile, e.CollectionID, resume, options, s.Bench.GatewayID(e), e.ID)
+		next, err = s.Bench.OpenCollectionContext(ctx, profile, e.CollectionID, resume, options, s.Bench.GatewayID(e), e.ID)
 	} else {
-		next, err = s.Bench.Open(profile, e.Cwd, resume, options, s.Bench.GatewayID(e), e.WorkID, e.ID)
+		next, err = s.Bench.OpenContext(ctx, profile, e.Cwd, resume, options, s.Bench.GatewayID(e), e.WorkID, e.ID)
 	}
 	if err != nil {
 		return nil, rpcError(errors.New("continuation failed after closing old adapter; old writer remains closed: " + err.Error()))
@@ -1042,7 +1084,7 @@ func (s *Service) RegisterPipe(ctx context.Context, r *pb.RegisterPipeRequest) (
 	} else if r.Needs != "" {
 		check = &runner.PipeCheck{Criterion: r.Needs, Prerequisite: true}
 	}
-	c, err := s.Bench.RegisterPipe(e, r.Title, r.CreatesPullRequest, check)
+	c, err := s.Bench.RegisterPipeWithWait(e, r.Title, r.CreatesPullRequest, check, r.WaitPr, r.WaitHead)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -1278,6 +1320,7 @@ func (s *Service) ListHistory(ctx context.Context, r *pb.ListHistoryRequest) (*p
 		return nil, rpcError(err)
 	}
 	response := &pb.ListHistoryResponse{HasMore: len(records) == limit}
+	activity := s.Bench.Commands.ActivityBySession()
 	hidden := s.hiddenConversations()
 	for _, record := range records {
 		if hidden[record.ID] || hidden[record.ConversationID] {
@@ -1286,7 +1329,7 @@ func (s *Service) ListHistory(ctx context.Context, r *pb.ListHistoryRequest) (*p
 		e, err := s.Bench.Get(record.ID)
 		var view *pb.Session
 		if err == nil {
-			view, err = s.sessionView(ctx, e)
+			view, err = s.sessionViewWithWork(ctx, e, activity[e.ID])
 		}
 		if ctx.Err() != nil {
 			return nil, rpcError(ctx.Err())
@@ -1377,12 +1420,37 @@ func (s *Service) SetSessionRotation(ctx context.Context, r *pb.SetSessionRotati
 	return s.sessionResponse(ctx, e)
 }
 
+func (s *Service) SetFollowThrough(ctx context.Context, r *pb.SetFollowThroughRequest) (*pb.SessionResponse, error) {
+	e, err := s.Bench.Get(r.SessionId)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if err = s.Bench.SetFollow(e, r.Enabled); err != nil {
+		return nil, rpcError(err)
+	}
+	return s.sessionResponse(ctx, e)
+}
+
 func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Session, error) {
+	return s.sessionViewWithWork(ctx, e, s.Bench.Commands.ActivityBySession()[e.ID])
+}
+func (s *Service) sessionViewWithWork(ctx context.Context, e *runner.Execution, work commands.Activity) (*pb.Session, error) {
 	record, err := s.Bench.History.Get(ctx, e.ID)
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	view := wireSession(e)
+	if e.Purpose == agent.Coding && !view.Closed && e.CollectionID != "" {
+		f := s.Bench.Follow(e)
+		policy := s.Bench.Supervision(e.CollectionID)
+		view.FollowThrough = &pb.FollowThrough{Source: f.Source, Supervised: policy.Mode == "supervised", WorkspacePaused: policy.Mode == "paused", ArchiveWhenDone: policy.ArchiveWhenDone, ChangedAtUnixMillis: f.ChangedAt, Stalls: uint32(f.Stalls), Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
+	}
+	view.MissionPermissionCeiling = s.Bench.MissionPermissionCeiling(e.ID)
+	if store := s.Bench.Artifacts; store != nil && !view.Closed {
+		if list := store.ChecklistFor(e.CollectionID, e.ID, firstNonEmpty(record.ConversationID, e.ID)); list.ID != "" {
+			view.ChecklistProgress = &pb.ChecklistProgress{ArtifactId: list.ID, Version: list.Version, Open: list.Open, Manual: list.Manual}
+		}
+	}
 	view.InstructionsPending = !view.Closed && s.Bench.BriefingUpdate(e).Text != ""
 	view.Provider = e.Profile.Provider
 	view.SelectedModel = record.Options.Model
@@ -1450,6 +1518,7 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	// So do the sites, downloads and sign-ins its agent browser asks about.
 	s.browserView(e, view)
 	view.Lineage = s.sessionLineage(ctx, e)
+	view.Work = sessionstate.Work(view, work.Running, work.Queued)
 	return view, nil
 }
 func (s *Service) sessionResponse(ctx context.Context, e *runner.Execution) (*pb.SessionResponse, error) {

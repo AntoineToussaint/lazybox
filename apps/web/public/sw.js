@@ -14,6 +14,8 @@ const headings = {
   question: 'Question for you',
   failed: 'Something failed',
   review: 'Ready for review',
+  paused: 'Continuation paused',
+  complete: 'Checklist complete · ordinary steps are self-reported',
   pr_failed: 'Pull request needs you',
   pr_ready: 'Pull request update',
 };

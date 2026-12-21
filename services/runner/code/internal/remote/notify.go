@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/nativepush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -30,6 +31,7 @@ import (
 type Notifier struct {
 	Devices *devices.Manager
 	Sender  Sender
+	Native  *nativepush.Client
 	// Sessions lists the Runner's conversations, as Info does.
 	Sessions func(ctx context.Context) ([]*pb.Session, error)
 	Keys     *webpush.Keys
@@ -144,6 +146,8 @@ func (n *Notifier) Flush() { n.wg.Wait() }
 // attention is what one conversation asks of the person, as attention.ts
 // derives it, reduced to what decides a notification.
 type attention struct {
+	// Retain the last matching checklist across temporary waits for evidence.
+	completed string
 	state     string // needs-input, failed, working, ended
 	kind      string // question or approval, for needs-input
 	reason    string // "Interrupted" for a turn a restart stopped
@@ -198,21 +202,6 @@ func turnEndedAt(s *pb.Session) int64 {
 	return 0
 }
 
-func awaitingFirstMessage(s *pb.Session) bool {
-	if s.Closed || s.Fault != "" || s.Busy || s.Queued > 0 || len(s.Pending) > 0 {
-		return false
-	}
-	if s.Status != "starting" && s.Status != "ready" {
-		return false
-	}
-	for _, a := range s.Agents {
-		if a.Id == "root" {
-			return a.LastTurnStatus == "" && a.TurnStartedAtUnixMillis == 0 && a.TurnEndedAtUnixMillis == 0 && a.Status != "running"
-		}
-	}
-	return true
-}
-
 func derive(s *pb.Session) attention {
 	a := attention{at: activityAt(s), turnEnded: turnEndedAt(s), session: s}
 	if !s.Closed {
@@ -234,8 +223,22 @@ func derive(s *pb.Session) attention {
 		}
 		return a
 	}
-	if !s.Closed && !awaitingFirstMessage(s) && (s.Busy || s.Queued > 0 || s.Status == "running" || s.Status == "starting" || s.Status == "switching_profile") {
+	if work := sessionstate.Current(s); work.State != "idle" {
 		a.state = "working"
+		return a
+	}
+	if follow := s.FollowThrough; follow != nil && follow.State != "" && !(follow.State == "paused" && follow.Reason == "Stopped by you") {
+		a.state = "following"
+		if !s.Closed {
+			switch follow.State {
+			case "paused":
+				a.state, a.kind, a.reason = "paused", devices.KindPaused, follow.Reason
+			case "done":
+				if p := s.ChecklistProgress; p != nil && p.ArtifactId != "" && p.Version > 0 && p.ArtifactId == follow.ArtifactId && p.Version == follow.Version {
+					a.state, a.kind, a.reason = "complete", devices.KindComplete, p.ArtifactId+"/"+strconv.Itoa(int(p.Version))
+				}
+			}
+		}
 		return a
 	}
 	a.state = "ended"
@@ -279,6 +282,14 @@ func noticeFor(previous, next attention) (notice, bool) {
 		}
 		n.kind = devices.KindFailed
 		return n, true
+	case "paused", "complete":
+		if previous.state == "" ||
+			(next.state == "complete" && previous.completed == next.reason) ||
+			(previous.state == next.state && previous.reason == next.reason) {
+			return n, false
+		}
+		n.kind = next.kind
+		return n, true
 	case "ended":
 		if next.turnEnded > 0 && next.turnEnded > previous.turnEnded {
 			n.kind = devices.KindReview
@@ -319,6 +330,18 @@ func (n *Notifier) Observe(ctx context.Context) error {
 	n.mu.Lock()
 	n.init()
 	primed, last := n.primed, n.last
+	for key, next := range current {
+		// Keep the pre-turn watermark until background work settles. A
+		// previously observed turn cannot notify again after a transient wait.
+		if prior, ok := last[key]; ok && next.state == "working" {
+			next.turnEnded = prior.turnEnded
+		}
+		next.completed = last[key].completed
+		if next.state == "complete" {
+			next.completed = next.reason
+		}
+		current[key] = next
+	}
 	n.last, n.primed = current, true
 	n.mu.Unlock()
 	if !primed {
@@ -369,11 +392,11 @@ func (n *Notifier) Observe(ctx context.Context) error {
 					opts.Urgency = "high"
 				}
 			}
-			n.deliver(d, *push.Subscription, payload, opts, now)
+			n.deliver(d, push, payload, opts, now)
 			continue
 		}
 		for _, found := range wanted {
-			n.deliver(d, *push.Subscription, payloadFor(found), optionsFor(found), now)
+			n.deliver(d, push, payloadFor(found), optionsFor(found), now, current[found.key])
 		}
 	}
 	return nil
@@ -397,7 +420,7 @@ func optionsFor(found notice) webpush.Options {
 	switch found.kind {
 	case devices.KindApproval, devices.KindQuestion:
 		opts.Urgency = "high"
-	case devices.KindReview:
+	case devices.KindReview, devices.KindComplete:
 		opts.TTL = 10 * time.Minute
 	}
 	return opts
@@ -436,7 +459,7 @@ func (n *Notifier) allow(device string, now time.Time) bool {
 
 // deliver sends off the observation loop, a few at a time, so a slow push
 // service never delays the next observation.
-func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload Payload, opts webpush.Options, now time.Time) {
+func (n *Notifier) deliver(d devices.Device, target devices.Push, payload Payload, opts webpush.Options, now time.Time, observed ...attention) {
 	if !n.allow(d.ID, now) {
 		return
 	}
@@ -456,11 +479,44 @@ func (n *Notifier) deliver(d devices.Device, sub webpush.Subscription, payload P
 			return
 		}
 		defer func() { <-slots }()
-		err := n.Sender.Send(ctx, sub, body, opts)
+		// A slow push service can leave this job queued across observations,
+		// device revocation, subscription rotation or a quiet-hours boundary.
+		if len(observed) > 0 {
+			n.mu.Lock()
+			current, ok := n.last[payload.Tag]
+			n.mu.Unlock()
+			was := observed[0]
+			if was.state == "complete" || was.state == "paused" {
+				// The verdict can change without an agent turn (e.g. a new PR head).
+				sessions, err := n.Sessions(ctx)
+				if err != nil {
+					return
+				}
+				ok = false
+				for _, s := range sessions {
+					if conversationKey(s) == payload.Tag && (!ok || activityAt(s) > current.at) {
+						current, ok = derive(s), true
+					}
+				}
+			}
+			if !ok || current.reason != was.reason || current.state != was.state || current.session.Id != was.session.Id ||
+				current.turnEnded != was.turnEnded || !slices.Equal(current.requests, was.requests) {
+				return
+			}
+		}
+		device, err := n.Devices.Device(d.ID)
+		if err != nil {
+			return
+		}
+		push := device.PushSettings()
+		if push.Destination() != target.Destination() || push.Native != target.Native || (target.Subscription != nil && (push.Subscription == nil || *push.Subscription != *target.Subscription)) || !push.Wants(payload.Kind) || push.Quiet(n.now()) {
+			return
+		}
+		err = n.send(ctx, d.ID, push, body, opts)
 		if ctx.Err() != nil {
 			return
 		}
-		n.Devices.RecordPush(d.ID, sub.Endpoint, n.now(), err)
+		n.Devices.RecordPush(d.ID, push.Destination(), n.now(), err)
 	}()
 }
 
@@ -516,7 +572,7 @@ func (n *Notifier) PullRequest(notice PullRequestNotice) {
 		if push.Quiet(now) || !push.Wants(kind) {
 			continue
 		}
-		n.deliver(d, *push.Subscription, payload, opts, now)
+		n.deliver(d, push, payload, opts, now)
 	}
 }
 
@@ -528,7 +584,7 @@ func (n *Notifier) Test(ctx context.Context, deviceID string) error {
 		return err
 	}
 	push := d.PushSettings()
-	if push.Subscription == nil {
+	if push.Destination() == "" {
 		return ErrNotSubscribed
 	}
 	// A test is a notification like any other: it spends the phone's
@@ -540,7 +596,16 @@ func (n *Notifier) Test(ctx context.Context, deviceID string) error {
 	if err != nil {
 		return err
 	}
-	err = n.Sender.Send(ctx, *push.Subscription, body, webpush.Options{TTL: time.Minute, Urgency: "normal", Topic: "test"})
-	n.Devices.RecordPush(d.ID, push.Subscription.Endpoint, n.now(), err)
+	err = n.send(ctx, d.ID, push, body, webpush.Options{TTL: time.Minute, Urgency: "normal", Topic: "test"})
+	n.Devices.RecordPush(d.ID, push.Destination(), n.now(), err)
 	return err
+}
+
+func (n *Notifier) NativeRegistration(id string) (string, string) { return n.Native.Registration(id) }
+
+func (n *Notifier) send(ctx context.Context, id string, p devices.Push, body []byte, o webpush.Options) error {
+	if p.Subscription != nil {
+		return n.Sender.Send(ctx, *p.Subscription, body, o)
+	}
+	return n.Native.Send(ctx, id, p.Native, body, o)
 }

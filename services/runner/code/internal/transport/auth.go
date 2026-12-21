@@ -213,6 +213,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	// An agent asks the person to start a conversation (conversation_starts.go)
 	// for its own execution, and waits for its own requests' answers; it
 	// never answers one.
+	pb.RunnerService_ListConversationPeers_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ListConversationPeersRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_RequestConversationStart_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.RequestConversationStartRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session
@@ -406,7 +410,7 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 				target, ok := req.(interface{ GetMissionId() string })
 				if ok && target.GetMissionId() == mission {
 					switch method {
-					case pb.RunnerService_MissionCheck_FullMethodName, pb.RunnerService_ActOnPlannedMission_FullMethodName, pb.RunnerService_GetPlannedMission_FullMethodName, pb.RunnerService_MissionBoardRead_FullMethodName, pb.RunnerService_MissionBoardPost_FullMethodName:
+					case pb.RunnerService_ReadMissionSource_FullMethodName, pb.RunnerService_MissionCheck_FullMethodName, pb.RunnerService_ActOnPlannedMission_FullMethodName, pb.RunnerService_GetPlannedMission_FullMethodName, pb.RunnerService_MissionBoardRead_FullMethodName, pb.RunnerService_MissionBoardPost_FullMethodName:
 						return who, nil
 					case pb.RunnerService_AttachMissionPlan_FullMethodName, pb.RunnerService_RespondMissionFinding_FullMethodName:
 						if role == "head" {

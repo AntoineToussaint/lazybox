@@ -211,15 +211,15 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .vim-status-line:empty{display:none}
 .vim-status-line{margin:-12px 0 20px}
 .settings-page .leader-menu-settings{margin:0;padding:0;border:0}
-.settings-page .leader-menu-settings form{padding:14px 16px;display:grid;gap:12px}
+.settings-page .leader-menu-settings form{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .settings-page .leader-menu-row{grid-template-columns:72px minmax(0,1.4fr) minmax(0,1fr) 96px 28px;align-items:end}
 .settings-page .leader-menu-row input,.settings-page .leader-menu-row select{height:var(--s-control);padding:0 10px}
 .settings-page .leader-menu-row .icon-button{margin-bottom:2px}
-.settings-page .leader-menu-actions{display:flex;align-items:center;gap:12px}
+.settings-page .leader-menu-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .settings-page .leader-menu-actions>p{flex:1;margin:0;font-size:calc(12px * var(--text-scale));color:var(--s-ok)}
 .settings-page .leader-menu-actions button{display:inline-flex;align-items:center;gap:6px;min-height:var(--s-control);padding:0 12px}
 .leader-menu-empty{margin:0;font-size:calc(12px * var(--text-scale));color:var(--s-muted)}
-@container settings-group (max-width:560px){.settings-page .leader-menu-row{grid-template-columns:1fr 1fr}}
+@container settings-group (max-width:560px){.settings-page .leader-menu-row{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page .leader-menu-actions>p{flex-basis:100%;overflow-wrap:anywhere}.settings-page .leader-menu-actions>p:empty{display:none}}
 
 /* Runner. */
 .settings-page .runner-control{max-width:none}
@@ -260,7 +260,7 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .chat-settings-preview>p{margin:0;line-height:1.55}
 .chat-settings-preview .tool-lines{margin:0}
 
-.enrollment-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.enrollment-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
 /* Claude's own sign-in prompt (Finish in a terminal): wide enough for its link, tall enough for its prompt. */
 .subscription-dialog:has(.sign-in-terminal){width:min(720px,calc(100vw - 32px))}
 .subscription-dialog .sign-in-terminal{display:flex;flex-direction:column;width:100%;min-width:0;height:240px;margin-top:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -286,3 +286,34 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .subscription-card > header { padding: 14px 16px 8px; }
 .subscription-card h3 { font-size: calc(15px * var(--text-scale)); letter-spacing: -.015em; }
 .subscription-card footer { background: var(--surface-sunken); padding-block: 6px; }
+
+/* Settings → Shortcuts: what the system does with a key (system-shortcuts.ts), and whose command a slash name runs (CommandNamesSettings.tsx). */
+.keyboard-settings .shortcut-system{color:var(--warn-soft)}
+.command-names-settings code{font-family:var(--font-mono);font-size:calc(12.5px * var(--code-scale))}
+.command-names-list,.command-names-table{list-style:none;margin:0;padding:0}
+.command-name{padding:12px 16px}
+.command-name+.command-name{border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-name-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
+.command-name-head code{font-weight:600;color:var(--text-strong)}
+.command-name-claimants{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.command-name-claimant{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text-tertiary);text-align:left}
+.command-name-claimant:hover{background:var(--surface-hover);color:var(--text)}
+.command-name-claimant.is-selected{border-color:var(--focus);background:var(--surface-raised);color:var(--text-strong);box-shadow:0 0 0 1px var(--focus)}
+.command-name-claimant:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.command-name-owner{display:inline-flex;align-items:center;gap:8px;font-size:calc(12.5px * var(--text-scale));font-weight:600}
+.command-name-default{font-size:calc(10px * var(--text-scale));font-weight:500;color:var(--text-muted);border:1px solid var(--line);border-radius:100px;padding:1px 7px;white-space:nowrap}
+.command-name-description{font-size:calc(11.5px * var(--text-scale));line-height:1.45;color:var(--text-muted);overflow-wrap:anywhere}
+.command-names-empty{margin:0;padding:12px 16px;color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
+.command-names-status{min-height:0;margin:0;padding:0 16px}
+.command-names-status.is-said{padding:0 16px 12px}
+.command-names-all{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-names-all button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.command-names-all input{flex:1;min-width:0}
+.command-names-table li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(110px,auto) minmax(0,3fr) auto;gap:12px;align-items:baseline;padding:7px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-name-actions{display:inline-flex;align-items:center;gap:14px}
+.command-key{display:inline-flex;align-items:center;gap:8px;font-size:calc(11.5px * var(--text-scale));white-space:nowrap}
+.command-key input{width:44px;text-align:center;font-family:var(--font-mono)}
+.command-key kbd{font-family:var(--font-mono);font-size:calc(11px * var(--code-scale));border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--text)}
+.command-names-kept{list-style:none;margin:0;padding:0;border-top:1px solid var(--s-line,var(--line-subtle))}
+.command-names-kept li{display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 16px;font-size:calc(11.5px * var(--text-scale));line-height:1.5;color:var(--text-muted)}
+.command-names-kept li+li{border-top:1px solid var(--s-line,var(--line-subtle))}

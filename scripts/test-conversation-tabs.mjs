@@ -237,13 +237,18 @@ async function tabsOn(){
  await row('Review of the main conversation').click();
  await row('Main alpha conversation').click();
  await row('Review of the main conversation').click({button:'right'});
- await page.getByRole('menuitem',{name:/^Delete$/}).click();
- await expect(page.getByText('Conversation moved to Recently deleted',{exact:true})).toBeVisible();
- await expect(tab('Review of the main conversation')).toHaveCount(0);
- await expect(chatTabs).toHaveCount(5);
- await page.getByRole('button',{name:'Go back',exact:true}).click();
- await expect.poll(()=>inFront('Second alpha conversation')).toBe(true);
- await expect(tab('Review of the main conversation')).toHaveCount(0);
+ // Back must be correct as soon as deletion succeeds, even with stale Info.
+ const refresh=fixture.holdRequest('Info');
+ try {
+  await page.getByRole('menuitem',{name:/^Delete$/}).click();
+  await expect(page.getByText('Conversation moved to Recently deleted',{exact:true})).toBeVisible();
+  await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
+  await expect(tab('Review of the main conversation')).toHaveCount(0);
+  await expect(chatTabs).toHaveCount(5);
+  await page.getByRole('button',{name:'Go back',exact:true}).click();
+  await expect.poll(()=>inFront('Second alpha conversation')).toBe(true);
+  await expect(tab('Review of the main conversation')).toHaveCount(0);
+ } finally {refresh.release();}
  // Another workspace's conversation, ⌘-clicked in Agents: the window goes to that workspace; this one's page does not get it.
  const pagesOf=w=>page.evaluate(key=>localStorage.getItem(key)||'',`${scope}:workspace:${w}:pages`);
  await page.getByRole('textbox',{name:/Filter agents/}).or(page.getByPlaceholder('Filter agents')).first().fill('Beta');

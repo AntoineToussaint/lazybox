@@ -15,15 +15,25 @@ import (
 
 const PlanSchema = "mission-plan.v1"
 
+// DeliveryGate binds a published member to its merged revision. Release and
+// deployment checks, when requested, must identify that same commit.
+type DeliveryGate struct {
+	Member      string `json:"member"`
+	ReleaseTag  string `json:"releaseTag,omitempty"`
+	Environment string `json:"environment,omitempty"`
+}
+
 type Plan struct {
-	Schema   string                     `json:"schema"`
-	Summary  string                     `json:"summary"`
-	DoneWhen []Criterion                `json:"doneWhen"`
-	Tasks    []Task                     `json:"tasks"`
-	Policy   map[string]json.RawMessage `json:"x-default,omitempty"`
+	RequireMerged []DeliveryGate             `json:"requireMerged,omitempty"`
+	Schema        string                     `json:"schema"`
+	Summary       string                     `json:"summary"`
+	DoneWhen      []Criterion                `json:"doneWhen"`
+	Tasks         []Task                     `json:"tasks"`
+	Policy        map[string]json.RawMessage `json:"x-default,omitempty"`
 }
 
 type Task struct {
+	Milestone string      `json:"milestone,omitempty"`
 	ID        string      `json:"id"`
 	Title     string      `json:"title"`
 	Brief     string      `json:"brief"`
@@ -53,6 +63,23 @@ func ValidMemberKey(id string) bool { return memberKey.MatchString(id) }
 
 var planID = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
+func validateDeliveryGates(gates []DeliveryGate) error {
+	seen := map[string]bool{}
+	for _, gate := range gates {
+		if !ValidMemberKey(gate.Member) || seen[gate.Member] {
+			return errors.New("requireMerged needs unique member names")
+		}
+		seen[gate.Member] = true
+		if gate.ReleaseTag != "" && (!memberKey.MatchString(gate.ReleaseTag) || strings.Contains(gate.ReleaseTag, "..") || strings.HasSuffix(gate.ReleaseTag, ".")) {
+			return errors.New("releaseTag needs a simple tag such as v1.2.3")
+		}
+		if strings.TrimSpace(gate.Environment) != gate.Environment || len(gate.Environment) > 255 || strings.ContainsAny(gate.Environment, "\r\n") {
+			return errors.New("invalid deployment environment")
+		}
+	}
+	return nil
+}
+
 // ParsePlan validates a portable artifact, independently of the mission that may attach it.
 func ParsePlan(content string) (*Plan, error) {
 	if len(content) > 1<<20 || !json.Valid([]byte(content)) {
@@ -67,12 +94,18 @@ func ParsePlan(content string) (*Plan, error) {
 	if p.Schema != PlanSchema || strings.TrimSpace(p.Summary) == "" || len(p.Tasks) == 0 || len(p.Tasks) > 256 {
 		return nil, errors.New("mission-plan.v1 needs a summary and 1 to 256 tasks")
 	}
+	if err := validateDeliveryGates(p.RequireMerged); err != nil {
+		return nil, err
+	}
 	criteria := map[string]bool{}
 	if err := validateCriteria(p.DoneWhen, criteria); err != nil {
 		return nil, fmt.Errorf("mission: %w", err)
 	}
 	graph := map[string][]string{}
 	for _, t := range p.Tasks {
+		if len(t.Milestone) > 128 || strings.TrimSpace(t.Milestone) != t.Milestone {
+			return nil, fmt.Errorf("task %s needs a trimmed milestone of at most 128 bytes", t.ID)
+		}
 		if !planID.MatchString(t.ID) || strings.TrimSpace(t.Title) == "" || strings.TrimSpace(t.Brief) == "" || t.DependsOn == nil || t.Members == nil {
 			return nil, fmt.Errorf("task %q needs an ID, title, brief, members and dependencies", t.ID)
 		}
@@ -169,11 +202,20 @@ func validateCriteria(rows []Criterion, seen map[string]bool) error {
 	return nil
 }
 
+func (p *Plan) finalReport(id string) bool {
+	return !slices.ContainsFunc(p.Tasks, func(t Task) bool { return slices.Contains(t.DependsOn, id) })
+}
+
 // Activate checks a parsed plan against the owner's selected workspace members and review setting.
 func (p *Plan) Activate(members []string, deliveryReview bool) error {
 	return p.ActivateDelivery(members, deliveryReview, "local")
 }
 func (p *Plan) ActivateDelivery(members []string, deliveryReview bool, deliverable string) error {
+	for _, gate := range p.RequireMerged {
+		if deliverable != "pull-requests" || !slices.Contains(members, gate.Member) {
+			return fmt.Errorf("requireMerged needs pull request delivery and selected member %s", gate.Member)
+		}
+	}
 	reportOnly := deliverable == "report"
 	if reportOnly && len(members) != 0 {
 		return errors.New("report-only missions have no repositories")

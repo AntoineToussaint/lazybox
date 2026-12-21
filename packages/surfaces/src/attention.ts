@@ -2,11 +2,11 @@ import { conversationName } from './conversation-model';
 import type { AgentEvent, Session } from '@lazybox/protocol';
 import { repositoryRequestSummary } from './repository-request-model';
 import { browserRequestSummary } from './browser-model';
-import { startRequestSummary } from './conversation-request-model';
+import { startRequestOf, startRequestSummary } from './conversation-request-model';
 import { profileProposalSummary } from './profile-proposal-model';
 import { questionsOf } from './request-model';
 import { providerData } from '@lazybox/client-core';
-import { accountLabel, awaitingFirstMessage, runningChild } from './agent-status';
+import { accountLabel, awaitingFirstMessage, sessionWork, workLabel } from './agent-status';
 import { backAt, isLimitState } from './subscription-model';
 
 /**
@@ -18,11 +18,13 @@ import { backAt, isLimitState } from './subscription-model';
  * - working: the agent is on a turn.
  * - idle: nothing new — done and seen, ready, or ended.
  */
-export type AttentionState = 'needs-input' | 'failed' | 'review' | 'working' | 'idle';
-export const attentionOrder: readonly AttentionState[] = ['needs-input', 'failed', 'review', 'working', 'idle'];
-export const attentionTitle: Record<AttentionState, string> = { 'needs-input': 'Needs input', failed: 'Failed', review: 'Ready for review', working: 'Working', idle: 'Done' };
+export type AttentionState = 'needs-input' | 'failed' | 'review' | 'working' | 'waiting' | 'unknown' | 'idle';
+export const attentionOrder: readonly AttentionState[] = ['needs-input', 'failed', 'review', 'working', 'waiting', 'unknown', 'idle'];
+export const attentionTitle: Record<AttentionState, string> = { 'needs-input': 'Needs input', failed: 'Failed', review: 'Ready for review', working: 'Working', waiting: 'Waiting', unknown: 'Status unknown', idle: 'Done' };
 
 export type Attention = {
+  /** Last matching completion observed for this conversation, including across evidence waits. */
+  completed?: string;
   /** Stable across executions of one conversation (a resume keeps it). */
   key: string;
   state: AttentionState;
@@ -58,6 +60,7 @@ export function reviewParent(session: Session): string | undefined {
 }
 /** A conversation of its own in the sidebar, tabs and workspace lists. */
 export function isListed(session: Session): boolean {
+  if (session.lessonReview) return false;
   return session.agentType ? session.agentType.listed : !legacyUnlisted.has(session.purpose);
 }
 /** Its questions, approvals and failures reach the inbox and notifications: every agent that can act, listed or not. */
@@ -139,7 +142,7 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
   if (!session.closed && (session.pending.length || session.status === 'waiting_input' || session.status === 'waiting_approval')) {
     const first = session.pending[0];
     const question = first ? first.type === 'question' : session.status === 'waiting_input';
-    const kind = first?.type === 'repository_request' ? 'Repository request' : first?.type === 'browser_request' ? 'Browser' : first?.type === 'conversation_request' ? 'New conversation' : first?.type === 'profile_proposal' ? 'Profile suggestion' : question ? 'Question' : 'Approval';
+    const kind = first?.type === 'repository_request' ? 'Repository request' : first?.type === 'browser_request' ? 'Browser' : first?.type === 'conversation_request' ? (startRequestOf(first).peer ? 'Peer follow-up' : 'New conversation') : first?.type === 'profile_proposal' ? 'Profile suggestion' : question ? 'Question' : 'Approval';
     return { ...base, state: 'needs-input', unread: true, reason: kind + (session.pending.length > 1 ? ` · ${session.pending.length} waiting` : ''), line: first ? requestSummary(first) : message };
   }
   const fault = session.fault && session.fault !== 'native_exit_unconfirmed';
@@ -147,8 +150,22 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
     const restart = !fault && session.status !== 'failed';
     return { ...base, state: 'failed', unread: at > seenAt, reason: restart ? 'Interrupted' : isLimitState(session.fault) && !session.closed ? 'Limit reached' : 'Failed', line: restart ? 'The Runner stopped during this turn and could not re-attach' : faultSummary(session) };
   }
-  if (!session.closed && !awaitingFirstMessage(session) && (session.busy || session.queued > 0 || session.agents.some(runningChild) || ['running', 'starting', 'switching_profile'].includes(session.status))) {
-    return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
+  const work = sessionWork(session);
+  if (work === 'working') return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
+  if (work === 'waiting' || work === 'queued' || work === 'unknown') {
+    return { ...base, state: work === 'unknown' ? 'unknown' : 'waiting', unread:false, reason:workLabel(session), line:session.followThrough?.nextAction || message };
+  }
+  const follow = session.followThrough;
+  if (!session.closed && follow?.workspacePaused && follow.enabled) {
+    return { ...base, state:'review', unread:false, reason:'Workspace supervision paused', line:follow.nextAction || message };
+  }
+  if (!session.closed && follow?.state && follow.state !== 'done') {
+    return { ...base, state:'review', unread:ended > seenAt, reason:follow.reason, line:follow.nextAction || message };
+  }
+  const progress = session.checklistProgress;
+  if (!session.closed && progress?.open && ended > 0 && !session.agents.some(a => !a.parentId && a.lastTurnStatus === 'interrupted')) {
+    const reason = progress.open + ' open' + (progress.manual ? ' · ' + progress.manual + ' for you' : '');
+    return { ...base, state: 'review', unread: ended > seenAt, reason, line: message };
   }
   if (ended > seenAt && ended > 0) {
     const interrupted = session.agents.find(agent => agent.id === 'root')?.lastTurnStatus === 'interrupted';
@@ -247,8 +264,24 @@ export function noticeFor(previous: Attention | undefined, next: Attention, pref
     const speech = { id: JSON.stringify([next.runner, next.key, 'failed', next.at]), at: next.at, text: [workspace, title, next.reason, next.line].filter(Boolean).join('. ') };
     return { ...target, speech, kind: 'failed', title: `${next.reason} · ${title}`, body: where + next.line };
   }
+  if (next.state === 'waiting' || next.state === 'unknown') return undefined;
+  const follow = next.session.followThrough;
+  const stopped = follow?.state === 'paused' && follow.reason === 'Stopped by you';
+  if (follow?.state && !stopped) {
+    // A turn ending during a wait is not checklist completion. The Runner
+    // can finish a checklist later without advancing the turn timestamp.
+    if (next.session.closed || next.state === 'working') return undefined;
+    const prior = previous.session.followThrough;
+    if (follow.state === 'paused' && preferences.needsInput) {
+      if (prior?.state === 'paused' && prior.reason === follow.reason) return undefined;
+      return { ...target, kind: 'needs-input', title: `Continuation paused · ${title}`, body: where + [follow.reason, follow.nextAction].filter(Boolean).join(' · ') };
+    }
+    const completion = completionKey(next);
+    if (!preferences.review || !completion || completion === (previous.completed ?? completionKey(previous))) return undefined;
+    return { ...target, kind: 'review', title: `Checklist complete · ${title}`, body: where + 'Ordinary steps are self-reported. Open to review the evidence.' };
+  }
   if (next.state === 'review') {
-    if (!preferences.review || previous.state === 'review' || next.turnEndedAt <= previous.turnEndedAt) return undefined;
+    if (!preferences.review || next.session.closed || next.turnEndedAt <= previous.turnEndedAt) return undefined;
     return { ...target, kind: 'review', title: `Ready for review · ${title}`, body: where + (next.line || 'The agent finished its turn') };
   }
   return undefined;
@@ -265,4 +298,21 @@ export function ageLabel(at: number, now: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.round(hours / 24);
   return days < 30 ? `${days}d` : `${Math.round(days / 30)}mo`;
+}
+
+function completionKey(row: Attention) {
+  const { followThrough: follow, checklistProgress: progress } = row.session;
+  if (!row.session.closed && row.state !== 'working' && row.state !== 'waiting' && row.state !== 'unknown' && row.state !== 'needs-input' && row.state !== 'failed' &&
+      follow?.state === 'done' && progress?.artifactId && progress.version &&
+      progress.artifactId === follow.artifactId && progress.version === follow.version) {
+    return JSON.stringify([progress.artifactId, progress.version]);
+  }
+}
+
+/** A temporary wait for evidence must not rearm the same completion. */
+export function observeAttention(row: Attention, previous?: Attention): Attention {
+  // Preserve the alert watermark while work continues beyond a turn.
+  if (previous && ['working', 'waiting', 'unknown'].includes(row.state)) row = { ...row, turnEndedAt: previous.turnEndedAt };
+  const completed = completionKey(row) ?? previous?.completed;
+  return completed ? { ...row, completed } : row;
 }

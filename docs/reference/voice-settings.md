@@ -16,6 +16,23 @@ Shortcuts). The two voice keys are part of your shortcuts.
 | Use Apple's server when needed | Off | Mac only. Off: a language not available on-device does not dictate, and audio never leaves the Mac. On: such a language is sent to Apple while you dictate. |
 | Privacy note | — | Says where audio goes for the engine and language in use. "On-device" only when the engine confirms it. |
 
+## Draft corrections
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Suggest corrections in chat | Off | Shows local word and phrase suggestions for typed and dictated drafts in the conversation composer. Each suggestion needs your approval. |
+
+## Silent dictation
+
+These environment variables belong to the Runner or its test process.
+Camera access is requested only after choosing **Start camera**.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `LAZYBOX_SILENT_COMMANDS` | Unset | Enables the magic wand button for silent dictation on compatible clients. Supply a JSON array of one or two argument arrays. Each starts with an absolute executable path. The first program receives silent video and the optional second program ranks text. Use trusted local programs. |
+| `LAZYBOX_TEST_SILENT_CLIP` | Unset | Opts the Runner sample test into using a public, audio-free WebM or MP4 clip by absolute path. |
+| `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Required with the test clip. The returned draft must contain this phrase, ignoring case. |
+
 ## Wispr Flow
 
 Set `LAZYBOX_WISPR_API_KEY` in the Runner environment with a key from the

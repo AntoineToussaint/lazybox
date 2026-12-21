@@ -144,6 +144,14 @@ test('merge requires the exact tracked repository and PR, even with green CI and
     assert.notEqual(completion({...work,links}).label,'Done');
   }
   assert.equal(completion({...work,links:[merged]}).label,'Done');
+  const supervised = (version:number, verifiedRows:string[], paused=false) => completion({...work,links:[merged],
+    session:create(SessionSchema,{collectionId:'w',checklistProgress:{artifactId:'a',version:2},
+      followThrough:{enabled:!paused,state:paused?'paused':'waiting',artifactId:'a',version,verifiedRows}})});
+  assert.equal(supervised(1,[work.tasks[0].text]).label,'Unconfirmed');
+  assert.equal(supervised(2,[]).label,'Unconfirmed');
+  assert.equal(supervised(2,[],true).label,'Unconfirmed');
+  assert.match(supervised(2,[],true).hint,/not rechecked while paused/);
+  assert.equal(supervised(2,[work.tasks[0].text]).label,'Done');
   assert.notEqual(completion({...work,links:[merged],trackingError:true}).label,'Done');
 });
 
@@ -158,4 +166,69 @@ test('checked CI goals distinguish missing, pending and failed checks even after
   assert.match(ci('failure').hint, /Checks failed/);
   assert.equal(ci('success').label, 'Done');
   assert.equal(completion({...finished,tasks}).label, 'Unconfirmed');
+});
+
+test('a manual decision leaves independent work resumable without granting approval', () => {
+  const tasks = [{text:'You: Decide whether to rename public packages', status:'todo' as const},
+    {text:'Finish the requested local changes', status:'todo' as const}];
+  const work = {...finished, tasks};
+  assert.equal(completion(work).canContinue, true);
+  assert.equal(completion({...work,tasks:tasks.slice(0,1)}).canContinue, false);
+  for (const change of [{running:true},{background:1},{commands:1},{commands:undefined},{unavailable:true},
+    {stale:true},{session:create(SessionSchema,{status:'waiting_approval'})},{session:create(SessionSchema,{status:'failed'})}]) {
+    assert.equal(completion({...work,...change}).canContinue, false);
+  }
+});
+
+test('without a checklist the bar never invents outcomes or treats a merge as completion', () => {
+  const missing = {...finished, tasks:undefined};
+  const idle = completion(missing);
+  assert.deepEqual(idle.steps, []);
+  assert.equal(idle.label, 'Unconfirmed');
+  assert.equal(idle.canContinue, false);
+  assert.equal(completion({...missing,running:true}).hint, 'No checklist yet');
+  const merged = {collectionId:'w',sessionId:'s',role:'delivers',item:{ref:{key:'org/cli#8',provider:'github'},state:{category:'merged'},pullRequest:{checks:'success'}}} as unknown as ItemLink;
+  const pr = completion({...missing,links:[merged]});
+  assert.equal(pr.steps.length,1);
+  assert.equal(pr.label,'Unconfirmed');
+  assert.match(pr.hint,/merged/i);
+  assert.equal(completion({...missing,links:[{...merged,role:'mentions'}]}).steps.length,0);
+});
+
+import { currentPlan, type ToolEntry } from '../packages/surfaces/src/tool-lines.ts';
+test('plan fallback is request-scoped, tracks both providers and never certifies delivery', () => {
+  const request = {type:'operation_accepted'};
+  const plan = (input:ToolEntry['input'],name='update_plan') => ({type:'tools',tools:[{id:'plan',name,status:'completed' as const,input}]});
+  const codex = plan({plan:[{step:'Add API',status:'completed'}, {step:'Check consumers',status:'in_progress'}]});
+  const claude = plan({todos:[{content:'Check consumers',status:'completed'}]}, 'TodoWrite');
+  const steps = currentPlan([request,codex,{...request,origin:{kind:'command_finished'}}]);
+  assert.deepEqual(steps,[{text:'Add API',done:true},{text:'Check consumers',done:false}]);
+  assert.deepEqual(currentPlan([request,codex,request]),[]);
+  assert.deepEqual(currentPlan([request,codex,plan({plan:[]})]),[]);
+  const done = currentPlan([request,codex,claude]);
+  assert.deepEqual(done,[{text:'Check consumers',done:true}]);
+  assert.equal(completion({...finished,tasks:undefined,plan:done}).label,'Unconfirmed');
+  assert.equal(completion({...finished,tasks:undefined,plan:steps,running:true}).hint,'Check consumers');
+  assert.deepEqual(completion({...finished,plan:steps}).steps.map(s=>s.text),['Publish release']);
+});
+
+test('a manual prerequisite holds only dependent rows, including self-reported results', () => {
+  const result = completion({...finished, tasks:[
+    {id:'publish',text:'Publish',status:'done',dependsOn:['permission']},
+    {id:'permission',owner:'you',text:'Confirm destination',status:'todo'},
+    {id:'verify',text:'Run tests',status:'todo'},
+  ]});
+  assert.equal(result.steps[0].pending,true);
+  assert.equal(result.count,0);
+  assert.equal(result.label,'Needs you');
+  assert.equal(result.canContinue,true);
+});
+
+test('a completed checklist cannot turn queued, waiting or unknown work into delivery', () => {
+  const result = completion({...finished,commands:2,queuedCommands:1});
+  assert.equal(result.hint,'1 command running · 1 command queued');
+  assert.equal(completion({...finished,commands:1,queuedCommands:1}).label,'Queued');
+  for (const [state,label] of [['working','Working'],['waiting','Waiting'],['unknown','Unconfirmed']]) {
+    assert.equal(completion({...finished,session:create(SessionSchema,{work:{state}})}).label,label);
+  }
 });

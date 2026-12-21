@@ -98,7 +98,7 @@ const tail = [
   { id: 'workspace.new', title: 'New workspace', group: 'Workspace', icon: 'plus', keys: '] ] w', scope: 'global', keywords: 'create add repositories', menu: { section: 'File', title: 'New Workspace…' } },
   { id: 'conversation.new', title: 'New conversation', group: 'Workspace', icon: 'chat', keys: 'Mod+Shift+n or ] ] c', scope: 'global', keywords: 'start agent session chat in this workspace', menu: { section: 'File', title: 'New Conversation…' } },
   { id: 'changes.show', title: 'Review changes', group: 'Workspace', icon: 'branch', keys: '] ] d', scope: 'global', safe: true, keywords: 'diff git commit pull request' },
-  // Another agent reviews the workspace's changes, read-only (ReviewActions.tsx): the default reviewer, or one named.
+  // Another agent reviews the workspace's changes (ReviewActions.tsx): the default reviewer, or one named.
   { id: 'review.start', title: 'Review this workspace’s changes', group: 'Workspace', icon: 'review', keys: '] ] Shift+r', scope: 'global', keywords: 'code review conversation template agent cross review findings second opinion codex claude default reviewer /review' },
   { id: 'review.codex', title: 'Review changes with Codex', group: 'Workspace', icon: 'review', keys: '', scope: 'global', keywords: 'agent cross review findings second opinion codex' },
   { id: 'review.claude', title: 'Review changes with Claude', group: 'Workspace', icon: 'review', keys: '', scope: 'global', keywords: 'agent cross review findings second opinion claude' },
@@ -158,6 +158,7 @@ const tail = [
   { id: 'layout.add', title: 'New tab in the active group…', group: 'Layout', icon: 'plus', keys: 'Mod+t', scope: 'global', keywords: 'dock pane plus add open new conversation panel tab here' },
   // The escape hatch: one chord, which cannot be rebound, restores the default layout and keys (with Undo).
   { id: 'layout.reset-all', title: 'Reset the layout and shortcuts', group: 'Layout', icon: 'refresh', keys: 'Ctrl+Alt+Shift+Escape', scope: 'global', fixed: true, overDialogs: true, keywords: 'escape hatch panic restore default keymap keys bindings layout undo stuck' },
+  { id: 'chat.opinion', title: 'Get a second opinion', group: 'Conversation', icon: 'sparkle', keys: '] ] Shift+o', scope: 'global', keywords: 'quick ask challenge simplify explain selection' },
   { id: 'snippets.open', title: 'Open snippets', group: 'Conversation', icon: 'snippets', keys: '] ] s', scope: 'global', keywords: 'prompt template' },
   { id: 'composer.focus', title: 'Focus the message box', group: 'Conversation', icon: 'chat', keys: '', scope: 'global', safe: true, keywords: 'type write composer prompt' },
   // Activity detail of the conversation in front (activity-detail.ts).
@@ -175,7 +176,8 @@ const tail = [
   { id: 'chat.subscription', title: 'Switch subscription…', group: 'Conversation', icon: 'card', keys: '', scope: 'global', keywords: '/subscription account login limit' },
   { id: 'chat.browser', title: 'Give the agent the browser', group: 'Conversation', icon: 'globe', keys: '', scope: 'global', keywords: '/browser agent browser chromium web page preview playwright' },
   { id: 'chat.compact', title: 'Compact the context', group: 'Conversation', icon: 'collapse', keys: '', scope: 'global', keywords: '/compact summarize tokens shrink' },
-  { id: 'chat.clear', title: 'Start over in a new conversation', group: 'Conversation', icon: 'plus', keys: '', scope: 'global', keywords: '/clear reset fresh new keep' },
+  { id: 'chat.clear', title: 'Start over in a new conversation', group: 'Conversation', icon: 'plus', keys: '', scope: 'global', keywords: '/new fresh keep' },
+  { id: 'chat.clear-context', title: 'Clear agent context in this conversation', group: 'Conversation', icon: 'collapse', keys: '', scope: 'global', keywords: '/clear /clean reset messages' },
   { id: 'chat.usage', title: 'Show context and token cost', group: 'Conversation', icon: 'activity', keys: '', scope: 'global', safe: true, keywords: '/cost /context usage tokens window price' },
   { id: 'chat.review', title: 'Open the review tray', group: 'Conversation', icon: 'eye', keys: '', scope: 'global', safe: true, keywords: '/review comments diff changes' },
   { id: 'chat.artifact', title: 'Track the last reply as an artifact…', group: 'Conversation', icon: 'artifact', keys: '', scope: 'global', keywords: '/artifact document report save message' },
@@ -184,8 +186,8 @@ const tail = [
   { id: 'cost-dashboard.open', title: 'Show PR cost dashboard', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
   // Know Me's page (KnowMePage.tsx), on one entry of its answer log when given its id.
   { id: 'know-me.open', title: 'Open Know Me', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
-  { id: 'missions.open', title: 'Show Factory', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals plan' },
-  { id: 'missions.page', title: 'Open Factory', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission missions board timeline messages leases orchestrator agents plan' },
+  { id: 'missions.open', title: 'Show Factory (Experimental)', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals plan' },
+  { id: 'missions.page', title: 'Open Factory (Experimental)', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission missions board timeline messages leases orchestrator agents plan' },
   { id: 'pulls.open', title: 'Show pull requests', group: 'Workspace', icon: 'pullRequest', keys: '', scope: 'global', safe: true, keywords: 'pull requests prs checks reviews merge github tracked' },
   // Voice (VOICE.md): dictation and spoken commands, held or toggled.
   { id: 'voice.dictate', title: 'Dictate', group: 'Voice', icon: 'mic', keys: 'AltRight or Alt+Space', scope: 'global', hold: true, keywords: 'voice speech speak talk microphone dictation push to talk dictée micro parler' },

@@ -21,9 +21,27 @@ in the notification. Your current view stays in place until you open it.
 
 ## Are we done?
 
-The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+The coding chat header shows the status and completed step count. When some steps are complete, expand the checklist and select **Remaining only** to focus on open steps. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+
+In **Agents**, choose **Unfinished** to find conversations where a turn ended with open checklist steps. Reading a reply clears its unread dot and keeps the open count visible. **3 open · 1 for you** means one of those three is yours. The Runner counts ordinary steps across conversation resumes. Open the chat for tracked pull requests, which require current GitHub evidence. An older Runner omits this filter.
+
+When the agent is idle and its current checklist still has work for it, choose **Continue** beside the count (the play icon in narrow chats), or open the status and choose **Continue remaining work**. The expanded view shows one segment per step for lists up to 12 steps. Green marks completed steps and amber marks blockers or your part. This sends a follow-up asking the agent to finish authorized steps and verify the results. It leaves your decisions and permissions unchanged. The action stays hidden while a draft, approval request or running command needs attention.
 
 Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. A checks goal stays **Waiting** during CI, **Blocked** on failure and **Unconfirmed** without results, even if the PR has merged. These steps grant no permissions.
+
+**Continue until done** starts enabled for new Full Access coding tasks. The task form remembers when you turn it off. Plan mode and Check in first keep their checkpoints. After each completed turn the Runner checks the Definition of done. If it is missing or predates your latest request, the Runner asks the agent to create or refresh it. These reminders count toward the same limit as other automatic turns. Open the status to turn continuation on or off for one conversation. Closing the window leaves it running. **Stop automatic continuation** prevents more checklist turns. Interrupt the agent to stop current work too.
+
+The Runner asks the agent to finish independent work first. When only reported blockers remain, it asks the agent to investigate them again and update the checklist. Waiting on an agent-reported blocker requires a newer checklist with evidence of what the agent tried. The Runner can check that evidence was recorded. It cannot prove that every alternative was exhausted.
+
+Each request can use up to six extra turns on your account. Two attempts without another completed outcome or new evidence pause it. A first failure and a later pass on a registered check count. Repeating that failure or editing the wording earns no extra turns. **Resume until done** starts a new allowance. The setting and pause reason survive Runner restarts.
+
+Choose **Supervise workspace** from the workspace menu to include future coding conversations, even with approvals. Existing permissions still apply. You can include the sole eligible conversation in the dialog or enable individual conversations from their status. Old chats stay dormant. Use **Agents → supervised** to see waits and next actions. The Runner rotates through eligible conversations, allowing one automatic writer per workspace and two concurrent automatic turns across the Runner. Supervised workspaces share a rolling allowance of 24 checklist turns per hour. Work resumes as capacity returns. **Pause supervision** blocks new checklist turns across the workspace. Removing supervision leaves separately enabled continuation in place.
+
+**Archive when finished** is optional. The Runner waits for completed checklists and closed sessions. Stopped or unfinished work prevents automatic archive. It never ends a session or authorizes a merge.
+
+Questions, queued messages, typical commands and subagents hold continuation. A plain background `lazybox items wait NUMBER --head FULL_SHA` lets independent work proceed. The Runner can verify its result without a chat message when tracking and the checklist agree. Shell scripts and merge commands retain ordinary completion messages.
+
+Ordinary checkmarks are self-reported. For tracked outcomes, the Runner checks the named repository and PR against the workspace branch and commit. Merged PRs retain their final revision when the checkout moves. An explicit checklist head can track another branch without authorizing repairs here. It can restore missing tracking. Pending or unavailable results leave the step open while independent work continues. When only missing evidence blocks progress, the Runner retries after one, two and four minutes, then pauses. Check GitHub access, the PR number and the pushed revision before choosing **Resume until done**. Running checks continue to be watched without using these retries. Failed checks on an open PR can prompt authorized repairs. A merge step never grants permission to merge. A merged PR alone cannot prove checks passed.
 
 **Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.
 
@@ -32,7 +50,9 @@ Lazybox asks the agent to maintain a versioned **Definition of done** TODO list 
 A highlighted border shows when the composer has focus. Once you send,
 you can type the next draft immediately. The sent prompt becomes available
 for recall when the Runner confirms delivery. The activity bar above the
-composer shows the current turn. Reduce motion in Settings → Appearance
+composer shows the current turn. When the turn ends, delayed tool replies
+cannot restart its timer. A running sub-agent or background command still
+appears separately. Reduce motion in Settings → Appearance
 or your system settings to skip the transitions.
 On narrow screens, the waveform button starts **Talk**. The microphone
 beside it dictates text into your draft.
@@ -185,6 +205,21 @@ files the restart works on:
 was working, one with attachments, or an older one Lazybox has no identifier
 for cannot be restarted from, and the list says why.
 
+## Navigate conversations from the keyboard
+
+With the workspace sidebar visible, click a sidebar row or the selected
+conversation’s transcript. Press **↑** or **↓** to open the previous or next
+visible entry. Clicking the page background leaves these shortcuts inactive.
+Fold a workspace to skip its conversations. The arrows stop
+at the ends of the list. Use **Page Up** and **Page Down** to scroll the
+transcript. When the sidebar is hidden, the arrows also scroll the transcript.
+The message box keeps its usual editing keys.
+
+**Backspace** asks to delete the selected conversation. Check its name,
+then choose **Delete** or press **Esc** to cancel. You have five minutes to
+**Undo** a deletion. Backspace never deletes a workspace or chooses a
+conversation hidden inside a folded workspace.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.
@@ -228,14 +263,24 @@ the message box and `] ] ⇧R` (⌘K *Review this workspace's changes*).
 
 Type `/` at the start of the message box for a menu of what you can run, in
 three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Enter`
-runs and `Esc` closes it and leaves your text. It works in Vim insert mode too. When several names start with the same letters,
-the menu highlights the one you use most. For example, typing `/rev` can select
-`/review` ahead of the `/rev` snippet.
+runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
+
+The menu recognizes abbreviations and small typos, including swapped letters.
+Moving the pointer selects a suggestion. A stationary pointer leaves the keyboard selection in place.
+
+Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
+unselected typo sends the text as typed. When suggestions are close, commands
+you use often get a boost. For example, `/rev` can highlight a frequently used
+`/review` ahead of a `/rev` snippet. Exact command names and aliases still
+follow your choices in Settings → Shortcuts.
 
 - **Lazybox** commands do the real thing and send nothing: `/model <name>`,
   `/permissions ask|read-only|yolo`, `/subscription`, `/compact` (the agent
   summarizes its context; the conversation shows "Compacted context: 156k → 61k
-  tokens"), `/clear` (a new conversation in this workspace; this one is kept),
+  tokens"), `/clear` (Codex and Claude start with empty context in the same coding
+  conversation, removing prior messages from the active timeline and leaving files
+  unchanged), `/clean` (an alias when no agent command or snippet uses it),
+  `/new` (a separate conversation in this workspace, keeping this one),
   `/cost` and `/context` (the usage popover), `/mcp` (a card with the
   [MCP servers](mcp-servers.md) of a running Claude or Codex conversation:
   their state, tools, reconnect, on/off and sign-in; elsewhere it opens
@@ -281,6 +326,33 @@ line says so, with the size before (*Context compacted automatically from 156k
 tokens*: Codex does not report the size after). A message that merely starts with a slash
 (`/usr/local/bin is missing`) is sent as written; an unknown `/word` asks
 "Not a command — send as text?" first, and `Enter` again sends it.
+
+### When two commands share a name
+
+Your team's skill can have the name of a Lazybox command: a `diff` skill and
+Lazybox's `/diff`. Both are in the menu. The name runs Lazybox's, and the
+other shows how to type it, such as `/agent:diff`; choosing it from the menu
+runs it too. Its arguments go to the agent as usual: `/agent:diff main` sends
+`/diff main`.
+
+To have the name run your skill instead, open **Settings → Shortcuts** and
+find it under **Slash commands**. Each contested name lists who claims it;
+pick one, and the page says what the name runs now. Lazybox's stays one
+qualifier away (`/lazybox:diff`), and **Reset to default** puts it back.
+**Show all names** lists every slash name and its owner. **Assign a key**
+beside a name gives it a key after `]]`; the key runs whatever the name runs.
+Your choices are kept in `keys.yaml`, under `commands:`.
+
+Where your agent has a built-in command of the name (Claude's `/status`), the
+agent runs its built-in, and Lazybox cannot change that: the page lists such
+skills under **Names your agent keeps for its own commands**, and you ask for
+the skill in words ("use the status skill"). Your own skills and the ones
+chosen in Settings → Skills are listed at once; an agent's other commands
+appear once a conversation with it has listed them.
+
+In the same section, a shortcut your operating system or browser takes (such
+as `Meta+q`, or `Meta+t` in a browser tab) is said under its field. You can
+still save it.
 
 ## Answer questions and approvals
 
@@ -346,9 +418,19 @@ the agent goes on.
 
 ## Spot important changes
 
-In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. **Daily brief** shows today’s unread updates in local time, plus outstanding requests and unread failures from earlier days. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
+
+Use **Blocker** when work has stopped and the agent has exhausted the steps it can take. The highlight states what prevented progress and what would let it resume. Use **Decision needed** for a choice and **Risk** for a problem that could happen. A running check is an ordinary wait.
+
+> **Blocker** Publishing failed because the registry rejected the release account. Restore its publish permission to retry.
+
+Use **Lesson learned** for a discovery the next agent could reuse when the nearest `AGENTS.md` leaves a step out or explains it poorly. Give the situation, the action and the reason. For example:
+
+> **Lesson learned** When testing sidebar refreshes, count hover requests separately because they fetch line counts for just one workspace.
+
+A blocker, urgent risk or decision takes priority over a lesson. The highlight works even when Lessons is off. With Compound Engineering enabled, open the completion status in the workspace chat and choose **Review lessons** below **Conversation highlights**. This opens the conversation’s Lessons review. Selecting the highlighted reply itself jumps to the original message.
 
 The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
 
@@ -392,6 +474,9 @@ reload its history to restore the message you were reading.
   The live bar shows the inner command and keeps the full
   invocation in its tooltip. It suggests `lazybox run` for recognizable foreground
   servers and watchers. Long builds and tests can continue quietly.
+  Outside a tool call, two minutes without a new report changes the live bar
+  to **No recent activity** and shows the age of the last update. The Runner
+  still considers the turn active. You can steer or interrupt it as usual.
 - **What Lazybox tells the agent** is an event, never a message from you: one
   line with an icon — *Added authority to this workspace* `feature/revenge`
   (its path on hover and behind the copy button), *Codex review · 3 findings
@@ -481,6 +566,27 @@ first.
 ## Sub-agents and background commands
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
+
+Expand a conversation in **Agents** to see its active sub-agents and up to
+five recent outcomes. The count includes all retained children. When more than
+five have finished, the expanded list shows how many outcomes are visible.
+A row shows the current tool first, followed by reported progress. While a
+child writes without a progress report, the row shows its latest words.
+Select the row to open that child’s instructions, messages, expandable tool
+calls and answer. **Back to parent** returns to the agent that delegated the
+work. **Ask for update** opens an editable question in the main conversation.
+Review it and send it when ready.
+
+When two or more children appear in a conversation, expand **Sub-agents**
+below the chat header to compare progress, blockers and results. Lazybox
+asks the parent to explain each assignment and summarize results and next
+steps. The timing and detail of updates depend on the agent. Codex answers
+reported only at completion also appear in the child panel.
+
+If a command host is missing after a Codex upgrade, the failed child’s card
+shows the provider message. Check for partial changes before retrying the
+failed work in a fresh Codex session. A returned explanation alone does not
+verify that a command ran.
 
 A sub-agent’s card appears where its parent started it. It shows the assigned task
 and, when available, the agent’s name and role. When Claude asks permission
@@ -657,6 +763,17 @@ supported harnesses. The session menu shows the selected profile.
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
 
+**Delegation** is a separate, remembered choice. **Provider default** leaves
+delegation to the provider. **Parallel** requests sub-agents for independent
+investigation, testing, review or edits when that can save time or improve
+correctness. Combine it with any personality. For example, **Check in first**
+still starts read-only and waits for approval before edits.
+
+Lazybox includes the request in the briefing. For Codex it also sends a
+separate, labeled request alongside each user message, leaving your saved
+text unchanged. Providers can decline delegation. Parallel work may use
+more tokens. The lead reviews the results and verifies the combined change.
+
 A behavior profile sets how an agent acts. **About you** (Settings → Agents &
 workspaces) tells every agent who it works with: your background, your
 expertise **per area** (new to it, working knowledge, expert), your strengths,
@@ -755,3 +872,17 @@ text, or **E** for eraser. Delete or Backspace removes the selection.
 **Ctrl+Z** undoes a canvas edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
 On Mac, **⌘Z** and **⌘⇧Z** also work. Undo and Redo are available in the
 canvas toolbar. Open the editor menu’s help for the full shortcut list.
+
+### Find a model
+
+In **Model & context**, focus **Model** to see the account’s models. Type part of a name or ID, use the arrow keys and Enter to pick a result, or type an unlisted ID directly. The checkmark shows the selected ID. Choose **Provider default** to clear the override.
+
+### Get a second opinion
+
+Select a passage and open its context menu, then choose **Second opinion…**. You can also use the sparkle button beside Prompt history or press `]` `]` `Shift+O` outside the text field. From the composer, a selection takes priority over the draft.
+
+Check the account, model and excerpt before choosing **Ask**. Lazybox suggests the other provider when available and prefers a listed Mini or Haiku model. Choose another model or enter a custom ID. **Challenge**, **Simplify** and **Explain** fill in an editable question. The excerpt is limited to 2,000 characters and the question to 1,000.
+
+The selected account receives the question and excerpt with instructions for a brief answer. The Runner creates no workspace conversation and passes no chat history, attachments or workspace tools. Each request starts fresh. **Ask again** sends the current fields without the previous answer. Reported usage counts toward the original conversation. Provider retention policies still apply.
+
+**Stop** cancels the request. **Copy** copies the answer and **Add to draft** appends it for you to edit before sending. Dismissing the dialog discards the result. For a conversation that needs history, use **Ask a side question…** on a supported turn.

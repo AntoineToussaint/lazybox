@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyTranscript, foldTranscript, type Transcript } from '../packages/surfaces/src/transcript-model.ts';
 import { describeGroup, describeTool } from '../packages/surfaces/src/tool-lines.ts';
-import { SUBAGENT_LIMIT, actionLabel, agentElapsed, ancestry, backgroundCommands, canStopSubagent, commandTitle, currentAction, panelAgent, endsWithTurn, finishedWork, hiddenFromWork, mergedStatus, movedToBackground, outlastedWaitNote, resultPreview, statusWord, stepRows, subagentLabel, subagentTree, tokenLabel, toolTotal, type Subagent } from '../packages/surfaces/src/subagent-model.ts';
+import { SUBAGENT_LIMIT, actionLabel, delegationUpdate, agentElapsed, ancestry, backgroundCommands, canStopSubagent, commandTitle, currentAction, panelAgent, endsWithTurn, finishedWork, hiddenFromWork, mergedStatus, movedToBackground, outlastedWaitNote, resultPreview, statusWord, stepRows, subagentLabel, subagentTree, tokenLabel, toolTotal, type Subagent } from '../packages/surfaces/src/subagent-model.ts';
 import { noteStops } from '../packages/surfaces/src/tool-stops.ts';
 
 let cursor = 0n;
@@ -820,4 +820,81 @@ test('unmatched and late Claude callbacks cannot start work or affect another at
     record(5, { type: 'request_resolved', agentId: callback }),
   );
   assert.deepEqual(t.subagents.order.map(id => t.subagents.byId[id].status), ['running', 'done']);
+});
+
+test('Codex reports an answer in completion status even without message deltas', () => {
+  const agentId = 'attempt-2:codex:review';
+  const status = (state: string, message: string) => record(10, { type: 'agent_status', agentId, status: state, data: { message } });
+  let t = fold(emptyTranscript(), status('running', 'Checking tests'));
+  assert.equal(t.subagents.byId[agentId].progress, 'Checking tests');
+  t = fold(t, status('completed', '**Passed**'));
+  assert.equal(t.subagents.byId[agentId].result, '**Passed**');
+  assert.equal(t.subagents.byId[agentId].progress, '');
+  t = fold(t, record(20, { type: 'turn_started', agentId }), status('done', 'Fixed the flaky test'));
+  const child = t.subagents.byId[agentId];
+  assert.equal(child.result, 'Fixed the flaky test');
+  assert.equal(delegationUpdate(child, 'done'), 'Fixed the flaky test');
+  assert.deepEqual(child.items.map(item => item.kind === 'message' && item.text), ['**Passed**']);
+  t = fold(t, status('running', 'Reviewing'), record(30, { type: 'message_delta', agentId, text: 'Detailed answer', data: { itemId: 'last' } }), status('done', 'Detailed…'));
+  assert.equal(t.subagents.byId[agentId].result, 'Detailed answer');
+});
+
+test('late Codex outcomes cannot recreate a missing child without spawn information', () => {
+  for (const status of ['completed', 'done', 'failed', 'stopped', 'shutdown']) {
+    const t = fold(emptyTranscript(), record(10, { type: 'agent_status', agentId: 'codex:missing', status, data: { message: 'Earlier result' } }));
+    assert.deepEqual(t.subagents.order, [], status);
+    assert.equal(t.messages.length, 0);
+  }
+  const agentId = 'codex:spawn';
+  const t = fold(emptyTranscript(), record(10, { type: 'agent_status', agentId, status: 'done', data: { prompt: 'Check coverage', message: 'Covered' } }));
+  assert.equal(t.subagents.byId[agentId].result, 'Covered');
+});
+
+test('Codex child errors survive a terminal status and shutdown, and a fresh turn can recover', () => {
+  const agentId = 'codex:failed-child';
+  const message = '/opt/codex/0.177.4/codex-code-mode-host: No such file or directory';
+  let t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'running',name:'Check the build'}),
+    record(2, {type:'agent_status',agentId,status:'failed',data:{message}}),
+    record(3, {type:'agent_status',agentId,status:'stopped'}));
+  assert.equal(t.subagents.byId[agentId].error,message);
+  assert.equal(t.subagents.byId[agentId].status,'failed');
+  t = fold(t, record(4, {type:'turn_started',agentId}), record(5, {type:'turn_ended',agentId,status:'completed'}));
+  assert.equal(t.subagents.byId[agentId].status,'done');
+  assert.equal(t.subagents.byId[agentId].error,'');
+});
+
+test('an explicit provider error creates a card but an unconfirmed legacy failure cannot taint a new run', () => {
+  const agentId = 'codex:early';
+  const failure = (data: object) => record(1, {type:'agent_status',agentId,status:'failed',data});
+  const explicit = fold(emptyTranscript(), failure({error:'host missing'}));
+  assert.equal(explicit.subagents.byId[agentId].error, 'host missing');
+  const legacy = fold(emptyTranscript(), failure({message:'old error'}));
+  assert.equal(legacy.subagents.order.length, 0);
+  const fresh = fold(legacy, record(2, {type:'agent_status',agentId,status:'running'}));
+  assert.equal(fresh.subagents.byId[agentId].error, '');
+  const confirmed = fold(legacy, record(2, {type:'failure',agentId,status:'unknown'}));
+  assert.equal(confirmed.subagents.byId[agentId].error, 'old error');
+});
+
+test('a failure at first observation still gets a card and a generic failure cannot erase its cause', () => {
+  const agentId = 'codex:early';
+  const t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'failed',data:{message:'host missing'}}),
+    record(2, {type:'failure',agentId,status:'unknown'}));
+  assert.equal(t.subagents.byId[agentId].error,'host missing');
+});
+
+test('a final answer does not hide a failed Codex command host, but a successful retry clears it', () => {
+  const agentId = 'attempt-2:codex:child';
+  const output = 'Failed to spawn codex-exec-server (ENOENT)';
+  const start = fold(emptyTranscript(),
+    record(1, { type: 'agent_status', agentId, status: 'running', name: 'Implement' }),
+    record(2, { type: 'tool_activity', agentId, data: call('c1','Shell command','failed',{output}) }));
+  const end = () => record(4, { type: 'turn_ended', agentId, status: 'completed' });
+  const child = fold(start, end()).subagents.byId[agentId];
+  assert.equal(child.status, 'failed');
+  assert.equal(child.error, output);
+  const retry = record(3, { type: 'tool_activity', agentId, data: call('c2','Shell command','completed',{output:'ok'}) });
+  assert.equal(fold(start, retry, end()).subagents.byId[agentId].status, 'done');
 });

@@ -129,14 +129,24 @@ typed report (below), and **Settings → Learning** gathers every proposal.
 
 **With the person, when closing work.** While it is on, the **Archive
 workspace**, **Delete workspace** and **Archive conversation** dialogs offer
-**Start a Compound Engineering Session first**. Choosing it archives and
-deletes nothing: it opens a review conversation, **Lessons from <workspace or
-conversation>**, and the work stays as it is until the person finishes the
-close from that conversation. The review is a normal agent conversation in the
-same workspace, so it can read the repositories. It runs on the reviewed work's
+**Review lessons first (Compound Engineering)**. This checkbox starts off
+every time. **Check all** leaves it off. Selecting it changes the main action
+to **Start review**. Starting a review opens a separate **Lessons** panel.
+Closing the panel keeps the review and the work open. Return to it through
+**Compound Engineering Session**. A workspace with a live or saved workspace
+review skips the checkbox on both Archive and Delete. Conversation reviews
+are tracked separately for each conversation, including resumed attempts.
+If review history is unavailable, use the menu to open Lessons.
+Approvals and failures still reach the Inbox. The agent can read the
+workspace repositories. It runs on the reviewed work's
 subscription, model, gateway and permission, so it can write its report
 without asking at every step; a read-only work's review gets the Runner's
 default permission instead, since a review that cannot write cannot publish.
+For a workspace review, Lessons uses the newest coding conversation in the
+evidence, skipping earlier Lessons sessions. Reviewers and artifact companions
+still contribute evidence. If there is no coding conversation, the first
+conversation in the evidence supplies the settings. A newer coding conversation
+set to Ask takes precedence over an older one with Full access.
 Its first message, from Lazybox, carries the evidence the silent review reads:
 recent conversation excerpts, and each repository's `AGENTS.md` and the nested
 ones the work names. It asks the agent to summarise what happened, propose

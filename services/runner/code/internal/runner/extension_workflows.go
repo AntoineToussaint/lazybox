@@ -526,7 +526,21 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 }
 
 func (b *Bench) conversationEvidence(ctx context.Context, workspace *string, session string) (*Execution, string, error) {
-	source, evidence, _, err := b.conversationEvidenceWords(ctx, workspace, session)
+	source, evidence, parts, err := b.conversationEvidenceParts(ctx, workspace, session)
+	// Workspace excerpts include reviewers and companions. They contribute
+	// evidence, but the newest coding conversation should supply the account
+	// and permissions. Never search for the most permissive conversation.
+	if session == "" {
+		for _, part := range parts {
+			if !agent.TypeOf(part.e.Purpose).Listed {
+				continue
+			}
+			if _, lessons := b.LessonReviewOf(part.e); !lessons {
+				source = part.e
+				break
+			}
+		}
+	}
 	return source, evidence, err
 }
 
@@ -596,7 +610,27 @@ func (b *Bench) conversationEvidenceParts(ctx context.Context, workspace *string
 			}
 			marks := timeline.marks(counts, start-1)
 			if len(marks) > 0 {
-				prompt, err := timeline.Next(ctx, marks[len(marks)-1]-1)
+				mark := marks[len(marks)-1]
+				// Lesson reviews also need the reply. A single large tool result
+				// can occupy a page by itself. Look back at most three extra
+				// pages within this turn, preserving the excerpt budget below.
+				if workspace != nil {
+					for pages := 0; pages < 3 && start > mark+1; pages++ {
+						if err := ctx.Err(); err != nil {
+							return nil, "", nil, err
+						}
+						older, first, _, err := timeline.Page(start, 0, 64<<10)
+						if err != nil {
+							return nil, "", nil, err
+						}
+						if first <= mark {
+							older = older[mark-first+1:]
+						}
+						records = append(older, records...)
+						start = first
+					}
+				}
+				prompt, err := timeline.Next(ctx, mark-1)
 				if err != nil {
 					return nil, "", nil, err
 				}
@@ -605,7 +639,7 @@ func (b *Bench) conversationEvidenceParts(ctx context.Context, workspace *string
 		}
 		header := fmt.Sprintf("\nConversation %s\n", conversationOf(e))
 		budget := min(perConversation, totalExcerptBytes-evidence.Len()) - len(header)
-		excerpt, userWords := recentWorkflowExcerpts(records, budget)
+		excerpt, userWords := recentWorkflowExcerpts(records, budget, workspace != nil)
 		if excerpt == "" {
 			continue
 		}
@@ -624,15 +658,18 @@ func (b *Bench) conversationEvidenceParts(ctx context.Context, workspace *string
 // Reserve space for both sides of a conversation, then keep the newest
 // records from each. Emit them in journal order so a late correction stays
 // beside the work it corrected, even after a long assistant response.
-func recentWorkflowExcerpts(records []journal.Record, budget int) (string, string) {
+func recentWorkflowExcerpts(records []journal.Record, budget int, lessons bool) (string, string) {
 	type excerpt struct {
 		user               bool
 		header, text, kept string
 	}
 	var entries []excerpt
 	var userBytes, agentBytes int
+	var stream struct{ SessionID, TurnID, AgentID string }
+	var last uint64
+	var reply strings.Builder
 	for _, record := range records {
-		var event struct{ Type, Text string }
+		var event struct{ Type, Text, SessionID, TurnID, AgentID string }
 		if json.Unmarshal(record.Value, &event) != nil || event.Text == "" {
 			continue
 		}
@@ -642,6 +679,21 @@ func recentWorkflowExcerpts(records []journal.Record, budget int) (string, strin
 			role = "user"
 		} else if event.Type != "message_delta" {
 			continue
+		}
+		// A lesson label can span provider deltas. Keep its first sequence
+		// for citation and never join across a tool, user, agent or turn.
+		if lessons && !user {
+			speaker := struct{ SessionID, TurnID, AgentID string }{event.SessionID, event.TurnID, event.AgentID}
+			continuation := last != 0 && record.Sequence == last+1 && stream == speaker
+			last, stream = record.Sequence, speaker
+			if continuation {
+				reply.WriteString(event.Text)
+				entries[len(entries)-1].text = reply.String()
+				agentBytes += len(event.Text)
+				continue
+			}
+			reply.Reset()
+			reply.WriteString(event.Text)
 		}
 		header := fmt.Sprintf("%s [%d]: ", role, record.Sequence)
 		size := len(header) + len(event.Text) + 1
@@ -783,7 +835,7 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 
 // silentLessonsPrompt asks the archive review for a lessons.v1 document
 // (artifacts/lessons.go), or NO_CHANGE.
-const silentLessonsPrompt = `Review the supplied conversation excerpts as evidence. Propose durable lessons: improvements to the repository instructions, and lasting preferences the person stated about how they work. Omit what the supplied instructions already say, one-off requests, and lessons the person rejected. Put repository-wide rules in the root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files.
+const silentLessonsPrompt = lessonHighlightReview + "\n\n" + `Review the supplied conversation excerpts as evidence. Propose durable lessons: improvements to the repository instructions, and lasting preferences the person stated about how they work. Omit what the supplied instructions already say, one-off requests, and lessons the person rejected. Put repository-wide rules in the root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files.
 
 If there is no new reusable lesson, return exactly NO_CHANGE. Otherwise return only a JSON object, no Markdown around it:
 {"schema":"lessons.v1","outcome":"proposals","summary":"what happened, in two sentences","proposals":[

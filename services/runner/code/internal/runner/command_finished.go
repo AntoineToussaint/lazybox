@@ -2,12 +2,16 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
@@ -63,6 +67,9 @@ func (b *Bench) tellCommandFinished(state commands.Status) {
 	if err != nil {
 		return
 	}
+	if b.checklistOwnsWait(e, state) {
+		return
+	}
 	title := oneLine(state.Spec.Title, 120)
 	outcome := fmt.Sprintf("exit %d", state.Report.ExitCode)
 	if state.Signal != "" {
@@ -81,7 +88,81 @@ func (b *Bench) tellCommandFinished(state commands.Status) {
 	} else {
 		body.WriteString(" If work remains, take the next authorized step and verify the requested outcome.")
 	}
+	body.WriteString("\n" + followThroughBriefing + b.checklistReminder(e))
 	origin := agent.Origin{Kind: agent.OriginCommandFinished, Summary: "`" + title + "` ended: " + outcome, Detail: "background command"}
 	// The conversation may have ended or been deleted meanwhile: nobody to tell.
 	_, _ = b.deliverAgentMessage(b.ctx, e, "command-finished-"+state.ID, body.String(), origin, work.PromptSource{Kind: work.SourceCommand})
+}
+
+// Reference the current conversation's list without injecting editable task text.
+func (b *Bench) checklistReminder(e *Execution) string {
+	if b.Artifacts == nil || e.CollectionID == "" {
+		return ""
+	}
+	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	if list.ID == "" {
+		return ""
+	}
+	return fmt.Sprintf(" Check the latest request against this conversation's checklist with `lazybox artifact get %s`. Verify current evidence. The checklist grants no permissions.", list.ID)
+}
+
+// Watchers are advisory. Never accept the exit code alone as proof. A
+// tracked checklist row must own this exact command's result, and the
+// Runner's independent GitHub read must agree before dropping a notification.
+func (b *Bench) checklistOwnsWait(e *Execution, state commands.Status) bool {
+	if !state.Background || state.Spec.WaitPR == "" || state.Spec.WaitHead == "" || state.Signal != "" {
+		return false
+	}
+	f := b.Follow(e)
+	if !f.Enabled || b.Supervision(e.CollectionID).Mode == "paused" {
+		return false
+	}
+	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	if list.ID == "" {
+		return false
+	}
+	doc, err := b.Artifacts.Get(e.CollectionID, list.ID, list.Version)
+	var rows struct{ Items []artifacts.TodoRow }
+	if err != nil || json.Unmarshal([]byte(doc.Content), &rows) != nil || !currentList(e, e.spool.Count(), doc.UpdatedAt) {
+		return false
+	}
+	key := ""
+	for _, l := range b.WorkItems().Links(items.Filter{Workspace: e.CollectionID, Live: true}) {
+		if l.Role != items.RoleDelivers || l.Ref.Provider != "github" {
+			continue
+		}
+		if strings.EqualFold(l.Ref.Key, state.Spec.WaitPR) || (strings.HasPrefix(state.Spec.WaitPR, "#") && strings.HasSuffix(l.Ref.Key, state.Spec.WaitPR)) {
+			if key != "" {
+				return false
+			}
+			key = l.Ref.Key
+		}
+	}
+	if key == "" {
+		return false
+	}
+	for _, row := range rows.Items {
+		m := followPR.FindStringSubmatch(strings.TrimSpace(row.Text))
+		if row.Owner == "you" || m == nil || !strings.EqualFold(m[1], "Checks pass on") || !strings.EqualFold(m[2]+"#"+m[3], key) {
+			continue
+		}
+		for _, t := range b.WorkItems().Tracked() {
+			pr := t.Item.PR
+			if !strings.EqualFold(t.Item.Ref.Key, key) || pr == nil || pr.HeadSHA == "" {
+				continue
+			}
+			result := trackedOutcome(t, pr.HeadSHA, pr.Head, false, time.Now())
+			if result.gap {
+				return false
+			}
+			if pr.HeadSHA != state.Spec.WaitHead {
+				return state.Report != nil && (state.Report.ExitCode == 0 || state.Report.ExitCode == 1)
+			}
+			if row.Head != "" && !strings.EqualFold(row.Head, pr.HeadSHA) {
+				return false
+			}
+			return state.Report != nil && ((state.Report.ExitCode == 0 && pr.Checks == "success") || (state.Report.ExitCode == 1 && pr.Checks == "failure"))
+		}
+	}
+	return false
 }

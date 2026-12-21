@@ -37,6 +37,7 @@ type Capabilities struct {
 // Open contains resolved execution configuration. Env is private child-process
 // state: it must never be written to event journals or returned by transport.
 type Open struct {
+	ParallelDelegation                                    bool
 	ForkThread, ForkAfterTurn                             string
 	ID, Cwd, Model, Resume, Profile, Permission, Workflow string
 	Effort, Context                                       string
@@ -457,6 +458,7 @@ const (
 	// A conversation another one asked the person to start: its brief; and,
 	// to the asking agent, the person's answer (runner/conversation_starts.go).
 	OriginConversationBrief    = "conversation_brief"
+	OriginConversationResult   = "conversation_result"
 	OriginConversationStarted  = "conversation_started"
 	OriginConversationDeclined = "conversation_declined"
 	// Lessons' (Compound Engineering) brief to a conversation that reviews a piece of

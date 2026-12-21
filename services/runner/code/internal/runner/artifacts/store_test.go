@@ -558,3 +558,46 @@ func TestAMissingVersionFileReadsWithoutAPath(t *testing.T) {
 		t.Fatalf("missing version file: %v", err)
 	}
 }
+
+func TestChecklistFor(t *testing.T) {
+	root := t.TempDir()
+	s, _ := open(t, root)
+	p := Put{Title: "Definition of done", Kind: "todo-list", Format: "json", Author: Author{Kind: "agent"}, Source: Source{Kind: "agent", SessionID: "first", ConversationID: "chat"}, Content: `{"schema":"todo-list.v1","items":[{"id":"a","text":"You: Review","status":"todo"},{"id":"b","text":"Check package","status":"todo"},{"id":"c","text":"Merge org/app#1","status":"todo"},{"id":"d","text":"Checks pass on org/app#1","status":"todo"}]}`}
+	d, err := s.Put("ws", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		if got := s.ChecklistFor("ws", "next", "chat"); got != (Checklist{d.ID, 1, 2, 1}) {
+			t.Fatalf("resumed: %+v", got)
+		}
+		if got := s.ChecklistFor("ws", "other", "other"); got.ID != "" {
+			t.Fatalf("wrong session: %+v", got)
+		}
+	}
+	check()
+	s, _ = open(t, root)
+	check()
+	p.ID = d.ID
+	p.Content = strings.ReplaceAll(p.Content, `"todo"`, `"done"`)
+	if _, err = s.Put("ws", p); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ChecklistFor("ws", "first", ""); got != (Checklist{d.ID, 2, 0, 0}) {
+		t.Fatal(got)
+	}
+	if _, err = s.Retire("ws", d.ID, p.Author, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ChecklistFor("ws", "next", "chat"); got.ID != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestValidateTodoDependencies(t *testing.T) {
+	for _, field := range []string{`"dependsOn":["b"]`, `"dependsOn":["missing"]`, `"owner":"other"`, `"head":"short"`} {
+		if err := validateTodoList(`{"schema":"todo-list.v1","items":[{"id":"a","text":"First","status":"todo",` + field + `},{"id":"b","text":"Next","status":"todo","dependsOn":["a"]}]}`); !errors.Is(err, ErrInvalid) {
+			t.Fatal(field, err)
+		}
+	}
+}

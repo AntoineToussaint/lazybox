@@ -101,6 +101,7 @@ export class PushError extends Error {
 export async function enablePush(api: RunnerClient, preferences: PhonePushPreferences): Promise<PushSettings> {
   if (typeof Notification === 'undefined') throw new PushError('This browser cannot show notifications.', 'unsupported');
   const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (permission === 'default') throw new PushError('Permission unchanged. Tap Turn on notifications to try again.', 'failed');
   if (permission !== 'granted') throw new PushError('Notifications are blocked for Lazybox on this phone.', 'denied');
   const registration = await registerWorker();
   if (!registration) throw new PushError('This browser cannot run the notification service.', 'unsupported');
@@ -135,14 +136,14 @@ export async function disablePush(api: RunnerClient): Promise<PushSettings> {
  * and the Runner should be sending them, hand it the current subscription.
  */
 export async function resyncPush(api: RunnerClient, settings: PushSettings): Promise<PushSettings | undefined> {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !settings.applicationServerKey) return undefined;
+  if (typeof Notification === 'undefined' || !settings.subscribed) return undefined;
+  if (Notification.permission === 'denied') return disablePush(api);
+  if (Notification.permission !== 'granted' || !settings.applicationServerKey) return undefined;
   const registration = await navigator.serviceWorker?.getRegistration('/').catch(() => undefined);
   if (!registration) return undefined;
   let subscription = await registration.pushManager.getSubscription().catch(() => null);
   const key = base64urlToBytes(settings.applicationServerKey);
   if (subscription && !sameBytes(subscription.options?.applicationServerKey, key)) { await subscription.unsubscribe().catch(() => false); subscription = null; }
-  // Off on purpose (the person turned it off, or never on): nothing to repair.
-  if (!subscription && !settings.subscribed) return undefined;
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => null);
   // The subscription only: preferences are the person's, changed in Settings, never restated here.
   return subscription ? sendSubscription(api, subscription) : undefined;

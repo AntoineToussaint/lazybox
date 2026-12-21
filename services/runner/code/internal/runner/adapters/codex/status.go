@@ -50,7 +50,7 @@ func collabStatus(status string) string {
 		return "done"
 	case "interrupted":
 		return "interrupted"
-	case "errored":
+	case "errored", "failed":
 		return "failed"
 	case "shutdown":
 		return "stopped"
@@ -174,7 +174,11 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 			ev.Name = briefName(brief)
 		}
 		if state.Message != nil && *state.Message != "" {
-			data["message"] = agent.BoundedRunes(*state.Message, briefLimit)
+			field := "message"
+			if ev.Status == "failed" {
+				field = "error"
+			}
+			data[field] = agent.BoundedRunes(*state.Message, briefLimit)
 		}
 		if len(data) > 0 {
 			ev.Data, _ = json.Marshal(data)

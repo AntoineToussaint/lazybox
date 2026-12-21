@@ -213,7 +213,7 @@ func (r *Runner) sign(st *pb.RunnerStatement) (*pb.SignedStatement, error) {
 	return &pb.SignedStatement{Statement: raw, Signature: signature}, nil
 }
 
-func (r *Runner) Enroll(ctx context.Context, token, name string) (Pin, time.Duration, error) {
+func (r *Runner) Enroll(ctx context.Context, token, name, version string) (Pin, time.Duration, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	id, secret, ok := strings.Cut(token, ".")
@@ -222,7 +222,7 @@ func (r *Runner) Enroll(ctx context.Context, token, name string) (Pin, time.Dura
 	}
 	pub := ed25519.NewKeyFromSeed(r.state.Seed).Public().(ed25519.PublicKey)
 	keys := &pb.RunnerKeys{SigningPublicKey: pub, LinkStaticPublicKey: r.linkKey}
-	st, err := r.sign(&pb.RunnerStatement{Body: &pb.RunnerStatement_Enrollment{Enrollment: &pb.Enrollment{TokenId: id, Name: name, Keys: keys, LinkRunnerId: r.state.LinkID}}})
+	st, err := r.sign(&pb.RunnerStatement{Body: &pb.RunnerStatement_Enrollment{Enrollment: &pb.Enrollment{TokenId: id, Name: name, Version: version, Keys: keys, LinkRunnerId: r.state.LinkID}}})
 	if err != nil {
 		return Pin{}, 0, err
 	}

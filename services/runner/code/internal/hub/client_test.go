@@ -44,7 +44,7 @@ func TestEnrollmentAndDiscovery(t *testing.T) {
 	}))
 	mux.Handle(machine+"Enroll", connect.NewUnaryHandler(machine+"Enroll", func(_ context.Context, req *connect.Request[pb.EnrollRequest]) (*connect.Response[pb.EnrollResponse], error) {
 		en := verify(req.Msg.Statement).GetEnrollment()
-		if req.Msg.Token != token || en.TokenId != "enr_fixture" || bytes.Equal(en.Keys.SigningPublicKey, en.Keys.LinkStaticPublicKey) {
+		if req.Msg.Token != token || en.TokenId != "enr_fixture" || en.Version != "v1" || bytes.Equal(en.Keys.SigningPublicKey, en.Keys.LinkStaticPublicKey) {
 			t.Error("wrong enrollment")
 		}
 		entry = &pb.Runner{RunnerId: "id", LinkRunnerId: en.LinkRunnerId, Keys: en.Keys}
@@ -98,7 +98,7 @@ func TestEnrollmentAndDiscovery(t *testing.T) {
 		return r
 	}
 	r := open()
-	pin, _, err := r.Enroll(ctx, secret, "box")
+	pin, _, err := r.Enroll(ctx, secret, "box", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}

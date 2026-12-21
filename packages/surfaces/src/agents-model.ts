@@ -3,7 +3,7 @@ import type { AgentActivity, Session } from '@lazybox/protocol';
 import { activityAt, attentionTitle, type Attention, type AttentionState, type Inbox } from './attention';
 import { conversationName } from './conversation-model';
 import { COMMAND_TASKS } from './subagent-model';
-import { toolLabel } from './live-status';
+import { phaseLabel } from './live-status';
 
 /**
  * The Agents list, the pure half (AgentsPanel.tsx renders it): which
@@ -103,11 +103,13 @@ export function sidebarSubagents(session: Session) {
       const done = ended.has(agent.status);
       const tone = waiting.has(agent.status) ? 'waiting' : !done ? 'busy' : agent.status === 'done' ? 'saved' : agent.status === 'failed' ? 'failed' : 'idle';
       const fallback = done ? (tone === 'saved' ? 'Done' : tone === 'failed' ? 'Failed' : 'Stopped')
-        : agent.phase === 'tool' && agent.tool ? toolLabel(agent.tool) : agent.phase === 'thinking' ? 'Thinking' : 'Working';
+        : phaseLabel(agent.phase, agent.tool);
       const summary = agent.activitySummary?.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      const detail = tone === 'waiting' ? 'Waiting for input or approval'
+        : !done && agent.phase === 'tool' && summary && summary !== fallback ? `${fallback} · ${summary}` : summary || fallback;
       const since = done ? millis(agent.turnEndedAtUnixMillis) : millis(agent.phaseSinceUnixMillis) || millis(agent.turnStartedAtUnixMillis);
       return { id: agent.id, name: agent.name || 'Sub-agent', status: agent.status, tone,
-        detail: tone === 'waiting' ? 'Waiting for input or approval' : summary || fallback, since: since || millis(agent.updatedAtUnixMillis) };
+        detail, since: since || millis(agent.updatedAtUnixMillis) };
     })
     .sort((a, b) => b.since - a.since || a.id.localeCompare(b.id));
   const active = rows.filter(row => !ended.has(row.status));

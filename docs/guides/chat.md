@@ -553,8 +553,10 @@ first.
 
 Expand a conversation in **Agents** to see its active sub-agents and up to
 five recent outcomes. The count includes all retained children. When more than
-five have finished, the expanded list shows how many outcomes are visible. A row shows the latest reported update or the current
-step. Select it to open that child’s instructions, messages, expandable tool
+five have finished, the expanded list shows how many outcomes are visible.
+A row shows the current tool first, followed by reported progress. While a
+child writes without a progress report, the row shows its latest words.
+Select the row to open that child’s instructions, messages, expandable tool
 calls and answer. **Back to parent** returns to the agent that delegated the
 work. **Ask for update** opens an editable question in the main conversation.
 Review it and send it when ready.

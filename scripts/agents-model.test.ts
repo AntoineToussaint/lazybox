@@ -124,3 +124,8 @@ test('the sidebar counts all finished children and lists the five newest after a
   assert.equal(mixed.active, 1);
   assert.equal(mixed.rows[0].id, 'live');
 });
+
+test('a live tool leads the sidebar even when a progress summary is available', () => {
+  const parent = session('p', { agents: [{ id: 'child', parentId: 'root', status: 'running', phase: 'tool', tool: 'Grep', activitySummary: 'Checking retry timing' }] });
+  assert.equal(sidebarSubagents(parent).rows[0].detail, 'Searching the code · Checking retry timing');
+});

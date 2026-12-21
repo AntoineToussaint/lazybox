@@ -99,7 +99,7 @@ func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
 	for _, part := range []string{"Checking ", "the lexer"} {
 		e.observe(agent.Event{Type: "message_delta", AgentID: "claude-tool:scout", Text: part})
 	}
-	if next := e.state.Agents["claude-tool:scout"]; next.Detail != "Checking the lexer" || next.Outcome != "" {
+	if next := e.state.Agents["claude-tool:scout"]; next.ResponseTail != "Checking the lexer" || next.Outcome != "" {
 		t.Fatalf("follow-up progress: %+v", next)
 	}
 	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:long", Status: "running",
@@ -491,5 +491,39 @@ func TestRepairFinishedRootSnapshot(t *testing.T) {
 	s.ReconcileActivity()
 	if s.Agents["root"].Status != agent.Running {
 		t.Fatal("hid a new turn before its start timestamp arrived")
+	}
+}
+
+func TestChildStreamLeavesProgressIntactWhenAToolStarts(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "agent_status", AgentID: id, Status: "running", Data: json.RawMessage(`{"summary":"Checking tests"}`)})
+	e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: "Looking at config"})
+	if got := e.state.Agents[id].Detail; got != "Checking tests" {
+		t.Errorf("prose replaced provider progress: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Grep"})
+	if a := e.state.Agents[id]; a.Phase != "tool" || a.Tool != "Grep" || a.ResponseTail != "" || a.Detail != "Checking tests" {
+		t.Fatalf("unexpected tool activity: %+v", a)
+	}
+}
+
+func TestChildStreamRetainsNewestRunesUntilTheNextStep(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "turn_started", AgentID: id})
+	for _, part := range []string{strings.Repeat("界", 450), "new", "est"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: part})
+	}
+	if got := e.state.Agents[id].ResponseTail; got != strings.Repeat("界", agent.ActivitySummaryRunes-6)+"newest" {
+		t.Fatalf("unexpected response tail: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Bash"})
+	if a := e.state.Agents[id]; a.ResponseTail != "" || a.Detail != "" {
+		t.Fatalf("prose survived tool start: %+v", a)
 	}
 }

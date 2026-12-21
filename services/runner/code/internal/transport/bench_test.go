@@ -146,6 +146,18 @@ func TestWireActivitySummarizesCurrentChildState(t *testing.T) {
 	if wireActivity(child).ActivitySummary != child.Detail {
 		t.Fatal("missing progress")
 	}
+	child.Phase, child.ResponseTail = "responding", "Reading the test"
+	if wireActivity(child).ActivitySummary != child.Detail {
+		t.Fatal("streamed prose hid the progress report")
+	}
+	child.Detail = ""
+	if wireActivity(child).ActivitySummary != child.ResponseTail {
+		t.Fatal("missing streamed fallback")
+	}
+	child.Phase = "tool"
+	if wireActivity(child).ActivitySummary != "" {
+		t.Fatal("stale prose during a tool call")
+	}
 	child.Status = agent.Done
 	if wireActivity(child).ActivitySummary != child.Outcome {
 		t.Fatal("missing outcome")

@@ -34,7 +34,8 @@ Object.assign(f.sessions[1], {title: 'Ship release notes', provider: 'codex', mo
 f.sessions.push(
   {...base, id: 'review-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser into three files', status: 'done', createdAtUnixMillis: ms(now - 3_600_000), agents: [root('done', now - 120_000)], lastMessage: 'All 42 tests pass.\n\n**API added** GET /tokens lists parser tokens.'},
   {...base, id: 'failing-session', collectionId: 'beta', workingDirectory: '/fixture/collections/beta', title: 'Deploy preview', status: 'failed', fault: 'provider delivery failed; reconcile before continuing', createdAtUnixMillis: ms(now - 7_200_000), agents: [root('failed', now - 20_000)]},
-  {...base, id: 'old-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Old exploration of the auth flow', status: 'done', createdAtUnixMillis: ms(now - 9e7), agents: [root('done', now - 8.64e7, {turnEndedAtUnixMillis: ms(now - 8.64e7), lastTurnStatus: 'completed'})], lastMessage: 'Nothing else to do.'},
+  {...base, id: 'old-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Old exploration of the auth flow', status: 'done', createdAtUnixMillis: ms(now - 9e7), agents: [root('done', now - 8.64e7, {turnEndedAtUnixMillis: ms(now - 8.64e7), lastTurnStatus: 'completed'}),
+    ...Array.from({length:20}, (_, i) => ({id:'past-'+i, parentId:'root', name:'Check '+i, status:'done', turnEndedAtUnixMillis:ms(now-9e7+i)}))], lastMessage: 'Nothing else to do.'},
 );
 const session = id => f.sessions.find(s => s.id === id);
 f.remote.tailscale = {...f.remote.tailscale, enabled: true, state: 'serving'};
@@ -183,6 +184,12 @@ try {
   await expect(agents.locator('[data-group="idle"] .agent-row')).toHaveCount(0);
   await agents.locator('[data-group="idle"] .agents-group-title').click();
   await expect(agents.locator('[data-group="idle"] .agent-row')).toHaveCount(1);
+  const idleGroup = agents.locator('[data-group="idle"]');
+  await expect(idleGroup.locator('.agent-subagents-toggle')).toHaveText('20 sub-agents finished');
+  await idleGroup.locator('.agent-subagents-toggle').click();
+  await expect(idleGroup.locator('.agent-subagent-limit')).toHaveText('Showing 5 of 20 finished');
+  await expect(idleGroup.locator('.agent-subagent')).toHaveCount(5);
+  await idleGroup.locator('.agent-subagents-toggle').click();
   await agents.locator('[data-group="failed"] .agents-group-title').click();
   await expect(agents.locator('[data-group="failed"] .agent-row')).toHaveCount(0);
   await expect(agents.locator('[data-group="failed"] .agents-group-title')).toContainText('1');
@@ -200,7 +207,7 @@ try {
   await working.locator('.agent-row').focus();
   await page.keyboard.press('ArrowRight');
   await expect(working.locator('.agent-subagent')).toContainText('Find the flaky test');
-  await expect(working.locator('.agent-subagent-detail')).toHaveText('Checking retry timing');
+  await expect(working.locator('.agent-subagent-detail')).toHaveText('Searching the code · Checking retry timing');
   await working.locator('.agent-subagent').click();
   const childPanel = page.locator('.subagent-panel:visible');
   await expect(childPanel.locator('.subagent-prompt-text')).toHaveText('Investigate a timing failure.');

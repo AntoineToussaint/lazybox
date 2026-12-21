@@ -1,3 +1,4 @@
+import { useLessonReviews } from './useLessonReviews';
 import { humanError } from './human-error';
 import { currentPlan } from './tool-lines';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,6 +13,7 @@ import type { TranscriptMessage } from './transcript-model';
 import './completion.css';
 
 type Props = {
+  workspaceWindow: boolean;
   messages: readonly TranscriptMessage[];
   onContinue?(): void;
   onSession(session: Session): void;
@@ -21,7 +23,7 @@ type Props = {
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ onSession, onContinue, onChecklist, messages, reveal, session, running, commands, queuedCommands, requestedAt, disconnected, delivery }: Props) {
+export function CompletionBar({ workspaceWindow, onSession, onContinue, onChecklist, messages, reveal, session, running, commands, queuedCommands, requestedAt, disconnected, delivery }: Props) {
   const { api, refresh } = useRunner();
   const follow = session.followThrough;
   const [saving,setSaving] = useState(false);
@@ -168,6 +170,31 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
           <span>{entry.summary}</span><span aria-hidden="true">↗</span>
         </button>)}
       </div>}
+      {workspaceWindow && !disconnected && session.collectionId && session.agentType?.listed !== false && highlights.some(entry => entry.tone === 'lesson') &&
+        <ReviewLessons session={session}/>}
     </div>}
   </details>;
+}
+
+// One review per conversation, even if several replies highlight a lesson.
+// Only subscribe to the extension while the person is looking at highlights.
+function ReviewLessons({ session }: { session: Session }) {
+  const { available, start } = useLessonReviews();
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState('');
+  if (!available) return null;
+  return <div className="completion-continue">
+    <button type="button" disabled={opening} onClick={async event => {
+      const details = event.currentTarget.closest('details');
+      setOpening(true);
+      setError('');
+      try {
+        await start({ collectionId: session.collectionId, sessionId: session.id });
+        if (details) details.open = false;
+      } catch (failure) {
+        setError(humanError(failure));
+      } finally { setOpening(false); }
+    }}>{opening ? 'Opening…' : 'Review lessons'}</button>
+    {error ? <span role="alert">{error}</span> : <span>Open a Compound Engineering session for this conversation.</span>}
+  </div>;
 }

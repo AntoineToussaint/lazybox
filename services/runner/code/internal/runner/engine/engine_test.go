@@ -341,3 +341,20 @@ func TestWakeRejectsOwnerMessageAfterObservation(t *testing.T) {
 		}
 	}
 }
+
+func TestCloseIfIdleRejectsNewWork(t *testing.T) {
+	e, s := bench(t, false)
+	turnStarted(t, e, s)
+	s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	await(t, e, "turn_ended")
+	obs := e.WakeEligibility()
+	if !obs.Eligible {
+		t.Fatal(obs)
+	}
+	if _, err := e.Apply(t.Context(), agent.Operation{ID: "new", Kind: agent.Message, Text: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	if closed, err := e.CloseIfIdle(obs.Sequence); closed || err != nil || e.Snapshot().Closed {
+		t.Fatalf("closed new work: %v %v", closed, err)
+	}
+}

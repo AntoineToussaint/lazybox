@@ -112,6 +112,8 @@ assistants use the configured provider account. These grants expose
 no history or files to extension JavaScript. See the [catalog and workflow
 reference](docs/reference/extensions.md#catalog-listings-and-background-workflows).
 
+**Lesson learned** marks a verified discovery about missing or unclear repository guidance. A highlight alone starts no review and changes no instructions. With the extension enabled, **Review lessons** in Conversation highlights opens the existing review flow for the conversation. Both interactive and archive reviews check suggestions in the available excerpts against supporting evidence and the nearest `AGENTS.md`. Reviews can also find unmarked lessons. The usual acceptance and rejection controls still apply.
+
 **Learning in the conversation: "Remember?"** While Lessons or Know Me is on,
 a lasting rule the person states in a message they type, or a correction of
 an agent that states one, gets a small chip under that message: *Remember:

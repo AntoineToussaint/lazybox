@@ -29,14 +29,33 @@ const (
 // other operations are the record operations both share. A Runner configured
 // for one backend therefore re-attaches, stops and sweeps hosts the other one
 // started, and switching backends never strands a running process.
-type Backend interface {
-	// Name is BackendSessionHost or BackendTmux.
+type Backend = BackendOf[*Client]
+
+// TerminalConnection is the subset of a host connection needed by a PTY.
+// A placement need not expose agent credentials or a local socket.
+type TerminalConnection interface {
+	ID() string
+	Spawned() bool
+	Spawn(context.Context, Spec) error
+	Scrollback() ([]byte, uint64)
+	Next(context.Context) (*Message, *Exit, error)
+	Ack(uint64) error
+	Input([]byte) error
+	Resize(Size) error
+	Terminate() error
+	Release() error
+	Detach() error
+}
+
+// BackendOf keeps discovery and connections on the same placement.
+type BackendOf[C TerminalConnection] interface {
+	// Name identifies the placement backend.
 	Name() string
 	// Launch starts a new host under root and attaches to it. The host has no
 	// program until Client.Spawn.
-	Launch(ctx context.Context, root string, opts Options) (*Client, error)
+	Launch(ctx context.Context, root string, opts Options) (C, error)
 	// Attach re-connects to a running host; see the package function.
-	Attach(ctx context.Context, root, id string, ack uint64) (*Client, error)
+	Attach(ctx context.Context, root, id string, ack uint64) (C, error)
 	// Stop terminates a host's program and waits for it to exit.
 	Stop(ctx context.Context, root, id string) error
 	// Probe inspects a host without superseding its client.

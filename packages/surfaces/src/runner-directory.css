@@ -144,3 +144,7 @@
 .add-computer-steps>li>small{grid-column:2;color:var(--text-muted);overflow-wrap:anywhere}
 .add-computer-error{margin:0;padding:8px 10px;border-radius:6px;background:var(--danger-bg,var(--surface-sunken));color:var(--danger);line-height:1.45;overflow-wrap:anywhere}
 .add-computer-actions{display:flex;justify-content:flex-end;gap:8px}
+.runners-list:has(.runner-select) .runners-item[data-selected]{background:var(--surface-selected);box-shadow:inset 3px 0 var(--accent)}
+.settings-page .runners-item .runner-select{padding:0;border:0;background:none;font:inherit;color:var(--text);text-align:left;overflow-wrap:anywhere;white-space:normal}
+.settings-page .runners-item .runner-select[aria-pressed=true]{color:var(--accent)}
+.settings-page .runners-item .runner-select:hover:not(:disabled){text-decoration:underline}

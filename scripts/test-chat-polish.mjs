@@ -170,16 +170,18 @@ try{
  await expect(chat.getByText('And the timeout.',{exact:true})).toHaveCount(1);
  f.runner.journalMessages=false;
  f.sessions[0].applyDelayMs=0;
- // A later ordinary turn must not bury an API change.
+ // A later blocker and an earlier API change both remain accessible.
  alpha.push({type:'turn_ended',status:'completed'});
  alpha.push({type:'operation_accepted',text:'And the tests?'});
  alpha.push({type:'turn_started'});
- alpha.push({type:'message_delta',text:'The new tests pass.'});
+ alpha.push({type:'message_delta',text:'The new tests pass.\n\n**Blocker** Publishing needs registry access.'});
  alpha.push({type:'activity',status:'tool',name:'Bash'});
  await expect(chat.locator('article.message_delta').filter({hasText:'The new tests pass.'})).toBeVisible();
  await header.locator('.completion summary').click();
  const impactList=header.getByRole('group',{name:'Conversation highlights'});
- await expect(impactList.getByRole('button')).toHaveCount(1);
+ await expect(impactList.getByRole('button')).toHaveCount(2);
+ await expect(impactList.getByRole('button',{name:/Blocker.*registry access/i})).toBeVisible();
+ await expect(chat.locator('p[data-agent-highlight="blocker"]')).toHaveCSS('border-left-width','3px');
  await impactList.getByRole('button',{name:/GET .sessions/}).click();
  await expect(impactList).toBeHidden();
  await expect(reply).toHaveClass(/message-flash/);

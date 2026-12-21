@@ -747,9 +747,9 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 	var e *Execution
 	var err error
 	if workspace != "" {
-		e, err = b.OpenCollection(r.Profile, workspace, "", options, r.Gateway, "")
+		e, err = b.OpenCollectionContext(ctx, r.Profile, workspace, "", options, r.Gateway, "")
 	} else {
-		e, err = b.Open(r.Profile, r.Cwd, "", options, r.Gateway, "", "")
+		e, err = b.OpenContext(ctx, r.Profile, r.Cwd, "", options, r.Gateway, "", "")
 	}
 	if err != nil {
 		return nil, err

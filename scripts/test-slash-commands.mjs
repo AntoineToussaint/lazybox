@@ -262,6 +262,15 @@ try{
  await page.keyboard.press('Enter');
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/deploy now');
  await expect(message).toHaveValue('');
+ // A previously used /review-pr should not crowd out the much closer /review.
+ const beforeSuggestion=applies().length;
+ for(const query of ['/revw','/review'.replace('ie','ei')]){
+  await message.fill(query);
+  await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  await message.press('Tab');
+  await expect(message).toHaveValue('/review ');
+ }
+ assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');
  await expect(menu.getByRole('option').filter({ hasText: '/model' })).toBeVisible();

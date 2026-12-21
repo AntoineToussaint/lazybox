@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agentshell"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionhost"
 )
 
@@ -154,7 +155,8 @@ type Manager struct {
 	dir      string
 	hostRoot string
 	opts     Options
-	backend  sessionhost.Backend
+	local    bool
+	backend  sessionhost.BackendOf[sessionhost.TerminalConnection]
 	items    map[string]*Terminal
 	// keys maps a request key to the running terminal it started; starts
 	// maps one to the start still in flight for it.
@@ -188,7 +190,7 @@ type Terminal struct {
 	status   Status
 	buf      []byte
 	changed  chan struct{}
-	host     *sessionhost.Client
+	host     sessionhost.TerminalConnection
 	finished chan struct{}
 	once     sync.Once
 	// detaching: this Runner is leaving the shell running for the next one.
@@ -280,10 +282,27 @@ func sameFolder(cwd, startCwd string) bool {
 	return err == nil && resolved == startCwd
 }
 
+type localBackend struct{ sessionhost.Backend }
+
+func (b localBackend) Launch(ctx context.Context, root string, o sessionhost.Options) (sessionhost.TerminalConnection, error) {
+	return b.Backend.Launch(ctx, root, o)
+}
+func (b localBackend) Attach(ctx context.Context, root, id string, ack uint64) (sessionhost.TerminalConnection, error) {
+	return b.Backend.Attach(ctx, root, id, ack)
+}
+
 // Open re-attaches every terminal a previous Runner left running. One whose
 // host is gone is forgotten (the host's exit hung up its shell); one whose host
 // cannot be adopted is stopped.
 func Open(dir, hostRoot string, opts Options) (*Manager, error) {
+	return OpenOn(dir, hostRoot, opts, localBackend{sessionhost.Use(opts.Backend)})
+}
+
+// OpenOn binds a manager exclusively to one placement, including on recovery.
+func OpenOn(dir, hostRoot string, opts Options, b sessionhost.BackendOf[sessionhost.TerminalConnection]) (*Manager, error) {
+	if b == nil {
+		return nil, errors.New("missing terminal placement")
+	}
 	if !filepath.IsAbs(dir) || !filepath.IsAbs(hostRoot) {
 		return nil, errors.New("terminal state and host roots must be absolute")
 	}
@@ -299,7 +318,8 @@ func Open(dir, hostRoot string, opts Options) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{dir: dir, hostRoot: hostRoot, opts: opts, backend: sessionhost.Use(opts.Backend), items: map[string]*Terminal{}, keys: map[string]string{}, starts: map[string]*keyedStart{}}
+	_, local := b.(localBackend)
+	m := &Manager{local: local, dir: dir, hostRoot: hostRoot, opts: opts, backend: b, items: map[string]*Terminal{}, keys: map[string]string{}, starts: map[string]*keyedStart{}}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -314,12 +334,15 @@ func Open(dir, hostRoot string, opts Options) (*Manager, error) {
 			_ = os.Remove(filepath.Join(dir, entry.Name()))
 			continue
 		}
-		m.adopt(r)
+		if err := m.adopt(r); err != nil {
+			_ = m.Detach()
+			return nil, err
+		}
 	}
 	return m, nil
 }
 
-func (m *Manager) adopt(r record) {
+func (m *Manager) adopt(r record) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	host, err := m.backend.Attach(ctx, m.hostRoot, r.Host, 0)
@@ -330,22 +353,30 @@ func (m *Manager) adopt(r record) {
 		t.append(data, produced)
 		m.items[r.ID] = t
 		t.follow(host)
-		return
+		return nil
 	case err == nil:
 		_ = host.Detach()
 		_ = m.backend.Stop(ctx, m.hostRoot, r.Host)
 	case sessionhost.Gone(err):
 		_ = m.backend.Forget(m.hostRoot, r.Host)
 	default:
+		if !m.local {
+			return err
+		}
 		_ = m.backend.Stop(ctx, m.hostRoot, r.Host)
 	}
 	_ = os.Remove(m.recordPath(r.ID))
+	return nil
 }
 
 func (m *Manager) newTerminal(r record) *Terminal {
-	start, err := filepath.EvalSymlinks(r.Spec.Cwd)
-	if err != nil {
+	// Remote shell paths have no meaning on the control Runner.
+	start := ""
+	if m.local {
 		start = r.Spec.Cwd
+		if resolved, err := filepath.EvalSymlinks(start); err == nil {
+			start = resolved
+		}
 	}
 	return &Terminal{m: m, hostID: r.Host, status: Status{ID: r.ID, Spec: r.Spec, CreatedAt: r.CreatedAt}, changed: make(chan struct{}), finished: make(chan struct{}), startCwd: start}
 }
@@ -357,21 +388,7 @@ func (m *Manager) save(r record) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(m.dir, ".terminal-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), m.recordPath(r.ID))
+	return atomicfile.WriteFile(m.recordPath(r.ID), data)
 }
 
 // promptMarks reports whether a shell started with env says when its prompt
@@ -648,7 +665,7 @@ func (t *Terminal) append(data []byte, end uint64) {
 
 // follow relays the host's output into the scrollback until the shell exits,
 // another Runner adopts the terminal, or this one detaches.
-func (t *Terminal) follow(host *sessionhost.Client) {
+func (t *Terminal) follow(host sessionhost.TerminalConnection) {
 	t.mu.Lock()
 	t.host = host
 	t.following = make(chan struct{})
@@ -667,7 +684,7 @@ func (t *Terminal) follow(host *sessionhost.Client) {
 					// The other Runner owns its record now.
 					t.finish(nil, "", errors.New("terminal is owned by another Runner"), false)
 				case !detaching:
-					t.finish(nil, "", errors.New("terminal host exited unexpectedly"), true)
+					t.finish(nil, "", errors.New("terminal host exited unexpectedly"), t.m.local)
 				}
 				return
 			}
@@ -733,7 +750,7 @@ func (t *Terminal) detach() {
 	<-done
 }
 
-func (t *Terminal) live() (*sessionhost.Client, error) {
+func (t *Terminal) live() (sessionhost.TerminalConnection, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.status.Done || t.host == nil || t.detaching {
@@ -803,7 +820,7 @@ func (t *Terminal) WriteOnce(writer string, sequence uint64, data []byte) error 
 	if last, ok := t.written[writer]; ok && sequence <= last {
 		return nil
 	}
-	if err := t.writeInputLocked(data, false); err != nil {
+	if err := t.writeInputLocked(data, false, writer, sequence); err != nil {
 		return err
 	}
 	if t.written == nil {
@@ -823,10 +840,10 @@ func (t *Terminal) WriteOnce(writer string, sequence uint64, data []byte) error 
 func (t *Terminal) writeInput(data []byte, agent bool) error {
 	t.inputMu.Lock()
 	defer t.inputMu.Unlock()
-	return t.writeInputLocked(data, agent)
+	return t.writeInputLocked(data, agent, "", 0)
 }
 
-func (t *Terminal) writeInputLocked(data []byte, agent bool) error {
+func (t *Terminal) writeInputLocked(data []byte, agent bool, writer string, sequence uint64) error {
 	control := t.Status().Spec.KeyboardControl()
 	if agent && control != "agent" {
 		return errors.New("the person controls this terminal; wait for them to return control")
@@ -840,6 +857,11 @@ func (t *Terminal) writeInputLocked(data []byte, agent bool) error {
 	host, err := t.live()
 	if err != nil {
 		return err
+	}
+	if remote, ok := host.(interface {
+		InputOnce(string, uint64, []byte) error
+	}); ok && writer != "" {
+		return remote.InputOnce(writer, sequence, data)
 	}
 	return host.Input(data)
 }

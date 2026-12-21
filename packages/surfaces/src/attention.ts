@@ -6,7 +6,7 @@ import { startRequestSummary } from './conversation-request-model';
 import { profileProposalSummary } from './profile-proposal-model';
 import { questionsOf } from './request-model';
 import { providerData } from '@lazybox/client-core';
-import { accountLabel, awaitingFirstMessage, runningChild } from './agent-status';
+import { accountLabel, awaitingFirstMessage, sessionWork, workLabel } from './agent-status';
 import { backAt, isLimitState } from './subscription-model';
 
 /**
@@ -18,9 +18,9 @@ import { backAt, isLimitState } from './subscription-model';
  * - working: the agent is on a turn.
  * - idle: nothing new — done and seen, ready, or ended.
  */
-export type AttentionState = 'needs-input' | 'failed' | 'review' | 'working' | 'idle';
-export const attentionOrder: readonly AttentionState[] = ['needs-input', 'failed', 'review', 'working', 'idle'];
-export const attentionTitle: Record<AttentionState, string> = { 'needs-input': 'Needs input', failed: 'Failed', review: 'Ready for review', working: 'Working', idle: 'Done' };
+export type AttentionState = 'needs-input' | 'failed' | 'review' | 'working' | 'waiting' | 'unknown' | 'idle';
+export const attentionOrder: readonly AttentionState[] = ['needs-input', 'failed', 'review', 'working', 'waiting', 'unknown', 'idle'];
+export const attentionTitle: Record<AttentionState, string> = { 'needs-input': 'Needs input', failed: 'Failed', review: 'Ready for review', working: 'Working', waiting: 'Waiting', unknown: 'Status unknown', idle: 'Done' };
 
 export type Attention = {
   /** Last matching completion observed for this conversation, including across evidence waits. */
@@ -150,17 +150,14 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
     const restart = !fault && session.status !== 'failed';
     return { ...base, state: 'failed', unread: at > seenAt, reason: restart ? 'Interrupted' : isLimitState(session.fault) && !session.closed ? 'Limit reached' : 'Failed', line: restart ? 'The Runner stopped during this turn and could not re-attach' : faultSummary(session) };
   }
-  if (!session.closed && !awaitingFirstMessage(session) && (session.busy || session.queued > 0 || session.agents.some(runningChild) || ['running', 'starting', 'switching_profile'].includes(session.status))) {
-    return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
+  const work = sessionWork(session);
+  if (work === 'working') return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
+  if (work === 'waiting' || work === 'queued' || work === 'unknown') {
+    return { ...base, state: work === 'unknown' ? 'unknown' : 'waiting', unread:false, reason:workLabel(session), line:session.followThrough?.nextAction || message };
   }
   const follow = session.followThrough;
   if (!session.closed && follow?.workspacePaused && follow.enabled) {
     return { ...base, state:'review', unread:false, reason:'Workspace supervision paused', line:follow.nextAction || message };
-  }
-  if (!session.closed && follow?.enabled && !session.checklistProgress?.manual &&
-      (follow.state === 'working' || (follow.state === 'waiting' &&
-        (follow.reason.startsWith('Checks running') || ['Waiting for commands', 'Waiting for subagents', 'Auto Pilot owns the CI repair'].includes(follow.reason))))) {
-    return { ...base, state:'working', unread:false, reason:follow.reason, line:follow.nextAction || follow.reason };
   }
   if (!session.closed && follow?.state && follow.state !== 'done') {
     return { ...base, state:'review', unread:ended > seenAt, reason:follow.reason, line:follow.nextAction || message };
@@ -267,6 +264,7 @@ export function noticeFor(previous: Attention | undefined, next: Attention, pref
     const speech = { id: JSON.stringify([next.runner, next.key, 'failed', next.at]), at: next.at, text: [workspace, title, next.reason, next.line].filter(Boolean).join('. ') };
     return { ...target, speech, kind: 'failed', title: `${next.reason} · ${title}`, body: where + next.line };
   }
+  if (next.state === 'waiting' || next.state === 'unknown') return undefined;
   const follow = next.session.followThrough;
   const stopped = follow?.state === 'paused' && follow.reason === 'Stopped by you';
   if (follow?.state && !stopped) {
@@ -304,7 +302,7 @@ export function ageLabel(at: number, now: number): string {
 
 function completionKey(row: Attention) {
   const { followThrough: follow, checklistProgress: progress } = row.session;
-  if (!row.session.closed && row.state !== 'working' && row.state !== 'needs-input' && row.state !== 'failed' &&
+  if (!row.session.closed && row.state !== 'working' && row.state !== 'waiting' && row.state !== 'unknown' && row.state !== 'needs-input' && row.state !== 'failed' &&
       follow?.state === 'done' && progress?.artifactId && progress.version &&
       progress.artifactId === follow.artifactId && progress.version === follow.version) {
     return JSON.stringify([progress.artifactId, progress.version]);
@@ -313,6 +311,8 @@ function completionKey(row: Attention) {
 
 /** A temporary wait for evidence must not rearm the same completion. */
 export function observeAttention(row: Attention, previous?: Attention): Attention {
+  // Preserve the alert watermark while work continues beyond a turn.
+  if (previous && ['working', 'waiting', 'unknown'].includes(row.state)) row = { ...row, turnEndedAt: previous.turnEndedAt };
   const completed = completionKey(row) ?? previous?.completed;
   return completed ? { ...row, completed } : row;
 }

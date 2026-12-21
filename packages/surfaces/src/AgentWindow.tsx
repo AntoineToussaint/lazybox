@@ -1,3 +1,4 @@
+import { withCommands } from './agent-status';
 import { nextSendDecision } from './next-send';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
@@ -66,7 +67,7 @@ import { conversationHandoffItems } from './handoff';
 import { contextMenu } from './ContextMenu';
 import { ResumeBar, TranscriptNotice } from './SessionNotices';
 import { useSubagentHost } from './SubagentHost';
-import { LiveBar } from './LiveBar';
+import { LiveBar, ActiveRuns } from './LiveBar';
 import { QueuedMessages, queueTurnRunning, useQueuedDelivery } from './QueuedMessages';
 import { SubagentContext } from './subagent-view';
 import { BackgroundWorkButton, SubagentAttention } from './SubagentTray';
@@ -518,7 +519,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
-  const live = useLiveStatus(session, events, liveOptions);
+  const live = useLiveStatus(withCommands(session, activeCommands), events, liveOptions);
   // The shortcut uses Steer on capable active turns and Send now otherwise.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
   const queued = useMemo(() => queuedMessages(session?.queuedMessages, transcript), [session?.queuedMessages, transcript.pending, transcript.messages, transcript.canceled]);
@@ -980,7 +981,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
     onChecklist={canRequestProgress
       ? () => { void send(undefined, 'Create or update the Definition of done checklist for my latest work request. List 2–5 concrete, verifiable outcomes specific to that request. Mark only verified results done. Only update the checklist, without taking further actions or granting any approvals.'); }
       : undefined}
-    running={workingTurn || sending} commands={activeCommands} delivery={delivery} disconnected={disconnected || !!refreshError}
+    running={workingTurn || sending} commands={activeCommands?.length} queuedCommands={activeCommands?.filter(c => c.queued).length} delivery={delivery} disconnected={disconnected || !!refreshError || activeCommands === null}
     requestedAt={conversation.findLast(m => m.type === 'operation_accepted' && !m.origin)?.at || 0}/>;
   const stats: HeaderStats = { background: <BackgroundWorkButton/>, usage: <TelemetryPanel messages={transcript.messages} executionId={sessionID} conversationId={session?.conversationId} compact/>, tools: <ToolActivity sessionId={sessionID} events={transcript.activity} truncated={transcript.activityTruncated}/>,
     artifacts: session?.collectionId ? <ArtifactsChip collectionId={session.collectionId} sessionId={sessionID} conversationId={session.conversationId} title={realTitle}/> : undefined };
@@ -1079,7 +1080,8 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
               onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>}
           {!compactTalk && delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
-          {!compactTalk && !transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
+          {!compactTalk && !transcript.error && <ActiveRuns api={api} commands={activeCommands} disconnected={disconnected} onOpen={openCommand} session={session} live={live}/>}
+          {!compactTalk && !transcript.error && <LiveBar commands={activeCommands || undefined} onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}
           {!compactTalk && !transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
           {!compactTalk && visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>

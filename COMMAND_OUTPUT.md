@@ -186,6 +186,15 @@ lifetime are in [terminals](TERMINALS.md#what-the-shell-may-do-with-the-runner).
 Workspace runs are not counted in telemetry: they reach an agent only if a
 person sends them.
 
+**After the turn.** The conversation keeps a list above the composer of
+its unfinished managed commands, even in Quiet mode. Select a command to
+open its output. Stop acts on that command alone. A queued row shows why
+it has yet to start. Running rows show elapsed time when available. A CI
+watch can keep running while the agent waits. Workspace terminal runs
+stay in the console and do not count toward conversation activity.
+The phone shows all unfinished commands belonging to this conversation
+and offers read-only output. Failed reads show that status is unavailable.
+
 **The console follows runs.** When a command starts in the session being
 viewed, a collapsed "Command output" panel opens on it, without taking focus
 from the composer. Commands that existed before the session was opened never

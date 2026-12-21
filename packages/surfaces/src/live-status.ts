@@ -1,5 +1,5 @@
 import type { JournalEvent, Session } from '@lazybox/protocol';
-import { awaitingFirstMessage, backgroundWork, finishedRootStatus, statusLabel } from './agent-status';
+import { awaitingFirstMessage, backgroundWork, finishedRootStatus, statusLabel, workLabel } from './agent-status';
 import { limitStatus } from './subscription-model';
 
 /**
@@ -139,6 +139,8 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
   if (limit) return session.status === 'switching_profile' ? timed(limit, millis(session.agents.find(a => a.id === 'root')?.phaseSinceUnixMillis), now) : fixed('waiting', limit);
   if (session.fault || session.status === 'failed') return fixed('failed', 'Needs attention');
   if (session.status === 'switching_profile') return timed('Switching subscription', millis(session.agents.find(a => a.id === 'root')?.phaseSinceUnixMillis), now);
+  const work = workLabel(session);
+  if (work) return fixed(work === 'Status unknown' ? 'failed' : 'external', work);
   if (awaitingFirstMessage(session)) return fixed('idle', 'Ready');
   const root = session.agents.find(agent => agent.id === 'root');
   const background = backgroundWork(session, { subagentsShown });

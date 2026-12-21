@@ -26,6 +26,7 @@ func (c *cli) agentSession(cl *client) string {
 }
 
 type jsonCommand struct {
+	Queued     string   `json:"queued,omitempty"`
 	ID         string   `json:"id"`
 	Title      string   `json:"title"`
 	State      string   `json:"state"`
@@ -82,6 +83,8 @@ func (c *cli) agentLs(cl *client, session string) error {
 	for _, r := range rows {
 		icon, colour, detail := "✓", green, ""
 		switch r.State {
+		case "queued":
+			icon, colour, detail = "◌", yellow, "queued · "+r.Queued
 		case "background":
 			icon, colour, detail = "●", cyan, "in the background"
 		case "running":
@@ -138,6 +141,9 @@ func describeCommand(cmd *pb.CommandStatus) jsonCommand {
 		r.URLs = append(r.URLs, fmt.Sprintf("http://localhost:%d", p))
 	}
 	switch {
+	case !cmd.Done && cmd.Queued != "":
+		r.State = "queued"
+		r.Queued = cmd.Queued
 	case !cmd.Done && cmd.Background:
 		r.State = "background"
 	case !cmd.Done:

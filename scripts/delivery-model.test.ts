@@ -223,3 +223,12 @@ test('a manual prerequisite holds only dependent rows, including self-reported r
   assert.equal(result.label,'Needs you');
   assert.equal(result.canContinue,true);
 });
+
+test('a completed checklist cannot turn queued, waiting or unknown work into delivery', () => {
+  const result = completion({...finished,commands:2,queuedCommands:1});
+  assert.equal(result.hint,'1 command running · 1 command queued');
+  assert.equal(completion({...finished,commands:1,queuedCommands:1}).label,'Queued');
+  for (const [state,label] of [['working','Working'],['waiting','Waiting'],['unknown','Unconfirmed']]) {
+    assert.equal(completion({...finished,session:create(SessionSchema,{work:{state}})}).label,label);
+  }
+});

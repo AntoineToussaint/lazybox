@@ -9,7 +9,7 @@ import { AttentionScope, useInbox, useMarkViewed } from '../useAttention';
 import { conversationKey, requestSummary } from '../attention';
 import { conversationName } from '../conversation-model';
 import type { Approval } from '../request-model';
-import { sessionStatus } from '../agent-status';
+import { sessionStatus, withCommands } from '../agent-status';
 import { useTranscript } from '../useTranscript';
 import { ConversationLoading, MessageList } from '../MessageList';
 import { PinnedPrompt } from '../PromptNavigator';
@@ -256,16 +256,33 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   const [fetched, setFetched] = useState<Session>();
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState<{ request: Session['pending'][number]; approval: Approval; resolve(ok: boolean): void }>();
+  const [fetchError, setFetchError] = useState('');
   const live = info?.sessions.find(value => value.id === sessionId);
   // An ended conversation is not in the live list; read it, and keep reading while it is shown.
   useEffect(() => {
     const control = new AbortController();
-    const load = () => void api.getSession({ sessionId }, { signal: control.signal, timeoutMs: 10000 }).then(result => { if (!control.signal.aborted && result.session?.id === sessionId) setFetched(result.session); }, failure => { if (!control.signal.aborted && !live) setError(ConnectError.from(failure).rawMessage); });
-    load(); const timer = setInterval(load, 4000);
-    return () => { control.abort(); clearInterval(timer); };
+    setFetchError('');
+    if (live) { setFetched(undefined); return; }
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const result = await api.getSession({ sessionId }, { signal: control.signal, timeoutMs: 10000 });
+        if (control.signal.aborted) return;
+        setFetched(result.session);
+        setFetchError(result.session ? '' : 'Conversation unavailable');
+      } catch (failure) {
+        if (control.signal.aborted) return;
+        setFetched(undefined);
+        setFetchError(ConnectError.from(failure).rawMessage);
+      }
+      timer = setTimeout(load, 4000);
+    };
+    void load();
+    return () => { control.abort(); clearTimeout(timer); };
   }, [api, sessionId, !!live]);
-  const session = live || fetched;
-  const { commands, loaded: commandsLoaded } = useConversationCommands(sessionId);
+
+  const { commands, unavailable: commandsUnavailable, loaded: commandsLoaded } = useConversationCommands(sessionId);
+  const session = withCommands(live || (fetched?.id === sessionId ? fetched : undefined), commandsUnavailable ? null : commands);
   // The conversation appears once what goes above its end is known: its first
   // turns (or that there are none) and its commands strip. Shown earlier, a
   // question's Send answer moved under the person's thumb as they arrived.
@@ -306,10 +323,11 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
       </header>
       <PinnedPrompt messages={transcript.messages} paneRef={pane}/>
     </div>
+    {commandsUnavailable && <div role="status" className="remote-error">Command status unavailable</div>}
     {settled && <CommandStrip commands={commands} onOpen={command => go({ session: sessionId, command })}/>}
     <div className="remote-transcript" ref={pane}>
       {transcript.error && <p className="remote-error" role="alert">Conversation could not be loaded. {transcript.error} <button onClick={transcript.retry}>Retry</button></p>}
-      {error && !session && <p className="remote-error" role="alert">{error}</p>}
+      {(fetchError || error) && !session && <p className="remote-error" role="alert">{fetchError || error}</p>}
       {!settled && <ConversationLoading replay={transcript.replay}/>}
       {settled && <>
       <MessageList conversationId={`remote:${device.id}:${session?.conversationId || sessionId}`} key={sessionId} messages={transcript.messages} visible={visible} agentName={agentName} onShowEarlier={() => setVisible(value => value + 60)} loadingEarlier={transcript.partial}/>

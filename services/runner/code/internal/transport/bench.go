@@ -32,6 +32,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/version"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
@@ -345,11 +346,12 @@ func (s *Service) Info(ctx context.Context, r *pb.InfoRequest) (*pb.InfoResponse
 		w.Gateways = append(w.Gateways, &pb.Gateway{Id: "metered", Provider: provider})
 	}
 	hidden := s.hiddenConversations()
+	activity := s.Bench.Commands.ActivityBySession()
 	for _, e := range s.Bench.List() {
 		if hidden[e.ID] {
 			continue
 		}
-		record, err := s.sessionView(ctx, e)
+		record, err := s.sessionViewWithWork(ctx, e, activity[e.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -1305,6 +1307,7 @@ func (s *Service) ListHistory(ctx context.Context, r *pb.ListHistoryRequest) (*p
 		return nil, rpcError(err)
 	}
 	response := &pb.ListHistoryResponse{HasMore: len(records) == limit}
+	activity := s.Bench.Commands.ActivityBySession()
 	hidden := s.hiddenConversations()
 	for _, record := range records {
 		if hidden[record.ID] || hidden[record.ConversationID] {
@@ -1313,7 +1316,7 @@ func (s *Service) ListHistory(ctx context.Context, r *pb.ListHistoryRequest) (*p
 		e, err := s.Bench.Get(record.ID)
 		var view *pb.Session
 		if err == nil {
-			view, err = s.sessionView(ctx, e)
+			view, err = s.sessionViewWithWork(ctx, e, activity[e.ID])
 		}
 		if ctx.Err() != nil {
 			return nil, rpcError(ctx.Err())
@@ -1416,6 +1419,9 @@ func (s *Service) SetFollowThrough(ctx context.Context, r *pb.SetFollowThroughRe
 }
 
 func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Session, error) {
+	return s.sessionViewWithWork(ctx, e, s.Bench.Commands.ActivityBySession()[e.ID])
+}
+func (s *Service) sessionViewWithWork(ctx context.Context, e *runner.Execution, work commands.Activity) (*pb.Session, error) {
 	record, err := s.Bench.History.Get(ctx, e.ID)
 	if err != nil {
 		return nil, rpcError(err)
@@ -1499,6 +1505,7 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	// So do the sites, downloads and sign-ins its agent browser asks about.
 	s.browserView(e, view)
 	view.Lineage = s.sessionLineage(ctx, e)
+	view.Work = sessionstate.Work(view, work.Running, work.Queued)
 	return view, nil
 }
 func (s *Service) sessionResponse(ctx context.Context, e *runner.Execution) (*pb.SessionResponse, error) {

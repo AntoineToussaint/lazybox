@@ -99,6 +99,7 @@ test('the route round-trips through the URL, and a notification link opens its c
 
 test('the commands strip shows running first, then the newest finished', () => {
   const c = (id: string, done: boolean) => create(CommandStatusSchema, { id, done });
+  assert.equal(phoneCommands(Array.from({length:8},(_,i)=>c(String(i),false))).length,8);
   assert.deepEqual(phoneCommands([c('a', true), c('b', false), c('c', true)]).map(x => x.id), ['b', 'c', 'a']);
 });
 

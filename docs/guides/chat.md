@@ -395,11 +395,15 @@ In **Agents → Catch up**, scan pending questions and approvals across connecte
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 
+Use **Blocker** when work has stopped and the agent has exhausted the steps it can take. The highlight states what prevented progress and what would let it resume. Use **Decision needed** for a choice and **Risk** for a problem that could happen. A running check is an ordinary wait.
+
+> **Blocker** Publishing failed because the registry rejected the release account. Restore its publish permission to retry.
+
 Use **Lesson learned** for a discovery the next agent could reuse when the nearest `AGENTS.md` leaves a step out or explains it poorly. Give the situation, the action and the reason. For example:
 
 > **Lesson learned** When testing sidebar refreshes, count hover requests separately because they fetch line counts for just one workspace.
 
-An urgent risk or decision takes priority over a lesson. The highlight works even when Lessons is off. With Compound Engineering enabled, open the completion status in the workspace chat and choose **Review lessons** below **Conversation highlights**. This opens the conversation’s Lessons review. Selecting the highlighted reply itself jumps to the original message.
+A blocker, urgent risk or decision takes priority over a lesson. The highlight works even when Lessons is off. With Compound Engineering enabled, open the completion status in the workspace chat and choose **Review lessons** below **Conversation highlights**. This opens the conversation’s Lessons review. Selecting the highlighted reply itself jumps to the original message.
 
 The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
 

@@ -7,36 +7,50 @@ On-device and private by default. User guide:
 
 ## Experimental silent dictation
 
+This prototype records a single clip. After recording stops, the client sends
+one unary RPC to the Runner. A local research program does the lip reading.
+An optional second program ranks text only. Neither program serves a live
+model or chat session. Streaming video to a remote agent remains outside
+this demo. The person chooses whether to insert a candidate and send it.
+
 The camera control appears when the Runner can resolve the programs in
 `LAZYBOX_SILENT_COMMANDS`. This is an operator setting. Use trusted, local
 programs with preinstalled model files. The Runner checks executable paths,
 so test the weights and script dependencies separately before recording.
 
 Configure one or two argument arrays. Each begins with an absolute executable
-path. No shell is involved. For example, given a local video recognizer
-and an optional text ranker on PATH, set this in the Runner's environment
-before launch. Replace the example executable names with your own.
+path. No shell is involved. For a reproducible test, use the
+[bench launcher](scripts/silent-demo.sh) from this checkout after `make deps`.
+Supply a prepared offline probe directory containing `recognize.py` and
+`.venv/bin/python`, and optionally a Python ranker. Run the probe's setup
+first to install its research weights and audio-free sample. With `PROBE`
+set to that directory and `RANKER` to the ranker script, run
 
 ```sh
-export LAZYBOX_SILENT_COMMANDS="$(python3 - <<'PY'
-import json, shutil, sys
-programs = [shutil.which(name) for name in ('recognize-video', 'rank-drafts')]
-if not all(programs):
-    sys.exit('Install the selected programs before enabling silent dictation')
-print(json.dumps([[program] for program in programs]))
-PY
-)"
+export LAZYBOX_TEST_SILENT_CLIP="/absolute/path/to/sample.mp4"
+export LAZYBOX_TEST_SILENT_EXCERPT="by the hour"
+sh scripts/silent-demo.sh sample "$PROBE" "$RANKER"
+sh scripts/silent-demo.sh runner "$PROBE" "$RANKER"
 ```
 
-Add any fixed arguments after the executable in each array. Omit the
-second array to review raw recognition alone.
+The example excerpt is for the probe's LRS3 sample. Use a matching phrase
+for another clip. Omit the ranker to review raw candidates, or append a
+command configuration JSON path after the ranker to personalize it. In a
+second terminal run `sh scripts/silent-demo.sh web`, open the private URL
+and follow the [camera instructions](docs/guides/voice.md#dictate-silently-with-the-camera).
+Stop both commands with Ctrl+C. The launcher assembles the argument arrays
+at runtime. Model files and stage programs are external prerequisites.
 
-`RecognizeSilent` accepts one WebM or MP4 clip up to 3 MiB. The composer
+`RecognizeSilent` accepts one WebM or MP4 clip up to 3 MiB, including
+browser output labeled `video/x-matroska` for the Matroska demuxer. The composer
 records up to eight seconds of full-frame video without audio. Only the
 first program receives video on stdin. It locates the mouth and writes a
 JSON object containing `text` and optionally `alternatives` and `ambiguous`.
 The second program receives that JSON on stdin and returns the same shape.
-Each program has a 64 KiB output limit. The Runner processes one clip at
+A failing stage can exit nonzero with a single JSON object on stdout, for
+example `{"publicError":"Clip too short"}`. Only include public guidance. The
+Runner trims it and accepts a single line up to 256 bytes. Other failures
+get a generic stage message. Each program has a 64 KiB output limit. The Runner processes one clip at
 a time with a shared 110-second deadline, discards stderr and does not
 save clips. Operators control what their programs retain. The client never
 replays an interrupted clip and requires explicit insertion before editing

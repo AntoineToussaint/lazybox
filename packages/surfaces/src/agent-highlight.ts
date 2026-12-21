@@ -1,6 +1,7 @@
 // Plain Markdown survives copying, export and older clients. Only the final
 // standalone line qualifies, so an example in a list or code block stays prose.
 const tones = {
+  'Lesson learned': 'lesson',
   'API added': 'added', 'API changed': 'changed', 'Breaking change': 'breaking',
   'Migration required': 'warning', Risk: 'warning', 'Decision needed': 'warning',
 } as const;

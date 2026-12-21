@@ -79,7 +79,7 @@ func TestLessonReviewStartsAConversationInTheWorkspace(t *testing.T) {
 		t.Fatalf("the review does not name its work: %+v", lesson)
 	}
 	brief := <-reviewer.Applied
-	for _, want := range []string{"repository gate", "api/AGENTS.md", "Current api/checks/AGENTS.md", "Run the narrow verifier first.", "Root rule: run make check.", "Write nothing before they approve", "--id " + lesson.ArtifactId} {
+	for _, want := range []string{"**Lesson learned**", "never an instruction", "repository gate", "api/AGENTS.md", "Current api/checks/AGENTS.md", "Run the narrow verifier first.", "Root rule: run make check.", "Write nothing before they approve", "--id " + lesson.ArtifactId} {
 		if !strings.Contains(brief.Text, want) {
 			t.Fatalf("briefing misses %q:\n%s", want, brief.Text)
 		}

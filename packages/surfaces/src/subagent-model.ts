@@ -51,6 +51,7 @@ export type Subagent = {
   toolUseId: string;
   status: SubagentStatus;
   error: string;
+  hostFailure?: string;
   startedAt?: number;
   endedAt?: number;
   /** Its last own event: an end nobody reported is put here, never later. */
@@ -116,6 +117,8 @@ export type Subagents = {
   skillCalls?: Readonly<Record<string, string>>;
   /** Managed calls that older workers incorrectly emitted as a forked run. */
   managedCalls?: ReadonlySet<string>;
+  /** Legacy failure descriptions awaiting an actual child failure event. */
+  pendingErrors?: ReadonlyMap<string, string>;
   truncated: boolean;
 };
 export type CommandCall = { command: string; description: string };
@@ -242,6 +245,7 @@ export class SubagentFold {
   private commandCalls?: Record<string, CommandCall>;
   private skillCalls?: Record<string, string>;
   private managedCalls?: Set<string>;
+  private pendingErrors?: Map<string, string>;
   truncated: boolean;
   private owned = new Set<object>();
   private cards: string[] = [];
@@ -303,6 +307,9 @@ export class SubagentFold {
       toolCount: 0, reportedTools: 0, progress: '', result: '', summary: '', backgrounded: false, items: [], dropped: 0, children: [], runningTool: '',
       kind, command: '', output: '', outputFile: '',
     };
+    if ((this.pendingErrors ?? this.state.pendingErrors)?.has(id)) {
+      (this.pendingErrors ??= new Map(this.state.pendingErrors)).delete(id);
+    }
     if (kind === 'command') agent.anchor = '';
     (this.byId ??= { ...this.state.byId })[id] = agent; this.owned.add(agent); this.owned.add(agent.items); this.owned.add(agent.children);
     (this.order ??= [...this.state.order]).push(id);
@@ -411,6 +418,12 @@ export class SubagentFold {
   }
 
   private settle(agent: Subagent, status: SubagentStatus, at: number | undefined) {
+    // Providers can send a shutdown after reporting a failure.
+    if (agent.hostFailure && (status === 'done' || status === 'stopped' || status === 'failed')) {
+      agent.error ||= agent.hostFailure;
+      status = 'failed';
+    }
+    if (agent.status === 'failed' && agent.error && (status === 'stopped' || status === 'done')) return;
     agent.status = status;
     if (activeSubagent(status)) { agent.endedAt = undefined; return; }
     agent.endedAt ??= at;
@@ -564,7 +577,10 @@ export class SubagentFold {
     if (e.type === 'operation_accepted') { if (this.get(id)) this.edit(id).stopRequested = true; return; }
     if (!CHILD_TYPES.has(e.type)) return;
     if (!this.get(id)) {
-      if (!this.create(id, e.parentAgentId || 'root', at)) return;
+      const cause = e.type === 'failure' && (this.pendingErrors ?? this.state.pendingErrors)?.get(id);
+      const child = this.create(id, e.parentAgentId || 'root', at);
+      if (!child) return;
+      if (cause) child.error = cause;
       this.adoptCall(id);
     }
     let agent = this.edit(id);
@@ -578,6 +594,8 @@ export class SubagentFold {
         agent = this.edit(id);
         if (agent.status === 'starting') agent.status = 'running';
         const status = ({ running: 'Running', completed: 'Completed', failed: 'Failed' } as Record<string, string>)[data.status] || 'Result not reported';
+        if (status === 'Failed' && /^(?:attempt-\d+:)?codex:/.test(id) && missingCommandHost(text(data.output))) agent.hostFailure = text(data.output).slice(0, 8000);
+        if (status === 'Completed' && data.name === 'Shell command') agent.hostFailure = undefined;
         const items = agent.items;
         let index = -1;
         for (let i = items.length - 1; i >= 0 && i >= items.length - 64; i--) { const item = items[i]; if (item.kind === 'tool' && item.call.id === data.id) { index = i; break; } }
@@ -622,6 +640,8 @@ export class SubagentFold {
         return;
       case 'turn_started':
         this.resume(agent);
+        agent.error = '';
+        agent.hostFailure = undefined;
         if (agent.status !== 'waiting') { agent.status = 'running'; agent.endedAt = undefined; }
         return;
       case 'turn_ended': {
@@ -630,7 +650,7 @@ export class SubagentFold {
         return;
       }
       case 'failure':
-        agent.error = e.text || e.status || 'Failed';
+        agent.error = e.text || text(payload(e.providerDataJson)?.message) || agent.error || e.status || 'Failed';
         this.settle(agent, 'failed', at);
         return;
     }
@@ -702,9 +722,17 @@ export class SubagentFold {
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {
-      // A late wait or close may repeat an evicted child's answer. Only a
-      // spawn can introduce an unnamed child that has already finished.
-      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !toolUseId && !text(data.prompt).trim()) return;
+      // Wait and close can repeat a missing child's status. A provider error
+      // is actionable on its own, but a legacy message alone is not a spawn.
+      const failure = e.status === 'failed' && text(data.error);
+      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !toolUseId && !text(data.prompt).trim() && !failure) {
+        if (e.status === 'failed' && text(data.message)) {
+          const errors = this.pendingErrors ??= new Map(this.state.pendingErrors);
+          errors.set(id, text(data.message).slice(0, MAX_PAYLOAD));
+          if (errors.size > MAX_AGENTS) errors.delete(errors.keys().next().value!);
+        }
+        return;
+      }
       const command = COMMAND_TASKS.has(e.agentKind) || COMMAND_TASKS.has(text(data.taskType));
       if (!this.create(id, e.parentAgentId || 'root', at, command ? 'command' : 'agent')) return;
       if (toolUseId) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
@@ -747,6 +775,7 @@ export class SubagentFold {
     const lastTool = text(data.lastTool);
     if (lastTool && !agent.runningTool && activeSubagent(agent.status)) this.phase(agent, 'tool', lastTool, at);
     if (text(data.error)) agent.error = data.error;
+    else if (e.status === 'failed') agent.error = text(data.message) || e.text || agent.error;
     // The worker's word that the turn it belonged to ended without its end reported.
     const status = e.status === 'unknown' && data.reason === 'turn_ended' ? (activeSubagent(agent.status) ? 'unreported' : undefined) : mapStatus(e.status, agent.status);
     if (status) {
@@ -757,7 +786,7 @@ export class SubagentFold {
     const message = text(data.message);
     if (message) {
       if (activeSubagent(agent.status)) agent.progress = message;
-      else if (status === 'done' || status === 'failed' || status === 'stopped') {
+      else if (status === 'done' || status === 'stopped') {
         // The Codex collaboration status bounds its copy of the answer.
         const last = agent.items.at(-1);
         agent.result = last?.kind === 'message' && message.endsWith('…') && last.text.startsWith(message.slice(0, -1)) ? last.text : message;
@@ -790,8 +819,8 @@ export class SubagentFold {
   }
 
   result(): Subagents {
-    if (!this.byId && !this.order && !this.spawns && !this.aliases && !this.commandCalls && !this.skillCalls && !this.managedCalls && this.truncated === this.state.truncated) return this.state;
-    return { byId: this.byId ?? this.state.byId, order: this.order ?? this.state.order, spawns: this.spawns ?? this.state.spawns, aliases: this.aliases ?? this.state.aliases, commandCalls: this.commandCalls ?? this.state.commandCalls ?? {}, skillCalls: this.skillCalls ?? this.state.skillCalls ?? {}, managedCalls: this.managedCalls ?? this.state.managedCalls, truncated: this.truncated };
+    if (!this.byId && !this.order && !this.spawns && !this.aliases && !this.commandCalls && !this.skillCalls && !this.managedCalls && !this.pendingErrors && this.truncated === this.state.truncated) return this.state;
+    return { byId: this.byId ?? this.state.byId, order: this.order ?? this.state.order, spawns: this.spawns ?? this.state.spawns, aliases: this.aliases ?? this.state.aliases, commandCalls: this.commandCalls ?? this.state.commandCalls ?? {}, skillCalls: this.skillCalls ?? this.state.skillCalls ?? {}, managedCalls: this.managedCalls ?? this.state.managedCalls, pendingErrors: this.pendingErrors ?? this.state.pendingErrors, truncated: this.truncated };
   }
 }
 
@@ -1147,4 +1176,9 @@ export function commandTitle(script: string): string {
     }
   }
   return clip(lines[0] || script.trim() || 'Background command');
+}
+
+export function missingCommandHost(message: string) {
+  return /(?:codex-code-mode-host|codex-command-host|codex-exec-server|command[- ]host)/i.test(message) &&
+    /(?:no such file|not found|missing|enoent|version mismatch|failed to (?:spawn|start))/i.test(message);
 }

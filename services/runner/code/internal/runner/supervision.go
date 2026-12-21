@@ -56,7 +56,7 @@ func (b *Bench) enroll(e *Execution) error {
 		return nil
 	}
 	s := followStart(e, source)
-	// Before the first checklist there is no work for the supervisor to do.
+	// Leave the status blank until the first supervision tick.
 	s.State, s.Reason = "", ""
 	return f.save(id, s)
 }

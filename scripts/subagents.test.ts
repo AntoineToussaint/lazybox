@@ -849,3 +849,52 @@ test('late Codex outcomes cannot recreate a missing child without spawn informat
   const t = fold(emptyTranscript(), record(10, { type: 'agent_status', agentId, status: 'done', data: { prompt: 'Check coverage', message: 'Covered' } }));
   assert.equal(t.subagents.byId[agentId].result, 'Covered');
 });
+
+test('Codex child errors survive a terminal status and shutdown, and a fresh turn can recover', () => {
+  const agentId = 'codex:failed-child';
+  const message = '/opt/codex/0.177.4/codex-code-mode-host: No such file or directory';
+  let t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'running',name:'Check the build'}),
+    record(2, {type:'agent_status',agentId,status:'failed',data:{message}}),
+    record(3, {type:'agent_status',agentId,status:'stopped'}));
+  assert.equal(t.subagents.byId[agentId].error,message);
+  assert.equal(t.subagents.byId[agentId].status,'failed');
+  t = fold(t, record(4, {type:'turn_started',agentId}), record(5, {type:'turn_ended',agentId,status:'completed'}));
+  assert.equal(t.subagents.byId[agentId].status,'done');
+  assert.equal(t.subagents.byId[agentId].error,'');
+});
+
+test('an explicit provider error creates a card but an unconfirmed legacy failure cannot taint a new run', () => {
+  const agentId = 'codex:early';
+  const failure = (data: object) => record(1, {type:'agent_status',agentId,status:'failed',data});
+  const explicit = fold(emptyTranscript(), failure({error:'host missing'}));
+  assert.equal(explicit.subagents.byId[agentId].error, 'host missing');
+  const legacy = fold(emptyTranscript(), failure({message:'old error'}));
+  assert.equal(legacy.subagents.order.length, 0);
+  const fresh = fold(legacy, record(2, {type:'agent_status',agentId,status:'running'}));
+  assert.equal(fresh.subagents.byId[agentId].error, '');
+  const confirmed = fold(legacy, record(2, {type:'failure',agentId,status:'unknown'}));
+  assert.equal(confirmed.subagents.byId[agentId].error, 'old error');
+});
+
+test('a failure at first observation still gets a card and a generic failure cannot erase its cause', () => {
+  const agentId = 'codex:early';
+  const t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'failed',data:{message:'host missing'}}),
+    record(2, {type:'failure',agentId,status:'unknown'}));
+  assert.equal(t.subagents.byId[agentId].error,'host missing');
+});
+
+test('a final answer does not hide a failed Codex command host, but a successful retry clears it', () => {
+  const agentId = 'attempt-2:codex:child';
+  const output = 'Failed to spawn codex-exec-server (ENOENT)';
+  const start = fold(emptyTranscript(),
+    record(1, { type: 'agent_status', agentId, status: 'running', name: 'Implement' }),
+    record(2, { type: 'tool_activity', agentId, data: call('c1','Shell command','failed',{output}) }));
+  const end = () => record(4, { type: 'turn_ended', agentId, status: 'completed' });
+  const child = fold(start, end()).subagents.byId[agentId];
+  assert.equal(child.status, 'failed');
+  assert.equal(child.error, output);
+  const retry = record(3, { type: 'tool_activity', agentId, data: call('c2','Shell command','completed',{output:'ok'}) });
+  assert.equal(fold(start, retry, end()).subagents.byId[agentId].status, 'done');
+});

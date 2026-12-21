@@ -1252,3 +1252,27 @@ router's headers, TLS termination and cancellation, short-lived identity,
 bootstrap and secret isolation, authorization and midstream revocation,
 claim replacement, durable suspend and restore, export and retirement.
 Do not assume a helper running under the shell UID protects its key files.
+
+## Hosted directory client · phase 2
+
+The Go client in `services/runner/code/internal/hub` accepts separately
+configured HTTPS endpoints. The desktop supplies its current host access token
+on each person call. Send the one-time enrollment secret over the trusted
+bootstrap channel. The Runner signs enrollment and heartbeat statements using
+its own persistent Ed25519 key, separate from the link key. Keep
+`hub-identity.json` with the private Runner state and restrict it to its owner.
+Use one client per state directory under the Runner's single-writer lock.
+
+Compare the enrollment pin over an independent channel before supplying it to
+discovery. Discovery checks both public keys and both Runner IDs and returns
+display data only. An absent entry is unavailable. Never reconnect from a
+cached listing. The UI, heartbeat scheduling and private transport remain
+integration steps. Local and SSH connections do not use this client.
+
+Both `make generate` and `make check-generated` use the pinned message
+descriptor in `contracts/hub.binpb`. To update it, record the reviewed
+module-lazybox commit in `contracts/hub.revision`, then run
+`sh scripts/generate-hub-client.sh /path/to/module-lazybox`. Commit the pin,
+descriptor and generated bindings together. Buf selects the client messages
+without the authority service extensions. The Hub descriptor path is distinct
+from the Runner's api.proto.

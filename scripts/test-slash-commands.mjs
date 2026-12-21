@@ -578,6 +578,8 @@ try{
   await page.getByText(id,{exact:true}).first().click();
   await expect(chat).toContainText('Second reset prompt');
   await message.fill('/clear'.slice(0, -1));
+  await expect(menu.getByRole('option',{selected:true})).toContainText('/clear');
+  await expect(menu.getByRole('option',{selected:true})).toBeEnabled();
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');
   assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));

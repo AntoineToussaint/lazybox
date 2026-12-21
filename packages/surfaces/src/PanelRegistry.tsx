@@ -75,7 +75,7 @@ function ChatModule({ target, onTarget, viewState, collections, onOpenChat, onNe
   // Nothing chosen yet: how to start, not an empty chat.
   if (!target.collectionId && !target.sessionId) return <NewTaskStart viewState={viewState}/>;
   return <ChatPanel key={JSON.stringify([target.collectionId, conversationReader(api, target.sessionId).identity])} embedded showCommands={false} onOpenChat={onOpenChat}
-    collectionId={target.collectionId} initialSessionId={target.sessionId}
+    collectionId={target.collectionId} collectionName={collection?.name} initialSessionId={target.sessionId}
     onOpenHandoff={onOpenHandoff} onChatTitle={onPanelTitle}
     allowStart={!!collection && collection.state === 'ready' && !collection.ownershipUncertain}
     viewState={viewState}

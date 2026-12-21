@@ -5,6 +5,73 @@ On-device and private by default. User guide:
 [docs/guides/voice.md](docs/guides/voice.md); every setting:
 [docs/reference/voice-settings.md](docs/reference/voice-settings.md).
 
+## Local correction preview
+
+With **Suggest corrections in chat** enabled, the composer checks its draft
+after 300 ms of inactivity. It uses the workspace and conversation names
+and up to 12 recent transcript entries. Only user prompts and agent text
+supply conversational vocabulary. The check is local, ignores drafts over
+2,000 characters and shows one suggestion at a time. It runs on text from
+any input method, including silent dictation after insertion. Applying a
+change is a separate user action and never sends a turn.
+
+## Experimental silent dictation
+
+This prototype records a single clip. After recording stops, the client sends
+one unary RPC to the Runner. A local research program does the lip reading.
+An optional second program ranks text only. Neither program serves a live
+model or chat session. Streaming video to a remote agent remains outside
+this demo. The person chooses whether to insert a candidate and send it.
+
+The magic wand button appears when the Runner can resolve the programs in
+`LAZYBOX_SILENT_COMMANDS`. This is an operator setting. Use trusted, local
+programs with preinstalled model files. The Runner checks executable paths,
+so test the weights and script dependencies separately before recording.
+
+Configure one or two argument arrays. Each begins with an absolute executable
+path. No shell is involved. For a reproducible test, use the
+[bench launcher](scripts/silent-demo.sh) from this checkout after `make deps`.
+Supply a prepared offline probe directory containing `recognize.py` and
+`.venv/bin/python`, and optionally a Python ranker. Run the probe's setup
+first to install its research weights and audio-free sample. With `PROBE`
+set to that directory and `RANKER` to the ranker script, run
+
+```sh
+export LAZYBOX_TEST_SILENT_CLIP="/absolute/path/to/sample.mp4"
+export LAZYBOX_TEST_SILENT_EXCERPT="by the hour"
+sh scripts/silent-demo.sh sample "$PROBE" "$RANKER"
+sh scripts/silent-demo.sh runner "$PROBE" "$RANKER"
+```
+
+The example excerpt is for the probe's LRS3 sample. Use a matching phrase
+for another clip. Omit the ranker to review raw candidates, or append a
+command configuration JSON path after the ranker to personalize it. In a
+second terminal run `sh scripts/silent-demo.sh web`, open the private URL
+and follow the [camera instructions](docs/guides/voice.md#dictate-silently-with-the-camera).
+Stop both commands with Ctrl+C. The launcher assembles the argument arrays
+at runtime. Model files and stage programs are external prerequisites.
+
+`RecognizeSilent` accepts one WebM or MP4 clip up to 3 MiB, including
+browser output labeled `video/x-matroska` for the Matroska demuxer. The composer
+records up to eight seconds of full-frame video without audio. Only the
+first program receives video on stdin. It locates the mouth and writes a
+JSON object containing `text` and optionally `alternatives` and `ambiguous`.
+The second program receives that JSON on stdin and returns the same shape.
+A failing stage can exit nonzero with a single JSON object on stdout, for
+example `{"publicError":"Clip too short"}`. Only include public guidance. The
+Runner trims it and accepts a single line up to 256 bytes. Other failures
+get a generic stage message. Each program has a 64 KiB output limit. The Runner processes one clip at
+a time with a shared 110-second deadline, discards stderr and does not
+save clips. Operators control what their programs retain. The client never
+replays an interrupted clip and requires explicit insertion before editing
+or sending. A configured Runner may be on another machine.
+
+To check both stages without a camera, set `LAZYBOX_TEST_SILENT_CLIP` to
+the absolute path of a public audio-free test clip and
+`LAZYBOX_TEST_SILENT_EXCERPT` to an expected phrase. From
+`services/runner/code`, run
+`node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.
+
 ## Wispr Flow
 
 Select the Wispr Flow engine to start and stop dictation with the composer

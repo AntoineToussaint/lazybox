@@ -504,9 +504,10 @@ try{
  await page.reload();
  await expect(codexMessage).toBeEnabled();
  const chooseWhileRunning=async model=>{
-   await codexMessage.click();
-   await page.keyboard.type('/model '+model);
-   await page.keyboard.press('Enter');
+   // Replace any draft restored after reload or retained after a failed model switch.
+   await codexMessage.fill('/model '+model);
+   await expect(codexMessage).toHaveValue('/model '+model);
+   await codexMessage.press('Enter');
  };
  const choice=codexChat.getByRole('group',{name:'Model change during a turn'});
  await page.route('**/Apply',route=>route.fulfill({json:{delivery:'failed',error:'Model unavailable on this subscription'}}),{times:1});
@@ -577,6 +578,8 @@ try{
  for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
   const id='reset-'+provider;
   const reads=f.holdCommandReads(id);
+  const build={id:id+'-build',sessionId:id,title:'Fixture build',mode:'managed',done:false};
+  f.commands.push(build);
   f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
   const stream=f.openEvents(id);
   stream.push({type:'command_catalog',providerDataJson:data(catalog)});
@@ -593,6 +596,9 @@ try{
   const clear=menu.getByRole('option').filter({hasText:'/clear'});
   await expect(clear).toContainText('Wait for command status');
   reads.release();
+  await expect(clear).toContainText('stop running commands');
+  await expect(clear).toBeDisabled();
+  build.done=true;
   await expect(clear).toBeEnabled();
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');

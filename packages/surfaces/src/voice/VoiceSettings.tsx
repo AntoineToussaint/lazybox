@@ -110,6 +110,10 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
       </>}
     </SettingsGroup>
 
+    <SettingsGroup title="Draft corrections">
+      <Switch label="Suggest corrections in chat" detail="Compare typed and dictated words with this workspace’s name, the conversation title and recent messages on this device. Review each change before applying it." checked={preferences.draftCorrections} onChange={draftCorrections => set({ draftCorrections })}/>
+    </SettingsGroup>
+
     <SettingsGroup title="Wispr Flow" description="Select Wispr Flow as the dictation engine, then click the microphone in a conversation to start and click Stop to insert the transcript.">
       <SettingsRow label="API access" description="Set LAZYBOX_WISPR_API_KEY on this Runner with an approved Wispr Voice Interface API key.">
         <a href="https://api-docs.wisprflow.ai/quickstart" target="_blank" rel="noreferrer">Wispr setup ↗</a>

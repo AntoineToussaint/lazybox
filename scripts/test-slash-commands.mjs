@@ -568,7 +568,7 @@ try{
   await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
   await page.getByText(id,{exact:true}).first().click();
   await expect(chat).toContainText('Second reset prompt');
-  await message.fill('/clea');
+  await message.fill('/clear'.slice(0, -1));
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');
   assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));

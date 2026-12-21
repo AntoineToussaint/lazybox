@@ -94,6 +94,9 @@ type session struct {
 	// one (subagents.go).
 	subagents map[string]*subagent
 	spawns    map[string]spawnCall
+	// ended are the ids of the sub-agents whose turn ended most recently:
+	// an announcement that arrives late does not start one of them again.
+	ended []string
 	// interrupted are the sub-agents the last switch stopped, until the
 	// checkpoint that names them is delivered.
 	interrupted []subagent

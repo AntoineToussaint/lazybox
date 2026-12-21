@@ -84,25 +84,38 @@ try {
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Linux WebKit stalls on the second canvas.captureStream() playback.
+  // Its Playwright mock camera supports repeated capture and real track cleanup.
+  const mockDevice = process.platform === 'linux' && !process.env.TEST_CHROMIUM;
+  if (mockDevice) await context.grantPermissions(['camera'], { origin });
   const errors = await collectContextPageErrors(context);
   await context.addInitScript(fakeSpeech);
-  await context.addInitScript(() => {
+  await context.addInitScript(useMockDevice => {
+    const devices = navigator.mediaDevices;
+    window.__cameraTracks = [];
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
       getUserMedia: async constraints => {
         if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
         window.__cameraConstraints = constraints;
-        const canvas = document.createElement('canvas');
-        canvas.width = 480;
-        canvas.height = 360;
-        const ctx = canvas.getContext('2d');
-        const stream = canvas.captureStream(25);
-        const timer = setInterval(() => ctx.fillRect(0, 0, 480, 360), 40);
-        const tracks = stream.getTracks();
-        stream.getTracks = () => [{ stop() {
-          clearInterval(timer);
-          tracks.forEach(track => track.stop());
-          window.__cameraStops++;
-        } }];
+        let stream;
+        if (useMockDevice) {
+          stream = await devices.getUserMedia(constraints);
+          if (!stream.getVideoTracks()[0]?.label.startsWith('Mock video device')) {
+            stream.getTracks().forEach(track => track.stop());
+            throw new Error('Expected Playwright mock camera');
+          }
+        } else {
+          const canvas = document.createElement('canvas');
+          canvas.width = 480;
+          canvas.height = 360;
+          const ctx = canvas.getContext('2d');
+          stream = canvas.captureStream(25);
+          const timer = setInterval(() => {
+            if (!stream.active) return clearInterval(timer);
+            ctx.fillRect(0, 0, 480, 360);
+          }, 40);
+        }
+        window.__cameraTracks.push(...stream.getVideoTracks());
         return stream;
       },
     } });
@@ -134,7 +147,7 @@ try {
       buffer.getChannelData(0).fill(0.3);
       return Promise.resolve(buffer);
     };
-  });
+  }, mockDevice);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.route('**/WisprStatus', route => route.fulfill({ json: { configured: true } }));
@@ -177,7 +190,8 @@ try {
   await expect(message).toBeEnabled({ timeout: 15000 });
 
   // Silent video goes only to the recognizer. Even "send" is a draft.
-  await page.evaluate(() => { window.__cameraStops = 0; });
+  const stoppedCameras = () => page.evaluate(() =>
+    window.__cameraTracks.filter(track => track.readyState === 'ended').length);
   f.runner.silentResult = { text: 'send', alternatives: ['sand'], ambiguous: true };
   const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
   await expect(wand).toHaveAttribute('title', 'Magic wand');
@@ -206,7 +220,7 @@ try {
   assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
   await page.keyboard.press('Escape');
   await expect(silent).toHaveCount(0);
-  assert.equal(await page.evaluate(() => window.__cameraStops), 1);
+  assert.equal(await stoppedCameras(), 1);
   await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
   await capture();
@@ -214,7 +228,7 @@ try {
   await silent.getByText('Stop and transcribe').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
-  assert.equal(await page.evaluate(() => window.__cameraStops), 2);
+  assert.equal(await stoppedCameras(), 2);
   await expect(message).toHaveValue('Please');
   await silent.getByLabel('send', { exact: true }).check();
   await insert.click();
@@ -247,7 +261,8 @@ try {
   });
   await capture();
   await expect(silent.getByRole('alert')).toContainText('Camera frames dropped');
-  assert.equal(await page.evaluate(() => window.__cameraStops), 5);
+  assert.equal(await stoppedCameras(), 5);
+  if (mockDevice) await context.clearPermissions();
   await silent.getByText('Cancel').click();
   await expect(message).toHaveValue('');
 

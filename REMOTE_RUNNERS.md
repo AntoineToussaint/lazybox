@@ -1185,3 +1185,24 @@ still uses the existing authenticated owner handshake.
 A disconnected client can reconnect to the same running shell. Pod replacement
 ends the shell. Verify that a replacement pod can read the same owner identity,
 worktrees and transcripts from the volume.
+
+## Hosted directory client · phase 2
+
+The Go client in `services/runner/code/internal/hub` accepts separately
+configured HTTPS endpoints. The desktop supplies its current host access token
+on each person call. Send the one-time enrollment secret over the trusted
+bootstrap channel. The Runner signs enrollment and heartbeat statements using
+its own persistent Ed25519 key, separate from the link key. Keep
+`hub-identity.json` with the private Runner state and restrict it to its owner.
+Use one client per state directory under the Runner's single-writer lock.
+
+Compare the enrollment pin over an independent channel before supplying it to
+discovery. Discovery checks both public keys and both Runner IDs and returns
+display data only. An absent entry is unavailable. Never reconnect from a
+cached listing. The UI, heartbeat scheduling and private transport remain
+integration steps. Local and SSH connections do not use this client.
+
+Regenerate the message types with
+`sh scripts/generate-hub-client.sh /path/to/module-lazybox` against the reviewed
+producer revision. Buf resolves the producer's locked imports and protoc
+namespaces the Hub descriptor to coexist with the Runner's own api.proto.

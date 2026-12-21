@@ -298,7 +298,7 @@ test('local draft corrections use workspace and recent human and agent phrases',
   const words = draftVocabulary('AcmeCloud', 'Fix deployment', messages);
   assert.deepEqual(suggestCorrection('Do not run desks.', words),
     { start: 11, original: 'desks', replacement: 'tests', source: 'Recent conversation' });
-  assert.equal(suggestCorrection('review visualizaiton', words)?.replacement, 'visualization');
+  assert.equal(suggestCorrection('review visualization'.replace('ti', 'it'), words)?.replacement, 'visualization');
   assert.equal(suggestCorrection('open acmeclod', words)?.replacement, 'AcmeCloud');
   assert.equal(suggestCorrection('fix deploymment', words)?.replacement, 'deployment');
   assert.equal(suggestCorrection('open alzybox', words)?.replacement, 'Lazybox');

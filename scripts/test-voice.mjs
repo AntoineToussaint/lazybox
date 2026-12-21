@@ -514,15 +514,17 @@ try {
   // Local corrections show the exact edit and wait for an explicit choice.
   const correction = page.getByRole('group', {name: 'Context correction'});
   const sentBeforeCorrection = sent().length;
-  await message.fill('Review the feautre in this branch');
-  await expect(correction.locator('del')).toHaveText('feautre');
+  const transposed = 'feature'.replace('tu', 'ut');
+  const originalDraft = `Review the ${transposed} in this branch`;
+  await message.fill(originalDraft);
+  await expect(correction.locator('del')).toHaveText(transposed);
   await expect(correction.locator('ins')).toHaveText('feature');
-  await expect(message).toHaveValue('Review the feautre in this branch');
+  await expect(message).toHaveValue(originalDraft);
   await reviewShot(page.locator('form.composer'), { path: '.cache/draft-correction.png' });
   await correction.getByText('Apply', {exact:true}).click();
   await expect(message).toHaveValue('Review the feature in this branch');
   await correction.getByText('Undo', {exact:true}).click();
-  await expect(message).toHaveValue('Review the feautre in this branch');
+  await expect(message).toHaveValue(originalDraft);
   await expect(correction).toHaveCount(0);
   await message.fill('Open alzybox');
   await expect(correction.locator('ins')).toHaveText('Lazybox');

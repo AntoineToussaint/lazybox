@@ -134,6 +134,7 @@ func (e *Engine) observe(ev agent.Event) {
 	// the agent has been on this step ("Running Bash · 12s").
 	phase := func(name, tool string) {
 		if a.Phase != name || a.Tool != tool {
+			a.ResponseTail = ""
 			a.Phase, a.Tool, a.PhaseSince = name, tool, now
 		}
 	}
@@ -141,6 +142,9 @@ func (e *Engine) observe(ev agent.Event) {
 	case "session_ready":
 		a.Status = agent.Ready
 	case "turn_started":
+		if id != "root" {
+			a.Detail, a.Outcome = "", ""
+		}
 		a.Status = agent.Running
 		a.TurnStartedAt = now
 		phase("working", "")
@@ -172,7 +176,14 @@ func (e *Engine) observe(ev agent.Event) {
 			phase(ev.Status, tool)
 		}
 	case "message_delta":
-		if a.Phase != "" {
+		if id != "root" && a.Status == agent.Running && ev.Text != "" {
+			phase("responding", "")
+			response := []rune(a.ResponseTail + ev.Text)
+			if len(response) > agent.ActivitySummaryRunes {
+				response = response[len(response)-agent.ActivitySummaryRunes:]
+			}
+			a.ResponseTail = string(response)
+		} else if a.Phase != "" {
 			phase("responding", "")
 		}
 	case "agent_status":

@@ -1,3 +1,4 @@
+import { COMMAND_TASKS } from './agent-status';
 import type { JournalEvent } from '@lazybox/protocol';
 import type { ToolCall } from './tool-activity';
 import { applyToolPayload, groupTools, type ToolEntry, type ToolItem } from './tool-lines';
@@ -117,6 +118,8 @@ export type Subagents = {
   skillCalls?: Readonly<Record<string, string>>;
   /** Managed calls that older workers incorrectly emitted as a forked run. */
   managedCalls?: ReadonlySet<string>;
+  /** Legacy failure descriptions awaiting an actual child failure event. */
+  pendingErrors?: ReadonlyMap<string, string>;
   truncated: boolean;
 };
 export type CommandCall = { command: string; description: string };
@@ -175,7 +178,6 @@ export function outlastedWaitNote(wait: OutlastedWait): string {
 /** Tools the agent reads a background command's output with. */
 const READ_TOOLS = new Set(['BashOutput', 'TaskOutput']);
 /** Provider task types that are background commands, not sub-agents. */
-const COMMAND_TASKS = new Set(['local_bash', 'shell', 'bash']);
 /** A sub-agent's own events that change its card or timeline. */
 const CHILD_TYPES = new Set(['tool_activity', 'message_delta', 'activity', 'approval', 'question', 'request_resolved', 'turn_started', 'turn_ended', 'failure']);
 /** Sub-agents and background commands a conversation keeps; past it, the oldest finished ones make room. */
@@ -243,6 +245,7 @@ export class SubagentFold {
   private commandCalls?: Record<string, CommandCall>;
   private skillCalls?: Record<string, string>;
   private managedCalls?: Set<string>;
+  private pendingErrors?: Map<string, string>;
   truncated: boolean;
   private owned = new Set<object>();
   private cards: string[] = [];
@@ -304,6 +307,9 @@ export class SubagentFold {
       toolCount: 0, reportedTools: 0, progress: '', result: '', summary: '', backgrounded: false, items: [], dropped: 0, children: [], runningTool: '',
       kind, command: '', output: '', outputFile: '',
     };
+    if ((this.pendingErrors ?? this.state.pendingErrors)?.has(id)) {
+      (this.pendingErrors ??= new Map(this.state.pendingErrors)).delete(id);
+    }
     if (kind === 'command') agent.anchor = '';
     (this.byId ??= { ...this.state.byId })[id] = agent; this.owned.add(agent); this.owned.add(agent.items); this.owned.add(agent.children);
     (this.order ??= [...this.state.order]).push(id);
@@ -398,6 +404,17 @@ export class SubagentFold {
   /** Its own event at `at`: the latest it is known to have done anything. */
   private touch(agent: Subagent, at: number | undefined) {
     if (at !== undefined && (agent.lastAt === undefined || at > agent.lastAt)) agent.lastAt = at;
+  }
+
+  // A follow-up continues the same thread. Keep a status-only reply in its
+  // history before making room for the next outcome.
+  private resume(agent: Subagent) {
+    if (activeSubagent(agent.status)) return;
+    const last = agent.items.at(-1);
+    if (agent.result && !(last?.kind === 'message' && last.text.trim() === agent.result.trim())) {
+      this.push(agent, { kind: 'message', id: `reply:${agent.dropped + agent.items.length}`, text: agent.result });
+    }
+    agent.result = agent.summary = agent.progress = agent.error = '';
   }
 
   private settle(agent: Subagent, status: SubagentStatus, at: number | undefined) {
@@ -560,7 +577,10 @@ export class SubagentFold {
     if (e.type === 'operation_accepted') { if (this.get(id)) this.edit(id).stopRequested = true; return; }
     if (!CHILD_TYPES.has(e.type)) return;
     if (!this.get(id)) {
-      if (!this.create(id, e.parentAgentId || 'root', at)) return;
+      const cause = e.type === 'failure' && (this.pendingErrors ?? this.state.pendingErrors)?.get(id);
+      const child = this.create(id, e.parentAgentId || 'root', at);
+      if (!child) return;
+      if (cause) child.error = cause;
       this.adoptCall(id);
     }
     let agent = this.edit(id);
@@ -619,6 +639,7 @@ export class SubagentFold {
         if (agent.status === 'waiting') agent.status = 'running';
         return;
       case 'turn_started':
+        this.resume(agent);
         agent.error = '';
         agent.hostFailure = undefined;
         if (agent.status !== 'waiting') { agent.status = 'running'; agent.endedAt = undefined; }
@@ -701,7 +722,17 @@ export class SubagentFold {
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {
-      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && e.status !== 'failed') return;
+      // Wait and close can repeat a missing child's status. A provider error
+      // is actionable on its own, but a legacy message alone is not a spawn.
+      const failure = e.status === 'failed' && text(data.error);
+      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !toolUseId && !text(data.prompt).trim() && !failure) {
+        if (e.status === 'failed' && text(data.message)) {
+          const errors = this.pendingErrors ??= new Map(this.state.pendingErrors);
+          errors.set(id, text(data.message).slice(0, MAX_PAYLOAD));
+          if (errors.size > MAX_AGENTS) errors.delete(errors.keys().next().value!);
+        }
+        return;
+      }
       const command = COMMAND_TASKS.has(e.agentKind) || COMMAND_TASKS.has(text(data.taskType));
       if (!this.create(id, e.parentAgentId || 'root', at, command ? 'command' : 'agent')) return;
       if (toolUseId) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
@@ -745,12 +776,21 @@ export class SubagentFold {
     if (lastTool && !agent.runningTool && activeSubagent(agent.status)) this.phase(agent, 'tool', lastTool, at);
     if (text(data.error)) agent.error = data.error;
     else if (e.status === 'failed') agent.error = text(data.message) || e.text || agent.error;
-    else if (text(data.message) && !agent.result) agent.progress = data.message;
     // The worker's word that the turn it belonged to ended without its end reported.
     const status = e.status === 'unknown' && data.reason === 'turn_ended' ? (activeSubagent(agent.status) ? 'unreported' : undefined) : mapStatus(e.status, agent.status);
     if (status) {
-      if (activeSubagent(status)) { agent.status = status; agent.endedAt = undefined; if (status === 'running' && agent.phase === 'starting') this.phase(agent, 'working', '', at); }
+      if (activeSubagent(status)) { this.resume(agent); agent.status = status; agent.endedAt = undefined; if (status === 'running' && agent.phase === 'starting') this.phase(agent, 'working', '', at); }
       else this.settle(agent, status, at);
+    }
+    // Codex can deliver the answer only in a collaboration status, after turn_ended.
+    const message = text(data.message);
+    if (message) {
+      if (activeSubagent(agent.status)) agent.progress = message;
+      else if (status === 'done' || status === 'stopped') {
+        // The Codex collaboration status bounds its copy of the answer.
+        const last = agent.items.at(-1);
+        agent.result = last?.kind === 'message' && message.endsWith('…') && last.text.startsWith(message.slice(0, -1)) ? last.text : message;
+      }
     }
     const summary = text(data.summary);
     if (summary) { if (activeSubagent(agent.status)) agent.progress = summary; else agent.summary = summary; }
@@ -779,8 +819,8 @@ export class SubagentFold {
   }
 
   result(): Subagents {
-    if (!this.byId && !this.order && !this.spawns && !this.aliases && !this.commandCalls && !this.skillCalls && !this.managedCalls && this.truncated === this.state.truncated) return this.state;
-    return { byId: this.byId ?? this.state.byId, order: this.order ?? this.state.order, spawns: this.spawns ?? this.state.spawns, aliases: this.aliases ?? this.state.aliases, commandCalls: this.commandCalls ?? this.state.commandCalls ?? {}, skillCalls: this.skillCalls ?? this.state.skillCalls ?? {}, managedCalls: this.managedCalls ?? this.state.managedCalls, truncated: this.truncated };
+    if (!this.byId && !this.order && !this.spawns && !this.aliases && !this.commandCalls && !this.skillCalls && !this.managedCalls && !this.pendingErrors && this.truncated === this.state.truncated) return this.state;
+    return { byId: this.byId ?? this.state.byId, order: this.order ?? this.state.order, spawns: this.spawns ?? this.state.spawns, aliases: this.aliases ?? this.state.aliases, commandCalls: this.commandCalls ?? this.state.commandCalls ?? {}, skillCalls: this.skillCalls ?? this.state.skillCalls ?? {}, managedCalls: this.managedCalls ?? this.state.managedCalls, pendingErrors: this.pendingErrors ?? this.state.pendingErrors, truncated: this.truncated };
   }
 }
 
@@ -861,6 +901,16 @@ export function resultPreview(value: string, max = 220): string {
   const lines = value.split('\n').map(line => line.replace(/^#{1,6}\s+|^\s*[-*]\s+|^>\s?/, '').replace(/\*\*|__|`/g, '').trim()).filter(Boolean);
   const joined = lines.slice(0, 4).join(' · ');
   return joined.length > max ? joined.slice(0, max - 1).trimEnd() + '…' : joined;
+}
+
+/** A short, attributed update for the parent conversation. */
+export function delegationUpdate(agent: Subagent, status: SubagentStatus): string {
+  const last = agent.items.at(-1);
+  if (status === 'waiting') return 'Waiting for input or approval';
+  const note = activeSubagent(status) ? agent.progress : agent.error || agent.result || agent.summary;
+  if (note) return resultPreview(note, 160);
+  if (last?.kind === 'message') return resultPreview(last.text, 160);
+  return currentAction({ ...agent, status })?.text || statusWord[status];
 }
 
 /** Tool calls to show: the provider's count when it is ahead of what was forwarded. */

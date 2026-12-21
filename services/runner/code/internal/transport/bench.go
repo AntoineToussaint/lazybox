@@ -281,6 +281,17 @@ func wireActivity(a agent.Activity) *pb.AgentActivity {
 		w.TurnStartedAtUnixMillis = a.TurnStartedAt.UnixMilli()
 	}
 	w.Phase, w.Tool = a.Phase, a.Tool
+	if a.ParentID != "" {
+		switch a.Status {
+		case agent.Done, agent.Failed, agent.Stopped, agent.Interrupted:
+			w.ActivitySummary = agent.BoundedRunes(a.Outcome, agent.ActivitySummaryRunes)
+		case agent.Running, agent.Starting:
+			w.ActivitySummary = agent.BoundedRunes(a.Detail, agent.ActivitySummaryRunes)
+			if w.ActivitySummary == "" && a.Phase == "responding" {
+				w.ActivitySummary = a.ResponseTail
+			}
+		}
+	}
 	if !a.PhaseSince.IsZero() && a.Phase != "" {
 		w.PhaseSinceUnixMillis = a.PhaseSince.UnixMilli()
 	}

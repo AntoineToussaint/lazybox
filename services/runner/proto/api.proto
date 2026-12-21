@@ -1377,6 +1377,8 @@ message AgentActivity {
   string tool = 12;
   // When phase or tool last changed.
   int64 phase_since_unix_millis = 13;
+  // Short provider-reported progress or outcome for a sub-agent row.
+  string activity_summary = 14;
 }
 message ListHistoryRequest { uint32 limit = 1; uint32 offset = 2; optional string collection_id = 3; string search = 4; }
 message RenameConversationRequest { string session_id = 1; string title = 2; }

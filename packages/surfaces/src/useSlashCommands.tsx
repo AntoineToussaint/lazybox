@@ -41,11 +41,13 @@ export type SlashActions = {
   /** A conversation that continues in a new agent (a restart with another model). */
   adopt(next: Session): void;
   /** A new conversation in the same workspace; this one is kept. */
+  newConversation(): Promise<void>;
   clear(): Promise<void>;
   rename(title: string): Promise<void>;
 };
 
 type Options = {
+  clearBlocked?: string;
   costDashboard: boolean;
   api: RunnerClient;
   viewState?: ViewStateStore;
@@ -79,7 +81,7 @@ type Options = {
 
 /** The palette's names for Lazybox's commands (actions.ts). */
 const ACTIONS: Partial<Record<string, ActionId>> = {
-  model: 'chat.model', permissions: 'chat.permissions', subscription: 'chat.subscription', browser: 'chat.browser', compact: 'chat.compact', clear: 'chat.clear',
+  model: 'chat.model', permissions: 'chat.permissions', subscription: 'chat.subscription', browser: 'chat.browser', compact: 'chat.compact', clear: 'chat.clear-context', new: 'chat.clear',
   context: 'chat.usage', review: 'chat.review', artifact: 'chat.artifact', stop: 'chat.stop', rename: 'chat.rename',
 };
 const PERMISSION_WORDS: Record<string, string> = { ask: 'ask', approve: 'ask', default: 'ask', 'read-only': 'read-only', readonly: 'read-only', 'read only': 'read-only', read: 'read-only', plan: 'read-only', 'full access': 'yolo', yolo: 'yolo', bypass: 'yolo' };
@@ -138,6 +140,8 @@ export function useSlashCommands(o: Options) {
     [availability.report, provider, session?.profileId, catalog.models]);
   const context: SlashContext = {
     costDashboard: o.costDashboard,
+    clearBlocked: o.clearBlocked,
+    cleanTaken: catalog.commands.some(c => [c.name, ...(c.aliases || [])].some(name => name.toLowerCase() === 'clean')) || snippetRows.some(s => s.key.toLowerCase() === 'clean'),
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
     permission: session?.permission || '', planWorkflow: session?.workflow === 'plan', livePermission: !!session?.capabilities?.livePermission,
     missionPermissionCeiling: session?.missionPermissionCeiling,
@@ -266,6 +270,7 @@ export function useSlashCommands(o: Options) {
     const args = rawArgs.trim();
     const { actions, onError } = latest.current;
     if (command.disabled) { notice(command.disabled); return; }
+    if (args && (command.name === 'clear' || command.name === 'new')) { notice(`/${command.name} takes no arguments`); return; }
     // `/review` alone starts the default reviewer: one Enter, not a menu.
     if (!args && (command.choices?.length || command.needsArgument) && !(command.name === 'review' && reviewLauncher.choices.length)) { borrow(`/${command.name} `); return; }
     if (from === 'box') saveCommandUse(latest.current.viewState, command.key);
@@ -316,6 +321,7 @@ export function useSlashCommands(o: Options) {
           })
           .catch(e => onError(humanError(e)));
         break;
+      case 'new': void actions.newConversation().catch(e => onError(humanError(e))); break;
       case 'clear': void actions.clear().catch(e => onError(humanError(e))); break;
       case 'skills': case 'apps': case 'plugins':
         void api.apply({ sessionId: latest.current.sessionID, operationId: crypto.randomUUID(), operation: { case: 'listProviderCatalog', value: { section: command.name } } })
@@ -418,6 +424,10 @@ export function useSlashCommands(o: Options) {
         const typed = menu.query.toLowerCase();
         // Fuzzy matches stay available for an explicit selection.
         if (!command || ![command.name, ...(command.aliases || [])].some(name => name.toLowerCase().startsWith(typed))) return false;
+        // Never erase a transcript on a prefix match such as /cl.
+        if (command?.key === 'lazybox:clear' && ![command.name, ...(command.aliases || [])].includes(typed)) {
+          event.preventDefault(); choose(selected, true); return true;
+        }
       }
       event.preventDefault(); choose(selected); return true;
     }

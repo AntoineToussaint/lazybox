@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -41,6 +42,8 @@ func (p *followPlan) evaluate(rows []artifacts.TodoRow, check func(artifacts.Tod
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
+	var investigate string
+	var blockers []string
 	var visit func(string) bool
 	visit = func(id string) bool {
 		if done, ok := complete[id]; ok {
@@ -78,8 +81,13 @@ func (p *followPlan) evaluate(rows []artifacts.TodoRow, check func(artifacts.Tod
 			p.verified = append(p.verified, text)
 			p.evidence = append(p.evidence, "verified:"+text)
 		case row.Status != "done":
-			if row.BlockedBy != "" {
-				p.wait = row.BlockedBy
+			if blocker := strings.TrimSpace(row.BlockedBy); blocker != "" {
+				blockers = append(blockers, row.ID)
+				if slices.Contains(p.reviewedBlockers, row.ID) && strings.TrimSpace(row.Evidence) != "" {
+					p.wait = blocker
+				} else if investigate == "" {
+					investigate = "Investigate blocker · " + text
+				}
 			} else if p.action == "" {
 				p.action = text
 			}
@@ -91,6 +99,12 @@ func (p *followPlan) evaluate(rows []artifacts.TodoRow, check func(artifacts.Tod
 	}
 	for _, row := range rows {
 		visit(row.ID)
+	}
+	// Once independent work is exhausted, ask for a second look at all
+	// reported blockers. Waiting requires both that review and evidence.
+	if p.action == "" && investigate != "" {
+		p.blockers = blockers
+		p.action = investigate
 	}
 }
 

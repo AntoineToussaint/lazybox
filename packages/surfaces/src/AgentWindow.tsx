@@ -989,7 +989,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   </button>;
   const lifecycle = <SessionLifecycleButton session={session} allowStart={allowStart} onNewSession={newSession} onClose={() => void close()}/>;
 
-  return <main className={'agent-window' + (embedded ? ' embedded-chat' : '') + (drop.dragging ? ' file-drag-active' : '')} {...drop.handlers} onFocusCapture={activity.mark} onPointerDownCapture={activity.mark}>
+  return <main data-session-id={sessionID} className={'agent-window' + (embedded ? ' embedded-chat' : '') + (drop.dragging ? ' file-drag-active' : '')} {...drop.handlers} onFocusCapture={activity.mark} onPointerDownCapture={activity.mark}>
     {!embedded && <LeaderMenu hint={keyboardHint}/>}
     {snippetsOpen && <SnippetPicker activeReviewer={uncertainSend ? undefined : chatReview.running?.reviewerLabel} workspace={session?.collectionId || collectionId} store={viewState} canSend={canCompose && !sending && !message.trim() && !files.length && !missingFiles.length}
       onClose={() => { setSnippetsOpen(false); composer.current?.focus(); }}

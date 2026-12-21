@@ -18,7 +18,7 @@ export function rememberAutoContinue(store: ViewStateStore | undefined, enabled:
 export function AutoContinueChoice({ enabled, disabled, change }: { enabled: boolean; disabled: boolean; change(value: boolean): void }) {
   return <label className="auto-continue-choice">
     <input type="checkbox" disabled={disabled} checked={enabled} onChange={event => change(event.target.checked)}/>
-    <span>Continue until done<small>Up to six extra turns per request with a checklist, even with chat closed. Uses your account.</small></span>
+    <span>Continue until done<small>Checks the Definition of done after each turn. Uses up to six extra turns per request on your account, even with chat closed.</small></span>
   </label>;
 }
 

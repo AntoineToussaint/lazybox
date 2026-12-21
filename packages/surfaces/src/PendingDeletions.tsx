@@ -10,7 +10,7 @@ export function announceDeletion(entry: PendingDeletion, undo: () => Promise<voi
     id: entry.id,
     tone: 'info',
     title: entry.sessionId ? 'Conversation moved to Recently deleted' : 'Workspace moved to Recently deleted',
-    body: 'Undo here or from Recently deleted within five minutes.',
+    body: 'Undo here or from Recently deleted within one minute.',
     timeout: Math.min(5_000, Math.max(1, Number(entry.expiresAtUnixMillis) - Date.now())),
     button: { label: 'Undo', run: () => void undo().catch(reportUndoFailure) },
   });

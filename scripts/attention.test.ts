@@ -194,10 +194,15 @@ test('only an explicit final change paragraph is a highlight', () => {
   assert.deepEqual(agentHighlight(prefix + '**Lesson learned** Document the fixture reset in AGENTS.md.'), {
     label:'Lesson learned', tone:'lesson', summary:'Document the fixture reset in AGENTS.md.', start:prefix.length,
   });
+  for (const label of ['Blocker', 'BLOCKER']) {
+    assert.deepEqual(agentHighlight(prefix + '**' + label + '** Restore registry access.'), {
+      label:'Blocker', tone:'blocker', summary:'Restore registry access.', start:prefix.length,
+    });
+  }
   for (const label of ['Risk','Breaking change','Decision needed','Migration required','API changed']) {
     assert.equal(agentHighlight('**' + label + '** Details')?.label,label);
   }
-  for (const text of ['**Lesson learned**', 'Example\n**Lesson learned** text', '**Lesson learned** text\n\n**Risk**', 'Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
+  for (const text of ['**Blocker**', '**Blocker** waiting\n\nResolved.', '**Lesson learned**', 'Example\n**Lesson learned** text', '**Lesson learned** text\n\n**Risk**', 'Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
     assert.equal(agentHighlight(text), undefined, text);
   }
 });

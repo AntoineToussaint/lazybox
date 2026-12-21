@@ -41,6 +41,7 @@ node_modules/.package-lock.json: package.json package-lock.json $(WORKSPACE_MANI
 generate: deps
 	codefly sync service runner
 	node_modules/.bin/buf generate
+	sh scripts/generate-hub-client.sh
 
 check: fmt-check check-go check-workspaces check-generated test test-environments
 check-generated: deps

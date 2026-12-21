@@ -421,3 +421,23 @@ test('the framing guide accepts a close face and reports why a crop is withheld'
   const crop = track([face]);
   assert.ok(crop && crop.size < 1080 && crop.y >= 0 && crop.y + crop.size <= 1080);
 });
+
+test('the crop follows a moving textured subject through detector misses and rejects disappearance', () => {
+  const track = faceTrack(256, 144);
+  function frame(x: number, y: number) {
+    const gray = new Uint8Array(256 * 144).fill(128);
+    for (let j = -40; j < 40; j++) for (let i = -40; i < 40; i++) {
+      gray[(y+j)*256+x+i] = 118 + 44*Math.sin(i/5) + 37*Math.cos(j/7) + 26*Math.cos((i+j)/3);
+    }
+    return {gray, width: 256, height: 144, scale: 1};
+  }
+  const face = {x: 128, y: 72, size: 80};
+  for (let i = 0; i < 3; i++) track([face], frame(128, 72));
+  for (let i = 1; i <= 10; i++) {
+    const x = 128 + i * 5;
+    const box = track([], frame(x, 72));
+    assert.ok(box && Math.abs(box.x + box.size / 2 - x) < 8, 'lost the moving subject');
+  }
+  assert.equal(track([], {...frame(178, 72), gray: new Uint8Array(256 * 144)}), undefined);
+  assert.equal(track([{...face, x: 218}], frame(178, 72)), undefined);
+});

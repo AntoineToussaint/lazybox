@@ -38,10 +38,14 @@ shorter camera dimension. This mode skips local detection and waits for
 The client
 crops the original camera image before resizing. Ordered, non-replayed
 `PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
-Tracking uses position and size and cannot verify identity. Brief gaps reuse
+When the detector misses a frame, the client looks near the last position
+for the same upper-face pattern at nearby scales. The reference comes from
+the most recent confirmed detection and lives only in memory during capture.
+Tracking cannot verify identity. Brief gaps reuse
 at most two previous frames. Longer detection gaps pause uploads while the
-client waits up to 1.5 seconds for the same framing. The eight-second limit
-still applies. Sustained loss ends capture without a full-frame fallback.
+client shows a live local guide for up to four seconds. The eight-second
+limit still applies. On sustained loss the client finishes the available
+sample if it already has 20 frames. It never sends the full camera view.
 The [frame upload queue](packages/surfaces/src/frame-upload.ts) handles ordering,
 backpressure, cancellation and draining independently of the source or codec.
 The silent dictation client samples at 25 fps for up to eight seconds, without audio.
@@ -60,7 +64,8 @@ Update client and Runner together to use the new capability.
 To test a branch before merging, run `make run` and `make web VIEW=wand` in
 separate terminals in the same checkout. Open the full **Magic wand** link
 from the second terminal in the browser on the computer with the camera.
-Keep that link private. A new tab needs the full launch link because the
+On macOS use `make web VIEW=wand OPEN=1` to open it directly in your
+default browser. Keep that link private. A new tab needs the full launch link because the
 address bar no longer contains sign-in details after the page loads.
 For the regular `make web` launcher, select **Magic wand** on the launch
 screen. This development-only

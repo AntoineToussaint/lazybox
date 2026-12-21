@@ -1,4 +1,5 @@
-import type { Face } from './face-detector';
+import { headMotion } from './head-motion';
+import type { Face, GrayFrame } from './face-detector';
 
 const distance = (a: Face, b: Face) => Math.hypot(a.x - b.x, a.y - b.y);
 const matches = (a: Face, b: Face) =>
@@ -9,13 +10,16 @@ const matches = (a: Face, b: Face) =>
 export function faceTrack(width: number, height: number, hint?: (message: string) => void) {
   let last: Face | undefined;
   let confirmations = 0;
-  return (faces: Face[]) => {
+  const motion = headMotion();
+  return (faces: Face[], image?: GrayFrame) => {
     const candidates = faces.filter(face => {
       if (face.size < Math.min(width, height) * .17 || face.size < 80) return false;
       if (last) return matches(last, face);
       return Math.abs(face.x - width/2) < width * .16 && Math.abs(face.y - height/2) < height * .24;
     });
-    const face = candidates.length === 1 ? candidates[0] : undefined;
+    const detected = candidates.length === 1 ? candidates[0] : undefined;
+    const face = detected ?? (image && last && confirmations >= 3 && !candidates.length
+      ? motion.follow(image, last) : undefined);
     if (!face) {
       const largest = Math.max(0, ...faces.map(f => f.size));
       hint?.(!faces.length ? 'No face detected. Look straight at the camera or frame manually.'
@@ -25,7 +29,7 @@ export function faceTrack(width: number, height: number, hint?: (message: string
       if (confirmations < 3) { last = undefined; confirmations = 0; }
       return;
     }
-    const tracked: Face = last ? {
+    const tracked: Face = last && detected ? {
       x: .55 * last.x + .45 * face.x,
       y: .55 * last.y + .45 * face.y,
       size: .85 * last.size + .15 * face.size,
@@ -46,6 +50,7 @@ export function faceTrack(width: number, height: number, hint?: (message: string
       if (confirmations < 3) { last = undefined; confirmations = 0; }
       return;
     }
+    if (image && detected) motion.confirm(image, tracked);
     last = tracked;
     confirmations++;
     if (confirmations < 3) hint?.('Face found. Hold still…');

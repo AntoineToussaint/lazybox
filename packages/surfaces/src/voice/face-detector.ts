@@ -1,6 +1,7 @@
 // Local, upright Pico v6 face detection. See pico/README.md for provenance.
 export type Face = { x: number; y: number; size: number };
-export type Detect = (frame: HTMLCanvasElement) => Face[];
+export type GrayFrame = { gray: Uint8Array; width: number; height: number; scale: number };
+export type Detect = (frame: HTMLCanvasElement) => { faces: Face[]; image: GrayFrame };
 
 export function faceScanner(model: ArrayBuffer) {
   const bytes = new Int8Array(model), leaves = new Int16Array(model), words = new Int32Array(model);
@@ -80,6 +81,7 @@ export async function loadFaceDetector(): Promise<Detect> {
     for (let i = 0; i < gray.length; i++) {
       gray[i] = (77 * rgba[i*4] + 150 * rgba[i*4+1] + 29 * rgba[i*4+2]) >> 8;
     }
-    return scan(gray, width, height).map(({x, y, size}) => ({x:x/scale, y:y/scale, size:size/scale}));
+    const faces = scan(gray, width, height).map(({x, y, size}) => ({x:x/scale, y:y/scale, size:size/scale}));
+    return { faces, image: { gray, width, height, scale } };
   };
 }

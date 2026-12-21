@@ -93,7 +93,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     node.showModal();
     return () => { capture.current?.abort(); node.close(); };
   }, []);
-  const start = async () => {
+  const start = async (fixed = false) => {
     const control = new AbortController();
     capture.current = control;
     const { signal } = control;
@@ -109,8 +109,8 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
         : [startupError, message].filter(Boolean).join(' '));
       setPhase('error');
     };
-    framing.current = 'auto';
-    setManual(false);
+    framing.current = fixed ? 'preview' : 'auto';
+    setManual(fixed);
     setCropReady(false);
     setHint('Looking for a face…');
     setReceived(0);
@@ -176,12 +176,12 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       throw new Error('The wand stopped before the result was ready.');
     } catch (error) { fail(error); }
   };
-  const showCrop = phase === 'recording' || (phase === 'framing' && manual);
+  const showCrop = (phase === 'recording' && !paused) || (phase === 'framing' && manual);
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
     <strong>Magic wand</strong>
     <div className="silent-framing" hidden={phase !== 'opening' && phase !== 'framing' && phase !== 'recording'}>
       <video ref={video} autoPlay playsInline muted className={showCrop ? 'tracking' : ''}/>
-      {phase === 'framing' && !manual && <span className="silent-guide" aria-hidden="true"/>}
+      {((phase === 'framing' && !manual) || (phase === 'recording' && paused)) && <span className="silent-guide" aria-hidden="true"/>}
       <canvas ref={crop} width={384} height={384} hidden={!showCrop} aria-label="Crop sent to your Runner"/>
     </div>
     {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
@@ -190,7 +190,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       <p role="status">{manual ? 'Only the square will be sent. Keep your face inside it and other people out.' : hint}</p>
       <small>Camera ready · No video sent · {seconds}s left to frame</small>
     </>}
-    {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Hold still… Video paused.' : 'Camera on · 8 seconds maximum'}</p>}
+    {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Video paused · Return to the guide. This view stays on your device.' : 'Camera on · 8 seconds maximum'}</p>}
     {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
     {phase === 'reading' && <p role="status">Working…</p>}
     {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
@@ -201,8 +201,9 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     </>}
     <footer>
       <button type="button" onClick={onClose}>Cancel</button>
-      {phase === 'error' && <button type="button" className="primary" onClick={start}>Try again</button>}
-      {phase === 'ready' && <button type="button" className="primary" onClick={start}>Start camera</button>}
+      {(phase === 'ready' || phase === 'error') && <button type="button" onClick={() => start(true)}>Frame manually</button>}
+      {phase === 'error' && <button type="button" className="primary" onClick={() => start()}>Try again</button>}
+      {phase === 'ready' && <button type="button" className="primary" onClick={() => start()}>Start camera</button>}
       {phase === 'framing' && <button type="button" className="primary" disabled={manual && !cropReady} onClick={() => {
         if (!manual) {
           framing.current = 'preview';
@@ -259,12 +260,14 @@ function streamFrames(
       full.drawImage(camera, 0, 0, source.width, source.height);
       const mode = framing.mode();
       if (started === undefined) framing.seconds(Math.max(0, Math.ceil((frameUntil - performance.now()) / 1000)));
-      const box = mode === 'auto' ? track(detect(source)) : center;
+      const detection = mode === 'auto' ? detect(source) : undefined;
+      const box = detection ? track(detection.faces, detection.image) : center;
       // Detector misses are separate from encoder stalls. Keep the original
       // track and the eight-second deadline. Never switch to a fixed crop automatically.
       const now = performance.now();
-      if (missingSince !== undefined && now - missingSince >= 1500) {
-        throw new Error('Camera lost track. Check the lighting and try again.');
+      if (!box && missingSince !== undefined && now - missingSince >= 4000) {
+        if (count >= 20) return stop();
+        throw new Error('Camera lost track. Try Frame manually for a fixed view.');
       }
       if (!box) {
         if (started !== undefined) {

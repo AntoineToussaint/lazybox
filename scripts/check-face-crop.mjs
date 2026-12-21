@@ -34,6 +34,8 @@ try {
     const ctx = source.getContext('2d');
     const out = crop.getContext('2d', { willReadFrequently: true });
     const result = [];
+    const moving = faceTrack(1920, 1080);
+    let locked = false, followed = 0;
     let missed = 0;
     for (const [i, frame] of frames.entries()) {
       const img = new Image();
@@ -43,7 +45,32 @@ try {
       ctx.fillRect(0, 0, 1920, 1080);
       ctx.drawImage(img, 750, 330, 420, 420);
       if (i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
-      const box = track(detect(source));
+      const { faces, image } = detect(source);
+      const box = track(faces, image);
+      // A second pass follows the same speaker during sideways motion with
+      // a short turn and no detector boxes. Do not use it for the excerpt.
+      if (followed < 10) {
+        const shift = locked ? (followed + 1) * 15 : 0;
+        const angle = Math.sin(shift / 150 * Math.PI) * .08;
+        ctx.fillRect(0, 0, 1920, 1080);
+        ctx.save();
+        ctx.translate(960 + shift, 540);
+        ctx.rotate(angle);
+        ctx.drawImage(img, -210, -210, 420, 420);
+        ctx.restore();
+        const sample = detect(source);
+        const head = moving(locked ? [] : sample.faces, sample.image);
+        if (locked) {
+          if (!head || Math.abs(head.x + head.size / 2 - (960 + shift)) > 85) {
+            throw new Error(`Lost moving speaker at frame ${i}`);
+          }
+          followed++;
+        } else if (head) locked = true;
+        // Restore the still scene for the recognition check below.
+        ctx.fillRect(0, 0, 1920, 1080);
+        ctx.drawImage(img, 750, 330, 420, 420);
+        if (i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
+      }
       if (!box) {
         if (!result.length) continue;
         if (++missed > 3) throw new Error('Lost the speaker');
@@ -55,6 +82,7 @@ try {
       out.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, 384, 384);
       result.push(crop.toDataURL('image/jpeg', 0.92).split(',')[1]);
     }
+    if (followed !== 10) throw new Error('Could not verify motion tracking');
     return result;
   }, files.map(name => readFileSync(join(input, name), 'base64')));
   assert.ok(crops.length >= files.length - 7, 'Expected a stable lock in the first eight frames');

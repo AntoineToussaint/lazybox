@@ -87,7 +87,7 @@ const faceFixture = {
     return `export async function loadFaceDetector() {
       return ({width, height}) => {
         window.__detections++;
-        return window.__faceVisible ? [{x: width / 2, y: height / 2, size: Math.min(width, height) * 0.35}] : [];
+        return {faces: window.__faceVisible ? [{x: width / 2, y: height / 2, size: Math.min(width, height) * 0.35}] : []};
       };
     }`;
   },
@@ -372,18 +372,21 @@ try {
   const lost = f.runner.capture;
   // A brief detector dropout must keep this session alive and resume.
   await page.evaluate(() => { window.__faceVisible = false; });
-  await expect(silent.getByText(/Hold still/)).toBeVisible();
+  await expect(silent.getByText(/Video paused/)).toBeVisible();
   const beforeGap = lost.batches.length;
-  await page.waitForTimeout(300);
+  await expect(silent.locator('.silent-guide')).toBeVisible();
+  await expect(silent.locator('canvas')).toBeHidden();
+  await page.waitForTimeout(1650);
+  assert.equal(lost.batches.length, beforeGap);
   await page.evaluate(() => { window.__faceVisible = true; });
   await expect.poll(() => lost.batches.length).toBeGreaterThan(beforeGap);
   assert.equal(lost.closed, false);
-  await expect(silent.getByText(/Hold still/)).toHaveCount(0);
+  await expect(silent.getByText(/Video paused/)).toHaveCount(0);
   await page.evaluate(() => { window.__faceVisible = false; });
-  await expect(silent.getByRole('alert')).toContainText('Camera lost track');
+  await expect(silent.getByText(/Video paused/)).toBeVisible();
+  await expect(silent.getByRole('alert').or(silent.getByText('Insert into draft'))).toBeVisible({ timeout: 6500 });
   await expect.poll(() => lost.closed).toBe(true);
   assert.equal(await stoppedCameras(), 6);
-  await expect(silent.getByText('Insert into draft')).toHaveCount(0);
   if (mockDevice) await context.clearPermissions();
   await silent.getByText('Cancel').click();
   await expect(message).toHaveValue('');

@@ -17,8 +17,10 @@ browser panel does not forward your webcam.
 
 Select the wand, choose **Start camera** and allow camera access. Center your
 face in the guide in good light. Wait for the square preview and streaming
-indicator, then mouth a short phrase. If video pauses, hold still. The wand
-waits up to 1.5 seconds for the same framing before offering **Try again**.
+indicator, then mouth a short phrase. The square follows your head.
+If video pauses, the wider camera view returns on your device. Move back
+into the guide to resume. The wand waits up to four seconds within the
+eight-second recording limit.
 
 If the guide cannot find you, choose **Frame manually**. Check that only
 you are in the square and select **Start recording**. The square stays fixed.

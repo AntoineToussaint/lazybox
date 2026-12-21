@@ -203,6 +203,15 @@ try {
     wisprAudio = route.request().postDataJSON().wav;
     return route.fulfill({ json: { text: 'Direct from Wispr Flow' } });
   });
+  // A fresh tab needs its own launch link. A bare URL cannot reconnect.
+  await page.goto(`${origin}/?view=wand`);
+  await expect(page.getByRole('alert')).toContainText('full link', { timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Start camera' })).toHaveCount(0);
+  await page.goto(`${origin}/?view=wand#token=${f.token}`);
+  await expect(page.getByRole('button', { name: 'Start camera' })).toBeVisible();
+  assert.equal(new URL(page.url()).hash, '');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start camera' })).toBeVisible();
   // The web bench can open the wand without launching a session.
   await page.goto(`${origin}/#token=${f.token}`);
   await page.getByRole('button', { name: 'Magic wand' }).click();

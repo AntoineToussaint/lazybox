@@ -52,10 +52,13 @@ saves the frames. The Runner allows one recording at a time with a
 been removed. The previous `RecognizeSilent` RPC returns Unimplemented.
 Update client and Runner together to use the new capability.
 
-To test a branch before merging, run `make run` and `make web` in separate
-terminals in the same checkout. Open the full Agent window link in the
-browser on the computer with the camera. Select **Magic wand** on the launch
-screen or navigate to `/?view=wand` in that same tab. This development-only
+To test a branch before merging, run `make run` and `make web VIEW=wand` in
+separate terminals in the same checkout. Open the full **Magic wand** link
+from the second terminal in the browser on the computer with the camera.
+Keep that link private. A new tab needs the full launch link because the
+address bar no longer contains sign-in details after the page loads.
+For the regular `make web` launcher, select **Magic wand** on the launch
+screen. This development-only
 page uses the regular capture dialog without starting an agent. **Keep result**
 shows text on the page until you reload. Allow camera access for both the
 site and the browser in system settings.

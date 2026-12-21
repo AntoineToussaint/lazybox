@@ -51,9 +51,12 @@ export function SilentDictation({ textarea, value, onCommit }: {
 
 /** Local web bench. No chat, working directory or agent process is needed. */
 export function WandBench() {
-  const { info, error } = useRunner();
+  const { info, error, authFailed, connection } = useRunner();
   const [open, setOpen] = useState(true);
   const [value, setValue] = useState('');
+  if (!connection.token || authFailed) return <main className="wand-bench">
+    <p role="alert">This tab isn't connected. Open the full link printed by the running web command in your browser. The address alone won't sign you in.</p>
+  </main>;
   if (!info?.silentStreamAvailable) return <p role="status">{error || 'Waiting for the wand on your Runner…'}</p>;
   if (!navigator.mediaDevices?.getUserMedia) return <p role="alert">Open this page in a local browser with camera access.</p>;
   return <main className="wand-bench">

@@ -26,6 +26,13 @@ const initial = new URLSearchParams(location.search);
 const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(location.origin + '\0' + token));
 const scope = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 const mode = initial.get('view') || 'agent';
+// Opening the launch link over an already-open wand page can change only
+// the fragment. Re-run the normal startup flow so it consumes and clears it.
+if (import.meta.env.DEV && mode === 'wand') {
+  window.addEventListener('hashchange', () => {
+    if (new URLSearchParams(location.hash.slice(1)).has('token')) location.reload();
+  });
+}
 const panelId = initial.get('panel') || '';
 const storage = mode === 'agent' ? sessionStorage : localStorage;
 const panelScope=`${scope}:workspace:${initial.get('collection') || 'home'}`;

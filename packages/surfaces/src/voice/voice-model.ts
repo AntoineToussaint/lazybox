@@ -7,6 +7,14 @@
  * Nothing here touches a microphone, a DOM or a clock.
  */
 
+import type { SpeechVoice } from '@lazybox/platform';
+
+export function premiumVoice(voices: SpeechVoice[], locale: string): string {
+  const language = locale.split('-')[0];
+  const local = voices.filter(v => v.premium && !v.id.startsWith('openai:') && v.language.split('-')[0] === language);
+  return (local.find(v => v.language === locale) ?? local[0])?.id ?? '';
+}
+
 // ---- Preferences -----------------------------------------------------------
 
 export type EngineChoice = 'auto' | 'system' | 'browser' | 'wispr';

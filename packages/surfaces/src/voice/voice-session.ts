@@ -27,15 +27,18 @@ export function readVoicePreferences(store?: ViewStateStore): VoicePreferences {
 export function saveVoicePreferences(preferences: VoicePreferences, store?: ViewStateStore) {
   writePreference(store, preferenceName, JSON.stringify(preferences));
 }
+export function subscribeVoicePreferences(reload: () => void) {
+  window.addEventListener(PREFERENCE_EVENT, reload);
+  window.addEventListener('storage', reload);
+  return () => { window.removeEventListener(PREFERENCE_EVENT, reload); window.removeEventListener('storage', reload); };
+}
 /** The preferences, current across windows (Settings in another window saves them). */
 export function useVoicePreferences(store?: ViewStateStore): [VoicePreferences, (next: VoicePreferences) => void] {
   const [preferences, setPreferences] = useState(() => readVoicePreferences(store));
   useEffect(() => {
     const reload = () => setPreferences(readVoicePreferences(store));
     reload();
-    window.addEventListener(PREFERENCE_EVENT, reload);
-    window.addEventListener('storage', reload);
-    return () => { window.removeEventListener(PREFERENCE_EVENT, reload); window.removeEventListener('storage', reload); };
+    return subscribeVoicePreferences(reload);
   }, [store]);
   return [preferences, next => { saveVoicePreferences(next, store); setPreferences(next); }];
 }

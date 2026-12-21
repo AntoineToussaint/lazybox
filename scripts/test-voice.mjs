@@ -224,9 +224,24 @@ try {
   const recapCalls = () => f.mutations.filter(m => m.method === 'RecapConversation');
   await expect(recap).toBeVisible();
   const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
-  await expect(recapVoice).toHaveValue('voice-premium');
+  // A cloud choice must not linger in another open chat after opting out.
+  const openRecapWindow = async id => {
+    const tab = await context.newPage();
+    await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
+    const picker = tab.getByRole('combobox', { name: 'Recap voice' });
+    await expect(picker).toBeVisible({ timeout: 15000 });
+    return { tab, picker };
+  };
+  const same = await openRecapWindow('alpha'), otherWorkspace = await openRecapWindow('beta');
+  await recapVoice.selectOption('openai:marin');
+  await expect(same.picker).toHaveValue('openai:marin');
+  await same.picker.selectOption('voice-fr');
+  await expect(recapVoice).toHaveValue('voice-fr');
+  await expect(otherWorkspace.picker).toHaveValue('');
+  await same.tab.close();
+  await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
-  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-premium');
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-fr');
   await recap.getByRole('button', { name: 'Stop recap' }).click();
   await recapVoice.selectOption('voice-en');
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });

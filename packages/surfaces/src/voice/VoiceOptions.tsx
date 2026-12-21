@@ -11,7 +11,9 @@ export function useInstalledVoices() {
 
 export function VoiceOptions({ voices }: { voices: SpeechVoice[] }) {
   return <>
-    {voices.map(option => <option key={option.id} value={option.id}>{option.name} · {option.language}</option>)}
+    <optgroup label="System voices">
+      {voices.map(option => <option key={option.id} value={option.id}>{option.name} · {option.language}</option>)}
+    </optgroup>
     <optgroup label="OpenAI · AI-generated · sends text · billed">
       {cloudVoices.map(name => <option key={name} value={'openai:' + name}>OpenAI · {name}</option>)}
     </optgroup>

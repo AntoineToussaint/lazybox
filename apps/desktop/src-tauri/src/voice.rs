@@ -523,6 +523,7 @@ pub fn utterance_rate(multiplier: f32, default: f32, min: f32, max: f32) -> f32 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Voice {
+    pub premium: bool,
     pub id: String,
     pub name: String,
     pub language: String,
@@ -679,8 +680,9 @@ mod native {
     use objc2_av_foundation::{AVCaptureDevice, AVMediaTypeAudio};
     use objc2_avf_audio::{
         AVAudioEngine, AVAudioPCMBuffer, AVAudioTime, AVSpeechBoundary, AVSpeechSynthesisVoice,
-        AVSpeechSynthesizer, AVSpeechUtterance, AVSpeechUtteranceDefaultSpeechRate,
-        AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceMinimumSpeechRate,
+        AVSpeechSynthesisVoiceQuality, AVSpeechSynthesizer, AVSpeechUtterance,
+        AVSpeechUtteranceDefaultSpeechRate, AVSpeechUtteranceMaximumSpeechRate,
+        AVSpeechUtteranceMinimumSpeechRate,
     };
     use objc2_foundation::{NSError, NSLocale, NSString};
     use objc2_speech::{
@@ -1253,6 +1255,7 @@ mod native {
             .iter()
             .map(|v| unsafe {
                 Voice {
+                    premium: v.quality() == AVSpeechSynthesisVoiceQuality::Premium,
                     id: v.identifier().to_string(),
                     name: v.name().to_string(),
                     language: super::bcp47(&v.language().to_string()).unwrap_or_default(),

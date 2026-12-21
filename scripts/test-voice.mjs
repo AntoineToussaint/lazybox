@@ -98,13 +98,17 @@ try {
     } });
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: class {
       state = 'inactive';
-      constructor(stream, options) { this.mimeType = options?.videoBitsPerSecond ? 'video/webm' : 'audio/webm'; }
+      static isTypeSupported(type) { return window.__videoTypes?.includes(type) ?? false; }
+      constructor(stream, options) {
+        this.mimeType = options?.videoBitsPerSecond ? options.mimeType || 'video/x-matroska' : 'audio/webm';
+        if (options?.videoBitsPerSecond) window.__recordedType = this.mimeType;
+      }
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
         const type = this.mimeType;
-        if (type === 'video/webm') this.mimeType = '';
-        this.ondataavailable?.({ data: new Blob([type === 'video/webm' ? 'fixture video' : 'fixture audio'], { type }) });
+        if (type.startsWith('video/')) this.mimeType = '';
+        this.ondataavailable?.({ data: new Blob([type.startsWith('video/') ? 'fixture video' : 'fixture audio'], { type }) });
         queueMicrotask(() => this.onstop?.());
       }
     } });
@@ -169,9 +173,11 @@ try {
 
   // Silent video goes only to the recognizer. Even "send" is a draft.
   await page.evaluate(() => { window.__cameraStops = 0; });
-  let clip;
+  let clip, captureError = false;
   await page.route('**/RecognizeSilent', route => {
     clip = route.request().postDataJSON();
+    if (captureError) return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Clip too short' } });
+    if (clip.mimeType === 'video/webm') return route.fulfill({ json: { text: 'run tests', alternatives: ['run desks'] } });
     return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
   });
   const camera = page.getByRole('button', { name: 'Silent dictation' });
@@ -182,19 +188,27 @@ try {
     await expect(silent.getByText('Stop and transcribe')).toBeVisible();
   };
   await message.fill('Please');
+  await camera.click();
+  await silent.getByText('Start camera').click();
+  await expect(silent.getByRole('alert')).toContainText('WebM or MP4');
+  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await silent.getByText('Cancel').click();
+  await page.evaluate(() => { window.__videoTypes = ['video/mp4', 'video/webm', 'video/webm;codecs=vp8']; });
   await capture();
+  assert.equal(await page.evaluate(() => window.__recordedType), 'video/webm;codecs=vp8');
   assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
   await page.keyboard.press('Escape');
   await expect(silent).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.__cameraStops), 1);
   assert.equal(clip, undefined);
+  await page.evaluate(() => { window.__videoTypes = ['video/mp4']; });
   await expect(message).toHaveValue('Please');
   await capture();
   await silent.getByText('Stop and transcribe').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
   assert.equal(await page.evaluate(() => window.__cameraStops), 2);
-  assert.equal(clip.mimeType, 'video/webm');
+  assert.equal(clip.mimeType, 'video/mp4');
   assert.equal(Buffer.from(clip.video, 'base64').toString(), 'fixture video');
   await expect(message).toHaveValue('Please');
   await silent.getByLabel('send', { exact: true }).check();
@@ -202,6 +216,21 @@ try {
   await expect(message).toHaveValue('Please send');
   assert.deepEqual(sent(), []);
   await message.fill('');
+
+  await page.evaluate(() => { window.__videoTypes = ['video/webm']; });
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
+  await insert.click();
+  await expect(message).toHaveValue('Run tests');
+  await message.fill('');
+  captureError = true;
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  await expect(silent.getByRole('alert')).toContainText('Clip too short');
+  await silent.getByText('Cancel').click();
+  await expect(message).toHaveValue('');
+  assert.deepEqual(sent(), []);
 
   // The mic is in the composer row; its tooltip names the key.
   const mic = page.getByRole('button', { name: 'Dictate', exact: true });

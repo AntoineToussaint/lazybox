@@ -73,12 +73,15 @@ function Capture({ onClose, onInsert }: { onClose(): void; onInsert(words: strin
     };
     setPhase('opening');
     try {
+      const format = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+        .find(type => MediaRecorder.isTypeSupported?.(type));
+      if (!format) throw new Error('This browser cannot record WebM or MP4 video. Try another browser.');
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480, frameRate: 25 }, audio: false });
       const release = () => stream.getTracks().forEach(track => track.stop());
       if (signal.aborted) return release();
       signal.addEventListener('abort', release, { once: true });
       video.current!.srcObject = stream;
-      const recording = new MediaRecorder(stream, { videoBitsPerSecond: 1500000 });
+      const recording = new MediaRecorder(stream, { mimeType: format, videoBitsPerSecond: 1500000 });
       const chunks: Blob[] = [];
       recorder.current = recording;
       recording.ondataavailable = event => chunks.push(event.data);
@@ -94,7 +97,7 @@ function Capture({ onClose, onInsert }: { onClose(): void; onInsert(words: strin
         setPhase('reading');
         try {
           // Some browsers clear recorder.mimeType when recording stops.
-          const mimeType = chunks.find(chunk => chunk.type)?.type || recording.mimeType;
+          const mimeType = chunks.find(chunk => chunk.type)?.type || recording.mimeType || format;
           const clip = new Blob(chunks);
           chunks.length = 0;
           if (!clip.size) throw new Error('Empty video. Try a longer phrase.');

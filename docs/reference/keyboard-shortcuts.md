@@ -157,6 +157,7 @@ Act on the conversation you last clicked or focused.
 | Give the agent the browser | — | — |
 | Compact the context | — | — |
 | Start over in a new conversation | — | — |
+| Clear agent context in this conversation | — | — |
 | Show context and token cost | — | — |
 | Open the review tray | — | — |
 | Track the last reply as an artifact… | — | — |

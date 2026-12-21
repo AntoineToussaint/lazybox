@@ -156,7 +156,7 @@ const OWNER: Record<SlashGroup, string> = { lazybox: 'Lazybox', provider: 'Agent
  * Every slash name with who claims it, contested names first, then by name.
  * `agents` are the remembered commands per agent: an agent's command is one
  * claimant whichever agents have it, named after them ("Claude", "Claude and
- * Gemini CLI"). An alias is a name too (`/new` is Lazybox's `/clear`).
+ * Gemini CLI"). An alias is a name too (`/clean` is Lazybox's `/clear`).
  */
 export function nameRows(lazybox: readonly SlashCommand[], agents: Readonly<Record<string, readonly SeenCommand[]>>, snippets: readonly SlashCommand[], choices: NameChoices): NameRow[] {
   const owners = new Map<string, string[]>();

@@ -82,7 +82,7 @@ import { ContinueElsewhereDialog, SubscriptionControls } from './SubscriptionSwi
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
-import { faultSentence, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
+import { faultSentence, runningSubagents, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
 import { ACTIVITY_LABELS, ResponseDetailStore, CurrentChatContext, useConversationActivity } from './activity-detail';
 import { bindings, displayBinding, useActions } from './actions';
 import { CodeRunContext, CodeRuns, type RunActions } from './code-runs';
@@ -250,7 +250,10 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const fileInput = useRef<HTMLInputElement>(null);
   const canResumeOnSend = !!session?.closed && !session.resumeBlocked && !session.recoveryRequired && !!session.providerReference && !!session.capabilities?.resume;
   const [permissionRestarting, setPermissionRestarting] = useState(false);
-  const canCompose = !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
+  const [clearing, setClearing] = useState(false);
+  const activeSession = useRef(sessionID);
+  activeSession.current = sessionID;
+  const canCompose = !clearing && !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
   const canAttach = !!session?.capabilities?.files && !!info?.attachmentLimits && canCompose && !sending;
   const boxes = useComposerAttachments({ draft: { message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft }, limits: info?.attachmentLimits, canAttach, textarea: composer, sessionID, onError: setError });
   // At a subscription limit a message waits and is sent once the conversation continues.
@@ -884,7 +887,14 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   } : undefined;
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
+  const firstTurn = conversation.find(m => m.type === 'operation_accepted' && !m.origin);
+  const clearBlocked = transcript.loading || transcript.partial || transcript.error || disconnected || refreshError
+    ? 'Wait for the full conversation to load'
+    : workingTurn || sending || !canCompose || queued.length || session?.pending.length || runningSubagents(session).length || activeCommands
+    ? 'Finish pending work and stop running commands before clearing context'
+    : !firstTurn ? 'There are no messages to clear' : undefined;
   const slash = useSlashCommands({
+    clearBlocked,
     costDashboard: !!extensions.value?.extensions.some(extension => extension.id === 'cost-dashboard'),
     api, viewState, enabled: mode === 'agent' && !!sessionID, session, sessionID, agentName, provider, catalog: transcript.catalog,
     model: selectedModel || transcript.reportedModel || session?.model || '', conversation, shellBlock: !!codeRuns && !!lastShellBlock, detail: activity.detail,
@@ -902,6 +912,28 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
       },
       interrupt: () => void interrupt(), setPermission, switchSubscription: () => setSwitchingSubscription(true), adopt, giveBrowser: () => void giveBrowser(),
       clear: async () => {
+        if (!session || !firstTurn || clearBlocked) throw new Error(clearBlocked || 'No conversation to clear');
+        setClearing(true);
+        try {
+          // An edit at the very first prompt opens a fresh native agent in this
+          // conversation. Recheck activity because rewind can stop the old agent.
+          const [{ session: current }, { commands }] = await Promise.all([
+            api.getSession({ sessionId: sessionID }, { timeoutMs: 8000 }),
+            api.listCommands({ sessionId: sessionID }, { timeoutMs: 8000 }),
+          ]);
+          if (activeSession.current !== sessionID || !lifetime.current) return;
+          if (!current || current.id !== sessionID || current.closed || current.busy || current.pending.length || current.queuedMessages.length || runningSubagents(current).length ||
+              commands.some(c => c.sessionId === sessionID && !c.done)) {
+            throw new Error('Conversation changed or work is still running. Check the conversation before clearing context.');
+          }
+          const { session: next } = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(firstTurn.id) }, { timeoutMs: 90_000 });
+          if (activeSession.current !== sessionID || !lifetime.current) return;
+          if (!next) throw new Error('Runner did not return the cleared conversation');
+          adopt(next);
+          showToast({ tone: 'info', title: 'Agent context cleared', body: 'Same conversation. Workspace files are unchanged.' });
+        } finally { setClearing(false); }
+      },
+      newConversation: async () => {
         if (!session) return;
         await openFreshConversation(session, session.profileId);
         showToast({ tone: 'info', title: 'New conversation', body: 'The previous one is kept in this workspace.' });

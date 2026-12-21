@@ -253,7 +253,10 @@ the menu highlights the one you use most. For example, typing `/rev` can select
 - **Lazybox** commands do the real thing and send nothing: `/model <name>`,
   `/permissions ask|read-only|yolo`, `/subscription`, `/compact` (the agent
   summarizes its context; the conversation shows "Compacted context: 156k → 61k
-  tokens"), `/clear` (a new conversation in this workspace; this one is kept),
+  tokens"), `/clear` (Codex and Claude start with empty context in the same coding
+  conversation, removing prior messages from the active timeline and leaving files
+  unchanged), `/clean` (an alias when no agent command or snippet uses it),
+  `/new` (a separate conversation in this workspace, keeping this one),
   `/cost` and `/context` (the usage popover), `/mcp` (a card with the
   [MCP servers](mcp-servers.md) of a running Claude or Codex conversation:
   their state, tools, reconnect, on/off and sign-in; elsewhere it opens

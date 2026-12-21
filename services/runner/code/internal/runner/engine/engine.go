@@ -24,6 +24,7 @@ type accepted struct {
 	adopted bool
 }
 type Snapshot struct {
+	LastTurnOperation    string `json:"lastTurnOperation,omitempty"`
 	PriorityTurn         bool   `json:"priorityTurn,omitempty"`
 	RetryableOperationID string `json:"-"`
 	Title                string `json:"title,omitempty"`
@@ -1409,6 +1410,7 @@ func (e *Engine) receive() {
 			e.state.Busy = false
 			e.state.PriorityTurn = false
 			ev.OperationID = e.turnOp
+			e.state.LastTurnOperation = e.turnOp
 			if e.stop.ended() && (ev.Status == "failed" || ev.Status == "") {
 				ev.Status = "interrupted"
 			}

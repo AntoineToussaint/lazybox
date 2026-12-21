@@ -499,6 +499,12 @@ takes inline comments, and the agent receives them as one message.
   pending again. With **Close the reviewer after sending** on (the default, remembered on this device), a reviewer whose
   review is over and has nothing left to hand on is ended and archived, never
   deleted ([agent types](AGENT_TYPES.md)).
+- **After the author finishes.** For an automatic handoff, the Runner ends
+  and archives the idle reviewer after the author successfully finishes the
+  turn for that review's summary, findings or PR and CI request. Ending the
+  main session explicitly also releases settled reviewers. Active loops,
+  outstanding questions, unhanded findings and running work keep the reviewer
+  open. The review card, transcript and findings remain available.
 
 ### Anchoring and freshness
 

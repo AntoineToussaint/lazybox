@@ -215,11 +215,12 @@ button:focus-visible, input:focus-visible, #detail:focus-visible { outline: 2px 
 #operations [data-tone=bad] span { color: var(--danger); }
 #operations [data-tone=warn] span { color: var(--warn); }
 #operations [data-tone=active] span { color: var(--accent); }
+#ops-list .ops-heading { color: var(--text-muted); font-size: 11px; font-weight: 650; background: var(--surface-raised); padding-inline: 6px; }
 @container (max-width: 500px) {
   #ops-body { padding-inline: 8px; }
   .ops-stations { gap: 3px; }
   .ops-stations strong { font-size: 10px; }
-  .ops-stations span { font-size: 10px; }
+  .ops-stations span { font-size: 10px; white-space: normal; overflow-wrap: anywhere; }
 }
 @container (max-width: 320px) {
   .ops-stations { grid-template-columns: repeat(3,minmax(0,1fr)); }

@@ -832,6 +832,8 @@ async function agentTheater(browser) {
   await expect(ops).toContainText('go test');
   await expect(ops).toContainText('Shell failed');
   await expect(theater.locator('.ops-stations .arrival')).toHaveCount(0);
+  await expect(station('Local')).toContainText('Setup approval');
+  await expect(station('Devbox')).toContainText('2/3 ready');
   await station('Devbox').click();
   await expect(ops).toContainText('2 of 3 workloads ready');
   await expect(ops).not.toContainText('go test');
@@ -842,7 +844,10 @@ async function agentTheater(browser) {
   await expect(ops).toContainText('Needs approval');
   await station('Delivery').click();
   await expect(ops).toContainText('Production');
+  await expect(station('Delivery')).toContainText('Deploy approval');
   await station('Execution').click();
+  await expect(ops).toContainText('Managed runs');
+  await expect(ops).toContainText('Agent requests');
   await expect(ops).toContainText(/No managed runs|Conversation|Workspace/);
   await theater.locator('#ops-all').click();
   const first = chat.agents.find(a => a.id === 'child-review');

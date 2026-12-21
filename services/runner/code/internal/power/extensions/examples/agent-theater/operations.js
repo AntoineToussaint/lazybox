@@ -11,7 +11,7 @@ function createOperations(selectAgent, agentName, motion) {
   };
   const notes = {
     git: 'Local Git snapshot across the workspace. Ahead and behind use the last known upstream.',
-    run: 'Managed runs in this conversation and shared workspace. Titles may include command text.',
+    run: 'Managed runs and agent requests can show the same work. Titles may include command text.',
     local: 'Workspace services and setup. Preview and logs open in Lazybox.',
     delivery: 'Tracked workspace pull requests and deployment alerts from GitHub.',
     devbox: 'Inspections are snapshots from Devbox status or check with JSON output. A deployment request alone cannot confirm readiness.',
@@ -53,7 +53,7 @@ function createOperations(selectAgent, agentName, motion) {
     $('#ops-elsewhere').hidden = false;
   });
 
-  // Only the open detail polls. In particular Release Watch may query
+  // Keep setup approvals visible. Only the selected detail requests other data. Release Watch may query
   // GitHub. Keep each response with the conversation that requested it.
   function refresh() {
     if (!session || !panel.open || document.hidden) return;
@@ -70,10 +70,13 @@ function createOperations(selectAgent, agentName, motion) {
     if (selected === 'run') read('runs', 6, () => lazybox.commands.list(session));
     if (!workspace) return;
     if (selected === 'git') read('git', 20, () => lazybox.git.focused());
-    if (selected === 'local') read('local', 6, () => lazybox.runtime.read(workspace));
+    read('local', selected === 'local' ? 6 : 20, () => lazybox.runtime.read(workspace));
     if (selected === 'delivery') {
       read('pulls', 20, () => lazybox.pulls.list(workspace));
       read('alerts', 60, () => lazybox.releases.list(workspace));
+    } else if (cache.alerts?.next <= Date.now()) {
+      delete cache.alerts;
+      delete cache.pulls;
     }
   }
   function row(title, detail, tone = '', actions = []) {
@@ -100,12 +103,19 @@ function createOperations(selectAgent, agentName, motion) {
     display(value);
     if (value.truncated) row(name, 'Partial results', 'warn');
   }
+  function heading(title) {
+    const item = element('li', title);
+    item.className = 'ops-heading';
+    list.append(item);
+  }
   function details() {
+    if (selected === 'run') heading('Managed runs');
     if (selected === 'run') source('runs', 'Managed runs', ({ commands }) => {
       if (!commands.length) row('No managed runs', 'Shell requests may still appear below.');
       for (const c of commands.sort((a, b) => b.startedAt - a.startedAt).slice(0, 20)) {
-        row(c.title || 'Command', [c.workspace ? 'Workspace' : 'Conversation', clock(c.startedAt), c.state,
-          c.exitCode == null ? '' : 'exit ' + c.exitCode].filter(Boolean).join(' · '), c.state === 'failed' ? 'bad' : '');
+        const state = c.queued ? 'Queued' : c.piped ? 'Piped · exit unknown' : c.state;
+        row(c.title || 'Command', [c.workspace ? 'Workspace' : 'Conversation', clock(c.startedAt), state,
+          c.piped || c.exitCode == null ? '' : 'exit ' + c.exitCode].filter(Boolean).join(' · '), c.state === 'failed' ? 'bad' : '');
       }
       if (commands.length > 20) row('Showing 20 most recent runs', 'Open the console for more.');
     });
@@ -122,17 +132,21 @@ function createOperations(selectAgent, agentName, motion) {
     if (selected === 'local') source('local', 'Workspace runtime', ({ services, setups }) => {
       if (!services.length && !setups.length) row('No workspace services configured', 'Other commands appear under Execution.');
       const open = (kind, id) => () => lazybox.runtime.show(workspace, kind, id);
+      for (const s of setups.toSorted((a, b) => Number(b.pendingApproval) - Number(a.pendingApproval))) row(s.member + ' setup', s.pendingApproval ? 'Needs approval' : s.state,
+        s.pendingApproval ? 'warn' : s.state === 'failed' ? 'bad' : '', [['Setup', open('setup', s.member)]]);
       for (const s of services) {
         const buttons = [['Service', open('service', s.id)]];
         if (s.preview) buttons.push(['Preview', open('preview', s.id)]);
         if (s.hasLog) buttons.push(['Logs', open('logs', s.id)]);
         row(s.name, [s.member, s.state, s.port && 'port ' + s.port].filter(Boolean).join(' · '), s.state === 'failed' ? 'bad' : '', buttons);
       }
-      for (const s of setups) row(s.member + ' setup', s.pendingApproval ? 'Needs approval' : s.state,
-        s.pendingApproval ? 'warn' : s.state === 'failed' ? 'bad' : '', [['Setup', open('setup', s.member)]]);
     });
     if (selected === 'delivery') {
       const link = (title, url) => [title, () => lazybox.github.open(url)];
+      source('alerts', 'Deployments', ({ items, truncated }) => {
+        if (!items.length) row(truncated ? 'No alerts in partial results' : 'No reported deployment alerts', '');
+        for (const a of items) row(a.repository + ' · ' + a.environment, a.reason.replaceAll('_', ' '), 'warn', a.url ? [link('Open', a.url)] : []);
+      });
       source('pulls', 'Pull requests', ({ pulls, error }) => {
         if (error) row('GitHub tracking unavailable', 'Saved results may be outdated.', 'warn');
         else if (!pulls.length) row('No tracked pull requests', '');
@@ -143,11 +157,30 @@ function createOperations(selectAgent, agentName, motion) {
             p.failingChecks.length ? 'bad' : '', buttons);
         }
       });
-      source('alerts', 'Deployments', ({ items, truncated }) => {
-        if (!items.length) row(truncated ? 'No alerts in partial results' : 'No reported deployment alerts', '');
-        for (const a of items) row(a.repository + ' · ' + a.environment, a.reason.replaceAll('_', ' '), 'warn', a.url ? [link('Open', a.url)] : []);
-      });
     }
+  }
+  function summary(key, last) {
+    if (key === 'local') {
+      const runtime = cache.local?.value;
+      if (runtime?.setups.some(s => s.pendingApproval)) return ['Setup approval', 'warn'];
+      if (runtime?.setups.some(s => s.state === 'failed') || runtime?.services.some(s => s.state === 'failed')) return ['Failed', 'bad'];
+    }
+    if (key === 'delivery') {
+      const alerts = cache.alerts;
+      if (alerts?.value?.items.length) {
+        return alerts.value.items.some(a => a.reason === 'deployment_approval') ? ['Deploy approval', 'warn'] : ['Deploy failed', 'bad'];
+      }
+      if (cache.pulls?.value?.pulls.some(p => p.failingChecks.length)) return ['Checks failed', 'bad'];
+      if (alerts?.value === null || alerts?.value?.truncated) return ['Check coverage', 'warn'];
+      if (!alerts && last?.state !== 'failed') return ['Check alerts', ''];
+    }
+    if (last?.state === 'failed') return ['Failed', 'bad'];
+    if (last?.observation) {
+      const counts = last.observation.match(/(\d+) of (\d+) workloads ready/);
+      if (counts) return [counts[1] + '/' + counts[2] + ' ready', counts[1] === counts[2] ? '' : 'warn'];
+      return [last.observation.split(' · ').at(-1), last.observation.includes('passed') ? '' : 'warn'];
+    }
+    return [last?.label || 'Details', last?.state === 'requested' ? 'active' : ''];
   }
   function render() {
     if (!session) return;
@@ -155,9 +188,10 @@ function createOperations(selectAgent, agentName, motion) {
     for (const [key, { tile, badge }] of tiles) {
       const last = operations.find(op => op.station === key);
       tile.setAttribute('aria-pressed', String(selected === key));
-      tile.dataset.tone = last?.state === 'failed' ? 'bad' : last?.state === 'requested' ? 'active' : '';
-      text(badge, last ? last.state === 'failed' ? 'Failed' : last.label : 'Details');
-      tile.title = last ? last.label + ' · ' + last.state : notes[key];
+      const [summaryText, tone] = summary(key, last);
+      tile.dataset.tone = tone;
+      text(badge, summaryText);
+      tile.title = [summaryText, last && last.label + ' · ' + last.state, last && clock(last.at), notes[key]].filter(Boolean).join(' — ');
     }
     const next = JSON.stringify([selected, rows, Object.values(cache).map(entry => entry.value)]);
     if (signature === next) return;
@@ -167,11 +201,12 @@ function createOperations(selectAgent, agentName, motion) {
     text($('#ops-note'), notes[selected] || 'Select a category for details. Results apply to the entire shell call.');
     list.replaceChildren();
     details();
+    if (selected && selected !== 'devbox') heading('Agent requests · whole shell result');
     if (!rows.length) row('No recent agent requests' + (selected ? ' here' : ''), 'Only reported shell calls appear here.');
     for (const op of rows) {
       const actor = op.agent || (op.agentId === 'root' ? 'Main agent' : 'Agent ' + op.agentId.slice(-8));
       row(actor + ' · ' + op.label, [clock(op.at), 'Shell ' + op.state, op.observation].filter(Boolean).join(' · '),
-        op.state === 'failed' ? 'bad' : op.state === 'requested' ? 'active' : '', op.agent ? [['Inspect', () => selectAgent(op.agentId)]] : []);
+        op.state === 'failed' ? 'bad' : op.state === 'requested' ? 'active' : '', op.agent ? [['Inspect agent', () => selectAgent(op.agentId)]] : []);
     }
   }
   function disconnect() {

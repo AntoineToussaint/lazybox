@@ -56,7 +56,7 @@ declare namespace Lazybox {
     /** Not yet seen by the person. */
     unread: boolean;
   }
-  interface Command { workspace?: boolean; id: string; title: string; state: 'running' | 'succeeded' | 'failed' | 'stopped'; exitCode?: number; startedAt: number }
+  interface Command { workspace?: boolean; queued?: boolean; piped?: boolean; id: string; title: string; state: 'running' | 'succeeded' | 'failed' | 'stopped'; exitCode?: number; startedAt: number }
   interface MissionTask {
     id: string; title: string; status: string; reason: string;
     /** Older clients omit both blockedBy and owner. With blockedBy present, missing owner means unassigned. */

@@ -1,5 +1,6 @@
 import type { Collection, CommandStatus, PlannedAttempt, PlannedMission, Session, TelemetryReport } from '@lazybox/protocol';
 import { buildInbox, activityAt, type Seen, type AttentionState } from './attention';
+import { isWorkspaceRun } from './command-runs';
 import { conversationName } from './conversation-model';
 
 /**
@@ -55,7 +56,9 @@ export function projectAttention(sessions: readonly Session[], collections: read
 export function projectCommands(commands: readonly CommandStatus[]) {
   return {
     commands: commands.map(c => ({
-      id: c.id, title: c.title, ...(c.collectionId ? { workspace: true } : {}),
+      id: c.id, title: c.title, ...(isWorkspaceRun(c) ? { workspace: true } : {}),
+      ...(!c.done && c.queued ? { queued: true } : {}),
+      ...(c.report?.piped ? { piped: true } : {}),
       state: !c.done ? 'running' : c.signal ? 'stopped' : c.exitCode === 0 ? 'succeeded' : 'failed',
       ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}),
       startedAt: millis(c.startedAtUnixMillis),

@@ -28,7 +28,11 @@ const network = createAgentNetwork(id => select(id, true), motion);
 const lanes = createTimeline(id => select(id, true));
 const agentName = id => actors.has(id) ? taskName(actors.get(id).agent) : '';
 const footsteps = createFootsteps(id => select(id, true), agentName, motion);
-const operations = createOperations(id => select(id, true), agentName, motion);
+const operations = createOperations(id => {
+  select(id);
+  $('#detail').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  $('#detail').focus({ preventScroll: true });
+}, agentName, motion);
 let spendSamples = [];
 
 const UNNAMED = 'Unnamed agent · ';

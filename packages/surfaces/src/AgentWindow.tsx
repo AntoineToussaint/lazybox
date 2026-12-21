@@ -889,8 +889,9 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
   const firstTurn = conversation.find(m => m.type === 'operation_accepted' && !m.origin);
-  const clearBlocked = activeCommands == null || transcript.loading || transcript.partial || transcript.error || disconnected || refreshError
+  const clearBlocked = transcript.loading || transcript.partial || transcript.error || disconnected || refreshError
     ? 'Wait for the full conversation to load'
+    : activeCommands == null ? 'Wait for command status before clearing context'
     : workingTurn || sending || !canCompose || queued.length || session?.pending.length || runningSubagents(session).length || activeCommands.length
     ? 'Finish pending work and stop running commands before clearing context'
     : !firstTurn ? 'There are no messages to clear' : undefined;

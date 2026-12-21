@@ -137,6 +137,31 @@ these codes:
 If the agent no longer waits, your answer reaches it as a note in its
 conversation.
 
+## Ask the original conversation for follow-up work
+
+The starter can return to a peer it opened, even in another workspace. For
+example, ask the implementation agent to start a Claude review in its own
+workspace and report the findings. Use the start ID from the first command.
+
+```sh
+lazybox conversation peers
+lazybox conversation ask START_ID "Ask Claude to review your PR here and report the findings."
+```
+
+The list shows each original title, conversation ID and workspace ID. The
+Runner keeps a routing reference after the seven-day receipt expires. A
+renamed workspace or a newer chat in it does not change the destination.
+Ended, archived or deleted peers cannot receive follow-ups.
+
+Choose **Send follow-up** or **Deny** on the card. Even Full access asks
+before sending a new message to an existing peer. An older client cannot
+confirm the destination. The peer keeps its own agent and permissions.
+If it is busy, the message queues. The command waits for approval, and the
+successful reply to that message returns separately. Use `--no-wait` before
+the start ID to return immediately, or `-` as the message to read stdin.
+Keep using the original handoff notes for longer results. A reply never
+grants permission to merge or release.
+
 ## How the two conversations coordinate
 
 Give the new agent a specific goal, the files or decisions it owns, and what

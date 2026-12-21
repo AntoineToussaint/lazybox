@@ -264,25 +264,25 @@ try{
  await expect(message).toHaveValue('');
  // A previously used /review-pr should not crowd out the much closer /review.
  const beforeSuggestion=applies().length;
+ // A menu reflow under a stationary mouse can replay a move at the same coordinates.
+ await page.mouse.move(1,1);
  for(const query of ['/revw','/review'.replace('ie','ei')]){
   await message.fill(query);
   await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
   if(query==='/revw'){
-   // A real move selects the provider row. WebKit can replay the same
-   // coordinates after a keyboard selection causes the menu to reflow.
-   const provider=menu.getByRole('option',{name:/^\/review-pr\s*<number>/});
-   const box=await provider.boundingBox();
-   const point={clientX:Math.floor(box.x+box.width/2),clientY:Math.floor(box.y+box.height/2)};
-   await page.mouse.move(point.clientX,point.clientY);
-   await expect(provider).toHaveAttribute('aria-selected','true');
-   await message.press('ArrowUp');
-   await expect(provider).toHaveAttribute('aria-selected','false');
-   await provider.dispatchEvent('pointermove',{...point,pointerType:'mouse'});
-   await provider.dispatchEvent('mousemove',point);
+   const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   // A touch elsewhere must not change the remembered mouse coordinates.
+   await message.dispatchEvent('pointerdown',{clientX:20,clientY:20,pointerType:'touch'});
+   for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
   }
   await message.press('Tab');
   await expect(message).toHaveValue('/review ');
  }
+ await message.fill('/revw');
+ const hovered=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+ await hovered.hover();
+ await expect(hovered).toHaveAttribute('aria-selected','true');
+ await page.mouse.move(1,1);
  assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');
@@ -578,6 +578,7 @@ try{
  const beforeClear=opens();
  for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
   const id='reset-'+provider;
+  const reads=f.holdCommandReads(id);
   f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
   const stream=f.openEvents(id);
   stream.push({type:'command_catalog',providerDataJson:data(catalog)});
@@ -591,8 +592,10 @@ try{
   await page.getByText(id,{exact:true}).first().click();
   await expect(chat).toContainText('Second reset prompt');
   await message.fill('/clear'.slice(0, -1));
-  await expect(menu.getByRole('option',{selected:true})).toContainText('/clear');
-  await expect(menu.getByRole('option',{selected:true})).toBeEnabled();
+  const clear=menu.getByRole('option').filter({hasText:'/clear'});
+  await expect(clear).toContainText('Wait for command status');
+  reads.release();
+  await expect(clear).toBeEnabled();
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');
   assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));

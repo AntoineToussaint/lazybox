@@ -233,6 +233,8 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     chooseRepositoryFolder: () => invoke<string | null>('choose_repository_folder'),
     chooseRepositoryFolders: () => invoke<string[]>('choose_repository_folders'),
     openSignIn: url => invoke<void>('open_sign_in', { url }),
+    openIncognitoSignIn: /Macintosh/.test(navigator.userAgent)
+      ? url => invoke<void>('open_sign_in', { url, incognito: true }) : undefined,
     copySignInCode: code => invoke<void>('copy_sign_in_code', { code }),
     openChat: target => invoke<void>('open_chat', target),
     dockChat: panelId => invoke<void>('dock_chat', { panelId }),

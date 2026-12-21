@@ -260,7 +260,7 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .chat-settings-preview>p{margin:0;line-height:1.55}
 .chat-settings-preview .tool-lines{margin:0}
 
-.enrollment-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.enrollment-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
 /* Claude's own sign-in prompt (Finish in a terminal): wide enough for its link, tall enough for its prompt. */
 .subscription-dialog:has(.sign-in-terminal){width:min(720px,calc(100vw - 32px))}
 .subscription-dialog .sign-in-terminal{display:flex;flex-direction:column;width:100%;min-width:0;height:240px;margin-top:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}

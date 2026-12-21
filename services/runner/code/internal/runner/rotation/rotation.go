@@ -18,6 +18,9 @@ import (
 )
 
 type Adapter struct {
+	// Tasks is installed only for coding conversations. The Runner owns
+	// selection and settings. Native references never leave this supervisor.
+	Tasks    *TaskPolicy
 	Native   agent.Adapter
 	Profiles []accounts.Profile
 	// Current lists the subscriptions signed in now, so a person can switch a
@@ -52,6 +55,7 @@ func (a Adapter) profiles() []accounts.Profile {
 }
 
 type session struct {
+	tasks taskSessions
 	// refused is the refusal at one model's limit the turn's next errors
 	// belong to; stoppedAt the last one, until a turn, a switch or a new model.
 	refused, stoppedAt *agent.AccountObservation
@@ -117,11 +121,17 @@ type durable struct {
 	Interrupted []subagent      `json:"interrupted,omitempty"`
 	Resumed     bool            `json:"resumed,omitempty"`
 	Native      json.RawMessage `json:"native,omitempty"`
+	Tasks       *taskAttachment `json:"tasks,omitempty"`
 }
 
 func (s *session) publish() {
 	s.stateMu.Lock()
 	s.state = durable{Attempt: s.attempt, Profile: s.profile.ID, Checkpoint: s.checkpoint, Subagents: s.running(), Interrupted: s.interrupted, Resumed: s.resumed}
+	// DurableState marshals this snapshot after unlocking. Never share a
+	// mutable map with the writer handling the next dispatch.
+	if t := s.tasks; t.active != "" {
+		s.state.Tasks = &taskAttachment{Execution: s.open.ID, Epoch: t.epoch, Active: t.active, Refs: maps.Clone(t.refs)}
+	}
 	s.stateNow = s.current
 	s.stateMu.Unlock()
 }
@@ -210,6 +220,10 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		s.remember(transcript)
 	}
 	s.interrupted, s.resumed = resumed.Interrupted, resumed.Resumed
+	if resumed.Tasks.valid(a.Tasks) && resumed.Tasks.Execution == o.ID {
+		t := resumed.Tasks
+		s.tasks = taskSessions{epoch: t.Epoch, active: t.Active, refs: t.Refs}
+	}
 	for _, a := range resumed.Subagents {
 		if s.subagents == nil {
 			s.subagents = map[string]*subagent{}
@@ -307,6 +321,11 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 			return agent.Receipt{}, errors.New("sub-agent belongs to an earlier subscription attempt")
 		}
 		op.AgentID = native
+	}
+	if op.Kind == agent.Message && op.Origin == nil && s.adapter.Tasks != nil {
+		if err := s.routeTask(op); err != nil {
+			return agent.Receipt{}, err
+		}
 	}
 	carried := false
 	if s.checkpoint && op.Kind == agent.Message {
@@ -801,6 +820,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		s.refused, s.stoppedAt = nil, nil
 		s.replayed = nil // A new native session: its lines are not the replayed one.
 		s.attemptCtx, s.attemptCancel = attempt, stop
+		s.tasks = taskSessions{}
 		s.profile = p
 		s.open = open
 		s.checkpoint = !continueTurn
@@ -898,6 +918,9 @@ func (s *session) DurableState() json.RawMessage {
 	}
 	if state.Native = d.DurableState(); state.Native == nil {
 		return nil
+	}
+	if !state.Tasks.valid(s.adapter.Tasks) {
+		state.Tasks = nil
 	}
 	data, _ := json.Marshal(state)
 	return data

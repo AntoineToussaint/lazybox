@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,6 +37,11 @@ type Data struct {
 	// PlainTitles keeps conversations titled by their first message: no
 	// title is generated after the first turn. Off by default.
 	PlainTitles bool `json:"plainTitles,omitempty"`
+	// StructuredMemory selects local task matching for open and new coding sessions.
+	StructuredMemory string `json:"structuredMemory,omitempty"`
+	// MemoryEpoch invalidates private task attachments across a Runner restart.
+	// Only commit sets this field. A settings client cannot reset it.
+	MemoryEpoch uint64 `json:"memoryEpoch,omitempty"`
 	// IgnoreLocalMCP gives agents only the MCP servers kept in Lazybox, not
 	// the ones of the person's own Claude Code and Codex configuration. Off
 	// by default.
@@ -297,10 +303,24 @@ func (r Review) ReviewerModeOf() string {
 	return ReviewerOther
 }
 
+type memorySetting struct {
+	mode  string
+	reset uint64
+}
+
+// StructuredMemory runs under the engine lock. Read the published setting
+// without waiting on a preferences file sync or cloning the entire profile.
+// reset invalidates slots even when Off and re-enable happen between turns.
+func (s *Store) StructuredMemory() (mode string, reset uint64) {
+	v := s.memory.Load()
+	return v.mode, v.reset
+}
+
 type Store struct {
-	mu   sync.RWMutex
-	path string
-	data Data
+	memory atomic.Pointer[memorySetting]
+	mu     sync.RWMutex
+	path   string
+	data   Data
 	// base are the rates the person's own override, asked for at every read:
 	// the model catalog can change while the Runner runs.
 	base func() telemetry.RateCard
@@ -333,9 +353,15 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	if err = validate(s.data); err != nil {
 		return nil, err
 	}
+	s.memory.Store(&memorySetting{mode: s.data.StructuredMemory, reset: s.data.MemoryEpoch})
 	return s, nil
 }
 func validate(d Data) error {
+	switch d.StructuredMemory {
+	case "", "off", "shadow", "recall", "sessions", "auto":
+	default:
+		return errors.New("structured memory must be off, shadow, recall, sessions or auto")
+	}
 	if d.Revision == 0 || (d.Naming != "repositories" && d.Naming != "generated") {
 		return errors.New("invalid settings version or naming mode")
 	}
@@ -456,6 +482,15 @@ func (s *Store) commit(next Data) error {
 	if err := validate(next); err != nil {
 		return err
 	}
+	next.MemoryEpoch = s.data.MemoryEpoch
+	if next.StructuredMemory != s.data.StructuredMemory {
+		// Only preview and recall share an index. Switching to or from either
+		// session mode must forget parked references, even between turns.
+		excerpts := func(mode string) bool { return mode == "shadow" || mode == "recall" }
+		if !excerpts(s.data.StructuredMemory) || !excerpts(next.StructuredMemory) {
+			next.MemoryEpoch++
+		}
+	}
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return err
@@ -478,6 +513,9 @@ func (s *Store) commit(next Data) error {
 	}
 	if err != nil {
 		return err
+	}
+	if next.StructuredMemory != s.data.StructuredMemory {
+		s.memory.Store(&memorySetting{mode: next.StructuredMemory, reset: next.MemoryEpoch})
 	}
 	s.data = next
 	return nil

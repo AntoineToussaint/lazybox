@@ -69,6 +69,8 @@ try{
  // A chat message: quote, copy, find the prompt.
  const agentMessage=chat.locator('article.message.message_delta').filter({hasText:'The parser fails'});
  await expect(agentMessage).toBeVisible();
+ // The menu captures the available turn actions when it opens.
+ await expect(chat.locator('.turn-checkpoint').first()).toBeVisible();
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});
  assert.deepEqual((await labels()).slice(0,9),['Quote in reply','Send to conversation…','Copy message','Copy as Markdown','Jump to prompt','Show changes in this turn','Review this turn with Codex','Review this turn with Claude','Revert to before this turn…']);
  await expect.poll(labels).toContain('Track as artifact…');
@@ -103,6 +105,7 @@ try{
  assert.equal(fixture.sessions.length,beforeOpinion);
  await reviewShot(page,{path:'.cache/opinion.png'});
  await opinion.getByRole('button',{name:'Add to draft'}).click();
+ await expect(opinion).toHaveCount(0);
  await expect(composer).toHaveValue('Try a smaller parser.');
  await page.evaluate(()=>getSelection().removeAllRanges());
  await chat.getByRole('button',{name:'Second opinion',exact:true}).click();

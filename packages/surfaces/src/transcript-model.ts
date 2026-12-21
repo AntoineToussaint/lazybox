@@ -59,7 +59,14 @@ function reviewNote(data: Record<string, unknown>, finished: boolean): ReviewNot
   return { review: text('review'), workspace: text('workspace'), reviewerSession: text('reviewerSession'), reviewerLabel: text('reviewerLabel') || 'Reviewer', scopeLabel: text('scopeLabel'), blockers: count('blockers'), majors: count('majors'), minors: count('minors'), nits: count('nits'), finished, ...(state ? { state } : {}) };
 }
 /** `requests`: what each question or approval asked, to say how it was answered. */
-export type Transcript = { messages: TranscriptMessage[]; recent: JournalEvent[]; activity: JournalEvent[]; activityTruncated: boolean; cursor: bigint; appendToLast: boolean; reportedPermission?: string; reportedModel:string; selectedModel?: string; lastObservedModel?: string; reportedContext?: TranscriptMessage['promptContext']; subagents: Subagents; requests: Record<string, RequestNote>; /** The agent's slash commands and models (`command_catalog`). */ catalog: CommandCatalog;
+export type TaskActivity = {
+  names: string[];
+  switches: number;
+  inferred: number;
+  elapsedMs?: number;
+  automatic: boolean;
+};
+export type Transcript = { tasks?: TaskActivity; messages: TranscriptMessage[]; recent: JournalEvent[]; activity: JournalEvent[]; activityTruncated: boolean; cursor: bigint; appendToLast: boolean; reportedPermission?: string; reportedModel:string; selectedModel?: string; lastObservedModel?: string; reportedContext?: TranscriptMessage['promptContext']; subagents: Subagents; requests: Record<string, RequestNote>; /** The agent's slash commands and models (`command_catalog`). */ catalog: CommandCatalog;
   /** Send now stopped the turn in progress, which has not ended yet. */
   sendingNow?: boolean;
   /** The agent's turn is running (or a switch of subscription started one): a message accepted now waits in the queue. */
@@ -443,8 +450,20 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     // What Lazybox told the agent of its own changes (runner/briefing.go): one
     // quiet event, opened to exactly what the agent received, just before the
     // message it went with. Never the person's words.
-    if (event.type === 'briefing_updated' && event.text) {
-      const message: TranscriptMessage = { id: record.cursor.toString(), type: 'briefing', text: event.text, turnId: event.turnId, origin: briefingOrigin(event.status) };
+    if ((event.type === 'task_named' || event.type === 'task_session') && event.text) {
+      const last = event.type === 'task_named' ? undefined : next.tasks;
+      const { inferred, elapsedMs } = providerData(event.providerDataJson);
+      next.tasks = {
+        names: [event.text, ...(last?.names ?? []).filter(name => name !== event.text)].slice(0, 32),
+        switches: (last?.switches ?? 0) + Number(event.type === 'task_session'),
+        inferred: (last?.inferred ?? 0) + Number(inferred === true),
+        automatic: inferred === true,
+        elapsedMs: typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : undefined,
+      };
+      if (event.type === 'task_session') next.reportedContext = undefined;
+    }
+    if ((event.type === 'briefing_updated' || event.type === 'memory_route' || event.type === 'task_session' || event.type === 'task_named') && event.text) {
+      const message: TranscriptMessage = { id: record.cursor.toString(), type: 'briefing', text: event.text, turnId: event.turnId, origin: briefingOrigin(event.status, event.text) };
       const at = event.operationId ? lastWith(list(), event.operationId) : -1;
       if (at < 0) add(message);
       else {
@@ -616,7 +635,11 @@ function receiptOf(record: JournalEvent): { id: string; delivery: string } | und
   return undefined;
 }
 /** A briefing update's event: Lazybox's new features, or only the person's changed instructions. */
-function briefingOrigin(status: string): MessageOrigin {
+function briefingOrigin(status: string, text: string): MessageOrigin {
+  if (status === 'task_started' || status === 'task_resumed' || status === 'task_named')
+    return { kind: status, summary: '', detail: text, copy: '', from: '' };
+  if (status === 'memory_recall' || status === 'memory_shadow')
+    return { kind: status, summary: '', detail: '', copy: '', from: '' };
   return { kind: status === 'instructions' ? 'instructions_update' : 'briefing_update', summary: '', detail: '', copy: '', from: '' };
 }
 /** The latest of the recent messages with this operation ID, or -1. */

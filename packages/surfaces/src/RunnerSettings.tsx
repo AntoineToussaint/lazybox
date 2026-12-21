@@ -36,7 +36,7 @@ function SettingsLoading({ error, what }: { error: string; what: string }) {
   return error ? <div className="settings-error" role="alert">{error} <button type="button" onClick={announce}>Try again</button></div> : <p className="settings-empty" role="status">Loading {what}…</p>;
 }
 
-const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
+const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.structuredMemory, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
 
 export function AgentSettings() {
   const { api, info } = useRunner();
@@ -62,7 +62,7 @@ export function AgentSettings() {
     try { const next = await api.saveRunnerSettings(settings); setSettings(next); setBaseline(editable(next)); announce(); setSaved(true); }
     catch (e) { setError(settingsError(e)); } finally { setBusy(false); }
   }}>
-    <SettingsHeader title="Agents & workspaces" description="Defaults for new conversations and workspaces. Existing conversations keep the settings they started with."/>
+    <SettingsHeader title="Agents & workspaces" description="Defaults for new conversations and workspaces. Structured memory also applies to open conversations."/>
     <SettingsGroup title="New workspaces">
       <SettingsRow label="Suggested workspace names" htmlFor="setting-naming" description="Suggestions follow the repositories you pick until you type a name. The folder on disk keeps its own fixed name.">
         <select id="setting-naming" value={settings.naming} onChange={e => change({ naming: e.target.value })}><option value="repositories">Repository names</option><option value="generated">Memorable generated names</option></select>
@@ -73,6 +73,11 @@ export function AgentSettings() {
       {settings.permission === 'yolo' && <p className="settings-callout tone-warn" role="note"><Icon name="alert" size={14}/>New coding agents will run with unrestricted tool access and never ask first.</p>}
     </SettingsGroup>
     <SettingsGroup title="Conversations">
+      <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Changes apply on the next message in Claude and Codex coding sessions. Preview only shows matches in chat. Recall also sends excerpts to the agent. In Task sessions mode, start a message with “Task: name” on its own line. The first name labels the current session. Each additional name gets a separate history. Automatic task sessions also routes short requests like “Fix sidebar colors”. Off stops matching and resets the index. Earlier matches stay in chat.">
+        <select id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
+          <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option><option value="sessions">Task sessions</option><option value="auto">Automatic task sessions</option>
+        </select>
+      </SettingsRow>
       <SettingsRow label="Name conversations after their first turn" htmlFor="setting-generated-titles" description={<>When a conversation’s first turn ends, its agent gives it a short title of what it is about, with a small request on the same subscription. Off: a conversation is titled after its first message. A name you give it (double-click the title) always wins.</>}>
         <span className="settings-switch"><input id="setting-generated-titles" type="checkbox" role="switch" checked={!settings.plainTitles} onChange={e => change({ plainTitles: !e.target.checked })}/></span>
       </SettingsRow>

@@ -157,12 +157,20 @@ func (s *session) track(ev agent.Event, root bool, now time.Time) {
 // isolation names the worktree its sub-agent works in.
 func (s *session) trackSpawn(ev agent.Event) {
 	var call struct {
-		Type  string          `json:"type"`
-		ID    string          `json:"id"`
-		Name  string          `json:"name"`
-		Input json.RawMessage `json:"input"`
+		Status string          `json:"status"`
+		Type   string          `json:"type"`
+		ID     string          `json:"id"`
+		Name   string          `json:"name"`
+		Input  json.RawMessage `json:"input"`
 	}
-	if json.Unmarshal(ev.Data, &call) != nil || call.Type != "tool_call" || call.ID == "" || (call.Name != "Agent" && call.Name != "Task") {
+	if json.Unmarshal(ev.Data, &call) != nil || call.Type != "tool_call" || call.ID == "" {
+		return
+	}
+	if call.Status == "failed" {
+		delete(s.spawns, call.ID)
+		return
+	}
+	if call.Name != "Agent" && call.Name != "Task" {
 		return
 	}
 	var input struct {

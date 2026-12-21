@@ -37,6 +37,8 @@ type Capabilities struct {
 // Open contains resolved execution configuration. Env is private child-process
 // state: it must never be written to event journals or returned by transport.
 type Open struct {
+	// TaskSwitch requires initialization before releasing the previous writer.
+	TaskSwitch                                            bool
 	ParallelDelegation                                    bool
 	ForkThread, ForkAfterTurn                             string
 	ID, Cwd, Model, Resume, Profile, Permission, Workflow string
@@ -339,6 +341,9 @@ func ValidEffort(provider, effort string) error {
 }
 
 type Operation struct {
+	// TaskSwitchBlocked pins a held steer or an unresolved interaction
+	// to its owning process. Only set on the dispatch copy.
+	TaskSwitchBlocked bool `json:"-"`
 	// Priority marks messages promoted by Send now in the durable queue.
 	Priority bool `json:"priority,omitempty"`
 	// QueueEditID holds a queued message until its editor saves or cancels.

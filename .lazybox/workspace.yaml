@@ -7,3 +7,13 @@ actions:
   latest-to-working:
     run: node scripts/managed-build.mjs working
     concurrent: true
+  # Use this workspace's checkout and its own test bench, leaving Dev and Working alone.
+  memory-runner:
+    run: make run
+    concurrent: true
+  memory-desktop:
+    run: make desktop
+    concurrent: true
+  memory-qa:
+    run: make test-memory
+    concurrent: true

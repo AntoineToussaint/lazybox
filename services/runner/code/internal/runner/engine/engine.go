@@ -157,8 +157,16 @@ type Engine struct {
 	live liveReaders
 }
 
-// TurnHooks observe the main agent's turns, for code checkpoints.
+// TurnMemory is local to one execution. Both calls run under mu, so they
+// must be bounded and never perform I/O or call back into the engine.
+type TurnMemory interface {
+	Recall(agent.Operation) (packet string, shadow bool)
+	Complete(agent.Operation, string)
+}
+
+// TurnHooks observe the main agent's turns.
 type TurnHooks struct {
+	Memory TurnMemory
 	// CanStart checks the paid-turn budget before removing a queued message.
 	CanStart func() bool
 	// AdmitMessage verifies a durable paid reservation for the exact queued operation.
@@ -1155,6 +1163,7 @@ func (e *Engine) dispatch() {
 	}
 	batch := e.queue[:count:count]
 	// A steer held for a turn that ended first: it is the next message.
+	op.TaskSwitchBlocked = op.HeldSteer != "" || len(e.state.Pending) > 0
 	op.HeldSteer = ""
 	batch[0].HeldSteer = ""
 	e.queue = e.queue[count:]
@@ -1167,6 +1176,7 @@ func (e *Engine) dispatch() {
 	}
 	e.turnOp = op.ID
 	e.turnInput = op
+	memory := e.hooks.Memory
 	before := e.hooks.Before
 	e.mu.Unlock()
 	if release != nil {
@@ -1175,6 +1185,20 @@ func (e *Engine) dispatch() {
 	}
 	if before != nil && op.Kind == agent.Message {
 		before(op)
+	}
+	// A checkpoint can take time. Read the current memory preference
+	// after it finishes, immediately before handing the message over.
+	var packet string
+	var shadow bool
+	if memory != nil && op.Kind == agent.Message && op.Origin == nil {
+		e.mu.Lock()
+		packet, shadow = memory.Recall(op)
+		e.mu.Unlock()
+	}
+	// Enrich only the dispatch copy. A requeued message is classified
+	// again against the latest completed turn.
+	if packet != "" && !shadow {
+		op.Context = strings.TrimSpace(op.Context + "\n\n" + packet)
 	}
 	r, err := e.provider.Apply(e.ctx, op)
 	r.ID = op.ID
@@ -1221,6 +1245,13 @@ func (e *Engine) dispatch() {
 		e.queue = append(pending, e.queue...)
 		e.persistDurableLocked()
 		batch = []agent.Operation{op}
+	}
+	if packet != "" && err == nil && r.Error == "" && r.Delivery != "failed" {
+		status := "memory_recall"
+		if shadow {
+			status = "memory_shadow"
+		}
+		e.appendLocked(agent.Event{Type: "memory_route", OperationID: op.ID, Status: status, Text: packet})
 	}
 	// Complete each accepted ID, including updates delivered as context.
 	for _, item := range batch {
@@ -1315,7 +1346,7 @@ func (e *Engine) recordLocked(value any) (ok, retry bool) {
 // that line is complete, or once a profile switch starts a new native session
 // whose line numbers restart: a leftover must never match a new event.
 func (e *Engine) endReplayLocked(ev agent.Event) {
-	if e.replayed != nil && (ev.Type == "profile_changed" || (!ev.Partial && ev.Cursor > e.replayedAfter)) {
+	if e.replayed != nil && (ev.Type == "profile_changed" || ev.Type == "task_session" || (!ev.Partial && ev.Cursor > e.replayedAfter)) {
 		e.replayed = nil
 	}
 }
@@ -1374,7 +1405,7 @@ func (e *Engine) receive() {
 		e.endReplayLocked(ev)
 		ev.AgentID = e.state.resolveCallback(ev.AgentID)
 		rootEvent := ev.AgentID == "" || ev.AgentID == "root"
-		if ev.SessionID != "" && rootEvent {
+		if (ev.SessionID != "" || ev.Type == "task_session") && rootEvent {
 			e.state.Reference = ev.SessionID
 		}
 		// The agent speaks after the Runner lost its stream: it is evidently
@@ -1491,6 +1522,12 @@ func (e *Engine) receive() {
 			} else {
 				e.pendingCatalog = ev.Data
 			}
+		}
+		// turn_ended closes the message. Capture only a completed root
+		// answer, never the previous turn's LastMessage or tool output.
+		if rootEvent && ev.Type == "turn_ended" && ev.Status == "completed" && e.messageOpen &&
+			e.hooks.Memory != nil && e.turnInput.Kind == agent.Message && e.turnInput.Origin == nil {
+			e.hooks.Memory.Complete(e.turnInput, e.state.LastMessage)
 		}
 		e.recordMessage(ev)
 		e.observe(ev)

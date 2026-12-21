@@ -283,9 +283,12 @@ type RunnerSettings struct {
 	// (SKILLS.md). New agents get the chosen skills on every subscription;
 	// nothing is chosen by default. A save without it keeps the saved sources,
 	// so an older client never clears them.
-	SkillSources  *SkillSources `protobuf:"bytes,21,opt,name=skill_sources,json=skillSources,proto3" json:"skill_sources,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SkillSources *SkillSources `protobuf:"bytes,21,opt,name=skill_sources,json=skillSources,proto3" json:"skill_sources,omitempty"`
+	// Local task memory for open and new coding sessions. Off by default. An empty
+	// field from an older client preserves the saved mode.
+	StructuredMemory string `protobuf:"bytes,22,opt,name=structured_memory,json=structuredMemory,proto3" json:"structured_memory,omitempty"` // off, shadow, recall, sessions or auto
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RunnerSettings) Reset() {
@@ -463,6 +466,13 @@ func (x *RunnerSettings) GetSkillSources() *SkillSources {
 		return x.SkillSources
 	}
 	return nil
+}
+
+func (x *RunnerSettings) GetStructuredMemory() string {
+	if x != nil {
+		return x.StructuredMemory
+	}
+	return ""
 }
 
 type SkillSources struct {
@@ -45552,7 +45562,7 @@ const file_api_proto_rawDesc = "" +
 	"\tmax_input\x18\b \x01(\x03R\bmaxInput\x12\x18\n" +
 	"\aversion\x18\t \x01(\tR\aversion\x12\x16\n" +
 	"\x06custom\x18\n" +
-	" \x01(\bR\x06custom\"\x84\b\n" +
+	" \x01(\bR\x06custom\"\xb1\b\n" +
 	"\x0eRunnerSettings\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12\x16\n" +
 	"\x06naming\x18\x02 \x01(\tR\x06naming\x12\x1e\n" +
@@ -45577,7 +45587,8 @@ const file_api_proto_rawDesc = "" +
 	"\tabout_you\x18\x12 \x01(\v2\x1a.lazybox.bench.v1.AboutYouR\baboutYou\x12N\n" +
 	"\x11about_suggestions\x18\x13 \x03(\v2!.lazybox.bench.v1.AboutSuggestionR\x10aboutSuggestions\x127\n" +
 	"\x18ignore_local_mcp_servers\x18\x14 \x01(\bR\x15ignoreLocalMcpServers\x12C\n" +
-	"\rskill_sources\x18\x15 \x01(\v2\x1e.lazybox.bench.v1.SkillSourcesR\fskillSources\"\x82\x01\n" +
+	"\rskill_sources\x18\x15 \x01(\v2\x1e.lazybox.bench.v1.SkillSourcesR\fskillSources\x12+\n" +
+	"\x11structured_memory\x18\x16 \x01(\tR\x10structuredMemory\"\x82\x01\n" +
 	"\fSkillSources\x127\n" +
 	"\asources\x18\x01 \x03(\v2\x1d.lazybox.bench.v1.SkillSourceR\asources\x129\n" +
 	"\bpersonal\x18\x02 \x03(\v2\x1d.lazybox.bench.v1.SourceSkillR\bpersonal\"\x90\x01\n" +

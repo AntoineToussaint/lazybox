@@ -180,6 +180,151 @@ timestamp to see the exact date and time. Date dividers stay visible, and
 Command history shows when each run started. Select a run to inspect its exact
 time in the output toolbar.
 
+## Try structured memory
+
+In **Settings → Agents & workspaces → Conversations**, choose **Structured
+memory (experimental)** and save. It starts **Off**. Changes apply to the next message
+sent to Claude or Codex in open and new coding conversations. Switching
+**Off** stops matching and starts a fresh index when you turn it back on.
+It cannot retract excerpts already sent or remove earlier chat entries.
+
+- **Preview only** shows a local match in the chat without adding it to the
+  provider request.
+- **Recall** also gives the agent the matching task’s first request, latest
+  request and an excerpt from the last answer. Expand the line above your
+  message to check exactly what matched.
+- **Task sessions** keeps one chat and lets you switch between native
+  histories on the same Claude or Codex account. See the example below.
+- **Automatic task sessions** also infers names for short instructions.
+  This experimental choice applies to all eligible chats on the Runner.
+
+For Preview only and Recall, try asking about “runner restart”, then “sidebar colors”, then “back to runner
+restart”. Let each answer finish. The Runner compares words and paths locally.
+Ties, weak matches and the most recent task add nothing. A match can be wrong
+or stale. Check the current files before acting on an old result.
+
+The Preview and Recall index holds up to 32 tasks in one live execution. It skips requests over
+1,024 bytes, slash commands, attachments and suspected secrets. The answer
+excerpt uses the last 512 bytes at most. Filtering cannot detect every
+secret. A restart or new execution starts a fresh index. Matched excerpts in
+either mode remain in the conversation history and are visible to anyone
+who can read it, including authorized remote clients. This does not share
+memory across conversations or change provider history, access or approvals.
+
+### Switch between task sessions
+
+Choose **Task sessions** and save. Send each example as a separate message.
+Wait for the answer before moving on.
+
+```text
+Task: runner restart
+Find where we recover the journal.
+```
+
+```text
+Task: sidebar colors
+Which styles control selection?
+```
+
+```text
+Back to runner restart, what did you find?
+```
+
+The first name labels the current native session, including its existing
+history. A different name starts a new one. Reuse the exact first line to
+resume that task. Names ignore case and are limited to 96 bytes. Pick
+descriptive names without sensitive data. The name and your message go to
+the provider. The chat shows when a session starts or resumes.
+
+Use “Back to” followed by the exact name, ignoring case. Separate any
+instructions with a comma, colon, semicolon or newline. An unknown name
+stays in the current task. For names containing punctuation, repeat the
+**Task:** line. New and resumed sessions load the current shared briefing
+and workflow. A conversation created before Lazybox recorded the briefing
+boundary needs a fresh conversation to switch tasks.
+Other messages stay with the current task. This mode adds no recall packet.
+Switches reopen provider processes and can take longer than a normal turn.
+Finish running commands and subagents before switching. If a switch fails,
+check the chat before retrying.
+
+The tasks share files, conversation permissions, provider configuration
+and any provider-managed project memory. Treat previous test results as
+historical. This is a context experiment, not an access boundary. One
+execution can name up to 32 sessions. The private list of parked sessions survives a
+Runner restart when the Runner reattaches to the same live host, execution
+and account. Switching between session modes, turning Off, changing accounts
+or starting a new execution clears access to parked sessions. Earlier chat
+entries remain visible. The provider must still have the history to resume.
+
+### Try automatic task sessions
+
+Start a fresh coding chat and send these messages one at a time, waiting for
+each answer. Try **Investigate runner restart**, **Update sidebar colors**,
+then **Inspect runner restart**. The first two name separate histories. The
+third resumes the first. “Yes, continue” stays in the current history.
+
+The local rule recognizes inspect, investigate, debug, fix, update, implement,
+review, refactor and explain followed by two to five distinct keywords.
+It ignores an initial “please” and “the” before the subject. An exact subject
+returns to a task. A subject with no shared keywords starts a task. Partial
+overlap, attachments, multiline requests, suspected secrets and messages with
+extra Runner context skip inference. Short unrelated phrases can still split
+one task, and paraphrases can miss. Use **Task:** to make a choice explicit.
+
+After the first choice, use the menu above the composer to put a recent task
+name into your draft. Review it before sending. Names come from chat history,
+so a name shown after a reset can start fresh. Expand the switch count to
+inspect automatic choices and the latest provider-reported context usage.
+The time in milliseconds measures the last successful switch, including
+provider startup and closing the old session. It excludes model response time.
+The count starts over when a new first task is named.
+
+### Share a task across workspace chats
+
+In a workspace coding chat using either task session mode, name a task.
+Choose **Task memory** above the composer. Write a short note with the goal,
+decisions, evidence and next step. You can start from the latest reply.
+Review the title and text before choosing **Publish to workspace**. Up to
+4,000 characters go into a versioned Markdown note under **Artifacts**.
+People and agents with artifact access can read the note and earlier versions.
+Remove secrets first. Switching Off leaves published notes in Artifacts.
+
+Open another coding chat in that workspace on the same Runner, including
+from an authorized remote desktop client. Choose **Task memory**, select
+the note and read the revision. **Add saved version to draft** appends
+that revision as historical context. Check the draft before sending.
+No native provider session or permission travels with it. A reader keeps
+the revision they opened even after someone publishes an update. A stale
+edit cannot overwrite a newer revision. Close and reopen to reload.
+Use **Artifacts** to compare versions or retire a note.
+
+### Run and check the experiment from a Lazybox checkout
+
+In the feature workspace, review and approve the changed workspace scripts.
+In **Actions**, start **memory-runner**. Once the test Runner is listening,
+start **memory-desktop**. These use the current checkout and the test bench
+described in [Running](../../RUNNING.md). Dev and Working keep their own state.
+Use a disposable workspace and a read-only profile for checks. Stop both
+actions when finished. The bench retains local history between runs.
+
+- **memory-qa** runs the offline checks for routing, settings, reattachment
+  and two-client sharing. It uses stand-in providers and browser fixtures.
+- For the live test, use the repository target `make test-real-task-sessions`.
+  It uses existing provider logins and can incur charges for six short turns
+  per provider. Set `LAZYBOX_V2_REAL_PROVIDER` to `codex` or `claude` for one.
+  The test runs the same marker prompts with Off and Task sessions, detaching
+  and reattaching a disposable Runner before the third message. Off
+  should remember both markers. In Task sessions the second task should
+  see no first marker, and returning should recover only the first marker.
+  Compare the recorded per-turn times separately from initial startup.
+- To check persistence manually, switch A → B, restart the test Runner
+  between turns and return to A after reattachment. Default bench shutdown
+  can end owned processes, so use the live QA target for a controlled detach.
+  Check the marker.
+  Repeat after switching Off and back on. The old parked task must no
+  longer resume. For collaboration, publish a disposable note and check
+  that another workspace chat can preview it without sending a message.
+
 ## Restart from an earlier prompt
 
 To try a prompt again another way, in a Claude or Codex conversation:

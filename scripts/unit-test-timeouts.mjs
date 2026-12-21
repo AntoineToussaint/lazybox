@@ -26,6 +26,7 @@ export const NEXTEST_CONFIG = '.config/nextest.toml';
  */
 export const NOT_UNIT_GO_TARGETS = {
   'test-real': 'real providers: needs a provider login',
+  'test-real-task-sessions': 'real providers: needs a provider login',
   'test-personality': 'real providers: needs a provider login',
   'test-real-dogfood': 'real providers: needs a provider login',
   'test-real-outlive': 'real providers: needs a provider login',

@@ -474,11 +474,21 @@ func scanJournal(ctx context.Context, spool *journal.Journal) (journalScan, erro
 		}
 		root := v.AgentID == "" || v.AgentID == "root"
 		switch v.Type {
-		case "profile_changed":
+		case "profile_changed", "task_session":
 			s.turnThread, s.turnID = "", ""
 			s.cursor = 0
 			s.interrupting = ""
 			partial = map[uint64]map[string]int{}
+			if v.Type == "task_session" {
+				// A new native writer has no use for the previous task’s
+				// handoff excerpt. Preserve queued prompts by their indices.
+				for i, line := range s.said {
+					if n, pending := s.awaiting[line.operation]; !pending || n != i {
+						s.said[i].text = ""
+					}
+				}
+				break
+			}
 			s.lastStarted = int(i) + 1
 			// A checkpoint for the next message is no turn (receive).
 			if root && v.Status != "checkpoint_next_message" {

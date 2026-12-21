@@ -73,6 +73,8 @@ import { BackgroundWorkButton, SubagentAttention } from './SubagentTray';
 import { SubagentPanel } from './SubagentPanel';
 import { ConversationHandoff, type HandoffMessage, type OpenHandoffConversation } from './ConversationHandoff';
 import type { PanelTitle } from './PanelRegistry';
+import { TaskNotes } from './TaskNotes';
+import { TaskPicker } from './TaskPicker';
 import { revealMessage } from './artifact-events';
 import { continuationPrompt } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -1054,9 +1056,9 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             <small>{row.confirmed ? 'Sent' : 'Sending…'}</small>
             <div>{row.text}</div>
           </div>)}
-          {opinion?.id === sessionID && opinion && <SecondOpinion sessionId={sessionID} key={sessionID} source={opinion.text} provider={provider}
+          {opinion?.id === sessionID && opinion && <SecondOpinion sessionId={sessionID} key={`SecondOpinion:${sessionID}`} source={opinion.text} provider={provider}
             onClose={() => setOpinion(undefined)} onAdd={draftReady ? text => addToDraft(text, 'Second opinion added. Review it before sending.') : undefined}/>}
-          {historyOpen && sessionID && <PromptHistoryDialog key={sessionID} conversationId={session?.conversationId || sessionID} messages={conversation}
+          {historyOpen && sessionID && <PromptHistoryDialog key={`PromptHistoryDialog:${sessionID}`} conversationId={session?.conversationId || sessionID} messages={conversation}
             onClose={() => setHistoryOpen(false)} onPick={text => {
               recall.reset(); setMessage(text); setUncertainSend(''); sendAttempt.current = null; persistDraft(text, files, missingFiles);
               setHistoryOpen(false); requestAnimationFrame(() => composer.current?.focus());
@@ -1068,6 +1070,16 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
           </div>)}
           {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
+          {!talking && purpose === 'coding' && canCompose && session?.collectionId && (provider === 'claude' || provider === 'codex') &&
+            <TaskNotes key={`TaskNotes:${sessionID}`} collectionId={session.collectionId} task={transcript.tasks?.names[0]} messages={conversation}
+              disabled={!draftReady || !!uncertainSend || workingTurn} onInsert={text => addToDraft(text, 'Workspace note added. Review it before sending.')}/>}
+          {!talking && !assistant && transcript.tasks && canCompose && <TaskPicker activity={transcript.tasks}
+            used={transcript.reportedContext?.used} disabled={!draftReady || !!uncertainSend || workingTurn}
+            onPick={name => {
+              const text = 'Task: ' + name + '\n' + message.replace(/^\s*task:[^\n]*(?:\n|$)/i, '');
+              recall.reset(); setMessage(text); sendAttempt.current = null; persistDraft(text, files, missingFiles);
+              requestAnimationFrame(() => composer.current?.focus());
+            }}/>}
           {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" aria-label="Talk" title="Talk" disabled={sending || restoring || !!uncertainSend || draftToSend()}
               onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}><Icon name="waveform" size={17}/><span>Talk</span></button>}

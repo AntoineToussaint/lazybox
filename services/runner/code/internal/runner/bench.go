@@ -1022,6 +1022,7 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 			}
 		}
 	}
+	baseBytes := len(contextText)
 	var briefing []briefingSection
 	if parent == nil {
 		prefs := b.Preferences.Snapshot()
@@ -1030,23 +1031,11 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 		if options.Instructions == "" {
 			options.Instructions = b.Config.Defaults.Instructions
 		}
-		contextText += "\n" + sectionText(briefing, "settings") + "\n" + sectionText(briefing, "provider") + "\n" + options.Instructions
 		workspaceAgent := agent.TypeOf(purpose).Workspace
 		if options.BehaviorProfile == "" && workspaceAgent {
 			options.BehaviorProfile = b.Config.Defaults.BehaviorProfile
 		}
-		if behavior := options.BehaviorInstructions(); workspaceAgent && behavior != "" {
-			contextText += "\n\n" + behavior
-		}
-		var rest []string
-		for _, s := range briefing {
-			if s.id != "settings" && s.id != "provider" {
-				rest = append(rest, s.text)
-			}
-		}
-		if len(rest) > 0 {
-			contextText += "\n" + strings.Join(rest, "\n\n")
-		}
+		contextText += sharedBriefing(briefing, options, workspaceAgent)
 		if options.Workflow == "" {
 			options.Workflow = b.Config.Defaults.Workflow
 		}
@@ -1157,9 +1146,11 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 	if parent != nil {
 		// A successor continues the conversation, including updates it already
 		// received: it has the briefing its predecessor had.
+		record.BriefingBytes = parent.BriefingBytes
 		record.Instructions = parent.Instructions
 		record.Briefing = parent.Briefing
 	} else {
+		record.BriefingBytes = len(contextText) - baseBytes
 		record.Briefing = briefingVersions(briefing)
 	}
 	offered := e.browserTools
@@ -1774,4 +1765,21 @@ func (b *Bench) ReloadProfiles() error {
 	b.profiles = b.withACP(next)
 	b.profilesSeen, b.profilesReread = stamp, time.Now()
 	return nil
+}
+
+func sharedBriefing(briefing []briefingSection, options accounts.Options, workspaceAgent bool) string {
+	contextText := "\n" + sectionText(briefing, "settings") + "\n" + sectionText(briefing, "provider") + "\n" + options.Instructions
+	if behavior := options.BehaviorInstructions(); workspaceAgent && behavior != "" {
+		contextText += "\n\n" + behavior
+	}
+	var rest []string
+	for _, s := range briefing {
+		if s.id != "settings" && s.id != "provider" {
+			rest = append(rest, s.text)
+		}
+	}
+	if len(rest) > 0 {
+		contextText += "\n" + strings.Join(rest, "\n\n")
+	}
+	return contextText
 }

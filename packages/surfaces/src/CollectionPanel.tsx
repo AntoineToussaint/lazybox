@@ -277,7 +277,7 @@ function WorkspaceList({
       const root = panel.current, from = event.target;
       if (!root || !(from instanceof HTMLElement) || !root.getClientRects().length || getComputedStyle(root).visibility !== "visible") return;
       const row = root.contains(from) && from.matches(".workspace-link, .conversation-link");
-      if (!row && from !== document.body) {
+      if (!row) {
         if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
       }
       if (document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
@@ -389,7 +389,15 @@ function WorkspaceList({
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (
-    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}>
+    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
+      onClick={event => {
+        // WebKit leaves button clicks on the page body. Give just the clicked
+        // row keyboard focus after its open handler has run.
+        if (!event.detail || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        const link = event.target.closest<HTMLButtonElement>(".workspace-link, .conversation-link");
+        if (link) focusWhenShown(link, { preventScroll: true });
+      }}>
       {!embedded && <div className="explorer-heading">
         <span>Workspaces</span>
         <div>

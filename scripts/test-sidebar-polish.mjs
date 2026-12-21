@@ -16,7 +16,7 @@ await row.locator('.workspace-link').hover();
 assert.equal(await row.evaluate(node=>getComputedStyle(node).backgroundColor),selection,'hover does not replace the selected row state');
 assert.equal(await row.locator('.workspace-link').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','row owns the background, not nested buttons');
 await history.hover();await reviewShot(page, {path:'/tmp/lazybox-sidebar-history-hover.png'});
-// Plain keys travel in visible sidebar order, even after focus leaves a chat.
+// Plain keys follow the clicked sidebar row. Page background has no selection shortcuts.
 const alpha=row.locator('.workspace-link');
 const beta=page.locator('.workspace-link').filter({hasText:'Beta release'});
 const conversations=page.locator('.collection-panel .conversation-link');
@@ -25,7 +25,8 @@ const deletion=page.getByRole('dialog',{name:'Delete conversation',exact:true});
 await beta.focus();
 await page.keyboard.press('Backspace');
 await expect(deletion).toHaveCount(0);
-await alpha.focus();
+await alpha.click();
+await expect(alpha).toBeFocused();
 await page.keyboard.press('ArrowDown');
 await expect(beta).toHaveAttribute('aria-current','page');
 await expect(beta).toBeFocused();
@@ -39,11 +40,20 @@ await page.keyboard.press('Backspace');
 await expect(box).toHaveValue('draft');
 await page.keyboard.press('ArrowUp');
 await expect(conversations.last()).toHaveAttribute('aria-current','page');
-// From the transcript, plain arrows change conversation even when the chat can scroll.
-await page.locator('.embedded-chat .messages:visible').first().focus();
+// Clicking the selected transcript also gives it navigation keys.
+const transcript=page.locator('.embedded-chat .messages:visible').first();
+await transcript.click({position:{x:8,y:32}});
+await expect(transcript).toBeFocused();
 await page.keyboard.press('ArrowUp');
 await expect(conversations.first()).toHaveAttribute('aria-current','page');
 await conversations.first().blur();
+for (const key of ['ArrowUp','Backspace']) {
+  const unused=await page.evaluate(key=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true})),key);
+  assert.ok(unused,`The page background must not claim ${key}`);
+}
+await expect(deletion).toHaveCount(0);
+await conversations.first().click();
+await expect(conversations.first()).toBeFocused();
 await page.keyboard.press('ArrowUp');
 await expect(beta).toBeFocused();
 await page.getByRole('button',{name:'Fold the 2 conversations of Beta release'}).click();
@@ -53,7 +63,8 @@ await page.keyboard.press('Backspace');
 await expect(deletion).toHaveCount(0);
 await page.keyboard.press('ArrowUp');
 await expect(alpha).toHaveAttribute('aria-current','page');
-await page.locator('.embedded-chat .messages:visible').first().focus();
+await transcript.click({position:{x:8,y:32}});
+await expect(transcript).toBeFocused();
 await page.keyboard.press('Backspace');
 await expect(deletion).toContainText('what is this repo?');
 await expect(deletion.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();

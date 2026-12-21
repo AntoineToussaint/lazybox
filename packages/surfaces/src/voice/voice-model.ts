@@ -27,6 +27,7 @@ export type VoicePreferences = {
   spokenCommands: boolean;
   /** Saying the send word sends the message. Off: it only stops, and you press ↵. */
   autoSend: boolean;
+  draftCorrections: boolean;
   words: Record<SpokenCommand, string[]>;
   /** macOS: use Apple's server for a language this Mac cannot recognize itself. */
   allowServer: boolean;
@@ -46,7 +47,7 @@ export const defaultCommandWords: Record<SpokenCommand, string[]> = {
 };
 export const defaultVoicePreferences: VoicePreferences = {
   engine: 'auto', language: '', keyBehaviour: 'both', autoPunctuation: true, spokenPunctuation: true,
-  spokenCommands: true, autoSend: false, words: defaultCommandWords, allowServer: false,
+  spokenCommands: true, autoSend: false, draftCorrections: false, words: defaultCommandWords, allowServer: false,
   readReplies: 'off', readNeedsYou: false, voice: '', rate: 1,
 };
 export const commandIds: SpokenCommand[] = ['send', 'newline', 'cancel', 'stop'];
@@ -79,6 +80,7 @@ export function parseVoicePreferences(raw: unknown): VoicePreferences {
     autoPunctuation: flag(value.autoPunctuation, d.autoPunctuation),
     spokenPunctuation: flag(value.spokenPunctuation, d.spokenPunctuation),
     spokenCommands: flag(value.spokenCommands, d.spokenCommands),
+    draftCorrections: flag(value.draftCorrections, d.draftCorrections),
     autoSend: flag(value.autoSend, d.autoSend),
     words: Object.fromEntries(commandIds.map(id => [id, commandWordList(words[id]) ?? d.words[id]])) as Record<SpokenCommand, string[]>,
     allowServer: flag(value.allowServer, d.allowServer),

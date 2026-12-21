@@ -992,7 +992,10 @@ func (b *Bench) quotedCodingPreferences(proposed []CloneSuggestion, parts []sent
 }
 
 func (b *Bench) workflowAnalysis(ctx context.Context, source *Execution, evidence, prompt string) (string, *Execution, error) {
-	assistant, err := b.openAssistant(ctx, source, "", agent.Summary, evidence, source.Options, "")
+	source.activity.Lock()
+	options := source.Options
+	source.activity.Unlock()
+	assistant, err := b.openAssistant(ctx, source, "", agent.Summary, evidence, options, "")
 	if err != nil {
 		return "", nil, err
 	}

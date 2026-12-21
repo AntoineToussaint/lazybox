@@ -32,6 +32,16 @@ func TestSilentStage(t *testing.T) {
 		fmt.Print(`{"text":"run tests","alternatives":["run desk"],"ambiguous":true}`)
 	case "empty":
 		fmt.Print(`{"text":" "}`)
+	case "hint":
+		fmt.Fprint(os.Stderr, "private clip")
+		fmt.Print(`{"publicError":"  Keep your face visible throughout  "}`)
+		os.Exit(1)
+	case "diagnostic":
+		fmt.Print(`{"error":"private clip"}`)
+		os.Exit(1)
+	case "long":
+		json.NewEncoder(os.Stdout).Encode(map[string]string{"publicError": strings.Repeat("x", 257)})
+		os.Exit(1)
 	case "overflow":
 		os.Stdout.Write(make([]byte, 65537))
 	default:
@@ -94,7 +104,23 @@ func TestSilentDictation(t *testing.T) {
 	if _, err := s.RecognizeSilent(canceled, clip); status.Code(err) != codes.Canceled {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"overflow", "fail"} {
+	configure("recognize", "diagnostic")
+	if _, err := s.RecognizeSilent(ctx, clip); status.Convert(err).Message() != "silent dictation stage 2 failed" {
+		t.Fatal(err)
+	}
+	configure("recognize", "hint")
+	if _, err := s.RecognizeSilent(ctx, clip); status.Convert(err).Message() != "Keep your face visible throughout" {
+		t.Fatal(err)
+	}
+	configure("hint")
+	if _, err := s.RecognizeSilent(ctx, clip); status.Convert(err).Message() != "Keep your face visible throughout" {
+		t.Fatal(err)
+	}
+	configure("recognize")
+	if _, err := s.RecognizeSilent(ctx, &pb.RecognizeSilentRequest{Video: clip.Video, MimeType: "video/x-matroska;codecs=avc1"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"overflow", "fail", "long", "diagnostic"} {
 		configure(bad)
 		if _, err := s.RecognizeSilent(ctx, clip); status.Convert(err).Message() != "silent dictation stage 1 failed" {
 			t.Fatal(err)

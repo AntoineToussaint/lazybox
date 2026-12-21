@@ -50,8 +50,8 @@ func (s *Service) RecognizeSilent(ctx context.Context, r *pb.RecognizeSilentRequ
 		return nil, status.Error(codes.FailedPrecondition, "silent dictation is not configured")
 	}
 	mt, _, err := mime.ParseMediaType(r.MimeType)
-	if err != nil || (mt != "video/mp4" && mt != "video/webm") || len(r.Video) == 0 || len(r.Video) > 3<<20 {
-		return nil, status.Error(codes.InvalidArgument, "expected a WebM or MP4 clip up to 3 MiB")
+	if err != nil || (mt != "video/mp4" && mt != "video/webm" && mt != "video/x-matroska") || len(r.Video) == 0 || len(r.Video) > 3<<20 {
+		return nil, status.Error(codes.InvalidArgument, "expected a WebM, Matroska or MP4 clip up to 3 MiB")
 	}
 	if !s.silentBusy.TryLock() {
 		return nil, status.Error(codes.ResourceExhausted, "silent dictation is busy")
@@ -72,6 +72,18 @@ func (s *Service) RecognizeSilent(ctx context.Context, r *pb.RecognizeSilentRequ
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
 		if err != nil {
+			// Only an explicit public error on stdout may reach the client.
+			// Library diagnostics on stderr can include private paths or data.
+			var failure struct {
+				PublicError string `json:"publicError"`
+			}
+			var exit *exec.ExitError
+			if errors.As(err, &exit) && json.Unmarshal(out.buf.Bytes(), &failure) == nil {
+				hint := strings.TrimSpace(failure.PublicError)
+				if hint != "" && len(hint) <= 256 && !strings.ContainsAny(hint, "\r\n") {
+					return nil, status.Error(codes.Unavailable, hint)
+				}
+			}
 			return nil, status.Errorf(codes.Unavailable, "silent dictation stage %d failed", i+1)
 		}
 		result = &pb.RecognizeSilentResponse{}

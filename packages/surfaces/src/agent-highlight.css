@@ -1,3 +1,4 @@
+[data-agent-highlight="lesson"]{--highlight-ink:var(--info,var(--accent))}
 [data-agent-highlight="added"]{--highlight-ink:var(--ok)}
 [data-agent-highlight="changed"]{--highlight-ink:var(--accent)}
 [data-agent-highlight="warning"]{--highlight-ink:var(--warn)}

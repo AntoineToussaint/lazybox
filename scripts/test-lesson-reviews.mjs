@@ -19,6 +19,10 @@ import {mkdir} from 'node:fs/promises';
 
 const f = await startRunnerFixture();
 const now = Date.now();
+const source = f.openEvents('alpha-session');
+source.push({type:'operation_accepted',text:'Check the fixture reset.'});
+source.push({type:'message_delta',text:'Verified the reset.\n\n**Lesson learned** Clarify the reset order in `checks/AGENTS.md`.'});
+source.push({type:'turn_ended',status:'completed'});
 f.sessions.push({id: 'parser-session', collectionId: 'alpha', workId: 'alpha', profileId: 'claude-default', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser', status: 'done', capabilities: {files: true}, pending: [], permission: 'ask', createdAtUnixMillis: String(now - 3_600_000)});
 const started = () => f.mutations.filter(m => m.method === 'StartLessonReview').map(({body}) => ({collectionId: body.collectionId, sessionId: body.sessionId || '', close: body.close || ''}));
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: {host: '127.0.0.1', port: 0, proxy: {'/lazybox.bench.v1.RunnerService/': {target: f.url}}}});
@@ -56,6 +60,18 @@ try {
   const parserMenu = async () => { await parser.locator('.conversation-link').click({button: 'right'}); await expect(menu).toBeVisible(); };
   await expect(parser).toBeVisible();
 
+  const chat = page.locator('.embedded-chat:visible').first();
+  const badge = chat.locator('p[data-agent-highlight="lesson"]');
+  await expect(badge.locator('strong')).toHaveText('Lesson learned');
+  await expect(badge.locator('code')).toHaveText('checks/AGENTS.md');
+  await expect(badge).toHaveCSS('border-left-width','3px');
+  const summary = chat.locator('.completion summary');
+  await summary.click();
+  await expect(chat.getByRole('button',{name:/Lesson learned.*reset order/})).toBeVisible();
+  const review = chat.getByRole('button',{name:'Review lessons',exact:true});
+  await expect(review).toHaveCount(0);
+  await summary.click();
+
   // ---- Off: every close is as before, and no menu offers a review.
   await workspaceAction('Beta release', 'Archive workspace…');
   await expect(archiveWorkspace).toBeVisible();
@@ -81,6 +97,13 @@ try {
   await f.extensions.handle('ApproveExtension', {id: 'compound-engineering', grants: ['review:archives']});
   // The window learns the extension is on (its next extensions poll): the workspace menu offers the review.
   await expect.poll(async () => { await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'}); const found = await menu.getByRole('menuitem', {name: 'Compound Engineering Session'}).count(); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); return found; }).toBe(1);
+  await summary.click();
+  await expect(review).toBeVisible();
+  assert.deepEqual(started(), [], 'a highlight never starts a review on its own');
+  await review.click();
+  await expect(panel).toContainText('Lessons from');
+  assert.deepEqual(started(), [{collectionId:'alpha',sessionId:'alpha-session',close:''}]);
+  await dismiss();
   // ⌘K reviews the page's conversation.
   const palette = page.getByRole('dialog', {name: 'Command palette'});
   await page.keyboard.press('Meta+k');

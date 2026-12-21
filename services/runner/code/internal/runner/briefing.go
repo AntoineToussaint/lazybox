@@ -51,6 +51,8 @@ type builtinBriefing struct {
 
 const supervisionUpdate = "Continue independent, authorized work without routine check-ins. In Definition of done, use dependsOn (row IDs), blockedBy (wait reason), evidence (result) and head (full PR SHA). Run plain CI watches with lazybox run --background -- lazybox items wait NUMBER --head FULL_SHA. Respect approvals and ask for consequential decisions."
 
+const delegationBriefing = "Give sub-agents a short task title and purpose. Ask them to report progress and blockers. Summarize each result and next step in the parent chat."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -102,11 +104,13 @@ var builtinBriefings = []builtinBriefing{
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
-		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "When asked, start with any agent (Claude, Codex, …): `lazybox conversation new --provider P --title T --brief-artifact ID`. Your tool only starts copies of yourself. Switching plans never changes its provider."},
-		{version: 3, since: "pass --repo OWNER/NAME", note: "--workspace new --repo OWNER/NAME selects repos. Omit --repo to inherit."},
+		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "Use --workspace new --repo OWNER/NAME for a specific repo. Omit --repo to inherit current repos."},
 		{version: 4, since: "Give peers scope", note: peerBriefing},
 		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
-		{version: 6, since: "Give sub-agents a short task title", note: delegationBriefing},
+	}},
+	{id: "delegation", text: "## Delegating to sub-agents\n" + delegationBriefing, changes: []briefingChange{
+		{version: 1, since: "Give sub-agents a short task title", note: delegationBriefing},
 	}},
 }
 

@@ -110,6 +110,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   InstallExampleExtension: ['extensions', 'once'],
   LinkItem: ['items', 'once'],
   ListArtifacts: ['artifacts', 'read'],
+  ListConversationPeers: ['conversation_starts', 'read'],
   ListCollections: ['collections', 'read'],
   ListCommands: ['bench', 'read'],
   ListDevices: ['devices', 'read'],

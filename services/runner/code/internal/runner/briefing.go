@@ -105,8 +105,9 @@ var builtinBriefings = []builtinBriefing{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
 		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
 		{version: 3, since: "pass --repo OWNER/NAME", note: "Use --workspace new --repo OWNER/NAME for a specific repo. Omit --repo to inherit current repos."},
-		{version: 4, since: "Give peers scope", note: peerBriefing},
+		{version: 4, since: "Give peers scope", note: "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews."},
 		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
+		{version: 6, since: "lazybox conversation peers", note: followUpBriefing},
 	}},
 }
 

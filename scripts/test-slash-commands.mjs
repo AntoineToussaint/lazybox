@@ -263,15 +263,24 @@ try{
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/deploy now');
  await expect(message).toHaveValue('');
  // A previously used /review-pr should not crowd out the much closer /review.
- // Keep the pointer off the menu as it opens under the last clicked snippet.
- await message.hover();
  const beforeSuggestion=applies().length;
+ // A menu reflow under a stationary mouse can replay a move at the same coordinates.
+ await page.mouse.move(1,1);
  for(const query of ['/revw','/review'.replace('ie','ei')]){
   await message.fill(query);
-  await expect(menu.getByRole('option',{selected:true}).locator('.slash-name')).toHaveText('/review');
+  await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  if(query==='/revw'){
+   const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
+  }
   await message.press('Tab');
   await expect(message).toHaveValue('/review ');
  }
+ await message.fill('/revw');
+ const hovered=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+ await hovered.hover();
+ await expect(hovered).toHaveAttribute('aria-selected','true');
+ await page.mouse.move(1,1);
  assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');
@@ -568,6 +577,7 @@ try{
  const beforeClear=opens();
  for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
   const id='reset-'+provider;
+  const reads=f.holdCommandReads(id);
   const build={id:id+'-build',sessionId:id,title:'Fixture build',mode:'managed',done:false};
   f.commands.push(build);
   f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
@@ -583,13 +593,13 @@ try{
   await page.getByText(id,{exact:true}).first().click();
   await expect(chat).toContainText('Second reset prompt');
   await message.fill('/clear'.slice(0, -1));
-  // A running command blocks clear. The next empty active list must release it.
-  const clearOption=menu.getByRole('option',{selected:true});
-  await expect(clearOption.locator('.slash-name')).toHaveText('/clear');
-  await expect(clearOption).toContainText('stop running commands');
-  await expect(clearOption).toBeDisabled();
+  const clear=menu.getByRole('option').filter({hasText:'/clear'});
+  await expect(clear).toContainText('Wait for command status');
+  reads.release();
+  await expect(clear).toContainText('stop running commands');
+  await expect(clear).toBeDisabled();
   build.done=true;
-  await expect(clearOption).toBeEnabled();
+  await expect(clear).toBeEnabled();
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');
   assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));

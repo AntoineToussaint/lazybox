@@ -995,6 +995,7 @@ actions:
        const asked=JSON.parse(Buffer.from(pending.providerDataJson,'base64').toString());
        for(const s of sessions)s.pending=(s.pending||[]).filter(p=>p.requestId!==body.requestId);
        if(body.decision==='decline'){repositoryRequests.set(body.requestId,{state:'declined',reason:body.reason||''});return json({...asked,state:'declined',declineReason:body.reason||''});}
+       if(asked.peer)return json({...asked,state:'started',startedSessionId:asked.peer.conversationId,startedCollectionId:asked.peer.collectionId,startedTitle:asked.title});
        const mode=body.workspace||asked.workspace||'same';let collection=collections.find(c=>c.id===asked.collectionId);
        if(mode==='new'){const id='created-'+collections.length;collection={...structuredClone(collection),id,name:body.title||asked.title,root:'/fixture/collections/'+id,ownerExecutionId:''};collections.push(collection);}
        const title=body.title||asked.title;const started={id:`started-${sessions.length}`,collectionId:collection.id,workId:collection.id,profileId:body.profileId||asked.profileId,title,capabilities:{files:true},status:'ready',pending:[]};sessions.push(started);

@@ -12,8 +12,8 @@ export type StartRequestView = {
   /** The asking conversation's title. */
   from: string;
   title: string; brief: string; reason: string;
-  /** "same" or "new". */
-  mode: 'same' | 'new';
+  peer?: { startId: string; conversationId: string; collectionId: string };
+  mode: 'same' | 'new' | 'follow-up';
   /** mode "new": the branch of origin it starts from; empty for this workspace's branches. */
   startFrom?: string; repository?: string; inheritedRepositories?: string[];
   provider: string; profile: string; model: string; permission: string;
@@ -32,7 +32,8 @@ export function startRequestOf(request: AgentEvent): StartRequestView {
   return {
     id: text(data.id) || request.requestId, session: text(data.sessionId), conversation: text(data.conversationId), workspace: text(data.collectionId),
     from: text(data.fromTitle), title: text(data.title) || request.text.replace(/^Start a conversation: /, ''), brief: text(data.brief), reason: text(data.reason),
-    mode: data.workspace === 'new' ? 'new' : 'same', inheritedRepositories: Array.isArray(data.inheritedRepositories) ? data.inheritedRepositories.filter((name: unknown): name is string => typeof name === 'string') : undefined, repository: text(data.repository) || undefined, startFrom: text(data.startFrom) || undefined,
+    peer: data.peer ? { startId: text(data.peer.startId), conversationId: text(data.peer.conversationId), collectionId: text(data.peer.collectionId) } : undefined,
+    mode: data.peer ? 'follow-up' : data.workspace === 'new' ? 'new' : 'same', inheritedRepositories: Array.isArray(data.inheritedRepositories) ? data.inheritedRepositories.filter((name: unknown): name is string => typeof name === 'string') : undefined, repository: text(data.repository) || undefined, startFrom: text(data.startFrom) || undefined,
     provider: text(data.provider), profile: text(data.profileId), model: text(data.model), permission: text(data.permission),
     artifact: artifact ? { id: artifact, title: text(data.briefArtifactTitle) || artifact, version: number(data.briefArtifactVersion) } : undefined,
     sharedWith: number(data.sharedWith), createdAt: number(data.createdAtUnixMillis), expiresAt: number(data.expiresAtUnixMillis),
@@ -49,7 +50,8 @@ export function briefPreview(brief: string, lines = 3, limit = 280): { text: str
 }
 
 /** Where the new conversation works, in the person's words. */
-export function workspaceWords(view: Pick<StartRequestView, 'mode' | 'sharedWith' | 'startFrom' | 'repository' | 'inheritedRepositories'>): { label: string; detail: string } {
+export function workspaceWords(view: Pick<StartRequestView, 'mode' | 'peer' | 'sharedWith' | 'startFrom' | 'repository' | 'inheritedRepositories'>): { label: string; detail: string } {
+  if (view.peer) return { label: view.peer.collectionId || 'Original location', detail: 'Existing conversation · ' + view.peer.conversationId };
   if (view.mode === 'new') return { label: 'A new workspace', detail: `${view.repository || view.inheritedRepositories?.join(', ') || 'All repositories from this workspace'} · ${view.startFrom ? 'origin/' + view.startFrom : view.repository ? 'default branch' : 'current branches'}` };
   const others = Math.max(0, view.sharedWith);
   return { label: 'This one', detail: others > 1 ? `Shared with ${others} running conversations: they edit the same files` : others === 1 ? 'Shared with this conversation: they edit the same files' : 'This workspace’s files' };
@@ -57,5 +59,6 @@ export function workspaceWords(view: Pick<StartRequestView, 'mode' | 'sharedWith
 
 /** One line for the Inbox and status: what the agent asks for. */
 export function startRequestSummary(request: AgentEvent): string {
-  return `Start a conversation: ${startRequestOf(request).title}`;
+  const view = startRequestOf(request);
+  return view.peer ? `Send follow-up to ${view.title}` : `Start a conversation: ${view.title}`;
 }

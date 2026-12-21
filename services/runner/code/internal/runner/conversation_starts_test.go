@@ -339,3 +339,108 @@ func TestPeerResultAfterQuotaRetry(t *testing.T) {
 		t.Fatal("duplicate reply queued")
 	}
 }
+
+func TestPeerFollowUp(t *testing.T) {
+	f, asker := startFixture(t)
+	ctx := t.Context()
+	original := f.askStart(t, ConversationStartAsk{Title: "Runner", Brief: "Implement", Workspace: "new"})
+	approved, err := f.b.AnswerConversationStart(ctx, original.ID, ConversationStartAnswer{Decision: "start"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.b.WaitConversationStart(ctx, original.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	peer := f.fake.Session
+	appliedOp(t, peer, "conversation-start-"+original.ID)
+	finish := func(text string) {
+		peer.Events <- agent.Event{Type: "turn_started"}
+		peer.Events <- agent.Event{Type: "message_delta", Text: text}
+		peer.Events <- agent.Event{Type: "turn_ended", Status: "completed", SessionID: "thread"}
+	}
+	finish("implemented")
+	appliedOp(t, asker, "conversation-result-"+original.ID)
+	target, err := f.b.Get(approved.StartedSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.b.ConversationPeers("missing"); err == nil {
+		t.Fatal("unknown starter accepted")
+	}
+	peers, err := f.b.ConversationPeers(f.agent.ID)
+	if err != nil || len(peers) != 1 || peers[0].StartID != original.ID || peers[0].Workspace == f.workspace.ID {
+		t.Fatalf("peers %v: %v", peers, err)
+	}
+	ask := ConversationStartAsk{Workspace: "follow-up", PeerStartID: original.ID, Brief: "Ask Claude to review this PR"}
+	ask.Session = target.ID
+	if _, err = f.b.RequestConversationStart(ctx, ask); err == nil {
+		t.Fatal("unrelated conversation used the reference")
+	}
+	before := len(f.b.List())
+	request := f.askStart(t, ask)
+	if request.State != StartPending || request.Peer == nil || request.Peer.Conversation != approved.StartedConversation {
+		t.Fatal(request)
+	}
+	if again := f.askStart(t, ask); again.ID != request.ID {
+		t.Fatal("duplicate pending message")
+	}
+	for _, bad := range []ConversationStartAnswer{{Decision: "start"}, {Decision: "start", ConfirmPeerStartID: "other"}, {Decision: "start", ConfirmPeerStartID: original.ID, Workspace: "new"}} {
+		if _, err = f.b.AnswerConversationStart(ctx, request.ID, bad); err == nil {
+			t.Fatal("unconfirmed or edited message")
+		}
+	}
+	store := f.b.conversationStarts
+	store.mu.Lock()
+	store.starting[request.ID] = true
+	store.mu.Unlock()
+	if _, err = f.b.AnswerConversationStart(ctx, request.ID, ConversationStartAnswer{Decision: "decline"}); err == nil {
+		t.Fatal("declined a follow-up during delivery")
+	}
+	store.mu.Lock()
+	delete(store.starting, request.ID)
+	store.mu.Unlock()
+	sent, err := f.b.AnswerConversationStart(ctx, request.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: original.ID})
+	if err != nil || sent.StartedSession != target.ID || len(f.b.List()) != before {
+		t.Fatalf("wrong peer %+v %v", sent, err)
+	}
+	if _, err = f.b.WaitConversationStart(ctx, request.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	op := appliedOp(t, peer, "conversation-start-"+request.ID)
+	if op.Origin == nil || op.Origin.Conversation != conversationOf(f.agent) || !strings.Contains(op.Text, ask.Brief) {
+		t.Fatal(op)
+	}
+	f.b.returnPeerResult(target, "conversation-start-"+original.ID)
+	finish("Claude review ready")
+	until(t, "follow-up reply", func() bool { r, _ := f.b.conversationStarts.get(request.ID); return !r.ReturnPending })
+	if got := f.agent.Engine.Snapshot().Queued; got != 1 {
+		t.Fatalf("expected exactly one queued follow-up reply, got %d", got)
+	}
+	peers, err = f.b.ConversationPeers(f.agent.ID)
+	if err != nil || len(peers) != 1 {
+		t.Fatalf("follow-up duplicated peer: %v %v", peers, err)
+	}
+}
+
+func TestPeerLinkOutlivesReceipt(t *testing.T) {
+	path := t.TempDir() + "/starts.json"
+	s, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := s.now().Add(-conversationStartRetention - time.Hour)
+	start := &ConversationStart{ID: "start-original", Conversation: "starter", Workspace: "A", StartedConversation: "peer", StartedWorkspace: "B", StartedSession: "session", StartedTitle: "Review", State: StartStarted, Brief: "private", ResolvedAt: old}
+	s.items[start.ID] = start
+	s.items["ask"] = &ConversationStart{ID: "ask", Peer: &PeerLink{StartID: start.ID}, State: StartStarted, ResolvedAt: old, StartedConversation: "peer"}
+	if err = s.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := restored.get(start.ID)
+	if err != nil || got.link() != start.link() || !got.peerOf("starter", "A") || got.Brief != "" || len(restored.items) != 1 {
+		t.Fatalf("routing reference %+v, %v", got, err)
+	}
+}

@@ -213,6 +213,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	// An agent asks the person to start a conversation (conversation_starts.go)
 	// for its own execution, and waits for its own requests' answers; it
 	// never answers one.
+	pb.RunnerService_ListConversationPeers_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ListConversationPeersRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_RequestConversationStart_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.RequestConversationStartRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session

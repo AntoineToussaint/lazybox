@@ -283,6 +283,7 @@ const (
 	RunnerService_RequestRepository_FullMethodName            = "/lazybox.bench.v1.RunnerService/RequestRepository"
 	RunnerService_WaitRepositoryRequest_FullMethodName        = "/lazybox.bench.v1.RunnerService/WaitRepositoryRequest"
 	RunnerService_DeclineRepositoryRequest_FullMethodName     = "/lazybox.bench.v1.RunnerService/DeclineRepositoryRequest"
+	RunnerService_ListConversationPeers_FullMethodName        = "/lazybox.bench.v1.RunnerService/ListConversationPeers"
 	RunnerService_RequestConversationStart_FullMethodName     = "/lazybox.bench.v1.RunnerService/RequestConversationStart"
 	RunnerService_WaitConversationStart_FullMethodName        = "/lazybox.bench.v1.RunnerService/WaitConversationStart"
 	RunnerService_AnswerConversationStart_FullMethodName      = "/lazybox.bench.v1.RunnerService/AnswerConversationStart"
@@ -934,6 +935,8 @@ type RunnerServiceClient interface {
 	WaitRepositoryRequest(ctx context.Context, in *WaitRepositoryRequestRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(ctx context.Context, in *DeclineRepositoryRequestRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(ctx context.Context, in *ListConversationPeersRequest, opts ...grpc.CallOption) (*ListConversationPeersResponse, error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -3666,6 +3669,16 @@ func (c *runnerServiceClient) DeclineRepositoryRequest(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *runnerServiceClient) ListConversationPeers(ctx context.Context, in *ListConversationPeersRequest, opts ...grpc.CallOption) (*ListConversationPeersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConversationPeersResponse)
+	err := c.cc.Invoke(ctx, RunnerService_ListConversationPeers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) RequestConversationStart(ctx context.Context, in *RequestConversationStartRequest, opts ...grpc.CallOption) (*ConversationStartRequest, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ConversationStartRequest)
@@ -4486,6 +4499,8 @@ type RunnerServiceServer interface {
 	WaitRepositoryRequest(context.Context, *WaitRepositoryRequestRequest) (*RepositoryRequest, error)
 	// Owner only. Declines a request; the agent is told the reason.
 	DeclineRepositoryRequest(context.Context, *DeclineRepositoryRequestRequest) (*RepositoryRequest, error)
+	// Only peers started by this conversation, across execution restarts.
+	ListConversationPeers(context.Context, *ListConversationPeersRequest) (*ListConversationPeersResponse, error)
 	// Agents ask the person to start a conversation (docs/guides/orchestrator.md,
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
@@ -5331,6 +5346,9 @@ func (UnimplementedRunnerServiceServer) WaitRepositoryRequest(context.Context, *
 }
 func (UnimplementedRunnerServiceServer) DeclineRepositoryRequest(context.Context, *DeclineRepositoryRequestRequest) (*RepositoryRequest, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeclineRepositoryRequest not implemented")
+}
+func (UnimplementedRunnerServiceServer) ListConversationPeers(context.Context, *ListConversationPeersRequest) (*ListConversationPeersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConversationPeers not implemented")
 }
 func (UnimplementedRunnerServiceServer) RequestConversationStart(context.Context, *RequestConversationStartRequest) (*ConversationStartRequest, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestConversationStart not implemented")
@@ -10103,6 +10121,24 @@ func _RunnerService_DeclineRepositoryRequest_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ListConversationPeers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConversationPeersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListConversationPeers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListConversationPeers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListConversationPeers(ctx, req.(*ListConversationPeersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_RequestConversationStart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RequestConversationStartRequest)
 	if err := dec(in); err != nil {
@@ -11433,6 +11469,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeclineRepositoryRequest",
 			Handler:    _RunnerService_DeclineRepositoryRequest_Handler,
+		},
+		{
+			MethodName: "ListConversationPeers",
+			Handler:    _RunnerService_ListConversationPeers_Handler,
 		},
 		{
 			MethodName: "RequestConversationStart",

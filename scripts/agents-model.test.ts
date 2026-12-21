@@ -76,12 +76,12 @@ test('active children precede recent outcomes and exclude background shells', ()
     { id: 'c', parentId: 'root', name: 'Finished', status: 'done', activitySummary: '**Passed**', ended: 5_000 },
     { id: 'cmd', parentId: 'root', kind: 'local_bash', status: 'running' },
   ] });
-  const rows = sidebarSubagents(parent);
+  const { rows } = sidebarSubagents(parent);
   assert.deepEqual(rows.map(row => [row.id, row.tone]), [['b', 'waiting'], ['a', 'busy'], ['c', 'saved']]);
   assert.equal(rows[2].detail, 'Passed');
   assert.equal(rows[1].name, 'Find the flaky test');
   assert.notEqual(rows[1].detail, 'Working', 'a tool step says which tool');
-  assert.deepEqual(sidebarSubagents(session('closed', { closed: true, agents: [{ id: 'a', parentId: 'root', status: 'running' }] })), []);
+  assert.deepEqual(sidebarSubagents(session('closed', { closed: true, agents: [{ id: 'a', parentId: 'root', status: 'running' }] })).rows, []);
   // The filter finds a conversation by its sub-agent's task.
   const row = buildInbox([parent], none).rows[0];
   assert.equal(matchesFilter(row, '', 'flaky'), true);
@@ -108,4 +108,19 @@ test('catch up prioritizes pending decisions, unread failures and impact across 
   const midnight = new Date(2026, 11, 17).getTime();
   const queue = catchUpRows(rows).map(row => ({ ...row, at: row.session.id === 'change' ? midnight : midnight - 1 }));
   assert.deepEqual(dailyBrief(queue, midnight + 1000).map(row => row.session.id), ['waiting', 'failure', 'change']);
+});
+
+test('the sidebar counts all finished children and lists the five newest after active agents', () => {
+  const children = Array.from({ length: 20 }, (_, i) => ({ id: String(i), parentId: 'root', status: 'done', ended: 1000 + i }));
+  const commands = ['bash', 'shell', 'local_bash'].map(kind => ({ id: kind, kind, parentId: 'root', status: 'running' }));
+  const all = sidebarSubagents(session('p', { agents: [...children, ...commands] }));
+  assert.equal(all.total, 20);
+  assert.equal(all.label, '20 sub-agents finished');
+  assert.equal(all.limitNote, 'Showing 5 of 20 finished');
+  assert.deepEqual(all.rows.map(row => row.id), ['19', '18', '17', '16', '15']);
+  const mixed = sidebarSubagents(session('p', { agents: [...children, ...commands, { id: 'live', parentId: 'root', status: 'running' }] }));
+  assert.equal(mixed.total, 21);
+  assert.equal(mixed.label, '21 sub-agents · 1 active');
+  assert.equal(mixed.active, 1);
+  assert.equal(mixed.rows[0].id, 'live');
 });

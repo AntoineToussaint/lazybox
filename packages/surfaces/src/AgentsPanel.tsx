@@ -187,7 +187,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     if (event.key === 'p') { event.preventDefault(); void acts.pin(row.session); }
     else if (event.key === 'm') { if (acts.unread(row.session)) { event.preventDefault(); acts.markRead(row.session); } }
     else if (event.key === 'F2') { event.preventDefault(); setRenaming(row.key); }
-    else if (event.key === 'ArrowRight' && sidebarSubagents(row.session).length) { event.preventDefault(); toggleExpanded(row.key, true); }
+    else if (event.key === 'ArrowRight' && sidebarSubagents(row.session).total) { event.preventDefault(); toggleExpanded(row.key, true); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); toggleExpanded(row.key, false); element.closest<HTMLElement>('[data-key]')?.querySelector<HTMLElement>('.agent-row')?.focus(); }
   };
 
@@ -275,8 +275,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const highlight = highlights.get(row.key);
           const broken = brokenRepositories(collection);
           const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
-          const subagents = sidebarSubagents(row.session);
-          const active = subagents.filter(child => child.tone === 'busy' || child.tone === 'waiting').length;
+          const { rows: subagents, active, label: childLabel, limitNote } = sidebarSubagents(row.session);
           const open_ = expanded.includes(row.key);
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
           return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
@@ -304,9 +303,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <button className="icon-button agent-pin" tabIndex={-1} aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${title}`} title={pinned ? 'Unpin (p)' : 'Pin to the top (p)'} disabled={!acts} onClick={() => void acts?.pin(row.session)}><Icon name="pin" size={12}/></button>
             </span>}
             {subagents.length > 0 && <button className="agent-subagents-toggle" aria-expanded={open_} onClick={() => toggleExpanded(row.key)} title={open_ ? 'Hide sub-agents (←)' : 'Show sub-agents (→)'}>
-              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} {active === subagents.length ? 'working' : active ? '· ' + active + ' active' : 'finished'}
+              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{childLabel}
             </button>}
-            {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
+            {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{limitNote && <li className="agent-subagent-limit">{limitNote}</li>}{subagents.map(agent =>
               <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} data-status={agent.status} title={`${agent.name}\n${agent.detail}`} onClick={() => openChild(row, agent.id)}>
                 <LiveIndicator tone={agent.tone}/><span className="agent-subagent-name">{agent.name}</span><span className="agent-subagent-detail">{agent.detail}</span>{agent.since > 0 && <time>{ageLabel(agent.since, now)}</time>}
               </button></li>)}</ul>}

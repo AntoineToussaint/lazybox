@@ -229,7 +229,19 @@ async function run(name,engine){
   assert.ok(endGap<3,'End resumes following immediately, before native scrolling or another streamed delta');
   await page.keyboard.press('End');await follows('End');
   // Alpha is the first sidebar row. Navigation at that edge keeps following.
-  await pane.focus();await page.keyboard.press('ArrowUp');
+  const firstWorkspace=page.locator('.collection-panel .workspace-link:visible').first();
+  await expect(firstWorkspace).toHaveAttribute('aria-current','page');
+  await pane.click({position:{x:8,y:32}});
+  await expect(pane).toBeFocused();
+  await pane.evaluate(node=>{
+   window.addEventListener('keydown',event=>{
+    window.__edgeKey={key:event.key,claimed:event.defaultPrevented,transcript:event.target===node,
+     selected:!window.getSelection()?.isCollapsed,overlay:document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]')?.className};
+   },{once:true});
+  });
+  await page.keyboard.press('ArrowUp');
+  const edgeKey=await page.evaluate(()=>window.__edgeKey);
+  assert.ok(edgeKey?.transcript&&edgeKey.claimed&&edgeKey.key==='ArrowUp',JSON.stringify(edgeKey));
   await follows('ArrowUp at the first workspace');
   await pane.focus();
   await page.keyboard.press('Home');await holds('Home mid-stream');

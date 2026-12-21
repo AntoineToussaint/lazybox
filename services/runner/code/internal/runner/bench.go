@@ -833,7 +833,7 @@ func (b *Bench) OpenCompanionContext(ctx context.Context, profile, workspace, id
 		return nil, err
 	}
 	pin := &sessionstore.ArtifactPin{ID: id, Version: version}
-	return b.openWithID(ctx, nil, commands.ID(), pin, profile, "", "", options, gateway, "", "", workspace, agent.Artifact, reference, false)
+	return b.openWithID(ctx, nil, commands.ID(), &assistantOrigin{pin: pin}, profile, "", "", options, gateway, "", "", workspace, agent.Artifact, reference, false)
 }
 
 // CompanionSource supplies document data with the user's opening message,
@@ -873,6 +873,17 @@ func (b *Bench) OpenAssistant(profile, purpose, contextText string, options acco
 }
 
 func (b *Bench) OpenAssistantContext(ctx context.Context, profile, purpose, contextText string, options accounts.Options, gatewayID string, workspace ...string) (*Execution, error) {
+	return b.openAssistant(ctx, nil, profile, purpose, contextText, options, gatewayID, workspace...)
+}
+
+// An assistant can be bound to an artifact version or to the account and
+// gateway of the conversation that supplied its evidence.
+type assistantOrigin struct {
+	pin    *sessionstore.ArtifactPin
+	source *Execution
+}
+
+func (b *Bench) openAssistant(ctx context.Context, source *Execution, profile, purpose, contextText string, options accounts.Options, gatewayID string, workspace ...string) (*Execution, error) {
 	if purpose == agent.Artifact {
 		if len(workspace) == 0 || workspace[0] == "" || len(contextText) > 128<<10 {
 			return nil, errors.New("artifact companion requires a workspace and context up to 128 KiB")
@@ -900,7 +911,7 @@ func (b *Bench) OpenAssistantContext(ctx context.Context, profile, purpose, cont
 	if len(workspace) > 0 {
 		collectionID = workspace[0]
 	}
-	return b.open(ctx, profile, cwd, "", options, gatewayID, "", "", collectionID, purpose, contextText, false)
+	return b.openWithID(ctx, nil, commands.ID(), &assistantOrigin{source: source}, profile, cwd, "", options, gatewayID, "", "", collectionID, purpose, contextText, false)
 }
 
 func (b *Bench) open(ctx context.Context, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
@@ -911,7 +922,7 @@ func (b *Bench) open(ctx context.Context, profile, cwd, resume string, options a
 	return b.openWithID(ctx, nil, id, nil, profile, cwd, resume, options, gatewayID, workID, previous, collectionID, purpose, suppliedContext, emptyWorkspace, fork...)
 }
 
-func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, pin *sessionstore.ArtifactPin, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
+func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, origin *assistantOrigin, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
 	if err := b.ReloadProfiles(); err != nil {
 		return nil, err
 	}
@@ -976,6 +987,17 @@ func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, p
 			contextText += "\n" + workspaceContext
 		}
 	}
+	if origin == nil {
+		origin = &assistantOrigin{}
+	}
+	if source := origin.source; source != nil {
+		// Choose the active subscription after reloading the registry. A
+		// summary must not rotate the supplied evidence onto another one.
+		profile = source.Engine.Snapshot().Profile
+		gatewayID = firstOf(source.Saved.GatewayID, "direct")
+		options.NoRotation = true
+		options.RotationProfiles = nil
+	}
 	var selected accounts.Profile
 	for _, p := range b.Profiles() {
 		if p.ID == profile {
@@ -985,6 +1007,11 @@ func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, p
 	}
 	if selected.ID == "" {
 		return nil, errors.New("unknown account profile")
+	}
+	if source := origin.source; source != nil {
+		if err := b.validateSavedRoute(selected, &source.Saved); err != nil {
+			return nil, err
+		}
 	}
 	if len(fork) > 0 && (selected.Provider != fork[0].provider || !sameAccount(selected, fork[0].profileBinding)) {
 		return nil, errors.New("source conversation profile is no longer available")
@@ -1161,7 +1188,7 @@ func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, p
 		conversationID = parent.ConversationID
 	}
 	adapter := b.sessionAdapter(e, selected, options, conversationID)
-	record := sessionstore.Record{ID: id, Companion: pin, ConversationID: conversationID, Previous: previous, WorkID: workID, CollectionID: collectionID, Cwd: cwd, Purpose: purpose, Context: contextText, ProfileID: profile, Provider: selected.Provider, ProfileBinding: profileBinding(selected), Options: options, GatewayID: b.GatewayID(e), Title: filepath.Base(cwd), CreatedAt: time.Now().UTC(), Snapshot: engine.Snapshot{ID: id, Profile: profile, Purpose: purpose, Reference: resume}}
+	record := sessionstore.Record{ID: id, Companion: origin.pin, ConversationID: conversationID, Previous: previous, WorkID: workID, CollectionID: collectionID, Cwd: cwd, Purpose: purpose, Context: contextText, ProfileID: profile, Provider: selected.Provider, ProfileBinding: profileBinding(selected), Options: options, GatewayID: b.GatewayID(e), Title: filepath.Base(cwd), CreatedAt: time.Now().UTC(), Snapshot: engine.Snapshot{ID: id, Profile: profile, Purpose: purpose, Reference: resume}}
 	if parent != nil {
 		// A successor continues the conversation, including updates it already
 		// received: it has the briefing its predecessor had.

@@ -2,6 +2,9 @@ package transport
 
 import (
 	"context"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -89,4 +92,67 @@ func TestRecapConversation(t *testing.T) {
 	if run(rev, "gate passed", reply, true).err == nil {
 		t.Fatal("played after disabling")
 	}
+}
+
+func TestRecapConversationFollowsSwitchAndRejectsReplacedRoutes(t *testing.T) {
+	s, _ := collectionService(t)
+	b := s.Bench
+	adapter := twoSubscriptions(t, b)
+	approveWorkflow(t, s, "catch-me-up", power.GrantRecap)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b.Config.Gateways = []runner.Gateway{{Provider: "codex", Gateway: agent.Gateway{ID: "private", URL: "https://original.invalid"}}}
+	r, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "a", Cwd: t.TempDir(), Options: &pb.RunnerOptions{GatewayId: "private"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.Session.Id
+	oneTurn(t, s, id, opened(t, adapter), "Check login", "Verified.")
+	e, _ := b.Get(id)
+	until(t, "turn not ended", func() bool { return !e.Engine.Snapshot().Busy })
+	if _, err := s.SwitchSubscription(ctx, &pb.SwitchSubscriptionRequest{SessionId: id, ProfileId: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	opened(t, adapter)
+	until(t, "switch not recorded", func() bool { return e.Engine.Snapshot().Profile == "b" })
+	recap := func() <-chan error {
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id})
+			done <- err
+		}()
+		return done
+	}
+	done := recap()
+	n := opened(t, adapter)
+	if n.Open.Profile != "b" || n.Open.Gateway == nil || n.Open.Gateway.URL != "https://original.invalid" {
+		t.Errorf("recap sent to %s via %v", n.Open.Profile, n.Open.Gateway)
+	}
+	delivered(t, n)
+	n.Events <- agent.Event{Type: "message_delta", Text: `{"short":"Verified.","medium":"Verified.","long":"Verified."}`}
+	n.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	reject := func(what string) {
+		t.Helper()
+		select {
+		case err := <-recap():
+			if err == nil || !strings.Contains(err.Error(), what) {
+				t.Fatalf("expected %s rejection, got %v", what, err)
+			}
+		case <-adapter.opened:
+			t.Errorf("sent evidence after %s changed", what)
+		}
+	}
+	b.Config.Gateways[0].URL = "https://changed.invalid"
+	reject("gateway")
+	b.Config.Gateways[0].URL = "https://original.invalid"
+	if err := accounts.RemoveProfile(b.Config.State, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.StoreProfile(b.Config.State, accounts.Profile{ID: "b", Provider: "codex", Isolation: "environment", Home: filepath.Join(b.Config.State, "accounts", "b", "codex"), EnvRefs: map[string]string{"MODEL_KEY": "OTHER_KEY"}}); err != nil {
+		t.Fatal(err)
+	}
+	reject("account")
 }

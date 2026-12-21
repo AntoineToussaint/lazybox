@@ -237,6 +237,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   SetMcpServerEnabled: ['mcp_servers', 'once'],
   SetModelPrice: ['preferences', 'once'],
   SetPullRequestPilot: ['pullrequests', 'once'],
+  SetPullTrigger: ['items', 'once'],
   SetPushSettings: ['push', 'once'],
   SetRemoteAccess: ['devices', 'once'],
   SetRepositoryHome: ['homes', 'once'],

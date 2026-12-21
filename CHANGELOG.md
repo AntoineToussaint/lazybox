@@ -28,6 +28,7 @@ leave out.
 - **Codex sub-agents are named** A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.
 - **Finished stays finished** A Codex sub-agent that finished no longer turns into **Not reported** a moment later, when Codex lets go of its thread. An agent that is lost while it works is still shown as not reported. Conversations already showing it are not repaired.
 - **A sub-agent's sub-agent stays under it** Agent Theater's Delegation view and constellation keep it under the agent that started it, where it used to move under the main agent at its next event (Codex and Claude).
+- **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Choose a length in the chat and press **Stop** at any time.
 
 ## [2026-12-14.5] - 2026-12-14 · Watch the agents walk the code
 

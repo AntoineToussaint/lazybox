@@ -76,7 +76,7 @@ textarea.is-dictating{caret-color:var(--accent)}
 
 
 .silent-dictation{width:min(380px,calc(100vw - 40px));box-sizing:border-box;padding:20px;border-radius:16px;border:1px solid var(--line-strong);background:var(--surface-raised);color:var(--text)}
-.silent-dictation::backdrop{background:rgb(0 0 0 / .36)}
+.silent-dictation::backdrop{background:color-mix(in srgb,var(--shadow) calc(36% * var(--shadow-strength)),transparent)}
 .silent-dictation p{margin:12px 0;line-height:1.5;color:var(--text-muted)}
 .silent-dictation [role=alert]{color:var(--danger)}
 .silent-dictation video{width:100%;max-height:42vh;margin-top:12px;border-radius:10px;transform:scaleX(-1)}

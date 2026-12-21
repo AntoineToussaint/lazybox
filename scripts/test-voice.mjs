@@ -230,11 +230,19 @@ try {
   await expect(bench.getByText(/Only the square/)).toBeVisible();
   await expect(bench.getByRole('button', { name: 'Start recording' })).toBeEnabled();
   assert.equal(f.runner.capture.batches.length, 0);
+  const dialogBox = await bench.boundingBox();
   await bench.getByRole('button', { name: 'Start recording' }).click();
+  await expect(bench.getByText(/Get ready · 3/)).toBeVisible();
+  assert.equal(f.runner.capture.batches.length, 0);
+  await expect(bench.getByText(/Recording · Start now/)).toBeVisible();
+  await expect(bench.getByText('8s left')).toBeVisible();
   await expect(bench.getByText('run desks', { exact: false })).toBeVisible();
   await expect(bench.getByText(/frames received/)).toBeVisible();
   assert.ok(f.runner.capture.batches[0].length >= 5 && f.runner.capture.batches[0].length <= 10);
+  assert.deepEqual(await bench.boundingBox(), dialogBox);
   await bench.getByText('Finish').click();
+  await expect(bench.getByText('Keep result')).toBeVisible();
+  assert.deepEqual(await bench.boundingBox(), dialogBox);
   await bench.getByText('Keep result').click();
   await expect(page.locator('output')).toHaveText('run tests');
   assert.deepEqual(sent(), []);
@@ -259,10 +267,13 @@ try {
   await expect(wand).toHaveAttribute('title', 'Magic wand');
   await expect(wand.locator('svg path').first()).toBeVisible();
   const silent = page.getByRole('dialog', { name: 'Magic wand' });
-  const capture = async () => {
+  const startCamera = async () => {
     await wand.click();
     await silent.getByText('Start camera').click();
-    await expect(silent.getByText('Finish')).toBeVisible();
+  };
+  const capture = async () => {
+    await startCamera();
+    await expect(silent.getByText('Finish')).toBeVisible({ timeout: 8500 });
   };
   await message.fill('Please');
   await wand.click();
@@ -300,9 +311,21 @@ try {
   await expect(guide).toBeVisible();
   await expect(silent.getByText('Finish')).toHaveCount(0);
   assert.equal(f.runner.capture.batches.length, 0);
+  const framingBox = await silent.boundingBox();
   await page.evaluate(() => { window.__burst = false; window.__faceVisible = true; });
+  await expect(silent.getByText(/Get ready · 3/)).toBeVisible();
+  await page.evaluate(() => { window.__faceVisible = false; });
+  await expect(silent.getByText('Framing · Not recording')).toBeVisible();
+  assert.equal(f.runner.capture.batches.length, 0);
+  await page.evaluate(() => { window.__faceVisible = true; });
+  await expect(silent.getByText(/Get ready · 3/)).toBeVisible();
+  await expect(silent.getByText(/Get ready · 2/)).toBeVisible();
+  await expect(silent.getByText(/Get ready · 1/)).toBeVisible();
+  assert.equal(f.runner.capture.batches.length, 0);
+  await expect(silent.getByText(/Recording · Start now/)).toBeVisible();
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await expect(guide).toBeHidden();
+  assert.deepEqual(await silent.boundingBox(), framingBox);
   await expect(silent.locator('canvas')).toBeVisible();
   const first = f.runner.capture;
   assert.deepEqual(first.context, ['Please']);
@@ -353,8 +376,8 @@ try {
   await expect(message).toHaveValue('Run tests');
   await message.fill('');
   f.runner.silentError = 'Clip too short';
-  await capture();
-  await expect(silent.getByRole('alert')).toContainText('Clip too short');
+  await startCamera();
+  await expect(silent.getByRole('alert')).toContainText('Clip too short', { timeout: 8500 });
   await silent.getByText('Cancel').click();
   await expect(message).toHaveValue('');
   assert.deepEqual(sent(), []);
@@ -373,8 +396,8 @@ try {
       original.call(this, blob => setTimeout(() => callback(blob), 400), ...args);
     };
   });
-  await capture();
-  await expect(silent.getByRole('alert')).toContainText('Camera frames dropped');
+  await startCamera();
+  await expect(silent.getByRole('alert')).toContainText('Camera frames dropped', { timeout: 8500 });
   assert.equal(await stoppedCameras(), 5);
   await silent.getByText('Cancel').click();
   await capture();
@@ -383,6 +406,7 @@ try {
   // A brief detector dropout must keep this session alive and resume.
   await page.evaluate(() => { window.__faceVisible = false; });
   await expect(silent.getByText(/Video paused/)).toBeVisible();
+  assert.deepEqual(await silent.boundingBox(), framingBox);
   const beforeGap = lost.batches.length;
   await expect(silent.locator('.silent-guide')).toBeVisible();
   await expect(silent.locator('canvas')).toBeHidden();

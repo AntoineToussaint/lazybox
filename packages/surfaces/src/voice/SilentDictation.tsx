@@ -81,6 +81,8 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   const [cropReady, setCropReady] = useState(false);
   const [hint, setHint] = useState('');
   const [seconds, setSeconds] = useState(25);
+  const [countdown, setCountdown] = useState(0);
+  const [remaining, setRemaining] = useState(8);
   const [received, setReceived] = useState(0);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState('');
@@ -113,6 +115,8 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     setManual(fixed);
     setCropReady(false);
     setHint('Looking for a face…');
+    setCountdown(0);
+    setRemaining(8);
     setReceived(0);
     setSeconds(25);
     setPreview('');
@@ -151,6 +155,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
           startupError = '';
           setPhase('framing');
           stop.current = streamFrames(camera, crop.current!, detect, signal, {
+            countdown: setCountdown, remaining: setRemaining,
             mode: () => framing.current, hint: setHint, seconds: setSeconds, ready: () => setCropReady(true),
           }, () => setPhase('recording'), setPaused, async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });
@@ -179,32 +184,43 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   const showCrop = (phase === 'recording' && !paused) || (phase === 'framing' && manual);
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
     <strong>Magic wand</strong>
+    <div className="wand-cue" data-live={phase === 'recording' && !paused}>
+      <strong role="status">{phase === 'recording' ? (paused ? 'Video paused' : remaining > 6 ? 'Recording · Start now' : 'Recording')
+        : phase === 'framing' && countdown ? `Get ready · ${countdown}`
+        : phase === 'framing' ? 'Framing · Not recording'
+        : phase === 'opening' ? 'Starting camera…'
+        : phase === 'reading' ? 'Recording stopped'
+        : phase === 'review' ? 'Review your result'
+        : phase === 'error' ? 'Camera off' : 'Ready when you are'}</strong>
+      {phase === 'recording' && <span>{remaining}s left</span>}
+    </div>
     <div className="silent-framing" hidden={phase !== 'opening' && phase !== 'framing' && phase !== 'recording'}>
       <video ref={video} autoPlay playsInline muted className={showCrop ? 'tracking' : ''}/>
       {((phase === 'framing' && !manual) || (phase === 'recording' && paused)) && <span className="silent-guide" aria-hidden="true"/>}
       <canvas ref={crop} width={384} height={384} hidden={!showCrop} aria-label="Crop sent to your Runner"/>
     </div>
-    {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
-    {phase === 'opening' && <p role="status">Starting the camera…</p>}
-    {phase === 'framing' && <>
-      <p role="status">{manual ? 'Only the square will be sent. Keep your face inside it and other people out.' : hint}</p>
-      <small>Camera ready · No video sent · {seconds}s left to frame</small>
-    </>}
-    {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Video paused · Return to the guide. This view stays on your device.' : 'Camera on · 8 seconds maximum'}</p>}
-    {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
-    {phase === 'reading' && <p role="status">Working…</p>}
-    {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
-    {phase === 'error' && <p role="alert">{result}</p>}
-    {phase === 'review' && <>
-      <p>{ambiguous ? 'Choose a match or cancel.' : 'Choose a result.'}</p>
-      {options.map(option => <label key={option}><input type="radio" name="transcript" checked={option === result} onChange={() => setResult(option)}/>{option}</label>)}
-    </>}
+    <div className="wand-details">
+      {phase === 'ready' && <p>Wait for the countdown. Start when you see “Recording”. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
+      {phase === 'framing' && <>
+        <p>{countdown ? 'Wait for “Recording” before you begin.' : manual ? 'Only the square will be sent. Keep your face inside it and other people out.' : hint}</p>
+        <small>No video sent{!countdown && ` · ${seconds}s left to frame`}</small>
+      </>}
+      {phase === 'recording' && paused && <p>Return to the guide. This view stays on your device.</p>}
+      {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
+      {phase === 'reading' && <p role="status">Working…</p>}
+      {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
+      {phase === 'error' && <p role="alert">{result}</p>}
+      {phase === 'review' && <>
+        <p>{ambiguous ? 'Choose a match or cancel.' : 'Choose a result.'}</p>
+        {options.map(option => <label key={option}><input type="radio" name="transcript" checked={option === result} onChange={() => setResult(option)}/>{option}</label>)}
+      </>}
+    </div>
     <footer>
       <button type="button" onClick={onClose}>Cancel</button>
       {(phase === 'ready' || phase === 'error') && <button type="button" onClick={() => start(true)}>Frame manually</button>}
       {phase === 'error' && <button type="button" className="primary" onClick={() => start()}>Try again</button>}
       {phase === 'ready' && <button type="button" className="primary" onClick={() => start()}>Start camera</button>}
-      {phase === 'framing' && <button type="button" className="primary" disabled={manual && !cropReady} onClick={() => {
+      {phase === 'framing' && !countdown && <button type="button" className="primary" disabled={manual && !cropReady} onClick={() => {
         if (!manual) {
           framing.current = 'preview';
           setManual(true);
@@ -222,7 +238,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
 // upload can be in flight. Stop capture immediately, then drain before finishing.
 function streamFrames(
   camera: HTMLVideoElement, canvas: HTMLCanvasElement, detect: Detect, signal: AbortSignal,
-  framing: { mode(): 'auto' | 'preview' | 'fixed'; hint(message: string): void; seconds(value: number): void; ready(): void },
+  framing: { countdown(value: number): void; remaining(value: number): void; mode(): 'auto' | 'preview' | 'fixed'; hint(message: string): void; seconds(value: number): void; ready(): void },
   onStart: () => void,
   onPause: (paused: boolean) => void,
   push: (frames: Uint8Array[], finish: boolean) => Promise<void>,
@@ -232,7 +248,7 @@ function streamFrames(
   const source = document.createElement('canvas');
   source.width = camera.videoWidth;
   source.height = camera.videoHeight;
-  const track = steadyFaceTrack(source.width, source.height, framing.hint);
+  let track = steadyFaceTrack(source.width, source.height, framing.hint);
   const size = Math.floor(.8 * Math.min(source.width, source.height));
   const center = { x: Math.floor((source.width - size) / 2), y: Math.floor((source.height - size) / 2), size };
   const full = source.getContext('2d');
@@ -240,9 +256,11 @@ function streamFrames(
   if (!full || !ctx || !source.width || !source.height) throw new Error('Camera video unavailable.');
   // Buffer up to three seconds while the local model loads.
   const upload = frameUpload({ signal, push, fail, batchSize: 5, maxBatch: 10, capacity: 75 });
-  let started: number | undefined;
+  let started: number | undefined, countdownEnd: number | undefined, recordingEnd = 0;
   const frameUntil = performance.now() + 25000;
-  let deadline = window.setTimeout(() => fail(new Error('Framing timed out. Try again and choose Frame manually.')), 25000);
+  const framingTimeout = () => fail(new Error('Framing timed out. Try again and choose Frame manually.'));
+  let deadline = window.setTimeout(framingTimeout, 25000);
+  let lastCrop = 0;
   const elapsedFrames = () => started === undefined ? 0 : Math.min(200, Math.round((performance.now() - started) / 40));
   let missingSince: number | undefined;
   const tooSlow = () => fail(new Error('Camera frames dropped. Close other apps and try again.'));
@@ -252,6 +270,7 @@ function streamFrames(
     if (!capturing || signal.aborted) return;
     // The recognizer interprets every frame as 40 ms. Repeat the previous frame for
     // small scheduling gaps, but never compress a long stall into one frame.
+    if (started !== undefined) framing.remaining(Math.max(0, Math.ceil((recordingEnd - performance.now()) / 1000)));
     let due = Math.min(199, elapsedFrames());
     if (due - count > 3 && missingSince === undefined) return tooSlow();
     if (encoding || due < count) return;
@@ -271,6 +290,13 @@ function streamFrames(
         throw new Error('Camera lost track. Try Frame manually for a fixed view.');
       }
       if (!box) {
+        if (countdownEnd !== undefined && now - lastCrop >= 160) {
+          track = steadyFaceTrack(source.width, source.height, framing.hint);
+          clearTimeout(deadline);
+          deadline = window.setTimeout(framingTimeout, Math.max(0, frameUntil - now));
+          countdownEnd = undefined;
+          framing.countdown(0);
+        }
         if (started !== undefined) {
           missingSince ??= now;
           if (due - count >= 3) onPause(true);
@@ -292,6 +318,21 @@ function streamFrames(
         framing.ready();
         return;
       }
+      // Count down locally. Only start the recording clock and uploads
+      // once the first crop is encoded. Losing the crop resets the cue.
+      if (started === undefined) {
+        lastCrop = now;
+        if (countdownEnd === undefined) {
+          countdownEnd = now + 3000;
+          clearTimeout(deadline);
+          deadline = window.setTimeout(framingTimeout, Math.max(4000, frameUntil - now));
+        }
+        const left = Math.ceil((countdownEnd - now) / 1000);
+        if (left > 0) {
+          framing.countdown(left);
+          return;
+        }
+      }
       const encode = (quality: number) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
       let blob = await encode(.92);
       if (blob && blob.size > 128 * 1024) blob = await encode(.8);
@@ -301,7 +342,9 @@ function streamFrames(
       // WebKit can take several frame intervals to initialize JPEG encoding.
       // Keep the guide up until the first crop is ready, before speech begins.
       if (started === undefined) {
+        countdownEnd = undefined;
         started = performance.now();
+        recordingEnd = started + 8000;
         clearTimeout(deadline);
         deadline = window.setTimeout(stop, 8000);
         onStart();

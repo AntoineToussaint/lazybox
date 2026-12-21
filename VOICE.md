@@ -33,7 +33,10 @@ The client requests 1920 by 1080 video when available. The bundled
 Automatic streaming requires three detections of the same subject and
 a usable crop for at least half a second. Motion matching can bridge
 missed detections during framing. After a pause the crop must stay
-stable for at least 160 ms before uploads resume. The dialog shows framing hints and a 25-second countdown.
+stable for at least 160 ms before uploads resume. The dialog allows 25 seconds to frame.
+Both modes show a three-second local countdown before encoding and uploading.
+The red Recording banner and eight-second clock begin with the first encoded crop.
+Sustained tracking loss during the countdown returns to framing.
 **Frame manually** switches to a fixed center crop spanning 80% of the
 shorter camera dimension. This mode skips local detection and waits for
 **Start recording** before transmitting the square shown in the preview.

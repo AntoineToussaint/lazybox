@@ -75,15 +75,20 @@ textarea.is-dictating{caret-color:var(--accent)}
 .talk-reply { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 
-.silent-dictation{width:min(380px,calc(100vw - 40px));box-sizing:border-box;padding:20px;border-radius:16px;border:1px solid var(--line-strong);background:var(--surface-raised);color:var(--text)}
+.silent-dictation{width:min(420px,calc(100vw - 24px));height:min(616px,calc(100dvh - 32px));box-sizing:border-box;padding:18px;border-radius:16px;border:1px solid var(--line-strong);background:var(--surface-raised);color:var(--text)}
 .silent-dictation::backdrop{background:color-mix(in srgb,var(--shadow) calc(36% * var(--shadow-strength)),transparent)}
 .silent-dictation p{margin:12px 0;line-height:1.5;color:var(--text-muted)}
 .silent-dictation [role=alert]{color:var(--danger)}
-.silent-dictation video{width:100%;max-height:42vh;margin-top:12px;border-radius:10px;transform:scaleX(-1)}
-.silent-dictation .voice-pill-dot{display:inline-block}
+.silent-dictation[open]{display:flex;flex-direction:column;gap:12px}
+.wand-cue{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,var(--surface-raised));font-size:16px;font-variant-numeric:tabular-nums}
+.wand-cue[data-live=true]{background:#ad1930;color:white}
+.wand-cue[data-live=true] strong::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:currentColor}
+.wand-cue span{white-space:nowrap;font-weight:600}
+.wand-details{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere}
+.wand-details p:first-child{margin-top:0}
 .silent-dictation label{display:flex;align-items:baseline;gap:8px;margin:8px 0;padding:10px;border-radius:8px;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 .silent-dictation label:has(:checked){border-color:var(--accent)}
-.silent-dictation footer{margin-top:16px;display:flex;gap:8px;justify-content:flex-end}
+.silent-dictation footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 
 .draft-correction{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0;padding:6px 8px;background:color-mix(in srgb,var(--accent) 7%,var(--surface-raised));border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));border-radius:9px}
 .draft-correction>svg,.draft-correction ins{color:var(--accent)}
@@ -92,10 +97,10 @@ textarea.is-dictating{caret-color:var(--accent)}
 .draft-correction ins{text-decoration:none;font-weight:600}
 .draft-correction small{margin-right:auto}
 .draft-correction button{min-height:24px;padding:2px 8px;font-size:calc(12px * var(--text-scale))}
-.silent-framing{position:relative;margin-top:12px;overflow:hidden;border-radius:10px}
-.silent-framing video{display:block;margin:0;object-fit:contain}
-.silent-framing video.tracking{position:absolute;inset:0;margin:auto;width:min(100%,42vh);height:100%}
-.silent-framing canvas:not([hidden]){position:relative;display:block;width:min(100%,42vh);margin:auto;transform:scaleX(-1)}
+.silent-framing{position:relative;height:min(300px,40dvh);flex-shrink:0;overflow:hidden;border-radius:10px;background:#101014}
+.silent-framing video,.silent-framing canvas:not([hidden]){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.silent-framing video.tracking{opacity:0}
+@media(max-height:560px){.silent-dictation[open]{gap:6px;padding:10px}.silent-framing{height:clamp(72px,calc(100dvh - 270px),40dvh)}}
 .silent-guide{position:absolute;inset:10% 0;margin:auto;height:80%;aspect-ratio:4/5;border:2px dashed var(--accent);border-radius:50%;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--shadow) calc(45% * var(--shadow-strength)),transparent)}
 .wand-bench{display:grid;place-content:center;justify-items:center;height:100vh;gap:24px;padding:24px}
 .wand-bench output{font-size:calc(28px * var(--text-scale));max-width:34ch;text-align:center;overflow-wrap:anywhere}

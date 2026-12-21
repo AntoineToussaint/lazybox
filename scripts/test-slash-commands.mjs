@@ -267,6 +267,19 @@ try{
  for(const query of ['/revw','/review'.replace('ie','ei')]){
   await message.fill(query);
   await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  if(query==='/revw'){
+   // A real move selects the provider row. WebKit can replay the same
+   // coordinates after a keyboard selection causes the menu to reflow.
+   const provider=menu.getByRole('option',{name:/^\/review-pr\s*<number>/});
+   const box=await provider.boundingBox();
+   const point={clientX:Math.floor(box.x+box.width/2),clientY:Math.floor(box.y+box.height/2)};
+   await page.mouse.move(point.clientX,point.clientY);
+   await expect(provider).toHaveAttribute('aria-selected','true');
+   await message.press('ArrowUp');
+   await expect(provider).toHaveAttribute('aria-selected','false');
+   await provider.dispatchEvent('pointermove',{...point,pointerType:'mouse'});
+   await provider.dispatchEvent('mousemove',point);
+  }
   await message.press('Tab');
   await expect(message).toHaveValue('/review ');
  }

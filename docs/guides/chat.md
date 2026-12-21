@@ -266,6 +266,8 @@ three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Ente
 runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
 
 The menu recognizes abbreviations and small typos, including swapped letters.
+Moving the pointer selects a suggestion. A stationary pointer leaves the keyboard selection in place.
+
 Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
 unselected typo sends the text as typed. When suggestions are close, commands
 you use often get a boost. For example, `/rev` can highlight a frequently used

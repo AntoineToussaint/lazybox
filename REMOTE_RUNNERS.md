@@ -1202,7 +1202,10 @@ display data only. An absent entry is unavailable. Never reconnect from a
 cached listing. The UI, heartbeat scheduling and private transport remain
 integration steps. Local and SSH connections do not use this client.
 
-Regenerate the message types with
-`sh scripts/generate-hub-client.sh /path/to/module-lazybox` against the reviewed
-producer revision. Buf resolves the producer's locked imports and protoc
-namespaces the Hub descriptor to coexist with the Runner's own api.proto.
+Both `make generate` and `make check-generated` use the pinned message
+descriptor in `contracts/hub.binpb`. To update it, record the reviewed
+module-lazybox commit in `contracts/hub.revision`, then run
+`sh scripts/generate-hub-client.sh /path/to/module-lazybox`. Commit the pin,
+descriptor and generated bindings together. Buf selects the client messages
+without the authority service extensions. The Hub descriptor path is distinct
+from the Runner's api.proto.

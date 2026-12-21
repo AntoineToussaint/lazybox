@@ -261,9 +261,14 @@ the message box and `] ] ⇧R` (⌘K *Review this workspace's changes*).
 
 Type `/` at the start of the message box for a menu of what you can run, in
 three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Enter`
-runs and `Esc` closes it and leaves your text. It works in Vim insert mode too. When several names start with the same letters,
-the menu highlights the one you use most. For example, typing `/rev` can select
-`/review` ahead of the `/rev` snippet.
+runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
+
+The menu recognizes abbreviations and small typos, including swapped letters.
+Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
+unselected typo sends the text as typed. When suggestions are close, commands
+you use often get a boost. For example, `/rev` can highlight a frequently used
+`/review` ahead of a `/rev` snippet. Exact command names and aliases still
+follow your choices in Settings → Shortcuts.
 
 - **Lazybox** commands do the real thing and send nothing: `/model <name>`,
   `/permissions ask|read-only|yolo`, `/subscription`, `/compact` (the agent

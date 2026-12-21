@@ -196,9 +196,18 @@ await reviewShot(nav, {path:'.cache/workspace-rows-narrow.png'});
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='RenameCollection').length).toBe(1);
  await expect(field).toHaveCount(0);await expect(betaLink).toBeFocused();
 
- // Only the owner's window asks, once for every workspace.
- const asks=fixture.calls.filter(c=>c.method==='ListWorkspaceGitSummaries');
- assert.ok(asks.length>=4&&asks.every(c=>!c.body.collectionIds?.length),'one request covers every workspace');
+ // Exercise the detailed hover read even when the pointer moved quickly during rename.
+ const summaries=()=>fixture.calls.filter(c=>c.method==='ListWorkspaceGitSummaries').map(c=>c.body);
+ await alpha.locator('.workspace-link').hover({position:{x:40,y:12}});
+ await expect.poll(()=>summaries().some(body=>body.changes && body.collectionIds?.[0]==='alpha')).toBe(true);
+ await page.mouse.move(1,1);
+ // The sidebar batches every workspace. A hover card asks for line counts in one workspace.
+ const requests=summaries(), polls=requests.filter(body=>!body.changes);
+ assert.ok(polls.length>=4 && polls.every(body=>!body.collectionIds?.length),
+   `each sidebar refresh covers every workspace: ${JSON.stringify(polls)}`);
+ for(const body of requests.filter(body=>body.changes)){
+   assert.equal(body.collectionIds?.length,1,'each hover read targets one workspace');
+ }
 
  // A personal reminder survives reload and never enters a Runner request.
  const dependency={collectionId:'alpha',role:'delivers',item:{ref:{provider:'github',key:'team/api#42'},kind:'pull_request',repository:'team/api',title:'Contract update',state:{category:'open'},pullRequest:{base:'main'}}};

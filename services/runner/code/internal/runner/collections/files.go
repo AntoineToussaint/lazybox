@@ -293,3 +293,23 @@ func (m *Manager) SaveFile(ctx context.Context, id, reference, text, expected st
 	}
 	return m.readFileLocked(ctx, id, path)
 }
+
+// CheckoutFiles exposes just the file operations of an already provisioned
+// single checkout. It cannot create a worktree or mutate Runner collections.
+type CheckoutFiles interface {
+	ReadFile(context.Context, string, string) (FilePreview, error)
+	SaveFile(context.Context, string, string, string, string) (FilePreview, error)
+	SearchFiles(context.Context, string, string, int) ([]FileMatch, bool, int, error)
+}
+
+func OpenCheckoutFiles(id, root string) (CheckoutFiles, error) {
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	c := Collection{ID: id, Version: 4, Slug: filepath.Base(resolved), Root: resolved}
+	if id == "" || !filepath.IsAbs(resolved) || !validRoot(filepath.Dir(resolved), c) {
+		return nil, errors.New("invalid checkout")
+	}
+	return &Manager{root: filepath.Dir(resolved), items: map[string]Collection{id: c}, ctx: context.Background()}, nil
+}

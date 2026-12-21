@@ -20,7 +20,7 @@ import (
 const itemsUsage = `Usage:
   lazybox link <pull request or issue URL> [--role delivers|mentions] [--workspace W]
   lazybox items [--workspace W | --all]
-  lazybox items wait [<pull request>] [--head SHA] [--timeout 45m]`
+  lazybox items wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]`
 
 // looksLikeItemURL tells `lazybox link URL` from `lazybox link` (the CLI on
 // PATH): a URL anywhere, with or without its scheme, or an item flag. Linking

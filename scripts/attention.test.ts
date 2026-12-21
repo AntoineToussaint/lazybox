@@ -191,10 +191,18 @@ test('a live terminal handoff raises an approval notice once, and clears on expi
 test('only an explicit final change paragraph is a highlight', () => {
   const prefix = 'Checked.\r\n\r\n';
   assert.deepEqual(agentHighlight(prefix + '**API added** GET /orders\n'), {label:'API added',tone:'added',summary:'GET /orders',start:prefix.length});
+  assert.deepEqual(agentHighlight(prefix + '**Lesson learned** Document the fixture reset in AGENTS.md.'), {
+    label:'Lesson learned', tone:'lesson', summary:'Document the fixture reset in AGENTS.md.', start:prefix.length,
+  });
+  for (const label of ['Blocker', 'BLOCKER']) {
+    assert.deepEqual(agentHighlight(prefix + '**' + label + '** Restore registry access.'), {
+      label:'Blocker', tone:'blocker', summary:'Restore registry access.', start:prefix.length,
+    });
+  }
   for (const label of ['Risk','Breaking change','Decision needed','Migration required','API changed']) {
     assert.equal(agentHighlight('**' + label + '** Details')?.label,label);
   }
-  for (const text of ['Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
+  for (const text of ['**Blocker**', '**Blocker** waiting\n\nResolved.', '**Lesson learned**', 'Example\n**Lesson learned** text', '**Lesson learned** text\n\n**Risk**', 'Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
     assert.equal(agentHighlight(text), undefined, text);
   }
 });
@@ -254,6 +262,10 @@ test('Agents shows the Runner wait and next action after review, with approval t
   assert.equal(row.state,'review');
   assert.equal(row.reason,'PR status unavailable');
   assert.equal(row.line,'Verify the current head');
+  waiting.followThrough!.reason = 'Checks running · Checks pass on org/api#4';
+  assert.equal(deriveAttention(waiting).state,'working');
+  waiting.followThrough!.workspacePaused = true;
+  assert.equal(deriveAttention(waiting).state,'review');
   waiting.pending.push(approval);
   assert.equal(deriveAttention(waiting,Date.now()).state,'needs-input');
 });

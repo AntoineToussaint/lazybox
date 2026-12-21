@@ -346,7 +346,7 @@ func (p Probe) program(ctx context.Context, provider string) Program {
 	if provider == "claude" {
 		// Lazybox runs Claude through its SDK worker, which Node runs.
 		if source == "path" && path != p.ClaudeRunning {
-			program.Error = "Claude Code at " + path + " was installed after the Runner started. Restart the Runner (Settings → Runner) to use it."
+			program.Error = "Claude Code at " + path + " was installed after the Runner started. Restart the Runner (Settings → Runners) to use it."
 		} else if p.Worker == "" || !regular(p.Worker) {
 			program.Error = "The Claude worker that Lazybox runs Claude Code with is missing. Reinstall Lazybox."
 		} else if node := p.Node; node == "" && p.LookPath != nil {

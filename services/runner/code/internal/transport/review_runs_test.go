@@ -387,7 +387,7 @@ func TestCheckInFirstStartsReadOnlyAcrossNativeHarnesses(t *testing.T) {
 			f := newReviewFixture(t)
 			opened, err := f.service.OpenSession(f.owner, &pb.OpenSessionRequest{
 				ProfileId: provider + "-default", CollectionId: f.mine.Id,
-				Options: &pb.RunnerOptions{BehaviorProfile: "check-in-first-v1", Permission: "yolo"},
+				Options: &pb.RunnerOptions{BehaviorProfile: "check-in-first-v1", Permission: "yolo", ParallelDelegation: true},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -398,6 +398,7 @@ func TestCheckInFirstStartsReadOnlyAcrossNativeHarnesses(t *testing.T) {
 			}
 			opts := adapter.Session.Open
 			if opened.Session.Permission != "read-only" || opts.Permission != "read-only" ||
+				!opened.Session.ParallelDelegation || !strings.Contains(opts.Context, "Use native sub-agents") ||
 				!strings.Contains(opts.Context, "then wait for approval") {
 				t.Fatalf("session permission %q, adapter permission %q, context %q", opened.Session.Permission, opts.Permission, opts.Context)
 			}
@@ -761,4 +762,17 @@ func TestManualReviewInheritsLiveFullAccess(t *testing.T) {
 		})
 	}
 
+}
+
+func TestReviewAdmissionCanRetrySameKey(t *testing.T) {
+	f := newReviewFixture(t)
+	req := &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 1, RequestKey: "retry-admission"}
+	f.bench.Config.MaxLiveAgents = 1
+	if _, err := f.client.StartReview(f.owner, req); err == nil || !strings.Contains(err.Error(), "configured agent capacity") || !strings.Contains(err.Error(), "1/1") {
+		t.Fatalf("expected actionable capacity failure, got %v", err)
+	}
+	f.bench.Config.MaxLiveAgents = 0
+	if _, err := f.client.StartReview(f.owner, req); err != nil {
+		t.Fatal(err)
+	}
 }

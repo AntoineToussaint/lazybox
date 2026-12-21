@@ -119,6 +119,7 @@ const (
 	RunnerService_SwitchSubscription_FullMethodName           = "/lazybox.bench.v1.RunnerService/SwitchSubscription"
 	RunnerService_SetSessionRotation_FullMethodName           = "/lazybox.bench.v1.RunnerService/SetSessionRotation"
 	RunnerService_SetFollowThrough_FullMethodName             = "/lazybox.bench.v1.RunnerService/SetFollowThrough"
+	RunnerService_SetWorkspaceSupervision_FullMethodName      = "/lazybox.bench.v1.RunnerService/SetWorkspaceSupervision"
 	RunnerService_GetSession_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetSession"
 	RunnerService_Apply_FullMethodName                        = "/lazybox.bench.v1.RunnerService/Apply"
 	RunnerService_ReadAttachment_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReadAttachment"
@@ -513,6 +514,8 @@ type RunnerServiceClient interface {
 	SetSessionRotation(ctx context.Context, in *SetSessionRotationRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	// Owner only. Opt in, resume after a pause, or stop automatic turns.
 	SetFollowThrough(ctx context.Context, in *SetFollowThroughRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(ctx context.Context, in *SetWorkspaceSupervisionRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	GetSession(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	Apply(ctx context.Context, in *ApplyRequest, opts ...grpc.CallOption) (*Receipt, error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -1981,6 +1984,16 @@ func (c *runnerServiceClient) SetFollowThrough(ctx context.Context, in *SetFollo
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SessionResponse)
 	err := c.cc.Invoke(ctx, RunnerService_SetFollowThrough_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SetWorkspaceSupervision(ctx context.Context, in *SetWorkspaceSupervisionRequest, opts ...grpc.CallOption) (*CollectionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CollectionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_SetWorkspaceSupervision_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4053,6 +4066,8 @@ type RunnerServiceServer interface {
 	SetSessionRotation(context.Context, *SetSessionRotationRequest) (*SessionResponse, error)
 	// Owner only. Opt in, resume after a pause, or stop automatic turns.
 	SetFollowThrough(context.Context, *SetFollowThroughRequest) (*SessionResponse, error)
+	// Owner only. Future coding tasks and optionally one selected conversation.
+	SetWorkspaceSupervision(context.Context, *SetWorkspaceSupervisionRequest) (*CollectionResponse, error)
 	GetSession(context.Context, *SessionRequest) (*SessionResponse, error)
 	Apply(context.Context, *ApplyRequest) (*Receipt, error)
 	// The bytes of an image, a PDF or a text file a sent message carried, so the
@@ -4824,6 +4839,9 @@ func (UnimplementedRunnerServiceServer) SetSessionRotation(context.Context, *Set
 }
 func (UnimplementedRunnerServiceServer) SetFollowThrough(context.Context, *SetFollowThroughRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetFollowThrough not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetWorkspaceSupervision(context.Context, *SetWorkspaceSupervisionRequest) (*CollectionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetWorkspaceSupervision not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetSession(context.Context, *SessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSession not implemented")
@@ -7157,6 +7175,24 @@ func _RunnerService_SetFollowThrough_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).SetFollowThrough(ctx, req.(*SetFollowThroughRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SetWorkspaceSupervision_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetWorkspaceSupervisionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetWorkspaceSupervision(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetWorkspaceSupervision_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetWorkspaceSupervision(ctx, req.(*SetWorkspaceSupervisionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10757,6 +10793,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetFollowThrough",
 			Handler:    _RunnerService_SetFollowThrough_Handler,
+		},
+		{
+			MethodName: "SetWorkspaceSupervision",
+			Handler:    _RunnerService_SetWorkspaceSupervision_Handler,
 		},
 		{
 			MethodName: "GetSession",

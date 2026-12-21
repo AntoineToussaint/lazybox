@@ -140,6 +140,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	w.CutCursor = e.Saved.Cut
 	w.Permission, w.Workflow = e.Options.Permission, e.Options.Workflow
 	w.BehaviorProfile = e.Options.BehaviorProfile
+	w.ParallelDelegation = e.Options.ParallelDelegation
 	w.Effort = e.Options.Effort
 	w.Title = s.Title
 	if w.Title == "" {
@@ -381,6 +382,8 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 		options.ModelTyped = true
 		options.Instructions = p.Options.Instructions
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 		options.Workflow = p.Options.Workflow
 		options.Permission = p.Options.Permission
 		options.RotationProfiles = p.Options.RotationProfileIds
@@ -396,11 +399,11 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 	var e *runner.Execution
 	var err error
 	if p.EmptyWorkspace {
-		e, err = s.Bench.OpenEmptyWorkspace(p.ProfileId, options, gateway)
+		e, err = s.Bench.OpenEmptyWorkspaceContext(ctx, p.ProfileId, options, gateway)
 	} else if p.CollectionId != "" {
-		e, err = s.Bench.OpenCollection(p.ProfileId, p.CollectionId, p.ResumeReference, options, gateway, "")
+		e, err = s.Bench.OpenCollectionContext(ctx, p.ProfileId, p.CollectionId, p.ResumeReference, options, gateway, "")
 	} else {
-		e, err = s.Bench.Open(p.ProfileId, p.Cwd, p.ResumeReference, options, gateway, "", "")
+		e, err = s.Bench.OpenContext(ctx, p.ProfileId, p.Cwd, p.ResumeReference, options, gateway, "", "")
 	}
 	if err != nil {
 		return nil, rpcError(err)
@@ -422,18 +425,20 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 		options.Permission = p.Options.Permission
 		options.Workflow = p.Options.Workflow
 		options.BehaviorProfile = p.Options.BehaviorProfile
+		options.ParallelDelegation = p.Options.ParallelDelegation
+		options.DisableAutoContinue = p.Options.DisableAutoContinue
 	}
 	if p.ArtifactId != "" || p.ArtifactVersion != 0 {
 		if p.Purpose != agent.Artifact {
 			return nil, rpcError(errors.New("only artifact companions accept a document revision"))
 		}
-		e, err := s.Bench.OpenCompanion(p.ProfileId, p.CollectionId, p.ArtifactId, p.ArtifactVersion, p.Context, options, gateway)
+		e, err := s.Bench.OpenCompanionContext(ctx, p.ProfileId, p.CollectionId, p.ArtifactId, p.ArtifactVersion, p.Context, options, gateway)
 		if err != nil {
 			return nil, rpcError(err)
 		}
 		return s.sessionResponse(ctx, e)
 	}
-	e, err := s.Bench.OpenAssistant(p.ProfileId, p.Purpose, p.Context, options, gateway, p.CollectionId)
+	e, err := s.Bench.OpenAssistantContext(ctx, p.ProfileId, p.Purpose, p.Context, options, gateway, p.CollectionId)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -451,13 +456,14 @@ func (s *Service) CloseSession(ctx context.Context, r *pb.SessionRequest) (*pb.S
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	if err = s.Bench.SetFollow(e, false); err != nil {
+	if err = s.Bench.EndFollow(e); err != nil {
 		return nil, rpcError(err)
 	}
 	if err = e.Engine.Close(); err != nil {
 		return nil, rpcError(err)
 	}
 	s.Bench.ReviewerEndedByHand(s.Bench.ReviewerRuns(r.SessionId), reviews.EndedSession)
+	s.Bench.CloseAuthorReviewers(e)
 	return s.sessionResponse(ctx, e)
 }
 
@@ -1009,9 +1015,9 @@ func (s *Service) ContinueSession(ctx context.Context, r *pb.ContinueSessionRequ
 	options := e.Options
 	var next *runner.Execution
 	if e.CollectionID != "" {
-		next, err = s.Bench.OpenCollection(profile, e.CollectionID, resume, options, s.Bench.GatewayID(e), e.ID)
+		next, err = s.Bench.OpenCollectionContext(ctx, profile, e.CollectionID, resume, options, s.Bench.GatewayID(e), e.ID)
 	} else {
-		next, err = s.Bench.Open(profile, e.Cwd, resume, options, s.Bench.GatewayID(e), e.WorkID, e.ID)
+		next, err = s.Bench.OpenContext(ctx, profile, e.Cwd, resume, options, s.Bench.GatewayID(e), e.WorkID, e.ID)
 	}
 	if err != nil {
 		return nil, rpcError(errors.New("continuation failed after closing old adapter; old writer remains closed: " + err.Error()))
@@ -1063,7 +1069,7 @@ func (s *Service) RegisterPipe(ctx context.Context, r *pb.RegisterPipeRequest) (
 	} else if r.Needs != "" {
 		check = &runner.PipeCheck{Criterion: r.Needs, Prerequisite: true}
 	}
-	c, err := s.Bench.RegisterPipe(e, r.Title, r.CreatesPullRequest, check)
+	c, err := s.Bench.RegisterPipeWithWait(e, r.Title, r.CreatesPullRequest, check, r.WaitPr, r.WaitHead)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -1417,7 +1423,8 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	view := wireSession(e)
 	if e.Purpose == agent.Coding && !view.Closed && e.CollectionID != "" {
 		f := s.Bench.Follow(e)
-		view.FollowThrough = &pb.FollowThrough{Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
+		policy := s.Bench.Supervision(e.CollectionID)
+		view.FollowThrough = &pb.FollowThrough{Source: f.Source, Supervised: policy.Mode == "supervised", WorkspacePaused: policy.Mode == "paused", ArchiveWhenDone: policy.ArchiveWhenDone, ChangedAtUnixMillis: f.ChangedAt, Stalls: uint32(f.Stalls), Enabled: f.Enabled, State: f.State, Reason: f.Reason, NextAction: f.Next, Attempts: f.Attempts, VerifiedRows: f.Verified, ArtifactId: f.Artifact, Version: f.Version}
 	}
 	view.MissionPermissionCeiling = s.Bench.MissionPermissionCeiling(e.ID)
 	if store := s.Bench.Artifacts; store != nil && !view.Closed {

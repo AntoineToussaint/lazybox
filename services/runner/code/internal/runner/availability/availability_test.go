@@ -91,7 +91,7 @@ func TestProgramsSayWhatIsMissingOrBroken(t *testing.T) {
 	// worker it runs through is missing too, so it cannot run.
 	program(t, filepath.Join(bin, "claude"))
 	// One installed after the Runner started is not the one its adapter runs.
-	if c := probe.Programs(context.Background())["claude"]; !c.Installed || c.Source != "path" || !strings.Contains(c.Error, "Restart the Runner") {
+	if c := probe.Programs(context.Background())["claude"]; !c.Installed || c.Source != "path" || !strings.Contains(c.Error, "Restart the Runner (Settings → Runners)") {
 		t.Fatalf("claude installed later: %+v", c)
 	}
 	probe.ClaudeRunning = filepath.Join(bin, "claude")

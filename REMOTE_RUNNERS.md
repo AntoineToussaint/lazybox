@@ -1185,3 +1185,94 @@ still uses the existing authenticated owner handshake.
 A disconnected client can reconnect to the same running shell. Pod replacement
 ends the shell. Verify that a replacement pod can read the same owner identity,
 worktrees and transcripts from the volume.
+
+## Hosted fixture execution on Agent Substrate
+
+This is an opt-in Runner integration boundary for a private, authorized fixture.
+There is no automatic registration, public listener or change to local, tmux
+or SSH selection. Keep the hosted surface separate from the control Bench.
+
+1. Provision one dedicated atespace, a pinned template and a self-contained
+   checkout with a baseline commit. Compute
+   [TemplateDigest](services/runner/code/internal/runner/substrate/workspace.go)
+   over the approved v1.0.1 GetActorTemplate result, including its UID and
+   revision. The template must be immutable under the Runner principal.
+2. After grant validation, pass the owner claim directory, stable workspace ID,
+   Runner ID, generation, template identity, authenticated v1.0.1 Control client,
+   trusted HTTPS router URL, transport and credential supplier to substrate.Open.
+   GetActorTemplate, GetActor and CreateActor are the only control calls.
+   Placement.ActorName derives a stable name from the workspace ID. Open
+   takes an exclusive lock and records intent before allocation. A lost create
+   response triggers lookup by that name. A known UID cannot be replaced.
+   Retry Open after capacity becomes available. A conflict requires recovery
+   review. Suspended actors receive no traffic during Open.
+3. Bootstrap [workspace-actor](services/runner/code/cmd/workspace-actor/main.go)
+   over private stdin with JSON fields Assignment (the matching Placement
+   fields plus Name and UID), Root (checkout), State (separate private host
+   directory), Token (random per assignment, at least 32 characters), Listen,
+   CertFile and KeyFile. Keep credentials and key files inaccessible to the
+   shell. The helper and the Runner must obtain their assignment independently
+   from trusted provisioning. Never take placement from a desktop header.
+4. Bind [NewHostedService](services/runner/code/internal/transport/hosted.go)
+   only to an authorized owner channel. Use the workspace ID as the single
+   member name. The surface supports one root shell, terminal list, input,
+   resize, watch and close, file preview, versioned save, search, working
+   changes and diff. Other Runner RPCs are unimplemented. Workspace.Run is
+   an internal, ten-second foreground operation with a 1 MiB output bound.
+   No agent or arbitrary command RPC is enabled.
+5. Call Workspace.Detach before releasing the claim. Open again to adopt the
+   shell. CloseTerminal ends only its process. Retain the actor and edits.
+
+The [HTTP backend](services/runner/code/internal/runner/substrate/backend.go)
+sends bounded JSON POSTs with a bearer credential and a derived
+`ate-target-actor` of `atespace/name`. Redirects are refused. Every request
+and response carries the assignment. A new attach replaces the connection
+lease. Three-second output polls carry cumulative acknowledgments. Only those polls retry automatically
+on transport failure or HTTP 429, 502, 503 and 504. The delay doubles from
+100 ms to a five-second cap until recovery, cancellation or a definitive error. The Runner
+persists the byte cursor before acknowledgment and rejects regression. The
+terminal view uses the existing bounded host scrollback. Supply a stable writer
+and increasing sequence per keyboard. Input acceptance means submission to
+the session host. A lost response can be retried with the same writer and
+sequence. Never repeat an unsequenced write or foreground command on timeout.
+The helper keeps receipts across attaches for up to 256 writers per shell.
+Each new writer beyond that window evicts the oldest. A retry from an evicted
+writer can type again, so never replay old keyboard history. After a helper restart,
+a surviving shell can be viewed or closed. Keyboard input stays blocked because
+the helper lost its receipts. Close that shell and open another to type again.
+A confirmed missing or exited host is forgotten. The checkout remains available
+in all three cases.
+
+[Local tests](services/runner/code/internal/runner/substrate/workspace_test.go)
+cover abrupt Runner death, reattachment, duplicate suppression, ambiguity,
+cancellation and file coherence. The [RPC test](services/runner/code/internal/transport/hosted_test.go)
+runs a separate TLS helper with the control Runner's executable search path
+empty. These are local process tests. Before activation, qualify the actual
+router's headers, TLS termination and cancellation, short-lived identity,
+bootstrap and secret isolation, authorization and midstream revocation,
+claim replacement, durable suspend and restore, export and retirement.
+Do not assume a helper running under the shell UID protects its key files.
+
+## Hosted directory client · phase 2
+
+The Go client in `services/runner/code/internal/hub` accepts separately
+configured HTTPS endpoints. The desktop supplies its current host access token
+on each person call. Send the one-time enrollment secret over the trusted
+bootstrap channel. The Runner signs enrollment and heartbeat statements using
+its own persistent Ed25519 key, separate from the link key. Keep
+`hub-identity.json` with the private Runner state and restrict it to its owner.
+Use one client per state directory under the Runner's single-writer lock.
+
+Compare the enrollment pin over an independent channel before supplying it to
+discovery. Discovery checks both public keys and both Runner IDs and returns
+display data only. An absent entry is unavailable. Never reconnect from a
+cached listing. The UI, heartbeat scheduling and private transport remain
+integration steps. Local and SSH connections do not use this client.
+
+Both `make generate` and `make check-generated` use the pinned message
+descriptor in `contracts/hub.binpb`. To update it, record the reviewed
+module-lazybox commit in `contracts/hub.revision`, then run
+`sh scripts/generate-hub-client.sh /path/to/module-lazybox`. Commit the pin,
+descriptor and generated bindings together. Buf selects the client messages
+without the authority service extensions. The Hub descriptor path is distinct
+from the Runner's api.proto.

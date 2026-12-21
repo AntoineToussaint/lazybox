@@ -14,6 +14,9 @@ func (s *Service) ReadWorkspaceFile(ctx context.Context, r *pb.WorkspaceFileRequ
 	if err != nil {
 		return nil, err
 	}
+	return readWorkspaceFile(ctx, manager, r)
+}
+func readWorkspaceFile(ctx context.Context, manager collections.CheckoutFiles, r *pb.WorkspaceFileRequest) (*pb.WorkspaceFile, error) {
 	file, err := manager.ReadFile(ctx, r.CollectionId, r.Path)
 	if err != nil {
 		return nil, rpcError(err)
@@ -30,6 +33,9 @@ func (s *Service) SaveWorkspaceFile(ctx context.Context, r *pb.SaveWorkspaceFile
 	if err != nil {
 		return nil, err
 	}
+	return saveWorkspaceFile(ctx, manager, r)
+}
+func saveWorkspaceFile(ctx context.Context, manager collections.CheckoutFiles, r *pb.SaveWorkspaceFileRequest) (*pb.WorkspaceFile, error) {
 	file, err := manager.SaveFile(ctx, r.CollectionId, r.Path, r.Text, r.ExpectedVersion)
 	if errors.Is(err, collections.ErrFileChanged) {
 		return nil, grpcError(codes.Aborted, err)
@@ -45,6 +51,9 @@ func (s *Service) SearchWorkspaceFiles(ctx context.Context, r *pb.SearchWorkspac
 	if err != nil {
 		return nil, err
 	}
+	return searchWorkspaceFiles(ctx, manager, r)
+}
+func searchWorkspaceFiles(ctx context.Context, manager collections.CheckoutFiles, r *pb.SearchWorkspaceFilesRequest) (*pb.WorkspaceFileSearch, error) {
 	matches, truncated, indexed, err := manager.SearchFiles(ctx, r.CollectionId, r.Query, int(r.Limit))
 	if err != nil {
 		return nil, rpcError(err)

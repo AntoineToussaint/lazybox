@@ -1358,9 +1358,9 @@ Git checks and worktree removal for a deletion run outside the shared
 workspace registry lock. Other workspaces remain readable during cleanup.
 
 Deleting a workspace or conversation moves it out of the normal lists for
-five minutes. The **Undo** notification is visible for five seconds. Open
+one minute. The **Undo** notification is visible for five seconds. Open
 **Recently deleted** at the bottom of the Workspaces sidebar to undo during the rest of the
-five-minute window. The Runner persists the deadline, and
+one-minute window. The Runner persists the deadline, and
 existing files, messages and running processes stay in place during that
 window. At expiry the Runner checks the existing cleanup safeguards and
 permanently deletes the item. For a workspace, this removes the entire folder,
@@ -1513,7 +1513,7 @@ Unsaved drafts require an explicit discard before closing or refreshing.
 
 **Delete conversation** appears in conversation row actions and the chat session
 menu. One click moves it to **Recently deleted**. Use **Undo** in the notification or
-**Recently deleted** within five minutes to restore it. After five minutes, the Runner
+**Recently deleted** within one minute to restore it. After one minute, the Runner
 stops and waits for owned execution, releases
 workspace ownership, removes Lazybox attempts/transcripts/uploads and retains
 identity-only deletion tombstones so legacy import cannot resurrect them. Uncertain

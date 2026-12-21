@@ -17,7 +17,7 @@ var trackedStep = regexp.MustCompile("(?i)^(Merge|Checks pass on) [A-Za-z0-9_.-]
 
 func checklistCounts(content string) (open, manual uint32) {
 	var list struct {
-		Items []struct{ Text, Status string }
+		Items []TodoRow
 	}
 	if json.Unmarshal([]byte(content), &list) != nil {
 		return
@@ -28,7 +28,7 @@ func checklistCounts(content string) (open, manual uint32) {
 			continue
 		}
 		open++
-		if strings.HasPrefix(strings.ToLower(text), "you:") {
+		if row.Owner == "you" || strings.HasPrefix(strings.ToLower(text), "you:") {
 			manual++
 		}
 	}

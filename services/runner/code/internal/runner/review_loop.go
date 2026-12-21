@@ -104,6 +104,7 @@ Monitor the checks for the latest PR head until they finish. If CI fails, inspec
 		return
 	}
 	_, _ = b.Reviews.UpdateRun(workspace, run.ID, func(r *reviews.Run) error { r.PRHandoffSent = true; return nil })
+	b.closeHandledReviewers(source, []reviews.Match{{Workspace: workspace, Run: run, Role: reviews.RoleAuthor}}, false)
 }
 
 // The watcher delivers the saved summary even when a restart interrupted completion.
@@ -123,6 +124,7 @@ func (b *Bench) sendReviewSummary(workspace string, run reviews.Run) {
 		return
 	}
 	_, _ = b.Reviews.UpdateRun(workspace, run.ID, func(r *reviews.Run) error { r.PendingSummary = ""; return nil })
+	b.closeHandledReviewers(source, []reviews.Match{{Workspace: workspace, Run: run, Role: reviews.RoleAuthor}}, false)
 }
 
 // stopLoop ends a loop on an error, says why, and tells the person.
@@ -299,6 +301,7 @@ func (b *Bench) sendFindings(workspace string, run reviews.Run, ids []string) er
 		// A fast author can finish before the sent state is saved. Reconcile that
 		// exact operation; AuthorTurnEnded's phase guard makes this idempotent.
 		b.authorTurnEnded(source, operation, []reviews.Match{{Workspace: workspace, Run: run, Role: reviews.RoleAuthor}})
+		b.closeHandledReviewers(source, []reviews.Match{{Workspace: workspace, Run: run, Role: reviews.RoleAuthor}}, false)
 	}
 	return err
 }

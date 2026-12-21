@@ -154,6 +154,14 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
     return { ...base, state: 'working', unread: false, reason: session.status === 'switching_profile' ? 'Switching subscription' : 'Working', line: message };
   }
   const follow = session.followThrough;
+  if (!session.closed && follow?.workspacePaused && follow.enabled) {
+    return { ...base, state:'review', unread:false, reason:'Workspace supervision paused', line:follow.nextAction || message };
+  }
+  if (!session.closed && follow?.enabled && !session.checklistProgress?.manual &&
+      (follow.state === 'working' || (follow.state === 'waiting' &&
+        (follow.reason.startsWith('Checks running') || ['Waiting for commands', 'Waiting for subagents', 'Auto Pilot owns the CI repair'].includes(follow.reason))))) {
+    return { ...base, state:'working', unread:false, reason:follow.reason, line:follow.nextAction || follow.reason };
+  }
   if (!session.closed && follow?.state && follow.state !== 'done') {
     return { ...base, state:'review', unread:ended > seenAt, reason:follow.reason, line:follow.nextAction || message };
   }

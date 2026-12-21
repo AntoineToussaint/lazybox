@@ -1040,7 +1040,7 @@ actions:
         const entry = pendingDeletions.get(id) || {
           id, workspaceId: workspace?.id || session.collectionId, sessionId: session?.id,
           workspaceName: owner?.name, repositoryNames: owner?.members.map(member => member.spec.name),
-          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 300_000),
+          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 60_000),
         };
         pendingDeletions.set(id, entry);
         mutations.push({method, body});

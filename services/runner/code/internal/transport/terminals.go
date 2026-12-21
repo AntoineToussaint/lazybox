@@ -80,7 +80,10 @@ func (s *Service) ListTerminals(ctx context.Context, r *pb.ListTerminalsRequest)
 }
 
 func (s *Service) WriteTerminal(ctx context.Context, r *pb.WriteTerminalRequest) (*pb.TerminalStatus, error) {
-	t, err := s.Bench.Terminals.Get(r.TerminalId)
+	return writeTerminal(s.Bench.Terminals.Get, ctx, r)
+}
+func writeTerminal(get func(string) (*terminals.Terminal, error), ctx context.Context, r *pb.WriteTerminalRequest) (*pb.TerminalStatus, error) {
+	t, err := get(r.TerminalId)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -91,11 +94,14 @@ func (s *Service) WriteTerminal(ctx context.Context, r *pb.WriteTerminalRequest)
 }
 
 func (s *Service) ResizeTerminal(ctx context.Context, r *pb.ResizeTerminalRequest) (*pb.TerminalStatus, error) {
+	return resizeTerminal(s.Bench.Terminals.Get, ctx, r)
+}
+func resizeTerminal(get func(string) (*terminals.Terminal, error), ctx context.Context, r *pb.ResizeTerminalRequest) (*pb.TerminalStatus, error) {
 	cols, rows, err := terminalSize(r.Cols, r.Rows)
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	t, err := s.Bench.Terminals.Get(r.TerminalId)
+	t, err := get(r.TerminalId)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -123,8 +129,11 @@ func (s *Service) CloseTerminal(ctx context.Context, r *pb.TerminalRequest) (*pb
 // WatchTerminal streams output after a byte offset until the shell exits. The
 // last event carries the final status and no data.
 func (s *Service) WatchTerminal(r *pb.WatchTerminalRequest, stream grpc.ServerStreamingServer[pb.TerminalEvent]) error {
+	return watchTerminal(s.Bench.Terminals.Get, r, stream)
+}
+func watchTerminal(get func(string) (*terminals.Terminal, error), r *pb.WatchTerminalRequest, stream grpc.ServerStreamingServer[pb.TerminalEvent]) error {
 	ctx := stream.Context()
-	t, err := s.Bench.Terminals.Get(r.TerminalId)
+	t, err := get(r.TerminalId)
 	if err != nil {
 		return rpcError(err)
 	}

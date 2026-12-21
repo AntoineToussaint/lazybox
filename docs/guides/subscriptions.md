@@ -51,9 +51,14 @@ of your workspace, where you watch it run.
 - To change the name shown in Lazybox, select **Rename** on the account card in **Settings → Subscriptions**. Existing conversations continue on the same account.
 - **Named subscriptions**: Settings → Subscriptions → **Add subscription**:
   choose Codex (or Claude, when Claude sign-in in Lazybox is on), name it
-  ("Work Codex"), and choose **Continue in your browser**. The provider's
-  sign-in page opens; finish there and Lazybox continues by itself (**Open
-  again** if you closed the page, **Cancel** to stop). Each account is stored
+  ("Work Codex"), and choose **Continue in your browser**. Finish on the provider’s
+  page and Lazybox continues automatically. When adding another account
+  with the same provider or choosing **Sign in again**, choose where to sign
+  in first. **Open Chrome Incognito** on Mac keeps your regular browser
+  session separate. Existing Incognito windows share their sign-in. You can
+  also use **Copy link** in a private window or **Open sign-in page** in
+  your usual browser. On renewal, Lazybox checks the saved email against
+  the provider’s reply when it knows the address. Each account is stored
   separately from your CLI login and from each other, and is kept for next
   time. Browser sign-in needs the browser on the same computer as the Runner.
 - **What every subscription shares**: a subscription only decides which

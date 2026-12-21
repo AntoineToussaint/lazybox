@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +30,7 @@ func fixtureAppServer() {
 	out := bufio.NewWriter(os.Stdout)
 	send := func(v any) { data, _ := json.Marshal(v); fmt.Fprintf(out, "%s\n", data); out.Flush() }
 	s := bufio.NewScanner(os.Stdin)
+scan:
 	for s.Scan() {
 		var m struct {
 			ID     json.RawMessage `json:"id"`
@@ -103,6 +106,19 @@ func fixtureAppServer() {
 		case "thread/archive":
 			send(map[string]any{"id": m.ID, "result": map[string]any{}})
 		case "turn/start":
+			if want := os.Getenv("FIXTURE_HELPER_VERSION"); want != "" {
+				self, err := os.Executable()
+				if err != nil {
+					panic(err)
+				}
+				for _, name := range []string{"codex-code-mode-host", "codex-exec-server"} {
+					out, err := exec.Command(filepath.Join(filepath.Dir(self), name)).Output()
+					if err != nil || strings.TrimSpace(string(out)) != want {
+						send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32603, "message": fmt.Sprintf("late %s launch: %q, %v", name, out, err)}})
+						continue scan
+					}
+				}
+			}
 			if os.Getenv("FIXTURE_EXPECT_YOLO_TURN") != "" && (m.Params.ApprovalPolicy != "never" || string(m.Params.SandboxPolicy) != `{"type":"dangerFullAccess"}`) {
 				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32602, "message": "turn did not receive YOLO policy"}})
 				continue
@@ -544,6 +560,9 @@ func TestEventsFromOneLineAreMarkedPartialUntilTheLast(t *testing.T) {
 	}
 	failure := receive(t, s, "failure")
 	ended := receive(t, s, "turn_ended")
+	if failure.Text != "usage limit" {
+		t.Fatalf("lost failure message: %q", failure.Text)
+	}
 	if failure.Cursor == 0 || failure.Cursor != ended.Cursor {
 		t.Fatalf("events of one line carry cursors %d and %d", failure.Cursor, ended.Cursor)
 	}
@@ -1043,5 +1062,69 @@ func TestReviewerContinuesAfterNativeApprovalRequest(t *testing.T) {
 	}
 	if reply := receive(t, s, "message_delta"); reply.Text != "decision=decline" {
 		t.Fatalf("review response: %+v", reply)
+	}
+}
+
+func TestHostedCodexKeepsHelpersAcrossUpgrade(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := fixtureRoot(t)
+	link := filepath.Join(t.TempDir(), "codex")
+	install := func(version string) string {
+		dir := t.TempDir()
+		entry := filepath.Join(dir, "codex")
+		if err := os.WriteFile(entry, image, 0755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"codex-code-mode-host", "codex-exec-server"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho "+version+"\n"), 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(entry, link); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	open := func(version string) agent.Session {
+		t.Setenv("FIXTURE_HELPER_VERSION", version)
+		s, err := Adapter{Binary: link}.Open(t.Context(), agent.Open{Cwd: t.TempDir(), Host: &agent.Hosting{Root: root}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	oldDir := install("old")
+	old := open("old")
+	state := old.(agent.Durable).DurableState()
+	if err := old.(agent.Detacher).Detach(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	install("new")
+	if err := os.RemoveAll(oldDir); err != nil {
+		t.Fatal(err)
+	}
+	fresh := open("new")
+	again, err := Adapter{Binary: link}.Open(t.Context(), agent.Open{
+		Cwd: t.TempDir(), Host: &agent.Hosting{Root: root, Attach: &agent.Attachment{State: state, Reference: "thread-1"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	for _, s := range []agent.Session{again, fresh} {
+		if _, err := s.Apply(t.Context(), agent.Operation{ID: "turn", Kind: agent.Message, Text: "use helpers"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

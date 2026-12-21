@@ -247,6 +247,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   SetSessionRotation: ['bench', 'once'],
   SetTerminalControl: ['terminals', 'once'],
   SetWorkflowReviewSchedule: ['snippets', 'once'],
+  SetWorkspaceSupervision: ['collections', 'once'],
   SignOutMcpServer: ['mcp_servers', 'once'],
   StartCommand: ['bench', 'once'],
   StartLessonReview: ['extensions', 'once'],

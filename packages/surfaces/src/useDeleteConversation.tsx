@@ -16,7 +16,7 @@ export function useDeleteConversation() {
 
   const schedule = async (session: Session, onDeleted: () => void) => {
     try {
-      // The Runner stops resources only when the five-minute undo period expires.
+      // The Runner stops resources only when the one-minute undo period expires.
       const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId: session.id, stopSessions: true } } }, { timeoutMs: 120000 });
       announceDeletion(entry, async () => { await api.undoDeletion({ id: entry.id }); refresh(); });
       forgetConversation(api, session.id);

@@ -56,7 +56,7 @@ Runner's computer, so each needs its program and a sign-in:
   one whose copy is missing) runs the one on your PATH. Settings → Agents &
   workspaces → Claude → **Install Claude Code** types Anthropic's installer
   (`curl -fsSL https://claude.ai/install.sh | bash`) into a shell panel; then
-  restart the Runner (Settings → Runner) so it finds it. In a checkout,
+  restart the Runner (Settings → Runners) so it finds it. In a checkout,
   `make deps` restores the bundled copy.
 - **Codex — Not installed.** Run `npm install -g @openai/codex` (or `brew
   install codex`). An installed Lazybox's Runner reads the PATH once: run

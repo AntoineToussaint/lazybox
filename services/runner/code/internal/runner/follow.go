@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
@@ -25,20 +28,29 @@ import (
 // each completed turn on disk before submitting a wake. An ambiguous crash
 // leaves a visible pause instead of spending twice.
 type FollowState struct {
-	EvidenceRetries           int
-	EvidenceDue               int64
-	Verified                  []string
-	Artifact                  string
-	Version                   uint32
-	Enabled                   bool
-	State, Reason, Next, Turn string
-	Attempts                  uint32
-	Best, Stalls              int
-	RetryAt                   int64
-	Observed                  uint64
+	Workspace, Execution, Source string
+	Policy                       WorkspacePolicy
+	Reservations                 []int64 `json:",omitempty"`
+	ChangedAt                    int64
+	Progress                     []string
+	ReviewedAt                   uint32   `json:",omitempty"`
+	ReviewedBlockers             []string `json:",omitempty"`
+	Request                      uint64
+	EvidenceRetries              int
+	EvidenceDue                  int64
+	Verified                     []string
+	Artifact                     string
+	Version                      uint32
+	Enabled                      bool
+	State, Reason, Next, Turn    string
+	Attempts                     uint32
+	Best, Stalls                 int
+	RetryAt                      int64
+	Observed                     uint64
 }
 type followStore struct {
 	sync.Mutex
+	cursor int
 	path   string
 	states map[string]FollowState
 }
@@ -70,21 +82,48 @@ func (f *followStore) save(id string, s FollowState) error {
 	if reflect.DeepEqual(old, s) {
 		return nil
 	}
-	f.states[id] = s
-	data, err := json.Marshal(f.states)
-	if err == nil {
-		err = atomicfile.WriteFile(f.path, data)
+	if old.State != s.State || old.Reason != s.Reason || old.Next != s.Next {
+		s.ChangedAt = time.Now().UnixMilli()
 	}
+	next := maps.Clone(f.states)
+	next[id] = s
+	return f.commit(next)
+}
+
+func (f *followStore) commit(next map[string]FollowState) error {
+	data, err := json.Marshal(next)
 	if err != nil {
-		f.states[id] = old
+		return err
 	}
-	return err
+	if err = atomicfile.WriteFile(f.path, data); err != nil {
+		return err
+	}
+	f.states = next
+	return nil
 }
 
 func (b *Bench) Follow(e *Execution) FollowState {
 	b.follow.Lock()
 	defer b.follow.Unlock()
 	return b.follow.states[conversationOf(e)]
+}
+
+// EndFollow preserves a completed receipt only on normal session closure.
+// An explicit Stop never counts as finishing a checklist.
+func (b *Bench) EndFollow(e *Execution) error {
+	f := &b.follow
+	f.Lock()
+	defer f.Unlock()
+	id := conversationOf(e)
+	s := f.states[id]
+	if !s.Enabled {
+		return nil
+	}
+	if s.State == "done" && s.Execution == e.ID && s.Request != 0 && s.Request == latestRequest(e, e.spool.Count()) {
+		s.Enabled = false
+		return f.save(id, s)
+	}
+	return f.save(id, FollowState{Workspace: e.CollectionID, Source: "off"})
 }
 
 func (b *Bench) SetFollow(e *Execution, on bool) error {
@@ -96,7 +135,7 @@ func (b *Bench) SetFollow(e *Execution, on bool) error {
 		if !old.Enabled {
 			return nil
 		}
-		return b.follow.save(id, FollowState{})
+		return b.follow.save(id, FollowState{Workspace: e.CollectionID, Source: "off"})
 	}
 	if old.Enabled {
 		return nil
@@ -104,7 +143,7 @@ func (b *Bench) SetFollow(e *Execution, on bool) error {
 	if e.Archived || e.Purpose != agent.Coding || e.CollectionID == "" || e.Engine.Snapshot().Closed {
 		return errors.New("requires a live coding conversation in a workspace")
 	}
-	return b.follow.save(id, FollowState{Enabled: true, State: "waiting", Reason: "Checking progress"})
+	return b.follow.save(id, followStart(e, "manual"))
 }
 
 func (b *Bench) startFollow() error {
@@ -121,14 +160,7 @@ func (b *Bench) startFollow() error {
 			case <-b.ctx.Done():
 				return
 			case <-ticker.C:
-				for _, e := range b.List() {
-					if b.Stopping() {
-						return
-					}
-					if s := b.Follow(e); s.Enabled {
-						b.supervise(e, s)
-					}
-				}
+				b.superviseTick()
 			}
 		}
 	}()
@@ -136,12 +168,15 @@ func (b *Bench) startFollow() error {
 }
 
 type followPlan struct {
-	gap          string
-	verified     []string
-	artifact     string
-	version      uint32
-	done         int
-	action, wait string
+	reviewedBlockers, blockers []string
+	evidence                   []string
+	request                    uint64
+	gap                        string
+	verified                   []string
+	artifact                   string
+	version                    uint32
+	done                       int
+	action, wait               string
 }
 
 func (s *FollowState) decide(turn string, p followPlan) bool {
@@ -149,6 +184,13 @@ func (s *FollowState) decide(turn string, p followPlan) bool {
 }
 
 func (s *FollowState) decideAt(turn string, p followPlan, now time.Time) bool {
+	if p.request != 0 && p.request != s.Request {
+		s.Request = p.request
+		s.EvidenceRetries, s.EvidenceDue = 0, 0
+		s.Best, s.Stalls, s.Attempts = 0, 0, 0
+		s.Progress = nil
+		s.ReviewedBlockers = nil
+	}
 	s.Verified, s.Artifact, s.Version = p.verified, p.artifact, p.version
 	s.Next = p.action
 	// Retry gaps independently of the agent turn budget. Re-reading the
@@ -185,19 +227,30 @@ func (s *FollowState) decideAt(turn string, p followPlan, now time.Time) bool {
 		s.State, s.Reason = "paused", "Previous continuation unconfirmed"
 		return false
 	}
-	if s.Attempts > 0 && p.done <= s.Best {
+	advanced := false
+	for _, proof := range p.evidence {
+		if !slices.Contains(s.Progress, proof) && len(s.Progress) < 128 {
+			advanced = true
+			s.Progress = append(s.Progress, proof)
+		}
+	}
+	if s.Attempts > 0 && p.done <= s.Best && !advanced {
 		s.Stalls++
 	} else {
-		s.Best = p.done
+		s.Best = max(s.Best, p.done)
 		s.Stalls = 0
 	}
 	if s.Attempts >= 6 || s.Stalls >= 2 {
 		s.Enabled = false
-		s.State, s.Reason = "paused", "No checklist progress after two attempts"
+		s.State, s.Reason = "paused", "No new outcomes or verification evidence after two attempts"
 		if s.Attempts >= 6 {
 			s.Reason = "Six automatic turns reached"
 		}
 		return false
+	}
+	if len(p.blockers) > 0 {
+		s.ReviewedBlockers = p.blockers
+		s.ReviewedAt = p.version
 	}
 	s.Attempts++
 	s.Turn = turn
@@ -225,6 +278,8 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 		}
 	}
 	s := old
+	s.Progress = slices.Clone(old.Progress)
+	s.Execution = e.ID
 	s.Observed = 0
 	s.RetryAt = 0
 	s.Next = ""
@@ -232,6 +287,9 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 	s.State, s.Reason = "waiting", followWaitReason(obs.Reason)
 	var wake bool
 	switch {
+	case old.Source == "full_access" && !fullAccess(e):
+		s.Enabled = false
+		s.State, s.Reason = "paused", "Full Access ended"
 	case e.RecoveryRequired || snap.Fault != "" || obs.Reason == "stopped":
 		s.Enabled = false
 		s.State, s.Reason = "paused", "Agent stopped or requires recovery"
@@ -247,7 +305,7 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 			s.State, s.Reason = "paused", "Mission controls this conversation"
 		} else {
 			s.Observed = obs.Sequence
-			p := b.assess(e, obs.Sequence)
+			p := b.assess(e, obs.Sequence, old)
 			wake = s.decide(fmt.Sprintf("%s/%d", e.ID, obs.QuiescentSince.UnixNano()), p)
 		}
 	}
@@ -255,7 +313,7 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 	f.Lock()
 	defer f.Unlock()
 	id := conversationOf(e)
-	if !reflect.DeepEqual(f.states[id], old) || b.Stopping() {
+	if f.states["workspace/"+e.CollectionID].Policy.Mode == "paused" || !reflect.DeepEqual(f.states[id], old) || b.Stopping() {
 		return
 	}
 	if wake {
@@ -264,16 +322,23 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 			return
 		}
 	}
-	if err := f.save(id, s); err != nil || !wake {
+	if !wake {
+		_ = f.save(id, s)
+		return
+	}
+	previousBudget := f.states[budgetKey]
+	if err := f.reserve(id, s, time.Now()); err != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Second)
 	defer cancel()
-	text := "[Lazybox] Continue only unfinished work authorized by the latest user request. Recheck current PR head and checks before any authorized repair. Leave manual steps, approvals and decisions to the person. Never merge, deploy or expand permissions on this reminder. Stop if the request is satisfied or withdrawn. " + b.checklistReminder(e)
+	text := "[Lazybox] Continue ready work authorized by the latest user request. Choose reversible implementation details and recover from routine failures without another check-in. Check the Definition of done against the latest request. Create or refresh it if missing or stale. Never resume superseded work. Respect dependencies and finish independent steps first. Recheck every reported blocker using a different safe approach, even if it already has evidence. Leave a step blocked only when no authorized path remains. Record the obstacle in blockedBy and what you tried and observed in evidence. Clear resolved blockers and update the checklist before stopping. Recheck current PR head and checks before any authorized repair. Leave manual steps, approvals and decisions to the person. Never merge, deploy or expand permissions on this reminder. Stop if the request is satisfied or withdrawn. " + b.checklistReminder(e)
 	op := agent.Operation{Kind: agent.Message, ID: fmt.Sprintf("follow-%s-%d", e.ID, obs.Sequence), Text: text, Origin: &agent.Origin{Kind: "follow_through", Summary: "Continue until done"}}
 	receipt, err := live.ApplyWake(ctx, op, obs.Sequence)
 	if errors.Is(err, engine.ErrWakeChanged) {
-		_ = f.save(id, old)
+		next := maps.Clone(f.states)
+		next[id], next[budgetKey] = old, previousBudget
+		_ = f.commit(next)
 		return
 	}
 	if err != nil || receipt.Error != "" {
@@ -285,9 +350,15 @@ func (b *Bench) supervise(e *Execution, old FollowState) {
 	b.RecordPrompt(e, op.ID, text, work.PromptSource{Kind: work.SourceAgent})
 }
 
+func fullAccess(e *Execution) bool {
+	e.activity.Lock()
+	defer e.activity.Unlock()
+	return e.Options.Permission == "yolo" && e.Options.Workflow != "plan"
+}
+
 func (b *Bench) runningCommands(id string) bool {
 	for _, c := range b.Commands.List(id) {
-		if !c.Done {
+		if !c.Done && !(c.Background && c.Spec.WaitPR != "" && c.Spec.WaitHead != "") {
 			return true
 		}
 	}
@@ -326,48 +397,41 @@ func currentList(e *Execution, n uint64, updated int64) bool {
 
 var followPR = regexp.MustCompile(`(?i)^(Merge|Checks pass on) ([\w.-]+/[\w.-]+)#([0-9]+)$`)
 
-func (b *Bench) assess(e *Execution, n uint64) followPlan {
+func (b *Bench) assess(e *Execution, n uint64, old FollowState) followPlan {
 	list := b.Artifacts.ChecklistFor(e.CollectionID, e.ID, conversationOf(e))
+	p := followPlan{artifact: list.ID, version: list.Version, request: latestRequest(e, n)}
 	if list.ID == "" {
-		return followPlan{wait: "No checklist for this request"}
+		if p.request == 0 {
+			return followPlan{wait: "No checklist for this request"}
+		}
+		p.action = "Create the Definition of done for the latest request"
+		return p
 	}
 	doc, err := b.Artifacts.Get(e.CollectionID, list.ID, list.Version)
 	var rows struct {
-		Items []struct{ Text, Status string }
+		Items []artifacts.TodoRow
 	}
 	if err != nil || json.Unmarshal([]byte(doc.Content), &rows) != nil || len(rows.Items) == 0 {
 		return followPlan{wait: "Checklist unavailable"}
 	}
 	if !currentList(e, n, doc.UpdatedAt) {
-		return followPlan{artifact: list.ID, version: list.Version, wait: "Update the checklist for the latest request"}
+		if p.request == 0 {
+			p.wait = "Cannot confirm the latest request"
+		} else {
+			p.action = "Update the Definition of done for the latest request"
+		}
+		return p
 	}
-	p := followPlan{artifact: list.ID, version: list.Version}
-	for _, row := range rows.Items {
-		text := strings.TrimSpace(row.Text)
-		switch {
-		case strings.HasPrefix(strings.ToLower(text), "you:"):
-			if row.Status == "done" {
-				p.done++
-			} else {
-				p.wait = text
-			}
-		case followPR.MatchString(text):
-			result := b.checkPull(e, followPR.FindStringSubmatch(text))
-			if result.wait != "" {
-				p.wait = result.wait + " · " + text
-				if result.gap {
-					p.gap = p.wait
-				}
-			} else if result.action != "" {
-				p.action = result.action + " · " + text
-			} else {
-				p.verified = append(p.verified, text)
-				p.done++
-			}
-		case row.Status == "done":
-			p.done++
-		case p.action == "":
-			p.action = text
+	if p.request == old.Request && p.artifact == old.Artifact && p.version > old.ReviewedAt {
+		p.reviewedBlockers = old.ReviewedBlockers
+	}
+	p.evidence = append(p.evidence, "current checklist")
+	p.evaluate(rows.Items, func(row artifacts.TodoRow, m []string) pullResult { return b.checkPinnedPull(e, m, row.Head) })
+	// A first observed failure and later success are distinct evidence.
+	// Re-running the same assertion or renaming a checklist row is not.
+	for _, c := range b.Commands.List(e.ID) {
+		if c.Done && c.Spec.Check != nil && c.ExitCode != nil {
+			p.evidence = append(p.evidence, fmt.Sprintf("check:%s:%t", c.Spec.Check.CriterionID, *c.ExitCode == 0))
 		}
 	}
 	if b.Delivery != nil {
@@ -390,7 +454,8 @@ type pullResult struct {
 	gap          bool
 }
 
-func (b *Bench) checkPull(e *Execution, m []string) pullResult {
+func (b *Bench) checkPull(e *Execution, m []string) pullResult { return b.checkPinnedPull(e, m, "") }
+func (b *Bench) checkPinnedPull(e *Execution, m []string, expected string) pullResult {
 	const missing = "PR status unavailable"
 	repo, key := m[2], m[2]+"#"+m[3]
 	w, err := b.Collections.Get(e.CollectionID)
@@ -408,7 +473,7 @@ func (b *Bench) checkPull(e *Execution, m []string) pullResult {
 			break
 		}
 	}
-	if head == "" || branch == "" {
+	if (head == "" || branch == "") && !b.hasDelivered(e.CollectionID, key) {
 		return pullResult{wait: missing, gap: true}
 	}
 	for _, l := range b.WorkItems().Links(items.Filter{Workspace: e.CollectionID, Live: true}) {
@@ -420,7 +485,13 @@ func (b *Bench) checkPull(e *Execution, m []string) pullResult {
 		}
 		for _, tracked := range b.WorkItems().Tracked() {
 			if tracked.Item.Ref == l.Ref {
-				return trackedOutcome(tracked, head, branch, strings.EqualFold(m[1], "Merge"), time.Now())
+				result := trackedOutcomeAt(tracked, head, branch, expected, strings.EqualFold(m[1], "Merge"), time.Now())
+				if result.action != "" {
+					if pilot, ok := b.WorkItems().Pilot(e.CollectionID, l.Ref); ok && pilot.Active && pilot.CI {
+						return pullResult{wait: "Auto Pilot owns the CI repair"}
+					}
+				}
+				return result
 			}
 		}
 		return pullResult{wait: missing, gap: true}
@@ -432,18 +503,40 @@ func (b *Bench) checkPull(e *Execution, m []string) pullResult {
 }
 
 func trackedOutcome(t items.TrackedItem, head, branch string, merge bool, now time.Time) pullResult {
+	return trackedOutcomeAt(t, head, branch, "", merge, now)
+}
+func trackedOutcomeAt(t items.TrackedItem, head, branch, expected string, merge bool, now time.Time) pullResult {
 	// Allow the scheduled poll to finish. A failed or missing read and a
 	// different head still invalidate the evidence immediately.
 	due, _ := items.Due(t, now.Add(-time.Minute), false)
 	if !t.Known || due || t.Tracking.Failures > 0 || t.Tracking.LastError != "" {
 		return pullResult{wait: "PR status unavailable", gap: true}
 	}
-	return pullOutcome(t.Item, head, branch, merge)
+	return revisionOutcome(t.Item, head, branch, expected, merge)
+}
+func revisionOutcome(item items.Item, head, branch, expected string, merge bool) pullResult {
+	pr := item.PR
+	if pr != nil && expected != "" && !strings.EqualFold(pr.HeadSHA, expected) {
+		return pullResult{wait: "The tracked PR changed revision", gap: true}
+	}
+	// Merged PRs have a final head. An explicitly pinned check on another
+	// branch may be observed, but must never be repaired in this checkout.
+	current := pr != nil && pr.Head == branch && pr.HeadSHA == head
+	if pr != nil && (item.State == items.StateMerged || expected != "") {
+		head, branch = pr.HeadSHA, pr.Head
+	}
+	result := pullOutcome(item, head, branch, merge)
+	if result.action != "" {
+		if !current {
+			return pullResult{wait: "Failed checks belong to a different checkout"}
+		}
+	}
+	return result
 }
 
 func pullOutcome(item items.Item, head, branch string, merge bool) pullResult {
 	pr := item.PR
-	if pr == nil || pr.HeadSHA == "" || pr.Head != branch || pr.HeadSHA != head {
+	if pr == nil || pr.HeadSHA == "" || pr.Head == "" || pr.Head != branch || pr.HeadSHA != head {
 		return pullResult{wait: "Waiting for current PR revision", gap: true}
 	}
 	if merge {

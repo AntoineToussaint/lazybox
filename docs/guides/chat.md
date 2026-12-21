@@ -29,9 +29,19 @@ When the agent is idle and its current checklist still has work for it, choose *
 
 Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. A checks goal stays **Waiting** during CI, **Blocked** on failure and **Unconfirmed** without results, even if the PR has merged. These steps grant no permissions.
 
-Expand the status and choose **Continue until done** to let the Runner follow this coding conversation while windows are closed. It starts off. Each activation can use up to six extra turns on your account under the existing permissions. Two automatic turns without a higher completed count pause it, even if the checklist version changed. **Resume until done** starts a new allowance. **Stop automatic continuation** prevents future automatic turns and restores ordinary review alerts. Scheduled PR refreshes allow one minute for the poll to finish. A failed read still invalidates the evidence immediately. Interrupt the agent to stop current work too. The setting and pause reason survive Runner restarts. Older Runners show only the one-time Continue action.
+**Continue until done** starts enabled for new Full Access coding tasks. The task form remembers when you turn it off. Plan mode and Check in first keep their checkpoints. After each completed turn the Runner checks the Definition of done. If it is missing or predates your latest request, the Runner asks the agent to create or refresh it. These reminders count toward the same limit as other automatic turns. Open the status to turn continuation on or off for one conversation. Closing the window leaves it running. **Stop automatic continuation** prevents more checklist turns. Interrupt the agent to stop current work too.
 
-Follow-through waits for questions, queued messages, commands and subagents. It needs a checklist updated for the latest request. Agents and the expanded status show the reason and next action. Ordinary checkmarks are self-reported. For tracked steps, the Runner looks for the named GitHub repository and PR and checks the workspace branch and commit. It can restore missing tracking. Pending or unavailable results leave the step open while independent work continues. When only missing evidence blocks progress, the Runner retries after one, two and four minutes, then pauses. Check GitHub access, the PR number and the pushed revision before choosing **Resume until done**. Running checks continue to be watched without using these retries. Failed checks on an open PR can prompt authorized repairs. A merge step never grants permission to merge. A merged PR alone cannot prove checks passed.
+The Runner asks the agent to finish independent work first. When only reported blockers remain, it asks the agent to investigate them again and update the checklist. Waiting on an agent-reported blocker requires a newer checklist with evidence of what the agent tried. The Runner can check that evidence was recorded. It cannot prove that every alternative was exhausted.
+
+Each request can use up to six extra turns on your account. Two attempts without another completed outcome or new evidence pause it. A first failure and a later pass on a registered check count. Repeating that failure or editing the wording earns no extra turns. **Resume until done** starts a new allowance. The setting and pause reason survive Runner restarts.
+
+Choose **Supervise workspace** from the workspace menu to include future coding conversations, even with approvals. Existing permissions still apply. You can include the sole eligible conversation in the dialog or enable individual conversations from their status. Old chats stay dormant. Use **Agents → supervised** to see waits and next actions. The Runner rotates through eligible conversations, allowing one automatic writer per workspace and two concurrent automatic turns across the Runner. Supervised workspaces share a rolling allowance of 24 checklist turns per hour. Work resumes as capacity returns. **Pause supervision** blocks new checklist turns across the workspace. Removing supervision leaves separately enabled continuation in place.
+
+**Archive when finished** is optional. The Runner waits for completed checklists and closed sessions. Stopped or unfinished work prevents automatic archive. It never ends a session or authorizes a merge.
+
+Questions, queued messages, typical commands and subagents hold continuation. A plain background `lazybox items wait NUMBER --head FULL_SHA` lets independent work proceed. The Runner can verify its result without a chat message when tracking and the checklist agree. Shell scripts and merge commands retain ordinary completion messages.
+
+Ordinary checkmarks are self-reported. For tracked outcomes, the Runner checks the named repository and PR against the workspace branch and commit. Merged PRs retain their final revision when the checkout moves. An explicit checklist head can track another branch without authorizing repairs here. It can restore missing tracking. Pending or unavailable results leave the step open while independent work continues. When only missing evidence blocks progress, the Runner retries after one, two and four minutes, then pauses. Check GitHub access, the PR number and the pushed revision before choosing **Resume until done**. Running checks continue to be watched without using these retries. Failed checks on an open PR can prompt authorized repairs. A merge step never grants permission to merge. A merged PR alone cannot prove checks passed.
 
 **Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.
 
@@ -195,6 +205,21 @@ files the restart works on:
 was working, one with attachments, or an older one Lazybox has no identifier
 for cannot be restarted from, and the list says why.
 
+## Navigate conversations from the keyboard
+
+With the workspace sidebar visible, click a sidebar row or the selected
+conversation’s transcript. Press **↑** or **↓** to open the previous or next
+visible entry. Clicking the page background leaves these shortcuts inactive.
+Fold a workspace to skip its conversations. The arrows stop
+at the ends of the list. Use **Page Up** and **Page Down** to scroll the
+transcript. When the sidebar is hidden, the arrows also scroll the transcript.
+The message box keeps its usual editing keys.
+
+**Backspace** asks to delete the selected conversation. Check its name,
+then choose **Delete** or press **Esc** to cancel. You have five minutes to
+**Undo** a deletion. Backspace never deletes a workspace or chooses a
+conversation hidden inside a folded workspace.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.
@@ -238,9 +263,14 @@ the message box and `] ] ⇧R` (⌘K *Review this workspace's changes*).
 
 Type `/` at the start of the message box for a menu of what you can run, in
 three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Enter`
-runs and `Esc` closes it and leaves your text. It works in Vim insert mode too. When several names start with the same letters,
-the menu highlights the one you use most. For example, typing `/rev` can select
-`/review` ahead of the `/rev` snippet.
+runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
+
+The menu recognizes abbreviations and small typos, including swapped letters.
+Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
+unselected typo sends the text as typed. When suggestions are close, commands
+you use often get a boost. For example, `/rev` can highlight a frequently used
+`/review` ahead of a `/rev` snippet. Exact command names and aliases still
+follow your choices in Settings → Shortcuts.
 
 - **Lazybox** commands do the real thing and send nothing: `/model <name>`,
   `/permissions ask|read-only|yolo`, `/subscription`, `/compact` (the agent
@@ -387,6 +417,16 @@ In **Agents → Catch up**, scan pending questions and approvals across connecte
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 
+Use **Blocker** when work has stopped and the agent has exhausted the steps it can take. The highlight states what prevented progress and what would let it resume. Use **Decision needed** for a choice and **Risk** for a problem that could happen. A running check is an ordinary wait.
+
+> **Blocker** Publishing failed because the registry rejected the release account. Restore its publish permission to retry.
+
+Use **Lesson learned** for a discovery the next agent could reuse when the nearest `AGENTS.md` leaves a step out or explains it poorly. Give the situation, the action and the reason. For example:
+
+> **Lesson learned** When testing sidebar refreshes, count hover requests separately because they fetch line counts for just one workspace.
+
+A blocker, urgent risk or decision takes priority over a lesson. The highlight works even when Lessons is off. With Compound Engineering enabled, open the completion status in the workspace chat and choose **Review lessons** below **Conversation highlights**. This opens the conversation’s Lessons review. Selecting the highlighted reply itself jumps to the original message.
+
 The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
 
 ## Follow what it does
@@ -521,6 +561,11 @@ first.
 ## Sub-agents and background commands
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
+
+If a command host is missing after a Codex upgrade, the failed child’s card
+shows the provider message. Check for partial changes before retrying the
+failed work in a fresh Codex session. A returned explanation alone does not
+verify that a command ran.
 
 A sub-agent’s card appears where its parent started it. It shows the assigned task
 and, when available, the agent’s name and role. When Claude asks permission
@@ -696,6 +741,17 @@ supported harnesses. The session menu shows the selected profile.
   inspects the workspace and proposes a plan. Approve the plan when the
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
+
+**Delegation** is a separate, remembered choice. **Provider default** leaves
+delegation to the provider. **Parallel** requests sub-agents for independent
+investigation, testing, review or edits when that can save time or improve
+correctness. Combine it with any personality. For example, **Check in first**
+still starts read-only and waits for approval before edits.
+
+Lazybox includes the request in the briefing. For Codex it also sends a
+separate, labeled request alongside each user message, leaving your saved
+text unchanged. Providers can decline delegation. Parallel work may use
+more tokens. The lead reviews the results and verifies the combined change.
 
 A behavior profile sets how an agent acts. **About you** (Settings → Agents &
 workspaces) tells every agent who it works with: your background, your

@@ -593,3 +593,11 @@ func TestChecklistFor(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestValidateTodoDependencies(t *testing.T) {
+	for _, field := range []string{`"dependsOn":["b"]`, `"dependsOn":["missing"]`, `"owner":"other"`, `"head":"short"`} {
+		if err := validateTodoList(`{"schema":"todo-list.v1","items":[{"id":"a","text":"First","status":"todo",` + field + `},{"id":"b","text":"Next","status":"todo","dependsOn":["a"]}]}`); !errors.Is(err, ErrInvalid) {
+			t.Fatal(field, err)
+		}
+	}
+}

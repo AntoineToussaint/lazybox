@@ -5,7 +5,7 @@ import { useRunner } from './RunnerContext';
 import { useRunnerIdentity } from './RunnerDirectory';
 import { useRunnerSettings } from './RunnerSettings';
 import { Icon } from './Icons';
-import { SettingsGroup, SettingsHeader, SettingsRow, settingsError } from './settings-parts';
+import { SettingsGroup, SettingsRow, settingsError } from './settings-parts';
 import './runner-control.css';
 import './processes.css';
 
@@ -46,7 +46,7 @@ export function RestartNotice() {
   return null;
 }
 
-/** Settings → Runner: status, and Restart Runner when a launcher will start it again. */
+/** Settings → Runners: status, and Restart Runner when a launcher will start it again. */
 export function RunnerSection({ onShowProcesses }: { onShowProcesses?(): void } = {}) {
   const runner = useRunner();
   const { info, restart, restartRunner } = runner;
@@ -55,8 +55,8 @@ export function RunnerSection({ onShowProcesses }: { onShowProcesses?(): void } 
   const { label, tone } = runnerState(runner);
   const available = !!info?.restartAvailable && !!info.instanceId;
   const restarting = restart.phase === 'restarting';
-  return <section className="runner-preferences runner-control" aria-labelledby="runner-heading">
-    <SettingsHeader id="runner-heading" title="Runner" description={identity.multi && identity.label ? `${identity.label}, the Runner this page shows. It runs its agents, managed commands and terminals; Settings → Runners lists the others.` : 'The local service behind this window. It runs your agents, managed commands and terminals.'}/>
+  return <section className="runner-preferences runner-control" id="runner-heading" tabIndex={-1} aria-label={identity.label || 'Runner controls'}>
+    {identity.multi && identity.label && <h2>{identity.label}</h2>}
     <SettingsGroup>
       <SettingsRow label="Status" description={!info && !restarting ? 'Waiting for the Runner…' : available || restarting ? 'Restarting loads its current code and configuration. Agents, managed commands and terminals keep running, and this window reconnects by itself.' : undefined}>
         <div className="runner-status-control">
@@ -70,17 +70,17 @@ export function RunnerSection({ onShowProcesses }: { onShowProcesses?(): void } 
       </div>}
     </SettingsGroup>
     <ProcessHostingSettings onShowProcesses={onShowProcesses}/>
-    {confirming && <RestartRunnerDialog onClose={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void restartRunner(); }}/>}
+    {confirming && <RestartRunnerDialog label={identity.label} onClose={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void restartRunner(); }}/>}
   </section>;
 }
 
-function RestartRunnerDialog({ onClose, onConfirm }: { onClose(): void; onConfirm(): void }) {
+function RestartRunnerDialog({ label, onClose, onConfirm }: { label: string; onClose(): void; onConfirm(): void }) {
   const dialog = useRef<HTMLDialogElement>(null), confirm = useRef<HTMLButtonElement>(null);
   // Restarting is the reason the dialog opened and it is not destructive: Enter confirms, Escape cancels.
   useEffect(() => { dialog.current?.showModal(); confirm.current?.focus(); }, []);
   return <DraggableDialog ref={dialog} className="restart-runner-dialog" aria-labelledby="restart-runner-title" aria-describedby="restart-runner-description" onCancel={onClose} onClose={onClose}>
     <DialogHeader><h2 id="restart-runner-title">Restart the Runner?</h2><button type="button" aria-label="Cancel restart" onClick={onClose}>×</button></DialogHeader>
-    <p id="restart-runner-description">Agents, managed commands and terminals keep running. The new Runner re-attaches to them and this window reconnects by itself.</p>
+    <p id="restart-runner-description">{label && <strong>{label} · </strong>}Agents, managed commands and terminals keep running. The new Runner re-attaches to them and this window reconnects by itself.</p>
     <p className="restart-note">Usually a few seconds; longer in Dev while the Runner is rebuilt. Something you send while it restarts may need to be sent again.</p>
     <footer>
       <button type="button" onClick={onClose}>Cancel</button>
@@ -89,7 +89,7 @@ function RestartRunnerDialog({ onClose, onConfirm }: { onClose(): void; onConfir
   </DraggableDialog>;
 }
 
-/** Settings → Runner: how new agents, commands and terminals are hosted. Applies to the
+/** Settings → Runners: how new agents, commands and terminals are hosted. Applies to the
  * next process, without a restart; running processes keep the backend they started with. */
 function ProcessHostingSettings({ onShowProcesses }: { onShowProcesses?(): void }) {
   const { api } = useRunner();

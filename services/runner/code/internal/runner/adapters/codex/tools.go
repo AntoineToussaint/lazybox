@@ -159,6 +159,22 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 		Type, ID, Name, Status string
 		Input, Output          json.RawMessage
 	}{Type: "tool_call", ID: i.ID, Name: name, Status: status, Input: input, Output: first(i.Result, i.AggregatedOutput, i.Error)}
+	// A failed command may have an empty output and a separate spawn error.
+	if i.Type == "commandExecution" && status == "failed" && len(i.Error) > 0 && string(i.Error) != "null" && string(i.Error) != `""` {
+		var detail struct{ Message string }
+		var output string
+		if json.Unmarshal(i.Error, &detail) != nil {
+			_ = json.Unmarshal(i.Error, &detail.Message)
+		}
+		if detail.Message != "" {
+			if json.Unmarshal(i.AggregatedOutput, &output) == nil && output != "" && output != detail.Message {
+				detail.Message += "\n" + output
+			}
+			out.Output, _ = json.Marshal(agent.BoundedRunes(detail.Message, briefLimit))
+		} else if string(out.Output) == `""` {
+			out.Output = first(i.Error)
+		}
+	}
 	// Keep the JSON vocabulary identical across adapters.
 	call := map[string]any{"type": out.Type, "id": out.ID, "name": out.Name, "status": out.Status, "input": out.Input, "output": out.Output}
 	// What a transcript line says of a command: how it ended, how long it

@@ -2126,6 +2126,23 @@ mod tests {
         }
     }
     #[test]
+    fn incognito_keeps_the_provider_link_in_one_argument() {
+        let link = "https://auth.openai.com/oauth/authorize?state=a%20b&redirect_uri=http%3A%2F%2Flocalhost";
+        let command = incognito_command(&sign_in_url(link).expect("provider URL"));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [
+                "-n",
+                "-b",
+                "com.google.Chrome",
+                "--args",
+                "--incognito",
+                link
+            ]
+        );
+    }
+
+    #[test]
     fn sign_in_links_are_limited_to_provider_https_pages() {
         assert!(sign_in_url("https://auth.openai.com/codex/device").is_ok());
         assert!(sign_in_url("https://github.com/login/device").is_ok());
@@ -2242,13 +2259,43 @@ fn sign_in_url(raw: &str) -> Result<url::Url, String> {
     }
     Ok(url)
 }
+// Use a fixed bundle and separate arguments. Never send a failed private
+// launch through the default browser, which may already have a session.
+fn incognito_command(url: &url::Url) -> std::process::Command {
+    let mut command = std::process::Command::new("/usr/bin/open");
+    command.args([
+        "-n",
+        "-b",
+        "com.google.Chrome",
+        "--args",
+        "--incognito",
+        url.as_str(),
+    ]);
+    command
+}
+
 #[tauri::command]
-pub fn open_sign_in(app: tauri::AppHandle, window: Webview, url: String) -> Result<(), String> {
+pub fn open_sign_in(
+    app: tauri::AppHandle,
+    window: Webview,
+    url: String,
+    incognito: Option<bool>,
+) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     if window.label() != "main" {
         return Err("Sign-in belongs to the Settings window".into());
     }
     let url = sign_in_url(&url)?;
+    if incognito == Some(true) {
+        if cfg!(target_os = "macos")
+            && incognito_command(&url)
+                .output()
+                .is_ok_and(|result| result.status.success())
+        {
+            return Ok(());
+        }
+        return Err("Could not open Chrome Incognito".into());
+    }
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|_| "Could not open the sign-in page".into())

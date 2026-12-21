@@ -516,3 +516,53 @@ func TestHelperRestart(t *testing.T) {
 		})
 	}
 }
+
+func TestWriterTurnover(t *testing.T) {
+	ctx := t.Context()
+	f, _ := setup(t)
+	c, _ := f.config(t)
+	w, err := Open(ctx, c)
+	check(t, err)
+	defer w.Detach()
+	term, err := w.Start("terminal", 80, 24)
+	check(t, err)
+	id := term.Status().ID
+	// A stream of short-lived views must not exhaust keyboard input.
+	for i := 0; i < 300; i++ {
+		if err = term.WriteOnce(rand.Text(), 1, []byte(" ")); err != nil {
+			t.Fatalf("writer %d: %v", i+1, err)
+		}
+	}
+	keys := []byte("echo once >>receipt; echo ready-$((20+1))\n")
+	check(t, term.WriteOnce("recent", 1, keys))
+	readUntil(t, term, "ready-21")
+	check(t, w.Detach())
+	w, err = Open(ctx, c)
+	check(t, err)
+	defer w.Detach()
+	term, err = w.Terminal(id)
+	check(t, err)
+	check(t, term.WriteOnce("recent", 1, keys))
+	check(t, term.WriteOnce("recent", 2, []byte("echo done-$((20+2))\n")))
+	readUntil(t, term, "done-22")
+	if got := run(t, w, "cat", "receipt"); got != "once\n" {
+		t.Fatal(got)
+	}
+	check(t, w.CloseTerminal(ctx, id))
+}
+
+func TestWriterReceiptWindow(t *testing.T) {
+	s := session{writers: make(map[string]uint64)}
+	s.remember("first", 1)
+	s.remember("first", 2)
+	for i := 1; i < writerLimit; i++ {
+		s.remember(rand.Text(), 1)
+	}
+	if s.writers["first"] != 2 {
+		t.Fatal("repeat consumed another slot")
+	}
+	s.remember("new", 1)
+	if _, ok := s.writers["first"]; ok || len(s.writers) != writerLimit || s.writers["new"] != 1 {
+		t.Fatal("wrong eviction")
+	}
+}

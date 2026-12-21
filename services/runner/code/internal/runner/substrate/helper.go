@@ -34,13 +34,14 @@ type helper struct {
 	current *session
 }
 type session struct {
-	client    *sh.Client
-	lease     string
-	spawned   bool
-	writers   map[string]uint64
-	uncertain bool
-	poll      sync.Mutex
-	pending   response
+	client      *sh.Client
+	lease       string
+	spawned     bool
+	writers     map[string]uint64
+	writerOrder []string
+	uncertain   bool
+	poll        sync.Mutex
+	pending     response
 }
 
 func NewHelper(c HelperConfig) (http.Handler, error) {
@@ -197,6 +198,7 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 		if s != nil {
 			_ = s.client.Detach()
 			next.writers = s.writers
+			next.writerOrder = s.writerOrder
 			next.uncertain = s.uncertain
 		} else if q.Op == "attach" {
 			// Lost receipts make even a correctly sequenced retry ambiguous.
@@ -239,7 +241,7 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 				return r, errInputFenced
 			}
 			last, known := s.writers[q.Writer]
-			if !s.spawned || q.Writer == "" || len(q.Writer) > 256 || len(q.Data) == 0 || len(q.Data) > sh.InputLimit || !known && len(s.writers) >= 256 {
+			if !s.spawned || q.Writer == "" || len(q.Writer) > 256 || len(q.Data) == 0 || len(q.Data) > sh.InputLimit {
 				return r, refused
 			}
 			if !known || q.Seq > last {
@@ -247,7 +249,7 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 				if err != nil {
 					s.uncertain = true
 				} else {
-					s.writers[q.Writer] = q.Seq
+					s.remember(q.Writer, q.Seq)
 				}
 			}
 		case "terminate":
@@ -265,6 +267,21 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 		}
 	}
 	return r, err
+}
+
+const writerLimit = 256
+
+// Keep a bounded retry window across attaches. As in Terminal.WriteOnce,
+// new views displace the oldest writer, never a receipt for each keystroke.
+func (s *session) remember(writer string, seq uint64) {
+	if _, known := s.writers[writer]; !known {
+		if len(s.writerOrder) == writerLimit {
+			delete(s.writers, s.writerOrder[0])
+			s.writerOrder = s.writerOrder[1:]
+		}
+		s.writerOrder = append(s.writerOrder, writer)
+	}
+	s.writers[writer] = seq
 }
 
 func (s *session) next(ctx context.Context, ack uint64) (response, error) {

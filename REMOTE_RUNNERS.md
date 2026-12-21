@@ -1235,7 +1235,9 @@ terminal view uses the existing bounded host scrollback. Supply a stable writer
 and increasing sequence per keyboard. Input acceptance means submission to
 the session host. A lost response can be retried with the same writer and
 sequence. Never repeat an unsequenced write or foreground command on timeout.
-Helper memory holds input receipts and limits a session to 256 writers. After a helper restart,
+The helper keeps receipts across attaches for up to 256 writers per shell.
+Each new writer beyond that window evicts the oldest. A retry from an evicted
+writer can type again, so never replay old keyboard history. After a helper restart,
 a surviving shell can be viewed or closed. Keyboard input stays blocked because
 the helper lost its receipts. Close that shell and open another to type again.
 A confirmed missing or exited host is forgotten. The checkout remains available

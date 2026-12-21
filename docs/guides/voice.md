@@ -9,16 +9,18 @@ The automatic engine on macOS recognizes speech on your Mac. Lazybox does not sa
 
 ## Dictate silently with the camera
 
-When your Runner has a silent recognizer configured and your browser can
-record video, the conversation composer shows a **Magic wand**
-button beside the microphone. Select the wand and choose **Start camera**. Allow camera access and face the
-camera in good light. Mouth a short phrase while the recording light is on.
+When the Runner detects a streaming-capable Robin Code installation, the
+composer shows a **Magic wand** beside the microphone in any supported chat.
+Select the wand, choose **Start camera** and allow camera access. Face the
+camera in good light and mouth a short phrase once streaming starts.
 
-Choose **Stop and transcribe**, or let the recording stop after eight seconds.
-The full camera frame goes to the Runner's configured recognizer as a video
-clip without audio. Keep other people and private material out of view.
-**Cancel** or Esc during recording discards the clip before it leaves your device.
+Your Runner sends Robin the full camera frame without audio and up to the
+last 500 characters of your draft for context. Keep other people and private
+material out of view. The preview can change as more frames arrive.
+**Cancel** or Esc stops the stream and leaves the draft unchanged. Frames
+already sent may have been processed.
 
+Choose **Stop and transcribe**, or let streaming stop after eight seconds.
 Choose a match and click **Insert into draft**. Review the words and edit
 them before sending. Even the word “send” stays in the draft. Canceling
 during recognition or review leaves the draft unchanged.

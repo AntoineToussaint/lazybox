@@ -17,7 +17,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
-f.runner.silentDictationAvailable = true;
+f.runner.silentStreamAvailable = true;
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated) }];
@@ -91,24 +91,29 @@ try {
       getUserMedia: async constraints => {
         if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
         window.__cameraConstraints = constraints;
-        const stream = new MediaStream();
-        stream.getTracks = () => [{ stop() { window.__cameraStops++; } }];
+        const canvas = document.createElement('canvas');
+        canvas.width = 480;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+        const stream = canvas.captureStream(25);
+        const timer = setInterval(() => ctx.fillRect(0, 0, 480, 360), 40);
+        const tracks = stream.getTracks();
+        stream.getTracks = () => [{ stop() {
+          clearInterval(timer);
+          tracks.forEach(track => track.stop());
+          window.__cameraStops++;
+        } }];
         return stream;
       },
     } });
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: class {
       state = 'inactive';
-      static isTypeSupported(type) { return window.__videoTypes?.includes(type) ?? false; }
-      constructor(stream, options) {
-        this.mimeType = options?.videoBitsPerSecond ? options.mimeType || 'video/x-matroska' : 'audio/webm';
-        if (options?.videoBitsPerSecond) window.__recordedType = this.mimeType;
-      }
+      mimeType = 'audio/webm';
+      static isTypeSupported() { return false; }
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        const type = this.mimeType;
-        if (type.startsWith('video/')) this.mimeType = '';
-        this.ondataavailable?.({ data: new Blob([type.startsWith('video/') ? 'fixture video' : 'fixture audio'], { type }) });
+        this.ondataavailable?.({ data: new Blob(['fixture audio'], { type: this.mimeType }) });
         queueMicrotask(() => this.onstop?.());
       }
     } });
@@ -173,13 +178,7 @@ try {
 
   // Silent video goes only to the recognizer. Even "send" is a draft.
   await page.evaluate(() => { window.__cameraStops = 0; });
-  let clip, captureError = false;
-  await page.route('**/RecognizeSilent', route => {
-    clip = route.request().postDataJSON();
-    if (captureError) return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Clip too short' } });
-    if (clip.mimeType === 'video/webm') return route.fulfill({ json: { text: 'run tests', alternatives: ['run desks'] } });
-    return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
-  });
+  f.runner.silentResult = { text: 'send', alternatives: ['sand'], ambiguous: true };
   const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
   await expect(wand).toHaveAttribute('title', 'Magic wand');
   await expect(wand.locator('svg path').first()).toBeVisible();
@@ -193,27 +192,29 @@ try {
   await wand.click();
   await expect(silent).toBeVisible();
   assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
-  await silent.getByText('Start camera').click();
-  await expect(silent.getByRole('alert')).toContainText('WebM or MP4');
-  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
   await silent.getByText('Cancel').click();
-  await page.evaluate(() => { window.__videoTypes = ['video/mp4', 'video/webm', 'video/webm;codecs=vp8']; });
   await capture();
-  assert.equal(await page.evaluate(() => window.__recordedType), 'video/webm;codecs=vp8');
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
+  const first = f.runner.capture;
+  assert.deepEqual(first.context, ['Please']);
+  assert.ok(first.batches[0].length <= 10);
+  const jpeg = Buffer.from(first.batches[0][0], 'base64');
+  assert.equal(jpeg.readUInt16BE(), 0xffd8);
+  assert.ok(jpeg.length <= 128 * 1024);
+  await expect(message).toHaveValue('Please');
+  await expect(silent.getByText('Insert into draft')).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
   await page.keyboard.press('Escape');
   await expect(silent).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.__cameraStops), 1);
-  assert.equal(clip, undefined);
-  await page.evaluate(() => { window.__videoTypes = ['video/mp4']; });
+  await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
   await capture();
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await silent.getByText('Stop and transcribe').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
   assert.equal(await page.evaluate(() => window.__cameraStops), 2);
-  assert.equal(clip.mimeType, 'video/mp4');
-  assert.equal(Buffer.from(clip.video, 'base64').toString(), 'fixture video');
   await expect(message).toHaveValue('Please');
   await silent.getByLabel('send', { exact: true }).check();
   await insert.click();
@@ -221,20 +222,34 @@ try {
   assert.deepEqual(sent(), []);
   await message.fill('');
 
-  await page.evaluate(() => { window.__videoTypes = ['video/webm']; });
+  f.runner.silentResult = { text: 'run tests', alternatives: ['run desks'] };
   await capture();
   await silent.getByText('Stop and transcribe').click();
   await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
   await insert.click();
   await expect(message).toHaveValue('Run tests');
   await message.fill('');
-  captureError = true;
+  f.runner.silentError = 'Clip too short';
   await capture();
-  await silent.getByText('Stop and transcribe').click();
   await expect(silent.getByRole('alert')).toContainText('Clip too short');
   await silent.getByText('Cancel').click();
   await expect(message).toHaveValue('');
   assert.deepEqual(sent(), []);
+
+  f.runner.silentError = '';
+  // An encoder stall must end capture rather than distort the speed of speech.
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      HTMLCanvasElement.prototype.toBlob = original;
+      original.call(this, blob => setTimeout(() => callback(blob), 400), ...args);
+    };
+  });
+  await capture();
+  await expect(silent.getByRole('alert')).toContainText('Camera frames dropped');
+  assert.equal(await page.evaluate(() => window.__cameraStops), 5);
+  await silent.getByText('Cancel').click();
+  await expect(message).toHaveValue('');
 
   // The mic is in the composer row; its tooltip names the key.
   const mic = page.getByRole('button', { name: 'Dictate', exact: true });

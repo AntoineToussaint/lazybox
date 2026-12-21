@@ -238,15 +238,15 @@ const (
 )
 
 func stateColour(s string) string {
-	return map[string]string{stateNeedsInput: yellow, stateFailed: red, stateWorking: cyan, stateReview: green, stateIdle: dim, stateEnded: dim}[s]
+	return map[string]string{stateNeedsInput: yellow, stateFailed: red, stateWorking: cyan, stateWaiting: yellow, stateQueued: yellow, stateUnknown: dim, stateReview: green, stateIdle: dim, stateEnded: dim}[s]
 }
 
 func stateLabel(s string) string {
-	return map[string]string{stateNeedsInput: "needs input", stateFailed: "failed", stateWorking: "working", stateReview: "review", stateIdle: "idle", stateEnded: "ended"}[s]
+	return map[string]string{stateNeedsInput: "needs input", stateFailed: "failed", stateWorking: "working", stateWaiting: "waiting", stateQueued: "queued", stateUnknown: "unknown", stateReview: "review", stateIdle: "idle", stateEnded: "ended"}[s]
 }
 
 func stateIcon(s string) string {
-	return map[string]string{stateNeedsInput: "●", stateFailed: "✗", stateWorking: "◐", stateReview: "✓", stateIdle: "○", stateEnded: "·"}[s]
+	return map[string]string{stateNeedsInput: "●", stateFailed: "✗", stateWorking: "◐", stateWaiting: "◷", stateQueued: "◌", stateUnknown: "?", stateReview: "✓", stateIdle: "○", stateEnded: "·"}[s]
 }
 
 // powerUsage lists the power verbs for `lazybox` with no arguments.

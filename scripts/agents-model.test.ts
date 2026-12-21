@@ -107,3 +107,8 @@ test('catch up prioritizes pending decisions, unread failures and impact across 
   const queue = catchUpRows(rows).map(row => ({ ...row, at: row.session.id === 'change' ? midnight : midnight - 1 }));
   assert.deepEqual(dailyBrief(queue, midnight + 1000).map(row => row.session.id), ['waiting', 'failure', 'change']);
 });
+
+test('a provider shell waiting on CI never appears as a working sub-agent', () => {
+  const s = create(SessionSchema,{status:'done',agents:[{id:'watch',parentId:'root',kind:'local_bash',name:'Wait for CI',status:'running'}]});
+  assert.deepEqual(liveSubagents(s),[]);
+});

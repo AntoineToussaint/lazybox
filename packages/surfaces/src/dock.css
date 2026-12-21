@@ -94,6 +94,8 @@
 .dock-tab-status{flex:none;width:7px;height:7px;margin:0 -2px;border-radius:50%;background:var(--text-tertiary)}
 .dock-tab-status[hidden]{display:none}
 .dock-tab-status[data-state=working]{background:var(--running,var(--accent))}
+.dock-tab-status[data-state=waiting]{background:transparent;border:1px solid var(--attention-external,var(--text-muted))}
+.dock-tab-status[data-state=unknown]{background:transparent;border:1px dashed var(--warn)}
 .dock-tab-status[data-state=needs-you]{background:var(--warn)}
 .dock-tab-status[data-state=failed]{background:var(--danger)}
 .dock-tab-status[data-state=done]{background:var(--ok)}

@@ -1,3 +1,4 @@
+import { isShell } from './agent-status';
 import { agentHighlight } from './agent-highlight';
 import type { AgentActivity, Session } from '@lazybox/protocol';
 import { activityAt, attentionTitle, type Attention, type AttentionState, type Inbox } from './attention';
@@ -96,7 +97,7 @@ const waiting = new Set(['waiting_input', 'waiting_approval']);
 /** A conversation's sub-agents that are still at work, newest first: they nest under it, one level. */
 export function liveSubagents(session: Session): SubagentRow[] {
   if (session.closed) return [];
-  return session.agents.filter((agent: AgentActivity) => agent.parentId && agent.id !== 'root' && (working.has(agent.status) || waiting.has(agent.status)))
+  return session.agents.filter((agent: AgentActivity) => agent.parentId && !isShell(agent) && agent.id !== 'root' && (working.has(agent.status) || waiting.has(agent.status)))
     .map(agent => ({
       id: agent.id,
       name: agent.name || 'Sub-agent',

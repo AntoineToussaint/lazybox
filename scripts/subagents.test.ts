@@ -821,3 +821,39 @@ test('unmatched and late Claude callbacks cannot start work or affect another at
   );
   assert.deepEqual(t.subagents.order.map(id => t.subagents.byId[id].status), ['running', 'done']);
 });
+
+test('Codex child errors survive a terminal status and shutdown, and a fresh turn can recover', () => {
+  const agentId = 'codex:failed-child';
+  const message = '/opt/codex/0.177.4/codex-code-mode-host: No such file or directory';
+  let t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'running',name:'Check the build'}),
+    record(2, {type:'agent_status',agentId,status:'failed',data:{message}}),
+    record(3, {type:'agent_status',agentId,status:'stopped'}));
+  assert.equal(t.subagents.byId[agentId].error,message);
+  assert.equal(t.subagents.byId[agentId].status,'failed');
+  t = fold(t, record(4, {type:'turn_started',agentId}), record(5, {type:'turn_ended',agentId,status:'completed'}));
+  assert.equal(t.subagents.byId[agentId].status,'done');
+  assert.equal(t.subagents.byId[agentId].error,'');
+});
+
+test('a failure at first observation still gets a card and a generic failure cannot erase its cause', () => {
+  const agentId = 'codex:early';
+  const t = fold(emptyTranscript(),
+    record(1, {type:'agent_status',agentId,status:'failed',data:{message:'host missing'}}),
+    record(2, {type:'failure',agentId,status:'unknown'}));
+  assert.equal(t.subagents.byId[agentId].error,'host missing');
+});
+
+test('a final answer does not hide a failed Codex command host, but a successful retry clears it', () => {
+  const agentId = 'attempt-2:codex:child';
+  const output = 'Failed to spawn codex-exec-server (ENOENT)';
+  const start = fold(emptyTranscript(),
+    record(1, { type: 'agent_status', agentId, status: 'running', name: 'Implement' }),
+    record(2, { type: 'tool_activity', agentId, data: call('c1','Shell command','failed',{output}) }));
+  const end = () => record(4, { type: 'turn_ended', agentId, status: 'completed' });
+  const child = fold(start, end()).subagents.byId[agentId];
+  assert.equal(child.status, 'failed');
+  assert.equal(child.error, output);
+  const retry = record(3, { type: 'tool_activity', agentId, data: call('c2','Shell command','completed',{output:'ok'}) });
+  assert.equal(fold(start, retry, end()).subagents.byId[agentId].status, 'done');
+});

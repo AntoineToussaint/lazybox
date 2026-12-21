@@ -141,6 +141,9 @@ func (e *Engine) observe(ev agent.Event) {
 	case "session_ready":
 		a.Status = agent.Ready
 	case "turn_started":
+		if id != "root" {
+			a.Outcome = ""
+		}
 		a.Status = agent.Running
 		a.TurnStartedAt = now
 		phase("working", "")
@@ -172,7 +175,13 @@ func (e *Engine) observe(ev agent.Event) {
 			phase(ev.Status, tool)
 		}
 	case "message_delta":
-		if a.Phase != "" {
+		if id != "root" && a.Status == agent.Running && ev.Text != "" {
+			if a.Phase != "responding" {
+				a.Detail = ""
+			}
+			a.Detail = agent.BoundedRunes(a.Detail+ev.Text, detailRunes)
+			phase("responding", "")
+		} else if a.Phase != "" {
 			phase("responding", "")
 		}
 	case "agent_status":

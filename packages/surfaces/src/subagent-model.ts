@@ -399,6 +399,17 @@ export class SubagentFold {
     if (at !== undefined && (agent.lastAt === undefined || at > agent.lastAt)) agent.lastAt = at;
   }
 
+  // A follow-up continues the same thread. Keep a status-only reply in its
+  // history before making room for the next outcome.
+  private resume(agent: Subagent) {
+    if (activeSubagent(agent.status)) return;
+    const last = agent.items.at(-1);
+    if (agent.result && !(last?.kind === 'message' && last.text.trim() === agent.result.trim())) {
+      this.push(agent, { kind: 'message', id: `reply:${agent.dropped + agent.items.length}`, text: agent.result });
+    }
+    agent.result = agent.summary = agent.progress = agent.error = '';
+  }
+
   private settle(agent: Subagent, status: SubagentStatus, at: number | undefined) {
     agent.status = status;
     if (activeSubagent(status)) { agent.endedAt = undefined; return; }
@@ -610,6 +621,7 @@ export class SubagentFold {
         if (agent.status === 'waiting') agent.status = 'running';
         return;
       case 'turn_started':
+        this.resume(agent);
         if (agent.status !== 'waiting') { agent.status = 'running'; agent.endedAt = undefined; }
         return;
       case 'turn_ended': {
@@ -690,7 +702,7 @@ export class SubagentFold {
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {
-      if (e.status && !['running', 'starting'].includes(e.status) && !e.name) return;
+      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !text(data.message)) return;
       const command = COMMAND_TASKS.has(e.agentKind) || COMMAND_TASKS.has(text(data.taskType));
       if (!this.create(id, e.parentAgentId || 'root', at, command ? 'command' : 'agent')) return;
       if (toolUseId) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
@@ -733,12 +745,21 @@ export class SubagentFold {
     const lastTool = text(data.lastTool);
     if (lastTool && !agent.runningTool && activeSubagent(agent.status)) this.phase(agent, 'tool', lastTool, at);
     if (text(data.error)) agent.error = data.error;
-    if (text(data.message) && !agent.result) agent.progress = data.message;
     // The worker's word that the turn it belonged to ended without its end reported.
     const status = e.status === 'unknown' && data.reason === 'turn_ended' ? (activeSubagent(agent.status) ? 'unreported' : undefined) : mapStatus(e.status, agent.status);
     if (status) {
-      if (activeSubagent(status)) { agent.status = status; agent.endedAt = undefined; if (status === 'running' && agent.phase === 'starting') this.phase(agent, 'working', '', at); }
+      if (activeSubagent(status)) { this.resume(agent); agent.status = status; agent.endedAt = undefined; if (status === 'running' && agent.phase === 'starting') this.phase(agent, 'working', '', at); }
       else this.settle(agent, status, at);
+    }
+    // Codex can deliver the answer only in a collaboration status, after turn_ended.
+    const message = text(data.message);
+    if (message) {
+      if (activeSubagent(agent.status)) agent.progress = message;
+      else if (status === 'done' || status === 'failed' || status === 'stopped') {
+        // The Codex collaboration status bounds its copy of the answer.
+        const last = agent.items.at(-1);
+        agent.result = last?.kind === 'message' && message.endsWith('…') && last.text.startsWith(message.slice(0, -1)) ? last.text : message;
+      }
     }
     const summary = text(data.summary);
     if (summary) { if (activeSubagent(agent.status)) agent.progress = summary; else agent.summary = summary; }
@@ -849,6 +870,16 @@ export function resultPreview(value: string, max = 220): string {
   const lines = value.split('\n').map(line => line.replace(/^#{1,6}\s+|^\s*[-*]\s+|^>\s?/, '').replace(/\*\*|__|`/g, '').trim()).filter(Boolean);
   const joined = lines.slice(0, 4).join(' · ');
   return joined.length > max ? joined.slice(0, max - 1).trimEnd() + '…' : joined;
+}
+
+/** A short, attributed update for the parent conversation. */
+export function delegationUpdate(agent: Subagent, status: SubagentStatus): string {
+  const last = agent.items.at(-1);
+  if (status === 'waiting') return 'Waiting for input or approval';
+  const note = activeSubagent(status) ? agent.progress : agent.error || agent.result || agent.summary;
+  if (note) return resultPreview(note, 160);
+  if (last?.kind === 'message') return resultPreview(last.text, 160);
+  return currentAction({ ...agent, status })?.text || statusWord[status];
 }
 
 /** Tool calls to show: the provider's count when it is ahead of what was forwarded. */

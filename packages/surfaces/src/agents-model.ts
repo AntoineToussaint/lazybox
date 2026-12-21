@@ -90,22 +90,26 @@ export function visibleRows(sections: readonly AgentSection[], folded: readonly 
   return sections.filter(section => !folded.includes(section.id)).flatMap(section => section.id === 'recent' ? section.rows : nestByLineage(section.rows).map(item => item.row));
 }
 
-export type SubagentRow = { id: string; name: string; status: string; tone: 'busy' | 'waiting'; detail: string; since: number };
+export type SubagentRow = { id: string; name: string; status: string; tone: 'busy' | 'waiting' | 'saved' | 'failed' | 'idle'; detail: string; since: number };
 const working = new Set(['starting', 'running', 'switching_profile']);
 const waiting = new Set(['waiting_input', 'waiting_approval']);
-/** A conversation's sub-agents that are still at work, newest first: they nest under it, one level. */
-export function liveSubagents(session: Session): SubagentRow[] {
-  if (session.closed) return [];
-  return session.agents.filter((agent: AgentActivity) => agent.parentId && agent.id !== 'root' && (working.has(agent.status) || waiting.has(agent.status)))
-    .map(agent => ({
-      id: agent.id,
-      name: agent.name || 'Sub-agent',
-      status: agent.status,
-      tone: waiting.has(agent.status) ? 'waiting' as const : 'busy' as const,
-      detail: waiting.has(agent.status) ? 'Waiting' : agent.phase === 'tool' && agent.tool ? toolLabel(agent.tool) : agent.phase === 'thinking' ? 'Thinking' : 'Working',
-      since: millis(agent.phaseSinceUnixMillis) || millis(agent.turnStartedAtUnixMillis) || millis(agent.updatedAtUnixMillis),
-    }))
-    .sort((a, b) => b.since - a.since || (a.id < b.id ? -1 : 1));
+const ended = new Set(['done', 'failed', 'interrupted', 'stopped']);
+/** Keep recent outcomes reachable after the last tool finishes, without flooding the sidebar. */
+export function sidebarSubagents(session: Session): SubagentRow[] {
+  const rows = session.agents.filter((agent: AgentActivity) => agent.parentId && agent.id !== 'root' && !['local_bash', 'shell', 'bash'].includes(agent.kind))
+    .filter(agent => ended.has(agent.status) || (!session.closed && (working.has(agent.status) || waiting.has(agent.status))))
+    .map((agent): SubagentRow => {
+      const done = ended.has(agent.status);
+      const tone = waiting.has(agent.status) ? 'waiting' : !done ? 'busy' : agent.status === 'done' ? 'saved' : agent.status === 'failed' ? 'failed' : 'idle';
+      const fallback = done ? (tone === 'saved' ? 'Done' : tone === 'failed' ? 'Failed' : 'Stopped')
+        : agent.phase === 'tool' && agent.tool ? toolLabel(agent.tool) : agent.phase === 'thinking' ? 'Thinking' : 'Working';
+      const summary = agent.activitySummary?.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      const since = done ? millis(agent.turnEndedAtUnixMillis) : millis(agent.phaseSinceUnixMillis) || millis(agent.turnStartedAtUnixMillis);
+      return { id: agent.id, name: agent.name || 'Sub-agent', status: agent.status, tone,
+        detail: tone === 'waiting' ? 'Waiting for input or approval' : summary || fallback, since: since || millis(agent.updatedAtUnixMillis) };
+    })
+    .sort((a, b) => b.since - a.since || a.id.localeCompare(b.id));
+  return [...rows.filter(row => !ended.has(row.status)), ...rows.filter(row => ended.has(row.status)).slice(0, 5)];
 }
 
 /** One line for a row's meta: "Alpha feature · Question · Which version?". */

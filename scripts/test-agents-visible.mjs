@@ -27,7 +27,8 @@ const root = (status, updated, extra = {}) => ({id: 'root', name: 'Main agent', 
 const base = {profileId: 'claude-default', provider: 'claude', model: 'claude-fable-5', capabilities: {files: true}, pending: [], permission: 'ask'};
 Object.assign(f.sessions[0], {title: 'Index the API', model: 'claude-fable-5', status: 'running', busy: true, createdAtUnixMillis: ms(now - 9_000_000),
   agents: [root('running', now - 40_000, {phase: 'tool', tool: 'Bash', phaseSinceUnixMillis: ms(now - 12_000), turnStartedAtUnixMillis: ms(now - 40_000)}),
-    {id: 'sub-flaky', parentId: 'root', name: 'Find the flaky test', status: 'running', phase: 'tool', tool: 'Grep', phaseSinceUnixMillis: ms(now - 8_000), updatedAtUnixMillis: ms(now - 8_000)}]});
+    {id: 'sub-flaky', parentId: 'root', name: 'Find the flaky test', activitySummary: 'Checking retry timing', status: 'running', phase: 'tool', tool: 'Grep', phaseSinceUnixMillis: ms(now - 8_000), updatedAtUnixMillis: ms(now - 8_000)}]});
+f.openEvents('alpha-session').push({type:'agent_status', agentId:'sub-flaky', parentAgentId:'root', status:'running', name:'Find the flaky test', providerDataJson:data({prompt:'Investigate a timing failure.'})});
 Object.assign(f.sessions[1], {title: 'Ship release notes', provider: 'codex', model: 'gpt-codex-6', status: 'waiting_input', createdAtUnixMillis: ms(now - 8_000_000), agents: [root('waiting_input', now - 300_000)],
   pending: [{type: 'question', requestId: 'q-release', providerDataJson: data({questions: [{question: 'Which version should the notes cover?'}]})}]});
 f.sessions.push(
@@ -199,6 +200,12 @@ try {
   await working.locator('.agent-row').focus();
   await page.keyboard.press('ArrowRight');
   await expect(working.locator('.agent-subagent')).toContainText('Find the flaky test');
+  await expect(working.locator('.agent-subagent-detail')).toHaveText('Checking retry timing');
+  await working.locator('.agent-subagent').click();
+  const childPanel = page.locator('.subagent-panel:visible');
+  await expect(childPanel.locator('.subagent-prompt-text')).toHaveText('Investigate a timing failure.');
+  await childPanel.getByRole('button', {name:'Back to parent'}).click();
+  await working.locator('.agent-row').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(working.locator('.agent-subagent')).toHaveCount(0);
   // The main agent's turn ends while its sub-agent works on: the row's own line says Running, and

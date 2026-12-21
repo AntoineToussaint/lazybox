@@ -69,7 +69,7 @@ import { useSubagentHost } from './SubagentHost';
 import { LiveBar } from './LiveBar';
 import { QueuedMessages, queueTurnRunning, useQueuedDelivery } from './QueuedMessages';
 import { SubagentContext } from './subagent-view';
-import { BackgroundWorkButton, SubagentAttention } from './SubagentTray';
+import { BackgroundWorkButton, DelegationOverview, SubagentAttention } from './SubagentTray';
 import { SubagentPanel } from './SubagentPanel';
 import { ConversationHandoff, type HandoffMessage, type OpenHandoffConversation } from './ConversationHandoff';
 import type { PanelTitle } from './PanelRegistry';
@@ -993,6 +993,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
           {!embedded && completion}
+          <DelegationOverview key={sessionID}/>
           {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}

@@ -551,6 +551,19 @@ first.
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
+Expand a conversation in **Agents** to see its active sub-agents and up to
+five recent outcomes. A row shows the latest reported update or the current
+step. Select it to open that child’s instructions, messages, expandable tool
+calls and answer. **Back to parent** returns to the agent that delegated the
+work. **Ask for update** opens an editable question in the main conversation.
+Review it and send it when ready.
+
+When two or more children appear in a conversation, expand **Sub-agents**
+below the chat header to compare progress, blockers and results. Lazybox
+asks the parent to explain each assignment and summarize results and next
+steps. The timing and detail of updates depend on the agent. Codex answers
+reported only at completion also appear in the child panel.
+
 A sub-agent’s card appears where its parent started it. It shows the assigned task
 and, when available, the agent’s name and role. When Claude asks permission
 to fetch a page, the same card shows the wait. The request adds no extra

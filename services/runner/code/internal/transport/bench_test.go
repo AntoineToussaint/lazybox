@@ -141,6 +141,17 @@ func TestWireActivityReportsTurnEndOnlyOnceATurnEnded(t *testing.T) {
 	}
 }
 
+func TestWireActivitySummarizesCurrentChildState(t *testing.T) {
+	child := agent.Activity{ID: "a", ParentID: "root", Status: agent.Running, Detail: "Checking tests", Outcome: "Passed"}
+	if wireActivity(child).ActivitySummary != child.Detail {
+		t.Fatal("missing progress")
+	}
+	child.Status = agent.Done
+	if wireActivity(child).ActivitySummary != child.Outcome {
+		t.Fatal("missing outcome")
+	}
+}
+
 func TestWireActivityReportsPhaseOnlyWhileOneIsSet(t *testing.T) {
 	since := time.UnixMilli(3_000)
 	got := wireActivity(agent.Activity{ID: "root", Status: agent.Running, Phase: "tool", Tool: "Bash", PhaseSince: since, TurnStartedAt: time.UnixMilli(2_500)})

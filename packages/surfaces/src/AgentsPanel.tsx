@@ -13,7 +13,8 @@ import { conversationDetails, conversationName } from './conversation-model';
 import { brokenRepositories, healthBadgeTitle } from './workspace-health';
 import { ageLabel, attentionOrder, type AttentionState, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
 import { AgentCatchUp } from './AgentCatchUp';
-import { catchUpRows, agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
+import { selectSubagent } from './SubagentHost';
+import { catchUpRows, agentSections, isPinned, lineageLabel, sidebarSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -60,6 +61,11 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
   const open = (row: RunnerRow) => onShowSession?.(row.runner === inbox.here ? { collectionId: row.session.collectionId, sessionId: row.session.id, commandId: '' } : rowTarget(row));
+  const openChild = (row: RunnerRow, agentId: string) => {
+    const owner = row.runner === inbox.here ? api : directory?.runners.find(runner => runner.id === row.runner)?.state?.api;
+    if (owner) selectSubagent({ api: owner, sessionId: row.session.id, agentId });
+    open(row);
+  };
   const actions = useConversationActions({ onOpen: next => onShowSession?.(next) });
   // Another Runner's rows act through that Runner (its pins, renames, deletes).
   const others = useRunnerActionHosts(() => useConversationActions({ onOpen: next => onShowSession?.(next) }), value => value.dialogs);
@@ -181,7 +187,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     if (event.key === 'p') { event.preventDefault(); void acts.pin(row.session); }
     else if (event.key === 'm') { if (acts.unread(row.session)) { event.preventDefault(); acts.markRead(row.session); } }
     else if (event.key === 'F2') { event.preventDefault(); setRenaming(row.key); }
-    else if (event.key === 'ArrowRight' && liveSubagents(row.session).length) { event.preventDefault(); toggleExpanded(row.key, true); }
+    else if (event.key === 'ArrowRight' && sidebarSubagents(row.session).length) { event.preventDefault(); toggleExpanded(row.key, true); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); toggleExpanded(row.key, false); element.closest<HTMLElement>('[data-key]')?.querySelector<HTMLElement>('.agent-row')?.focus(); }
   };
 
@@ -269,7 +275,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const highlight = highlights.get(row.key);
           const broken = brokenRepositories(collection);
           const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
-          const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);
+          const subagents = sidebarSubagents(row.session);
+          const active = subagents.filter(child => child.tone === 'busy' || child.tone === 'waiting').length;
+          const open_ = expanded.includes(row.key);
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
           return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
             data-runner={inbox.multi ? row.runner : undefined}
@@ -286,7 +294,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                       {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
-                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{scope === 'supervised' && row.session.followThrough?.reason && !row.session.busy ? <span>{row.reason} · {ageLabel(Number(row.session.followThrough.changedAtUnixMillis),now)}</span> : row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
+                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{scope === 'supervised' && row.session.followThrough?.reason && !row.session.busy ? <span>{row.reason} · {ageLabel(Number(row.session.followThrough.changedAtUnixMillis),now)}</span> : row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={active > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
                     {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : (grouping === 'recent' || (row.state === 'review' && row.session.followThrough?.nextAction)) && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>
@@ -296,10 +304,10 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <button className="icon-button agent-pin" tabIndex={-1} aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${title}`} title={pinned ? 'Unpin (p)' : 'Pin to the top (p)'} disabled={!acts} onClick={() => void acts?.pin(row.session)}><Icon name="pin" size={12}/></button>
             </span>}
             {subagents.length > 0 && <button className="agent-subagents-toggle" aria-expanded={open_} onClick={() => toggleExpanded(row.key)} title={open_ ? 'Hide sub-agents (←)' : 'Show sub-agents (→)'}>
-              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} working
+              <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} {active === subagents.length ? 'working' : active ? '· ' + active + ' active' : 'finished'}
             </button>}
             {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
-              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
+              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} data-status={agent.status} title={`${agent.name}\n${agent.detail}`} onClick={() => openChild(row, agent.id)}>
                 <LiveIndicator tone={agent.tone}/><span className="agent-subagent-name">{agent.name}</span><span className="agent-subagent-detail">{agent.detail}</span>{agent.since > 0 && <time>{ageLabel(agent.since, now)}</time>}
               </button></li>)}</ul>}
           </li>;

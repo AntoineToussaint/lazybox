@@ -95,6 +95,13 @@ func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
 	if a.Brief != "Review the input format." || a.Outcome != "The format is compatible." || a.Detail != "" {
 		t.Fatalf("finished excerpts: %+v", a)
 	}
+	e.observe(agent.Event{Type: "turn_started", AgentID: "claude-tool:scout"})
+	for _, part := range []string{"Checking ", "the lexer"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: "claude-tool:scout", Text: part})
+	}
+	if next := e.state.Agents["claude-tool:scout"]; next.Detail != "Checking the lexer" || next.Outcome != "" {
+		t.Fatalf("follow-up progress: %+v", next)
+	}
 	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:long", Status: "running",
 		Data: data(map[string]string{"prompt": strings.Repeat("é", briefRunes+1000)})})
 	if brief := e.state.Agents["claude-tool:long"].Brief; utf8.RuneCountInString(brief) != briefRunes+1 || !strings.HasSuffix(brief, "…") {

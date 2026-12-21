@@ -3,15 +3,15 @@ import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInbox, type Seen } from '../packages/surfaces/src/attention.ts';
-import { dailyBrief, catchUpRows, agentSections, isArchivedAway, liveSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
+import { dailyBrief, catchUpRows, agentSections, isArchivedAway, sidebarSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
 
-type Agent = { id?: string; parentId?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; updated?: number; ended?: number };
+type Agent = { kind?: string; activitySummary?: string; id?: string; parentId?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; updated?: number; ended?: number };
 function session(id: string, init: Omit<Partial<Session>, 'agents'> & { agents?: Agent[]; pinned?: number; archived?: number } = {}): Session {
   const { agents = [{ updated: 1_000 }], pinned = 0, archived = 0, ...rest } = init;
   return create(SessionSchema, {
     id, conversationId: id, collectionId: 'alpha', title: `Title ${id}`, provider: 'claude', model: 'claude-fable-5', status: 'ready', createdAtUnixMillis: 1_000n,
     pinnedAtUnixMillis: BigInt(pinned), archivedAtUnixMillis: BigInt(archived),
-    agents: agents.map(agent => ({ id: agent.id ?? 'root', parentId: agent.parentId ?? '', name: agent.name ?? '', status: agent.status ?? 'done', phase: agent.phase ?? '', tool: agent.tool ?? '', phaseSinceUnixMillis: BigInt(agent.since ?? 0), updatedAtUnixMillis: BigInt(agent.updated ?? 0), turnEndedAtUnixMillis: BigInt(agent.ended ?? 0) })),
+    agents: agents.map(agent => ({ id: agent.id ?? 'root', kind: agent.kind, activitySummary: agent.activitySummary, parentId: agent.parentId ?? '', name: agent.name ?? '', status: agent.status ?? 'done', phase: agent.phase ?? '', tool: agent.tool ?? '', phaseSinceUnixMillis: BigInt(agent.since ?? 0), updatedAtUnixMillis: BigInt(agent.updated ?? 0), turnEndedAtUnixMillis: BigInt(agent.ended ?? 0) })),
     ...rest,
   });
 }
@@ -68,18 +68,20 @@ test('folded sections are skipped by the keyboard walk', () => {
   assert.deepEqual(visibleRows(sections, ['pinned', 'idle']).map(row => row.session.id).sort(), ['archived-asks', 'asks', 'works']);
 });
 
-test('only sub-agents still at work nest under their conversation, newest first', () => {
+test('active children precede recent outcomes and exclude background shells', () => {
   const parent = session('p', { status: 'running', busy: true, agents: [
     { status: 'running' },
     { id: 'a', parentId: 'root', name: 'Find the flaky test', status: 'running', phase: 'tool', tool: 'Bash', since: 3_000 },
     { id: 'b', parentId: 'root', name: 'Read the docs', status: 'waiting_approval', since: 4_000 },
-    { id: 'c', parentId: 'root', name: 'Finished', status: 'done', since: 5_000 },
+    { id: 'c', parentId: 'root', name: 'Finished', status: 'done', activitySummary: '**Passed**', ended: 5_000 },
+    { id: 'cmd', parentId: 'root', kind: 'local_bash', status: 'running' },
   ] });
-  const rows = liveSubagents(parent);
-  assert.deepEqual(rows.map(row => [row.id, row.tone]), [['b', 'waiting'], ['a', 'busy']]);
+  const rows = sidebarSubagents(parent);
+  assert.deepEqual(rows.map(row => [row.id, row.tone]), [['b', 'waiting'], ['a', 'busy'], ['c', 'saved']]);
+  assert.equal(rows[2].detail, 'Passed');
   assert.equal(rows[1].name, 'Find the flaky test');
   assert.notEqual(rows[1].detail, 'Working', 'a tool step says which tool');
-  assert.deepEqual(liveSubagents(session('closed', { closed: true, agents: [{ id: 'a', parentId: 'root', status: 'running' }] })), []);
+  assert.deepEqual(sidebarSubagents(session('closed', { closed: true, agents: [{ id: 'a', parentId: 'root', status: 'running' }] })), []);
   // The filter finds a conversation by its sub-agent's task.
   const row = buildInbox([parent], none).rows[0];
   assert.equal(matchesFilter(row, '', 'flaky'), true);

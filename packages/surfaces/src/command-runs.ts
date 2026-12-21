@@ -111,6 +111,9 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
         if (control.signal.aborted) return;
         // Workspace terminal runs also appear here, but belong to the person.
         const rows = commands.filter(command => command.sessionId === sessionId && !command.done);
+        // Runner map order varies between polls. Keep Stop buttons in registration
+        // order, even for commands registered in the same millisecond.
+        rows.sort((a, b) => Number(a.startedAtUnixMillis - b.startedAtUnixMillis) || a.id.localeCompare(b.id));
         setActive(old => old?.sessionId === sessionId && !rows.length && old.rows?.length === 0 ? old : {sessionId, rows});
         for (const command of commands) {
           if (control.signal.aborted) return;

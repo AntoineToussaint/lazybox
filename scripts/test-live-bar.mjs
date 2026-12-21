@@ -164,7 +164,7 @@ try{
  live({type:'tool_activity',data:{type:'tool_call',id:'toolu_read',status:'completed',output:'ok'}});
  live({type:'tool_activity',data:{type:'tool_call',id:'toolu_dev',name:'Bash',status:'running',input:{command:'lazybox run -- npm run dev'}}});
  const devOutput='VITE v6 ready in 412 ms\n  ➜  Local: http://localhost:5173/\n';
- f.commands.push({id:'cmd-dev',sessionId:session.id,title:'npm run dev',argv:['npm','run','dev'],mode:'pipe',done:false,canBackground:true,ports:[5173],offset:String(devOutput.length),output:devOutput});
+ f.commands.push({id:'cmd-dev',sessionId:session.id,startedAtUnixMillis:String(now-180000),title:'npm run dev',argv:['npm','run','dev'],mode:'pipe',done:false,canBackground:true,ports:[5173],offset:String(devOutput.length),output:devOutput});
  const move=bar.getByRole('button',{name:'Move to background'});
  await expect(move).toBeVisible({timeout:5000});
  await expect(bar.getByRole('button',{name:'Less output'})).toHaveAttribute('aria-expanded','true');
@@ -231,9 +231,16 @@ try{
  await expect(runs).toHaveCount(0);
  await page.unroute('**/ListCommands');
  await expect(runs).toContainText('Waiting on CI');
- f.commands.at(-1).queued='Waiting for memory';
+ // Runner map iteration can return the same commands in reverse on the next poll.
+ const runNames = runs.locator('.live-bar-row code');
+ await expect(runNames).toHaveText(['npm run dev', 'lazybox items wait 721']);
+ const ci = f.commands.at(-1);
+ f.commands.reverse();
+ ci.queued='Waiting for memory';
  await expect(runs).toContainText('Queued · Waiting for memory');
  await expect(chat.locator('.chat-status')).toHaveText('1 command running · 1 command queued');
+ await expect(runNames).toHaveText(['npm run dev', 'lazybox items wait 721']);
+ f.commands.reverse();
  await runs.getByRole('button',{name:'Stop lazybox items wait 721'}).click();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('cmd-ci');
  for(const c of f.commands) if(c.sessionId===session.id) c.done=true;

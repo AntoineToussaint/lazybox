@@ -133,7 +133,7 @@ export function commandParts(command: string | readonly string[]): { code: strin
 export function runningCommand(commands: readonly CommandStatus[], sessionId: string): CommandStatus | undefined {
   let newest: CommandStatus | undefined;
   for (const command of commands) {
-    if (command.done || command.sessionId !== sessionId || command.origin || command.background) continue;
+    if (command.done || command.queued || command.sessionId !== sessionId || command.origin || command.background) continue;
     if (!newest || command.startedAtUnixMillis > newest.startedAtUnixMillis ||
       (command.startedAtUnixMillis === newest.startedAtUnixMillis && command.id > newest.id)) newest = command;
   }

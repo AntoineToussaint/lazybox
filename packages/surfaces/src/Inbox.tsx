@@ -30,7 +30,7 @@ import { contextMenu } from './ContextMenu';
 import { conversationOpeners, requestAgentsFocus } from './conversation-requests';
 import { useConversationActions } from './ConversationActions';
 
-const stateIcon: Record<AttentionState, string> = { 'needs-input': 'ask', failed: 'alert', review: 'eye', working: 'working', idle: 'done' };
+const stateIcon: Record<AttentionState, string> = { 'needs-input': 'ask', failed: 'alert', review: 'eye', working: 'working', waiting: 'history', unknown: 'ask', idle: 'done' };
 export function AttentionIcon({ state, size = 16 }: { state: AttentionState; size?: number }) {
   return <span className={`attention-icon attention-${state}`} aria-hidden="true"><Icon name={stateIcon[state]} size={size}/></span>;
 }

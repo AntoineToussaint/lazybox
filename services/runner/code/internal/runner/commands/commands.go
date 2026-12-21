@@ -1408,3 +1408,29 @@ func (m *Manager) shutdown(detach bool) error {
 func (state Status) CleanupUnconfirmed() bool {
 	return state.Error == processguard.ErrCleanupUnconfirmed.Error()
 }
+
+// Activity counts only session-owned work. Take one pass per session listing,
+// without copying command arguments, reports or terminal output.
+type Activity struct{ Running, Queued uint32 }
+
+func (m *Manager) ActivityBySession() map[string]Activity {
+	out := map[string]Activity{}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.items {
+		c.mu.Lock()
+		id, done, queued := c.status.Spec.SessionID, c.status.Done, c.status.Queued != ""
+		c.mu.Unlock()
+		if id == "" || done {
+			continue
+		}
+		a := out[id]
+		if queued {
+			a.Queued++
+		} else {
+			a.Running++
+		}
+		out[id] = a
+	}
+	return out
+}

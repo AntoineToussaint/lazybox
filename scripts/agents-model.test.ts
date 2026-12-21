@@ -112,7 +112,7 @@ test('catch up prioritizes pending decisions, unread failures and impact across 
 
 test('the sidebar counts all finished children and lists the five newest after active agents', () => {
   const children = Array.from({ length: 20 }, (_, i) => ({ id: String(i), parentId: 'root', status: 'done', ended: 1000 + i }));
-  const commands = ['bash', 'shell', 'local_bash'].map(kind => ({ id: kind, kind, parentId: 'root', status: 'running' }));
+  const commands = ['bash', 'shell', 'local_bash', 'command'].map(kind => ({ id: kind, kind, parentId: 'root', status: 'running' }));
   const all = sidebarSubagents(session('p', { agents: [...children, ...commands] }));
   assert.equal(all.total, 20);
   assert.equal(all.label, '20 sub-agents finished');
@@ -128,4 +128,15 @@ test('the sidebar counts all finished children and lists the five newest after a
 test('a live tool leads the sidebar even when a progress summary is available', () => {
   const parent = session('p', { agents: [{ id: 'child', parentId: 'root', status: 'running', phase: 'tool', tool: 'Grep', activitySummary: 'Checking retry timing' }] });
   assert.equal(sidebarSubagents(parent).rows[0].detail, 'Searching the code · Checking retry timing');
+});
+
+test('a provider shell waiting on CI never appears as a working sub-agent', () => {
+  const s = create(SessionSchema,{status:'done',agents:[{id:'watch',parentId:'root',kind:'local_bash',name:'Wait for CI',status:'running'}]});
+  assert.deepEqual(sidebarSubagents(s).rows,[]);
+});
+
+test('waiting children are not counted as working when the list has no finished rows', () => {
+  const child = { id: 'wait', parentId: 'root', status: 'waiting_input' };
+  assert.equal(sidebarSubagents(session('p', { agents: [child] })).label, '1 sub-agent waiting');
+  assert.equal(sidebarSubagents(session('p', { agents: [child, { ...child, id: 'run', status: 'running' }] })).label, '2 sub-agents');
 });

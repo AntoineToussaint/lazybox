@@ -1,3 +1,4 @@
+import { COMMAND_TASKS } from './agent-status';
 import type { JournalEvent } from '@lazybox/protocol';
 import type { ToolCall } from './tool-activity';
 import { applyToolPayload, groupTools, type ToolEntry, type ToolItem } from './tool-lines';
@@ -177,7 +178,6 @@ export function outlastedWaitNote(wait: OutlastedWait): string {
 /** Tools the agent reads a background command's output with. */
 const READ_TOOLS = new Set(['BashOutput', 'TaskOutput']);
 /** Provider task types that are background commands, not sub-agents. */
-export const COMMAND_TASKS: ReadonlySet<string> = new Set(['local_bash', 'shell', 'bash']);
 /** A sub-agent's own events that change its card or timeline. */
 const CHILD_TYPES = new Set(['tool_activity', 'message_delta', 'activity', 'approval', 'question', 'request_resolved', 'turn_started', 'turn_ended', 'failure']);
 /** Sub-agents and background commands a conversation keeps; past it, the oldest finished ones make room. */

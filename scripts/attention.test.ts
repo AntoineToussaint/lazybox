@@ -43,7 +43,7 @@ test('faults, failed deliveries and provider limits are failures; an unconfirmed
   const limit = deriveAttention(session('s', { fault: 'usage_limit', account: { state: 'exhausted' } }));
   assert.equal(limit.line, 'Subscription limit reached');
   const unconfirmed = deriveAttention(session('s', { closed: true, fault: 'native_exit_unconfirmed', status: 'unknown' }));
-  assert.equal(unconfirmed.state, 'idle');
+  assert.equal(unconfirmed.state, 'unknown');
 });
 
 test('a Runner restart is a failure only when it interrupted a running turn', () => {
@@ -57,7 +57,7 @@ test('a Runner restart is a failure only when it interrupted a running turn', ()
 
 test('working, ready for review until seen, then done', () => {
   assert.equal(deriveAttention(session('s', { busy: true, status: 'running', agents: [{ status: 'running', updated: 3_000 }] })).state, 'working');
-  assert.equal(deriveAttention(session('s', { queued: 1 })).state, 'working');
+  assert.equal(deriveAttention(session('s', { queued: 1 })).state, 'waiting');
   const finished = session('s', { status: 'done', lastMessage: 'Changed three files.\n\n**All tests pass.**', agents: [{ status: 'done', updated: 9_000, ended: 8_000 }] });
   const review = deriveAttention(finished, 7_000);
   assert.equal(review.state, 'review');
@@ -263,9 +263,26 @@ test('Agents shows the Runner wait and next action after review, with approval t
   assert.equal(row.reason,'PR status unavailable');
   assert.equal(row.line,'Verify the current head');
   waiting.followThrough!.reason = 'Checks running · Checks pass on org/api#4';
-  assert.equal(deriveAttention(waiting).state,'working');
+  assert.equal(deriveAttention(waiting).state,'waiting');
   waiting.followThrough!.workspacePaused = true;
   assert.equal(deriveAttention(waiting).state,'review');
   waiting.pending.push(approval);
   assert.equal(deriveAttention(waiting,Date.now()).state,'needs-input');
+});
+
+test('post-turn commands defer review once and queued work never claims a working agent', () => {
+  const row = (state:string, runningCommands:number, queuedCommands:number) => deriveAttention(create(SessionSchema,{
+    id:'s', status:'done', agents:[{id:'root',status:'done',turnEndedAtUnixMillis:5000n}],
+    work:{state, runningCommands, queuedCommands},
+  }));
+  const prefs = {...defaultNotificationPreferences, review:true};
+  let prior = deriveAttention(session('s',{busy:true}));
+  for (const next of [row('waiting',2,0), row('waiting',1,1), row('queued',0,1), row('unknown',0,0)]) {
+    assert.equal(noticeFor(prior,next,prefs,false),undefined);
+    assert.equal(next.state, next.session.work?.state === 'unknown' ? 'unknown' : 'waiting');
+    prior = observeAttention(next,prior);
+  }
+  const idle = row('idle',0,0);
+  assert.equal(noticeFor(prior,idle,prefs,false)?.kind,'review');
+  assert.equal(noticeFor(observeAttention(idle,prior),idle,prefs,false),undefined);
 });

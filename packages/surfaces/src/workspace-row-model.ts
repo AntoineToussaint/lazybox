@@ -1,4 +1,4 @@
-import { runningChild } from './agent-status';
+import { sessionWork } from './agent-status';
 import type { ItemLink, Profile, RepositoryGitSummary, Session, WorkspaceGitSummary } from '@lazybox/protocol';
 import { conversationDetails, conversationName } from './conversation-model';
 import { refParts, type RowPull } from './pull-requests-model';
@@ -145,9 +145,10 @@ export function rowGit(summary: WorkspaceGitSummary | undefined, tracked?: RowPu
 /** The conversation a row speaks for: one that needs the person, else one at work, else the newest. */
 export function featuredConversation(sessions: readonly Session[]): Session | undefined {
   const rank = (session: Session) => {
+    const state = sessionWork(session);
+    if (state === 'needs-input' || state === 'failed') return 0;
+    if (state === 'working' || state === 'waiting' || state === 'queued') return 1;
     if (session.closed) return 3;
-    if (session.status === 'waiting_approval' || session.status === 'waiting_input' || session.fault) return 0;
-    if (session.busy || session.agents.some(runningChild) || session.status === 'running' || session.status === 'starting') return 1;
     return 2;
   };
   return [...sessions].sort((a, b) => rank(a) - rank(b) || (a.createdAtUnixMillis === b.createdAtUnixMillis ? 0 : a.createdAtUnixMillis > b.createdAtUnixMillis ? -1 : 1))[0];

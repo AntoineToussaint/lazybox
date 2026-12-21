@@ -80,7 +80,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const matches = useMemo(() => agentSections(inbox, grouping, workspace, filter, runnerName), [inbox, grouping, collections, filter, directory?.runners]);
   // Count the same rows the list can display, once each, including pins.
   const counts = useMemo(() => {
-    const result: Record<AttentionState, number> = { working: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
+    const result: Record<AttentionState, number> = { working: 0, waiting: 0, unknown: 0, idle: 0, failed: 0, review: 0, 'needs-input': 0 };
     for (const section of matches) for (const row of section.rows) result[row.state]++;
     return result;
   }, [matches]);
@@ -227,7 +227,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
           aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
           <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
-          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', idle: 'Idle' })[state]}</span>
+          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', waiting: 'Wait', unknown: 'Unknown', idle: 'Idle' })[state]}</span>
         </button>;
       })}
     </div>

@@ -560,11 +560,48 @@ try{
  await expect(modelGroup.getByRole('button',{name:'Default',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
 
+ // Clear cuts at the first prompt in place. Only /new opens another conversation.
+ const opens=()=>f.mutations.filter(m=>m.method==='OpenSession').length;
+ const beforeClear=opens();
+ for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
+  const id='reset-'+provider;
+  f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
+  const stream=f.openEvents(id);
+  stream.push({type:'command_catalog',providerDataJson:data(catalog)});
+  for(const prompt of ['First reset prompt','Second reset prompt']){
+   stream.push({type:'operation_accepted',operationId:prompt,text:prompt});
+   stream.push({type:'message_delta',text:'Received '+prompt});
+   stream.push({type:'turn_ended',status:'completed'});
+  }
+  await go(`${base}/?view=workspace&collection=alpha&session=${id}#token=${f.token}`);
+  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
+  await page.getByText(id,{exact:true}).first().click();
+  await expect(chat).toContainText('Second reset prompt');
+  await message.fill('/clear'.slice(0, -1));
+  await message.press('Enter');
+  await expect(message).toHaveValue('/clear ');
+  assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));
+  await message.fill(command);
+  await message.press('Enter');
+  await expect.poll(()=>f.mutations.find(m=>m.method==='RewindSession'&&m.body.sessionId===id)?.body.beforePromptCursor).toBe('2');
+  await expect(chat).not.toContainText('First reset prompt');
+  await expect(chat).not.toContainText('Second reset prompt');
+  await expect(message).toBeEnabled();
+  assert.equal(opens(),beforeClear);
+  await message.fill('After reset');
+  await message.press('Enter');
+  await expect.poll(()=>applies().at(-1)?.body.sessionId).toMatch(new RegExp('^'+id+'-rewound-'));
+ }
+ await expect(message).toHaveValue('');
+ await message.fill('/new');await message.press('Enter');
+ await expect.poll(opens).toBe(beforeClear+1);
+
  // Vim: in insert mode the menu works and Esc closes it first; normal mode keeps its keys.
  await go(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Shortcuts'}).click();
  await page.getByRole('switch',{name:'Vim editing in the message box'}).check();
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button', { name: 'Work', exact: true }).click();
+ await page.getByRole('tab',{name:'Fix the flaky login test',exact:true}).click();
  await message.click();const chip=chat.locator('.vim-mode-chip');await expect(chip).toHaveText('INSERT');
  await page.keyboard.type('/perm');await expect(menu).toBeVisible();
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(chip).toHaveText('INSERT','the first Esc only closes the menu');

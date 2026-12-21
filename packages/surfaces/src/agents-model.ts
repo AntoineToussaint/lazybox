@@ -1,8 +1,8 @@
+import { isShell } from './agent-status';
 import { agentHighlight } from './agent-highlight';
 import type { AgentActivity, Session } from '@lazybox/protocol';
 import { activityAt, attentionTitle, type Attention, type AttentionState, type Inbox } from './attention';
 import { conversationName } from './conversation-model';
-import { COMMAND_TASKS } from './subagent-model';
 import { phaseLabel } from './live-status';
 
 /**
@@ -97,7 +97,7 @@ const waiting = new Set(['waiting_input', 'waiting_approval']);
 const ended = new Set(['done', 'failed', 'interrupted', 'stopped']);
 /** Keep recent outcomes reachable after the last tool finishes, without flooding the sidebar. */
 export function sidebarSubagents(session: Session) {
-  const rows = session.agents.filter((agent: AgentActivity) => agent.parentId && agent.id !== 'root' && !COMMAND_TASKS.has(agent.kind))
+  const rows = session.agents.filter((agent: AgentActivity) => agent.parentId && agent.id !== 'root' && !isShell(agent))
     .filter(agent => ended.has(agent.status) || (!session.closed && (working.has(agent.status) || waiting.has(agent.status))))
     .map((agent): SubagentRow => {
       const done = ended.has(agent.status);
@@ -117,7 +117,8 @@ export function sidebarSubagents(session: Session) {
   const recent = finished.slice(0, 5);
   const total = rows.length;
   const noun = total === 1 ? 'sub-agent' : 'sub-agents';
-  const label = active.length === total ? `${total} ${noun} working`
+  const state = active.every(row => row.tone === 'busy') ? ' working' : active.every(row => row.tone === 'waiting') ? ' waiting' : '';
+  const label = active.length === total ? `${total} ${noun}${state}`
     : active.length ? `${total} ${noun} · ${active.length} active` : `${total} ${noun} finished`;
   return { total, active: active.length, rows: [...active, ...recent], label,
     limitNote: recent.length < finished.length ? `Showing ${recent.length} of ${finished.length} finished` : '' };

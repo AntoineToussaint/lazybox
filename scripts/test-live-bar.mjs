@@ -38,6 +38,10 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
+ const cycle=page.getByTitle('Cycle conversation activity detail').first();
+ await expect(cycle).toBeVisible();
+ for(let i=0;i<3 && (await cycle.innerText()).trim()!=='Quiet';i++) await cycle.click();
+ await expect(cycle).toHaveText('Quiet');
  // The step, with the actual command, where it runs, and for how long.
  await expect(bar.locator('.live-activity')).toHaveText('Running a command · 5m 21s');
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
@@ -216,6 +220,24 @@ try{
  // The "Moved to the background" notice may outlive the turn by a few seconds; the bar itself leaves.
  await expect(chat.locator('.live-bar:not([data-only="notice"])')).toHaveCount(0);
  live({type:'request_resolved',requestId:'late-tool'});
+ const runs = chat.getByRole('region',{name:'Conversation commands'});
+ f.commands.push({id:'cmd-ci',sessionId:session.id,title:'lazybox items wait 721',argv:['lazybox','items','wait','721'],mode:'pipe',done:false,background:true,ports:[],startedAtUnixMillis:String(now-120000)});
+ await expect(runs).toContainText('npm run dev');
+ await expect(runs).toContainText('Waiting on CI');
+ await expect(chat.locator('.chat-status')).toHaveText('2 commands running');
+ await expect(runs.locator('time').last()).toBeVisible();
+ await page.route('**/ListCommands', route=>route.fulfill({status:503,json:{code:'unavailable',message:'fixture unavailable'}}));
+ await expect(chat.getByText('Command status unavailable',{exact:true})).toBeVisible();
+ await expect(runs).toHaveCount(0);
+ await page.unroute('**/ListCommands');
+ await expect(runs).toContainText('Waiting on CI');
+ f.commands.at(-1).queued='Waiting for memory';
+ await expect(runs).toContainText('Queued · Waiting for memory');
+ await expect(chat.locator('.chat-status')).toHaveText('1 command running · 1 command queued');
+ await runs.getByRole('button',{name:'Stop lazybox items wait 721'}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('cmd-ci');
+ for(const c of f.commands) if(c.sessionId===session.id) c.done=true;
+ await expect(runs).toHaveCount(0);
  await expect(chat.locator('.chat-status')).toHaveText('Turn done');
  await expect(chat.locator('.live-activity[data-tone="busy"]')).toHaveCount(0);
  // A turn ending is not delivery. A merged PR, pending CI and a manual

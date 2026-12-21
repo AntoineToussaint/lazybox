@@ -7,6 +7,40 @@ replies read to you.
 
 The automatic engine on macOS recognizes speech on your Mac. Lazybox does not save dictation recordings.
 
+## Dictate silently with the camera
+
+When your Runner has a silent recognizer configured and your browser can
+record video, the conversation composer shows a **Magic wand**
+button beside the microphone. Select the wand and choose **Start camera**. Allow camera access and face the
+camera in good light. Mouth a short phrase while the recording light is on.
+
+Choose **Stop and transcribe**, or let the recording stop after eight seconds.
+The full camera frame goes to the Runner's configured recognizer as a video
+clip without audio. Keep other people and private material out of view.
+**Cancel** or Esc during recording discards the clip before it leaves your device.
+
+Choose a match and click **Insert into draft**. Review the words and edit
+them before sending. Even the word “send” stays in the draft. Canceling
+during recognition or review leaves the draft unchanged.
+
+## Review contextual corrections
+
+Turn on **Settings → Voice → Draft corrections → Suggest corrections in chat**.
+After a brief pause in typing or dictation, the composer can show a word
+to replace, its suggested spelling and the source of the suggestion. For
+example, after discussing “run tests”, you might see **desks → tests** in
+a draft that says “run desks”. Silent dictation is checked after insertion.
+
+Choose **Apply** to change the draft, **Undo** to revert that change before
+editing further, or **Dismiss** to leave it alone. While the microphone is
+listening, stop dictation before applying. Sending uses the words in the
+message box and never accepts an outstanding suggestion.
+
+Suggestions use local spelling and phrase matches from the workspace name,
+conversation title and recent chat. They make no extra network requests.
+The tool skips long drafts, slash commands and inline code. It can miss
+errors or suggest a valid word in the wrong place.
+
 ## Dictate a message
 
 For direct Wispr Flow dictation, configure `LAZYBOX_WISPR_API_KEY` in the

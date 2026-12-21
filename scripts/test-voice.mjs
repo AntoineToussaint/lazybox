@@ -17,6 +17,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
+f.runner.silentDictationAvailable = true;
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated) }];
@@ -87,15 +88,27 @@ try {
   await context.addInitScript(fakeSpeech);
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
-      getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      getUserMedia: async constraints => {
+        if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
+        window.__cameraConstraints = constraints;
+        const stream = new MediaStream();
+        stream.getTracks = () => [{ stop() { window.__cameraStops++; } }];
+        return stream;
+      },
     } });
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: class {
       state = 'inactive';
-      mimeType = 'audio/webm';
+      static isTypeSupported(type) { return window.__videoTypes?.includes(type) ?? false; }
+      constructor(stream, options) {
+        this.mimeType = options?.videoBitsPerSecond ? options.mimeType || 'video/x-matroska' : 'audio/webm';
+        if (options?.videoBitsPerSecond) window.__recordedType = this.mimeType;
+      }
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['fixture audio']) });
+        const type = this.mimeType;
+        if (type.startsWith('video/')) this.mimeType = '';
+        this.ondataavailable?.({ data: new Blob([type.startsWith('video/') ? 'fixture video' : 'fixture audio'], { type }) });
         queueMicrotask(() => this.onstop?.());
       }
     } });
@@ -157,6 +170,71 @@ try {
   const listening = () => expect.poll(() => page.evaluate(() => !!window.__speech.active)).toBe(true);
   // A first load from a cold dev server can outlast expect's 5 s: these waits have the page's timeout.
   await expect(message).toBeEnabled({ timeout: 15000 });
+
+  // Silent video goes only to the recognizer. Even "send" is a draft.
+  await page.evaluate(() => { window.__cameraStops = 0; });
+  let clip, captureError = false;
+  await page.route('**/RecognizeSilent', route => {
+    clip = route.request().postDataJSON();
+    if (captureError) return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Clip too short' } });
+    if (clip.mimeType === 'video/webm') return route.fulfill({ json: { text: 'run tests', alternatives: ['run desks'] } });
+    return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
+  });
+  const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
+  await expect(wand).toHaveAttribute('title', 'Magic wand');
+  await expect(wand.locator('svg path').first()).toBeVisible();
+  const silent = page.getByRole('dialog', { name: 'Silent dictation' });
+  const capture = async () => {
+    await wand.click();
+    await silent.getByText('Start camera').click();
+    await expect(silent.getByText('Stop and transcribe')).toBeVisible();
+  };
+  await message.fill('Please');
+  await wand.click();
+  await expect(silent).toBeVisible();
+  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await silent.getByText('Start camera').click();
+  await expect(silent.getByRole('alert')).toContainText('WebM or MP4');
+  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await silent.getByText('Cancel').click();
+  await page.evaluate(() => { window.__videoTypes = ['video/mp4', 'video/webm', 'video/webm;codecs=vp8']; });
+  await capture();
+  assert.equal(await page.evaluate(() => window.__recordedType), 'video/webm;codecs=vp8');
+  assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
+  await page.keyboard.press('Escape');
+  await expect(silent).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.__cameraStops), 1);
+  assert.equal(clip, undefined);
+  await page.evaluate(() => { window.__videoTypes = ['video/mp4']; });
+  await expect(message).toHaveValue('Please');
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  const insert = silent.getByText('Insert into draft');
+  await expect(insert).toBeDisabled();
+  assert.equal(await page.evaluate(() => window.__cameraStops), 2);
+  assert.equal(clip.mimeType, 'video/mp4');
+  assert.equal(Buffer.from(clip.video, 'base64').toString(), 'fixture video');
+  await expect(message).toHaveValue('Please');
+  await silent.getByLabel('send', { exact: true }).check();
+  await insert.click();
+  await expect(message).toHaveValue('Please send');
+  assert.deepEqual(sent(), []);
+  await message.fill('');
+
+  await page.evaluate(() => { window.__videoTypes = ['video/webm']; });
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
+  await insert.click();
+  await expect(message).toHaveValue('Run tests');
+  await message.fill('');
+  captureError = true;
+  await capture();
+  await silent.getByText('Stop and transcribe').click();
+  await expect(silent.getByRole('alert')).toContainText('Clip too short');
+  await silent.getByText('Cancel').click();
+  await expect(message).toHaveValue('');
+  assert.deepEqual(sent(), []);
 
   // The mic is in the composer row; its tooltip names the key.
   const mic = page.getByRole('button', { name: 'Dictate', exact: true });
@@ -385,6 +463,9 @@ try {
   const settings = page.locator('.voice-settings');
   await expect(settings.getByRole('heading', { name: 'Voice' })).toBeVisible();
   await expect(settings.getByRole('link', { name: 'Wispr setup' })).toHaveAttribute('href', 'https://api-docs.wisprflow.ai/quickstart');
+  const corrections = settings.getByRole('switch', { name: 'Suggest corrections in chat' });
+  await expect(corrections).not.toBeChecked();
+  await corrections.check();
   await settings.getByLabel('Engine').selectOption('wispr');
   await expect(settings.getByRole('note', { name: 'Privacy' })).toContainText('to Wispr Flow');
   const work = page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work', exact: true });
@@ -433,6 +514,36 @@ try {
   await expect(dictateRow.locator('kbd')).toHaveText(['Right ⌥', '⌥Space']);
   await expect(dictateRow).toContainText('If ⌥Space does nothing, another app (ChatGPT, Raycast, Alfred) may use it.');
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work', exact: true }).click();
+
+  // Local corrections show the exact edit and wait for an explicit choice.
+  const correction = page.getByRole('group', {name: 'Context correction'});
+  const sentBeforeCorrection = sent().length;
+  const transposed = 'feature'.replace('tu', 'ut');
+  const originalDraft = `Review the ${transposed} in this branch`;
+  await message.fill(originalDraft);
+  await expect(correction.locator('del')).toHaveText(transposed);
+  await expect(correction.locator('ins')).toHaveText('feature');
+  await expect(message).toHaveValue(originalDraft);
+  await reviewShot(page.locator('form.composer'), { path: '.cache/draft-correction.png' });
+  await correction.getByText('Apply', {exact:true}).click();
+  await expect(message).toHaveValue('Review the feature in this branch');
+  await correction.getByText('Undo', {exact:true}).click();
+  await expect(message).toHaveValue(originalDraft);
+  await expect(correction).toHaveCount(0);
+  await message.fill('Open alzybox');
+  await expect(correction.locator('ins')).toHaveText('Lazybox');
+  await correction.getByText('Dismiss').click();
+  await expect(correction).toHaveCount(0);
+  await expect(message).toHaveValue('Open alzybox');
+  await message.fill('');
+  await hold();
+  await listening();
+  await say('open alzybox');
+  await expect(correction.getByText('Apply', {exact:true})).toBeDisabled();
+  await release();
+  await correction.getByText('Apply', {exact:true}).click();
+  await expect(message).toHaveValue('Open Lazybox');
+  assert.equal(sent().length, sentBeforeCorrection);
 
   // Saying "envoie" (in French now) sends: the message without the command word.
   await message.fill('');
@@ -706,6 +817,14 @@ try {
   Object.assign(f.sessions[1], { status: 'done', busy: false, pending: [], agents: root('done', Date.now()) });
   const beta = f.openEvents('beta-session');
   const desktop = await team.newPage(), mobile = await team.newPage();
+  // The workspace list already has both names. A slow details request
+  // must not remove the speaker label from the first reply.
+  let releaseDetails;
+  const details = new Promise(resolve => { releaseDetails = resolve; });
+  await desktop.route('**/GetCollection', async route => {
+    await details;
+    await route.continue();
+  });
   for (const [tab, id] of [[desktop, 'alpha'], [mobile, 'beta']]) {
     await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
     await expect(tab.getByRole('textbox', {name:'Message', exact:true})).toBeVisible();
@@ -725,6 +844,7 @@ try {
   };
   result(alpha, 'floor-a', 'First update.');
   await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. First update.');
+  releaseDetails();
   result(beta, 'floor-b', 'Second update.');
   await expect.poll(() => mobile.evaluate(() => navigator.locks.query().then(locks => locks.pending.length))).toBeGreaterThan(0);
   assert.equal(await mobile.evaluate(() => window.__speaking()), false);

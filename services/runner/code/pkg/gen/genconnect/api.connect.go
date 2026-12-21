@@ -200,6 +200,9 @@ const (
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	// RunnerServiceRecognizeSilentProcedure is the fully-qualified name of the RunnerService's
+	// RecognizeSilent RPC.
+	RunnerServiceRecognizeSilentProcedure = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
 	// RunnerServiceTranscribeWisprProcedure is the fully-qualified name of the RunnerService's
 	// TranscribeWispr RPC.
 	RunnerServiceTranscribeWisprProcedure = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
@@ -983,6 +986,8 @@ type RunnerServiceClient interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -1891,6 +1896,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceWisprStatusProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		recognizeSilent: connect.NewClient[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse](
+			httpClient,
+			baseURL+RunnerServiceRecognizeSilentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RecognizeSilent")),
 			connect.WithClientOptions(opts...),
 		),
 		transcribeWispr: connect.NewClient[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse](
@@ -3298,6 +3309,7 @@ type runnerServiceClient struct {
 	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
 	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
+	recognizeSilent              *connect.Client[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse]
 	transcribeWispr              *connect.Client[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse]
 	searchItems                  *connect.Client[gen.SearchItemsRequest, gen.ItemPage]
 	getItem                      *connect.Client[gen.ItemRequest, gen.ItemDetail]
@@ -3802,6 +3814,11 @@ func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, req *connect.
 // WisprStatus calls lazybox.bench.v1.RunnerService.WisprStatus.
 func (c *runnerServiceClient) WisprStatus(ctx context.Context, req *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return c.wisprStatus.CallUnary(ctx, req)
+}
+
+// RecognizeSilent calls lazybox.bench.v1.RunnerService.RecognizeSilent.
+func (c *runnerServiceClient) RecognizeSilent(ctx context.Context, req *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error) {
+	return c.recognizeSilent.CallUnary(ctx, req)
 }
 
 // TranscribeWispr calls lazybox.bench.v1.RunnerService.TranscribeWispr.
@@ -5040,6 +5057,8 @@ type RunnerServiceHandler interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
+	// Single silent clip for review in the composer. Never submits a turn.
+	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
 	// picker, read one item with the context an agent is given, turn a pasted
@@ -5944,6 +5963,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceWisprStatusProcedure,
 		svc.WisprStatus,
 		connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceRecognizeSilentHandler := connect.NewUnaryHandler(
+		RunnerServiceRecognizeSilentProcedure,
+		svc.RecognizeSilent,
+		connect.WithSchema(runnerServiceMethods.ByName("RecognizeSilent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceTranscribeWisprHandler := connect.NewUnaryHandler(
@@ -7404,6 +7429,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
+		case RunnerServiceRecognizeSilentProcedure:
+			runnerServiceRecognizeSilentHandler.ServeHTTP(w, r)
 		case RunnerServiceTranscribeWisprProcedure:
 			runnerServiceTranscribeWisprHandler.ServeHTTP(w, r)
 		case RunnerServiceSearchItemsProcedure:
@@ -8083,6 +8110,10 @@ func (UnimplementedRunnerServiceHandler) SynthesizeReply(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.WisprStatus is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RecognizeSilent is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error) {

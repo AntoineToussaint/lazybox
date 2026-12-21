@@ -2,6 +2,7 @@
 // and French, how stretches of speech become text and join a draft, how a
 // spoken query ranks palette items and what it is allowed to run, read-aloud
 // text, preferences, and the voice keys in the keymap.
+import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -215,6 +216,8 @@ test('a reply read aloud: no Markdown, code named, links as words; the summary i
 test('preferences: any saved shape reads safely; defaults never send for you', () => {
   assert.deepEqual(parseVoicePreferences(null), defaultVoicePreferences);
   assert.equal(defaultVoicePreferences.autoSend, false);
+  assert.equal(defaultVoicePreferences.draftCorrections, false);
+  assert.equal(parseVoicePreferences({draftCorrections: true}).draftCorrections, true);
   assert.equal(defaultVoicePreferences.allowServer, false, 'on-device by default');
   const saved = parseVoicePreferences({ engine: 'browser', language: 'fr-FR', keyBehaviour: 'toggle', rate: 9, autoSend: 'yes', words: { send: 'go, Go , ship it', stop: 42 }, readReplies: 'loud', voice: 'com.apple.voice.Thomas' });
   assert.equal(saved.engine, 'browser');
@@ -284,4 +287,29 @@ test('workspace voices persist across windows and stay separate across workspace
   saveWorkspaceVoice(second, 'alpha', '');
   assert.equal(workspaceVoice(first, 'alpha'), '');
   assert.equal(workspaceVoice(first, 'beta'), 'voice-en');
+});
+
+test('local draft corrections use workspace and recent human and agent phrases', () => {
+  const messages = [
+    { id: '1', type: 'operation_accepted', turnId: 'one', text: 'run tests' },
+    { id: '2', type: 'message_delta', turnId: 'one', text: 'Check visualization' },
+    { id: '3', type: 'tool', turnId: 'one', text: 'secretword' },
+  ];
+  const words = draftVocabulary('AcmeCloud', 'Fix deployment', messages);
+  assert.deepEqual(suggestCorrection('Do not run desks.', words),
+    { start: 11, original: 'desks', replacement: 'tests', source: 'Recent conversation' });
+  assert.equal(suggestCorrection('review visualization'.replace('ti', 'it'), words)?.replacement, 'visualization');
+  assert.equal(suggestCorrection('open acmeclod', words)?.replacement, 'AcmeCloud');
+  assert.equal(suggestCorrection('fix deploymment', words)?.replacement, 'deployment');
+  assert.equal(suggestCorrection('open alzybox', words)?.replacement, 'Lazybox');
+  assert.equal(suggestCorrection('do not run desks', draftVocabulary('', '', [])), undefined);
+  assert.equal(suggestCorrection('secretwrod', words), undefined);
+});
+
+test('draft suggestions abstain on tied terms, identifiers, code, commands and large drafts', () => {
+  const words = draftVocabulary('', 'forms forks', []);
+  for (const draft of ['forts', 'forms', 'ALZYBOX', '/ask alzybox', 'src/alzybox.ts', 'alzyBox',
+    'https://alzybox.dev', 'use `alzybox`', '```sh\nrun alzybox\n```', ' '.repeat(2000) + 'alzybox']) {
+    assert.equal(suggestCorrection(draft, words), undefined, draft);
+  }
 });

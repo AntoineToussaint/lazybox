@@ -130,6 +130,7 @@ export function useComposerDictation({ textarea, destination, value, enabled, st
   return {
     /** This box is taking dictation now. */
     active: listening,
+    draftCorrections: preferences.draftCorrections,
     live,
     /** Start hands-free dictation from the composer button. */
     start() {

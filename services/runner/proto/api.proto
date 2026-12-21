@@ -118,6 +118,8 @@ service RunnerService {
   rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
   rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
+  // Single silent clip for review in the composer. Never submits a turn.
+  rpc RecognizeSilent(RecognizeSilentRequest) returns (RecognizeSilentResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
   // picker, read one item with the context an agent is given, turn a pasted
@@ -1007,6 +1009,7 @@ message InfoResponse {
   string instance_id = 10;
   // Stable across restarts of the same Runner database.
   string runner_id = 11;
+  bool silent_dictation_available = 12;
 }
 message ProviderAvailabilityRequest {
   // Probe the provider programs again (path and version) instead of answering
@@ -4988,6 +4991,15 @@ message SynthesizeReplyRequest {
   double rate = 3;
 }
 message SynthesizeReplyResponse { bytes mp3 = 1; }
+message RecognizeSilentRequest {
+  bytes video = 1;
+  string mime_type = 2;
+}
+message RecognizeSilentResponse {
+  string text = 1;
+  repeated string alternatives = 2;
+  bool ambiguous = 3;
+}
 message WisprStatusRequest {}
 message WisprStatusResponse { bool configured = 1; }
 message TranscribeWisprRequest {

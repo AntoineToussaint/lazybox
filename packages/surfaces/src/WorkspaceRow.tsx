@@ -231,6 +231,7 @@ export function WorkspaceRow({
           className="workspace-link"
           {...(featured ? peekProps({ kind: "conversation", sessionId: featured.id, workspaceId: workspace.id, title: featured.title }) : {})}
           data-navigation-item
+          data-session-id={conversation?.id}
           aria-current={selected ? "page" : undefined}
           onClick={onSelect}
           {...(hover ? { ...card.props, "data-hover-card": "" } : {})}

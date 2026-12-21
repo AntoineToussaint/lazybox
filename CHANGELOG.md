@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-21.2] - 2026-12-21 · Operations in Agent Theater
+
+- **Follow agent requests** See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.
+
 ## [2026-12-21.1] - 2026-12-21 · Footsteps shows more of what Codex reads
 
 - **Follow reads in a script** When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.

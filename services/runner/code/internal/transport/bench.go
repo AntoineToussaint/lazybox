@@ -228,6 +228,14 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 		}
 		response.Agents = append(response.Agents, row)
 	}
+	if who.extension == "" || slices.Contains(who.grants, power.GrantReadOperations) {
+		for _, op := range e.ShellActivity() {
+			response.Operations = append(response.Operations, &pb.ShellActivity{
+				Sequence: op.Sequence, AgentId: op.AgentID, Station: op.Station,
+				Label: op.Label, State: op.State, AtUnixMillis: op.At, Observation: op.Observation,
+			})
+		}
+	}
 	if includeFiles {
 		roots := workspaceRoots(e.Saved.Cwd)
 		for _, touch := range e.Engine.Touches() {

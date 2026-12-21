@@ -26,7 +26,9 @@ const collapsed = new Set();
 const motion = createMotion();
 const network = createAgentNetwork(id => select(id, true), motion);
 const lanes = createTimeline(id => select(id, true));
-const footsteps = createFootsteps(id => select(id, true), id => actors.has(id) ? taskName(actors.get(id).agent) : '', motion);
+const agentName = id => actors.has(id) ? taskName(actors.get(id).agent) : '';
+const footsteps = createFootsteps(id => select(id, true), agentName, motion);
+const operations = createOperations(id => select(id, true), agentName, motion);
 let spendSamples = [];
 
 const UNNAMED = 'Unnamed agent · ';
@@ -260,6 +262,7 @@ function show(next) {
   if (!actors.has(selectedId)) selectedId = order[0] || '';
   // After the agents are known, so a touch can name who walked.
   footsteps.observe(next, changed);
+  operations.observe(next);
   // The spend ticker: the agents' reported tokens, and their rise per minute
   // over the last observed minute.
   const total = [...actors.values()].reduce((sum, { agent }) => sum + (agent.tokens || 0), 0);
@@ -299,11 +302,13 @@ $('#conversation').addEventListener('click', async () => {
 lazybox.ready.then(hello => {
   access = { names: hello.grants.includes('read:subagent-names'), messages: hello.grants.includes('read:subagent-messages'), files: hello.grants.includes('read:subagent-files') };
   footsteps.access(access.files);
+  operations.access(hello.grants);
   lazybox.every(1000, async () => {
     try { show(await lazybox.subagents.focused()); connectionNotice = ''; refreshNotice(); }
     catch (error) {
       // Keep the last readable snapshot and selection during a temporary loss.
       network.disconnect();
+      operations.disconnect();
       text($('#status'), 'Activity disconnected');
       connectionNotice = error?.code === 'not-granted' ? 'Subagent activity access is not approved. Review access in the panel toolbar.' : 'Updates are unavailable. Showing the last received snapshot; reconnecting…';
       refreshNotice();

@@ -55,7 +55,7 @@ export function projectAttention(sessions: readonly Session[], collections: read
 export function projectCommands(commands: readonly CommandStatus[]) {
   return {
     commands: commands.map(c => ({
-      id: c.id, title: c.title,
+      id: c.id, title: c.title, ...(c.collectionId ? { workspace: true } : {}),
       state: !c.done ? 'running' : c.signal ? 'stopped' : c.exitCode === 0 ? 'succeeded' : 'failed',
       ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}),
       startedAt: millis(c.startedAtUnixMillis),

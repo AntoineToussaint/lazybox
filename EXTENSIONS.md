@@ -53,7 +53,9 @@ person read.
 | `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, activity-tree truncation, and how many background commands that bounded activity holds (a number, never their names or output) | `ListSubagentActivity` for one conversation |
 | `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
-| `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
+| `read:operations` | workspace ID and recent provider-reported shell requests with agent ID, fixed labels, whole-call results, timestamps and optional Devbox inspection counts, without arguments or raw output | Adds operations to `ListSubagentActivity` only with `read:subagents` |
+| `read:git` | local branch, commit ID, upstream and change counts by repository | `ListWorkspaceGitSummaries` for one workspace without line counts, branch registration or pull request lookup. The bridge selects the focused workspace. |
+| `read:commands` | conversation and shared workspace runs with titles (can include shell text), state and exit code, excluding output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |
 | `read:releases` | failures and approvals for deployments in workspace repositories | `ListReleaseWatch` |

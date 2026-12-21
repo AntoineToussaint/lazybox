@@ -53,9 +53,13 @@ func (b *Bench) RecapConversation(ctx context.Context, session, known string, ra
 	if source == nil {
 		return result, errors.New("no conversation messages to recap yet")
 	}
+	opening, err := b.recapOpening(ctx, session)
+	if err != nil {
+		return result, err
+	}
 	state := source.Engine.Snapshot()
 	var evidence strings.Builder
-	fmt.Fprintf(&evidence, "Opening request: %s\nCurrent status: %s. Pending requests: %d.\n%s", clip(state.Opening, 2000), state.Status, len(state.Pending), messages)
+	fmt.Fprintf(&evidence, "Opening request: %s\nCurrent status: %s. Pending requests: %d.\n%s", clip(opening, 2000), state.Status, len(state.Pending), messages)
 	// Keep cache identity stable and leave secret prompts and command arguments out.
 	for _, id := range slices.Sorted(maps.Keys(state.Pending)) {
 		pending := state.Pending[id]
@@ -130,4 +134,29 @@ func (b *Bench) recapArtifacts(e *Execution, evidence *strings.Builder) error {
 		}
 	}
 	return nil
+}
+
+// The current attempt can start with "keep going". The first visible
+// user turn survives a resume but disappears when the person replaces it.
+func (b *Bench) recapOpening(ctx context.Context, id string) (string, error) {
+	timeline, err := b.OpenTimeline(id)
+	if err != nil {
+		return "", err
+	}
+	for i, e := range timeline.chain {
+		marks := e.spool.Marks()
+		if len(marks) == 0 || marks[0] > timeline.count(i) {
+			continue
+		}
+		record, err := e.Engine.Events(ctx, marks[0]-1)
+		if err != nil {
+			return "", err
+		}
+		var prompt struct{ Text string }
+		if err := json.Unmarshal(record.Value, &prompt); err != nil {
+			return "", err
+		}
+		return prompt.Text, nil
+	}
+	return "", nil
 }

@@ -264,12 +264,23 @@ try{
  await expect(message).toHaveValue('');
  // A previously used /review-pr should not crowd out the much closer /review.
  const beforeSuggestion=applies().length;
+ // A menu reflow under a stationary mouse can replay a move at the same coordinates.
+ await page.mouse.move(1,1);
  for(const query of ['/revw','/review'.replace('ie','ei')]){
   await message.fill(query);
   await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  if(query==='/revw'){
+   const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
+  }
   await message.press('Tab');
   await expect(message).toHaveValue('/review ');
  }
+ await message.fill('/revw');
+ const hovered=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+ await hovered.hover();
+ await expect(hovered).toHaveAttribute('aria-selected','true');
+ await page.mouse.move(1,1);
  assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');

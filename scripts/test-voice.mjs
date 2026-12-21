@@ -213,6 +213,31 @@ try {
   // A first load from a cold dev server can outlast expect's 5 s: these waits have the page's timeout.
   await expect(message).toBeEnabled({ timeout: 15000 });
 
+  // The opt-in recap never sends a message. One generation feeds all lengths.
+  const recap = page.getByRole('region', { name: 'Catch Me Up' });
+  await expect(recap).toHaveCount(0);
+  await f.extensions.handle('InstallExampleExtension', { example: 'catch-me-up' });
+  await f.extensions.handle('ApproveExtension', { id: 'catch-me-up', grants: ['recap:conversation'] });
+  f.runner.recap = { revision: 'r1', short: 'API indexing is complete.',
+    medium: 'You wanted a searchable API. The agent indexed the endpoints.',
+    long: 'You asked for an API index. The agent indexed the public endpoints and checked each link. Review the index before publishing.' };
+  const recapCalls = () => f.mutations.filter(m => m.method === 'RecapConversation');
+  await expect(recap).toBeVisible();
+  assert.equal(recapCalls().length, 0);
+  for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
+    await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
+    await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
+    assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
+    assert.equal(recapCalls().at(-1).body.knownRevision || '', field === 'short' ? '' : 'r1');
+    if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });
+    if (field === 'short') await page.evaluate(() => window.__finishSpeaking());
+    else if (field === 'medium') await recap.getByRole('button', { name: 'Stop recap' }).click();
+    else await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });
+    await expect.poll(() => page.evaluate(() => window.__speaking())).toBe(false);
+  }
+  await expect(recap).toHaveCount(0);
+  assert.deepEqual(sent(), []);
+
   // Silent video goes only to the recognizer. Even "send" is a draft.
   const stoppedCameras = () => page.evaluate(() =>
     window.__cameraTracks.filter(track => track.readyState === 'ended').length);

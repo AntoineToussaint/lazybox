@@ -757,6 +757,9 @@ const (
 	// RunnerServiceStartLessonReviewProcedure is the fully-qualified name of the RunnerService's
 	// StartLessonReview RPC.
 	RunnerServiceStartLessonReviewProcedure = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	// RunnerServiceRecapConversationProcedure is the fully-qualified name of the RunnerService's
+	// RecapConversation RPC.
+	RunnerServiceRecapConversationProcedure = "/lazybox.bench.v1.RunnerService/RecapConversation"
 	// RunnerServiceListLessonsProcedure is the fully-qualified name of the RunnerService's ListLessons
 	// RPC.
 	RunnerServiceListLessonsProcedure = "/lazybox.bench.v1.RunnerService/ListLessons"
@@ -1439,6 +1442,9 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Catch Me Up uses the selected conversation's account once
+	// for all three lengths. No transcript or playback access for panels.
+	RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -3035,6 +3041,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 			connect.WithClientOptions(opts...),
 		),
+		recapConversation: connect.NewClient[gen.RecapConversationRequest, gen.ConversationRecap](
+			httpClient,
+			baseURL+RunnerServiceRecapConversationProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RecapConversation")),
+			connect.WithClientOptions(opts...),
+		),
 		listLessons: connect.NewClient[gen.ListLessonsRequest, gen.LessonInbox](
 			httpClient,
 			baseURL+RunnerServiceListLessonsProcedure,
@@ -3518,6 +3530,7 @@ type runnerServiceClient struct {
 	getConfigFiles               *connect.Client[gen.GetConfigFilesRequest, gen.ConfigFiles]
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
 	startLessonReview            *connect.Client[gen.StartLessonReviewRequest, gen.SessionResponse]
+	recapConversation            *connect.Client[gen.RecapConversationRequest, gen.ConversationRecap]
 	listLessons                  *connect.Client[gen.ListLessonsRequest, gen.LessonInbox]
 	decideLesson                 *connect.Client[gen.DecideLessonRequest, gen.LessonProposal]
 	applyLessons                 *connect.Client[gen.ApplyLessonsRequest, gen.LessonApplication]
@@ -4779,6 +4792,11 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, req *connec
 	return c.startLessonReview.CallUnary(ctx, req)
 }
 
+// RecapConversation calls lazybox.bench.v1.RunnerService.RecapConversation.
+func (c *runnerServiceClient) RecapConversation(ctx context.Context, req *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error) {
+	return c.recapConversation.CallUnary(ctx, req)
+}
+
 // ListLessons calls lazybox.bench.v1.RunnerService.ListLessons.
 func (c *runnerServiceClient) ListLessons(ctx context.Context, req *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
 	return c.listLessons.CallUnary(ctx, req)
@@ -5537,6 +5555,9 @@ type RunnerServiceHandler interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Catch Me Up uses the selected conversation's account once
+	// for all three lengths. No transcript or playback access for panels.
+	RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -7129,6 +7150,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceRecapConversationHandler := connect.NewUnaryHandler(
+		RunnerServiceRecapConversationProcedure,
+		svc.RecapConversation,
+		connect.WithSchema(runnerServiceMethods.ByName("RecapConversation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListLessonsHandler := connect.NewUnaryHandler(
 		RunnerServiceListLessonsProcedure,
 		svc.ListLessons,
@@ -7853,6 +7880,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceUpdateConfigFileHandler.ServeHTTP(w, r)
 		case RunnerServiceStartLessonReviewProcedure:
 			runnerServiceStartLessonReviewHandler.ServeHTTP(w, r)
+		case RunnerServiceRecapConversationProcedure:
+			runnerServiceRecapConversationHandler.ServeHTTP(w, r)
 		case RunnerServiceListLessonsProcedure:
 			runnerServiceListLessonsHandler.ServeHTTP(w, r)
 		case RunnerServiceDecideLessonProcedure:
@@ -8914,6 +8943,10 @@ func (UnimplementedRunnerServiceHandler) UpdateConfigFile(context.Context, *conn
 
 func (UnimplementedRunnerServiceHandler) StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartLessonReview is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RecapConversation is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {

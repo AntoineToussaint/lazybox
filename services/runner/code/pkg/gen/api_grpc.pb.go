@@ -264,6 +264,7 @@ const (
 	RunnerService_GetConfigFiles_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetConfigFiles"
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
 	RunnerService_StartLessonReview_FullMethodName            = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	RunnerService_RecapConversation_FullMethodName            = "/lazybox.bench.v1.RunnerService/RecapConversation"
 	RunnerService_ListLessons_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListLessons"
 	RunnerService_DecideLesson_FullMethodName                 = "/lazybox.bench.v1.RunnerService/DecideLesson"
 	RunnerService_ApplyLessons_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ApplyLessons"
@@ -870,6 +871,9 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. Catch Me Up uses the selected conversation's account once
+	// for all three lengths. No transcript or playback access for panels.
+	RecapConversation(ctx context.Context, in *RecapConversationRequest, opts ...grpc.CallOption) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -3493,6 +3497,16 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, in *StartLe
 	return out, nil
 }
 
+func (c *runnerServiceClient) RecapConversation(ctx context.Context, in *RecapConversationRequest, opts ...grpc.CallOption) (*ConversationRecap, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConversationRecap)
+	err := c.cc.Invoke(ctx, RunnerService_RecapConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LessonInbox)
@@ -4466,6 +4480,9 @@ type RunnerServiceServer interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
+	// Owner only. Catch Me Up uses the selected conversation's account once
+	// for all three lengths. No transcript or playback access for panels.
+	RecapConversation(context.Context, *RecapConversationRequest) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -5326,6 +5343,9 @@ func (UnimplementedRunnerServiceServer) UpdateConfigFile(context.Context, *Updat
 }
 func (UnimplementedRunnerServiceServer) StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartLessonReview not implemented")
+}
+func (UnimplementedRunnerServiceServer) RecapConversation(context.Context, *RecapConversationRequest) (*ConversationRecap, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecapConversation not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLessons not implemented")
@@ -9815,6 +9835,24 @@ func _RunnerService_StartLessonReview_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_RecapConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecapConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RecapConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RecapConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RecapConversation(ctx, req.(*RecapConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListLessonsRequest)
 	if err := dec(in); err != nil {
@@ -11461,6 +11499,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartLessonReview",
 			Handler:    _RunnerService_StartLessonReview_Handler,
+		},
+		{
+			MethodName: "RecapConversation",
+			Handler:    _RunnerService_RecapConversation_Handler,
 		},
 		{
 			MethodName: "ListLessons",

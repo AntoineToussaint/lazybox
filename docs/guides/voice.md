@@ -220,6 +220,22 @@ left modifier alone is refused: it is pressed with other keys all the time.
 | "This browser has no speech recognition" | Use Chrome, Edge or Safari, the desktop app, or the keyboard's microphone |
 | Words go to the wrong conversation | Click into the message box you want first: dictation goes to the one with the focus, else the one you used last |
 
+## Catch Me Up
+
+Open **Extensions**, install **Catch Me Up**, then choose **Allow and turn on**.
+In a desktop chat, choose **10s** for the goal and current result, **30s** for
+recent progress and anything waiting for you, or **1 min** for decisions,
+verification and next steps. Lengths are approximate. **Stop** cancels
+preparation or playback. The text stays available until you dismiss it.
+
+Each new summary uses your conversation’s subscription. Lazybox sends
+excerpts of the conversation and related artifacts to a separate read-only
+assistant and keeps that context in Runner history. It prepares all three
+lengths together, without sending a message to your working agent. Replay
+in the same open chat reuses them while the evidence and pace are unchanged.
+The workspace voice reads the summary. Choosing an OpenAI voice also sends
+the spoken text to OpenAI and uses the configured API account.
+
 ## Talk in a desktop conversation
 
 With an empty draft, click **Talk**. Speak your message and pause for about a

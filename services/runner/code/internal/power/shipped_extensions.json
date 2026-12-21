@@ -332,6 +332,23 @@
     }
    ]
   },
+  "catch-me-up": {
+   "files": {
+    "extension.yaml": [
+     "7142c69d34458d79f25b44240458487bffa4293d64ae62093ffa8af84fd76efa"
+    ],
+    "preview.jpg": [
+     "5cd1928c9fc062d8f02940618533eb2e194e902e1e9e276a24fee73a8ae45f57"
+    ]
+   },
+   "starterShared": [],
+   "versions": [
+    {
+     "extension.yaml": 0,
+     "preview.jpg": 0
+    }
+   ]
+  },
   "clone-me": {
    "files": {
     "extension.yaml": [

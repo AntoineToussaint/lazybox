@@ -1,0 +1,9 @@
+lazybox: 1
+name: Catch Me Up
+version: 1.0.0
+author: Lazybox
+category: Improve Agent Work
+caption: Hear where you left off in 10 seconds, 30 seconds or a minute.
+keywords: [voice, listen, recap, summary, conversation, catch up]
+description: Choose a length in the chat to hear your goal, recent progress and any decision waiting for you. Uses your conversation’s account and workspace voice.
+grants: [recap:conversation]

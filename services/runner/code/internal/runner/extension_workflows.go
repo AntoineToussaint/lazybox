@@ -845,9 +845,12 @@ target.path is a workspace path as the evidence names files ("Current api/AGENTS
 
 // parseLessonsReply reads the assistant's lessons.v1 reply, fenced or not.
 func parseLessonsReply(reply string) (artifacts.Lessons, error) {
+	return artifacts.ParseLessons(workflowJSON(reply))
+}
+
+func workflowJSON(reply string) string {
 	raw := strings.TrimSpace(reply)
-	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(raw, "```json"), "```"), "```"))
-	return artifacts.ParseLessons(raw)
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(raw, "```json"), "```"), "```"))
 }
 
 // lessonSubject is the reviewed work's name: the conversation's title, or the workspace's.

@@ -565,6 +565,9 @@ service RunnerService {
   // extension or its review:archives grant is off. One review per piece of
   // work: asking again returns the review already started.
   rpc StartLessonReview(StartLessonReviewRequest) returns (SessionResponse);
+  // Owner only. Catch Me Up uses the selected conversation's account once
+  // for all three lengths. No transcript or playback access for panels.
+  rpc RecapConversation(RecapConversationRequest) returns (ConversationRecap);
   // Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
   // the reviews proposed (lessons.v1 reports) across all workspaces, deleted
   // ones whose artifacts were kept included, with the person's decision on
@@ -4801,6 +4804,21 @@ message SaveCloneProfileRequest {
   // Proposals the person dismissed: learning does not propose them again.
   repeated string dismiss_suggestions = 6;
 }
+message RecapConversationRequest {
+  string session_id = 1;
+  // Reuse the caller's scripts if the evidence still matches.
+  string known_revision = 2;
+  double rate = 3;
+}
+
+message ConversationRecap {
+  string revision = 1;
+  // Empty on a revision match.
+  string short = 2;
+  string medium = 3;
+  string long = 4;
+}
+
 message ListExtensionsRequest { string known_catalog = 1; }
 message Extensions {
   string catalog_token = 6;

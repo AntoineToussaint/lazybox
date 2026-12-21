@@ -137,7 +137,8 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
     await expect(catalog.getByRole('listitem', { name: 'Agent Theater', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(7);
+    await expect(catalog.getByRole('listitem', { name: 'Catch Me Up', exact: true })).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(8);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
     await expect(category).toHaveValue(''); // a hidden category must not silently reapply

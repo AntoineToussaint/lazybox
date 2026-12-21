@@ -48,7 +48,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       if (length === 'sample') {
         if (!canSpeak) return setError('No speech voice is available on this device.');
         const sample = voices.find(v => v.id === narrator)?.language.startsWith('fr')
-          ? 'Bon retour. Les tests sont terminés. Il reste une décision à prendre.'
+          ? 'Bon retour. Les tests sont terminés. Une décision vous attend.'
           : 'Welcome back. The tests passed, and there’s one decision left for you.';
         await readAloud(sample, narrator, api, undefined, control.signal);
         return;

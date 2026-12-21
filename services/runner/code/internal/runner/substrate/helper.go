@@ -92,6 +92,9 @@ func (h *helper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out, err = h.host(ctx, q)
 	}
 	switch {
+	case errors.Is(err, errInputFenced):
+		w.WriteHeader(http.StatusLocked)
+		return
 	case errors.Is(err, collections.ErrFileChanged):
 		w.WriteHeader(412)
 		return
@@ -111,6 +114,29 @@ func (h *helper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 var refused = errors.New("actor operation refused")
+
+// checkSurvivor runs after helper replacement. Only a confirmed absence
+// or exit permits discarding the record. A probe failure remains retryable.
+func (h *helper) checkSurvivor(ctx context.Context, id string) error {
+	d, err := sh.Describe(h.State, id)
+	if err != nil {
+		return err
+	}
+	if d.Owner != h.Assignment.Workspace || d.Kind != "terminal" || d.ID != id {
+		return refused
+	}
+	st, err := sh.Probe(ctx, h.State, id)
+	if sh.Gone(err) {
+		return os.ErrNotExist
+	}
+	if err != nil || !st.Exited {
+		return err
+	}
+	if err = sh.Stop(ctx, h.State, id); err != nil && !sh.Gone(err) {
+		return err
+	}
+	return os.ErrNotExist
+}
 
 func (h *helper) host(ctx context.Context, q request) (response, error) {
 	h.mu.Lock()
@@ -147,11 +173,22 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 			}
 			c, err = sh.Launch(ctx, h.State, sh.Options{Kind: "terminal", Owner: h.Assignment.Workspace, BufferLimit: 4 << 20})
 		} else {
-			// A replacement helper without the input receipts cannot prove prior effects.
-			if s == nil || q.ID != s.client.ID() {
+			if s != nil && q.ID != s.client.ID() {
 				return r, refused
 			}
+			if s == nil {
+				if err := h.checkSurvivor(ctx, q.ID); err != nil {
+					return r, err
+				}
+			}
 			c, err = sh.Attach(ctx, h.State, q.ID, q.Seq)
+			if sh.Gone(err) {
+				if s != nil {
+					_ = s.client.Detach()
+					h.current = nil
+				}
+				return r, os.ErrNotExist
+			}
 		}
 		if err != nil {
 			return r, err
@@ -161,6 +198,10 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 			_ = s.client.Detach()
 			next.writers = s.writers
 			next.uncertain = s.uncertain
+		} else if q.Op == "attach" {
+			// Lost receipts make even a correctly sequenced retry ambiguous.
+			// Preserve output and cancellation, but never accept more input.
+			next.uncertain = true
 		}
 		h.current = next
 		r.ID, r.Lease, r.Spawned = c.ID(), next.lease, next.spawned
@@ -194,8 +235,11 @@ func (h *helper) host(ctx context.Context, q request) (response, error) {
 				return response{}, sh.ErrSuperseded
 			}
 		case "input":
+			if s.uncertain {
+				return r, errInputFenced
+			}
 			last, known := s.writers[q.Writer]
-			if !s.spawned || s.uncertain || q.Writer == "" || len(q.Writer) > 256 || len(q.Data) == 0 || len(q.Data) > sh.InputLimit || !known && len(s.writers) >= 256 {
+			if !s.spawned || q.Writer == "" || len(q.Writer) > 256 || len(q.Data) == 0 || len(q.Data) > sh.InputLimit || !known && len(s.writers) >= 256 {
 				return r, refused
 			}
 			if !known || q.Seq > last {

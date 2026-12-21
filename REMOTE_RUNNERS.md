@@ -1235,8 +1235,11 @@ terminal view uses the existing bounded host scrollback. Supply a stable writer
 and increasing sequence per keyboard. Input acceptance means submission to
 the session host. A lost response can be retried with the same writer and
 sequence. Never repeat an unsequenced write or foreground command on timeout.
-Helper memory holds input receipts and limits a session to 256 writers. A fresh
-helper cannot prove prior input and refuses adoption.
+Helper memory holds input receipts and limits a session to 256 writers. After a helper restart,
+a surviving shell can be viewed or closed. Keyboard input stays blocked because
+the helper lost its receipts. Close that shell and open another to type again.
+A confirmed missing or exited host is forgotten. The checkout remains available
+in all three cases.
 
 [Local tests](services/runner/code/internal/runner/substrate/workspace_test.go)
 cover abrupt Runner death, reattachment, duplicate suppression, ambiguity,

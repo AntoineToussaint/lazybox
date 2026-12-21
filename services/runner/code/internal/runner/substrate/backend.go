@@ -61,6 +61,7 @@ type backend struct {
 	closed     atomic.Bool
 }
 
+var errInputFenced = errors.New("terminal input cannot be verified; close this terminal and start a new one")
 var errTransport = errors.New("actor transport interrupted; operation outcome unknown")
 
 func (b *backend) call(ctx context.Context, q request) (response, error) {
@@ -91,6 +92,8 @@ func (b *backend) call(ctx context.Context, q request) (response, error) {
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK:
+	case http.StatusLocked:
+		return r, errInputFenced
 	case http.StatusPreconditionFailed:
 		return r, collections.ErrFileChanged
 	case http.StatusConflict:

@@ -72,6 +72,11 @@ func (f fixture) config(t *testing.T) (Config, *plane) {
 }
 
 func setup(t *testing.T) (fixture, string) {
+	f, root, _, _ := restartable(t)
+	return f, root
+}
+
+func restartable(t *testing.T) (fixture, string, string, func()) {
 	root, state := t.TempDir(), t.TempDir()
 	f := fixture{State: t.TempDir(), Token: rand.Text() + rand.Text()}
 	var handler atomic.Value
@@ -83,21 +88,24 @@ func setup(t *testing.T) (fixture, string) {
 	f.URL, f.Certificate = server.URL, server.Certificate().Raw
 	c, _ := f.config(t)
 	a := Assignment{c.Placement, c.ActorName(), "actor-uid"}
-	h, err := NewHelper(HelperConfig{a, f.Token, root, state})
-	check(t, err)
-	handler.Store(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("ate-target-actor") != "pilot/"+a.Name {
-			t.Error("incorrect actor target")
-		}
-		h.ServeHTTP(w, r)
-	}))
+	restart := func() {
+		h, err := NewHelper(HelperConfig{a, f.Token, root, state})
+		check(t, err)
+		handler.Store(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("ate-target-actor") != "pilot/"+a.Name {
+				t.Error("incorrect actor target")
+			}
+			h.ServeHTTP(w, r)
+		}))
+	}
+	restart()
 	t.Cleanup(func() {
 		ids, _ := sh.Hosts(state)
 		for _, id := range ids {
 			_ = sh.Stop(context.Background(), state, id)
 		}
 	})
-	return f, root
+	return f, root, state, restart
 }
 
 func check(t *testing.T, err error) {
@@ -431,4 +439,80 @@ func TestGatewayOutage(t *testing.T) {
 		t.Fatal(term.Status())
 	}
 	check(t, w.CloseTerminal(t.Context(), term.Status().ID))
+}
+
+func TestHelperRestart(t *testing.T) {
+	for _, state := range []string{"alive", "gone", "missing", "exited"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := t.Context()
+			f, _, helperState, restart := restartable(t)
+			c, p := f.config(t)
+			w, err := Open(ctx, c)
+			check(t, err)
+			defer w.Detach()
+			term, err := w.Start("original", 80, 24)
+			check(t, err)
+			check(t, term.WriteOnce("view", 1, []byte("echo hello >marker; echo ready-$((2+2))\n")))
+			readUntil(t, term, "ready-4")
+			id := term.Status().ID
+			ids, err := w.backend.Hosts("")
+			check(t, err)
+			if len(ids) != 1 {
+				t.Fatal(ids)
+			}
+			if state == "exited" {
+				check(t, term.Write([]byte("read answer; exit\n")))
+			}
+			check(t, w.Detach())
+			if state == "gone" || state == "missing" {
+				check(t, sh.Stop(ctx, helperState, ids[0]))
+				if state == "missing" {
+					check(t, sh.Forget(helperState, ids[0]))
+				}
+			}
+			if state == "exited" {
+				client, err := sh.Attach(ctx, helperState, ids[0], 0)
+				check(t, err)
+				check(t, client.Input([]byte("done\n")))
+				for {
+					_, exit, err := client.Next(ctx)
+					check(t, err)
+					if exit != nil {
+						break
+					}
+				}
+				check(t, client.Detach())
+			}
+			restart()
+			w, err = Open(ctx, c)
+			check(t, err)
+			defer w.Detach()
+			file, err := w.ReadFile(ctx, c.Workspace, "marker")
+			check(t, err)
+			if file.Text != "hello\n" {
+				t.Fatal(file)
+			}
+			_, err = w.SaveFile(ctx, c.Workspace, "marker", "changed", file.Version)
+			check(t, err)
+			if state == "alive" {
+				recovered, err := w.Terminal(id)
+				check(t, err)
+				readUntil(t, recovered, "ready-4")
+				if err = recovered.WriteOnce("view", 1, []byte("echo twice >>marker\n")); !errors.Is(err, errInputFenced) {
+					t.Fatalf("expected input fence, got %v", err)
+				}
+				check(t, w.CloseTerminal(ctx, id))
+			} else if len(w.List()) != 0 {
+				t.Fatal("stale terminal", w.List())
+			}
+			replacement, err := w.Start("new", 80, 24)
+			check(t, err)
+			check(t, replacement.Write([]byte("echo saved-$(cat marker)\n")))
+			readUntil(t, replacement, "saved-changed")
+			check(t, w.CloseTerminal(ctx, replacement.Status().ID))
+			if p.creates != 1 {
+				t.Fatal("actor replaced")
+			}
+		})
+	}
 }

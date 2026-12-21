@@ -49,7 +49,21 @@ export function SilentDictation({ textarea, value, onCommit }: {
   </>;
 }
 
-function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void; onInsert(words: string): void }) {
+/** Local web bench. No chat, working directory or agent process is needed. */
+export function WandBench() {
+  const { info, error } = useRunner();
+  const [open, setOpen] = useState(true);
+  const [value, setValue] = useState('');
+  if (!info?.silentStreamAvailable) return <p role="status">{error || 'Waiting for the wand on your Runner…'}</p>;
+  if (!navigator.mediaDevices?.getUserMedia) return <p role="alert">Open this page in a local browser with camera access.</p>;
+  return <main className="wand-bench">
+    <button type="button" className="primary" onClick={() => setOpen(true)}><Icon name="wand"/> Magic wand</button>
+    {value && <output>{value}</output>}
+    {open && <Capture draft="" onClose={() => setOpen(false)} onInsert={words => { setValue(words); setOpen(false); }} standalone/>}
+  </main>;
+}
+
+function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolean; draft: string; onClose(): void; onInsert(words: string): void }) {
   const { api } = useRunner();
   const dialog = useRef<HTMLDialogElement>(null);
   const crop = useRef<HTMLCanvasElement>(null);
@@ -71,22 +85,25 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
     const control = new AbortController();
     capture.current = control;
     const { signal } = control;
-    let startupError = 'Could not load the face detector on this device.';
+    let streamOpened = false;
+    let startupError = 'Could not open the camera. Check camera permission or open this chat in a local browser with camera access.';
     const fail = (error: unknown) => {
       if (signal.aborted) return;
       control.abort();
       const message = humanError(error).replace(/silent dictation/gi, 'Magic wand');
-      setResult([startupError, message].filter(Boolean).join(' '));
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+      setResult(denied && !streamOpened
+        ? 'Camera access is blocked. Allow Camera for this site in your browser and for your browser in System Settings → Privacy & Security → Camera. Then try again.'
+        : [startupError, message].filter(Boolean).join(' '));
       setPhase('error');
     };
     setPreview('');
     setPaused(false);
     setPhase('opening');
     try {
-      const detect = await loadFaceDetector();
-      if (signal.aborted) return;
-      startupError = 'Could not open the camera. Check camera permission or open this chat in a local browser with camera access.';
+      // Ask from the click itself, before any asynchronous model loading.
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false });
+      streamOpened = true;
       const camera = video.current;
       const release = () => {
         signal.removeEventListener('abort', release);
@@ -95,9 +112,12 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       };
       if (signal.aborted || !camera) return release();
       signal.addEventListener('abort', release, { once: true });
-      startupError = 'Could not start the camera preview on this device.';
+      startupError = 'Could not load the face detector on this device.';
       const opening = window.setTimeout(() => fail(new Error('Startup timed out.')), 15000);
       signal.addEventListener('abort', () => clearTimeout(opening), { once: true });
+      const detect = await loadFaceDetector();
+      if (signal.aborted) return;
+      startupError = 'Could not start the camera preview on this device.';
       camera.srcObject = stream;
       await camera.play();
       if (signal.aborted) return;
@@ -142,7 +162,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       {phase === 'framing' && <span className="silent-guide" aria-hidden="true"/>}
       <canvas ref={crop} width={384} height={384} hidden={phase !== 'recording'} aria-label="Crop sent to your Runner"/>
     </div>
-    {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. You choose what goes into your draft.</p>}
+    {phase === 'ready' && <p>Look at the camera. Your device sends up to 8 seconds of cropped video without audio{draft && ' and the last 500 characters of your draft'} to your Runner. {standalone ? 'No message will be sent.' : 'You choose what goes into your draft.'}</p>}
     {phase === 'opening' && <p role="status">Starting the camera…</p>}
     {phase === 'framing' && <p role="status">Center your face in the guide. Move closer if needed. Wait for recording to start.</p>}
     {phase === 'recording' && <p role="status"><span className="voice-pill-dot"/> {paused ? 'Hold still… Video paused.' : 'Camera on · 8 seconds maximum'}</p>}
@@ -150,7 +170,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
     {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
     {phase === 'error' && <p role="alert">{result}</p>}
     {phase === 'review' && <>
-      <p>{ambiguous ? 'Choose a match or cancel.' : 'Ready to insert?'}</p>
+      <p>{ambiguous ? 'Choose a match or cancel.' : 'Choose a result.'}</p>
       {options.map(option => <label key={option}><input type="radio" name="transcript" checked={option === result} onChange={() => setResult(option)}/>{option}</label>)}
     </>}
     <footer>
@@ -158,7 +178,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       {phase === 'error' && <button type="button" className="primary" onClick={start}>Try again</button>}
       {phase === 'ready' && <button type="button" className="primary" onClick={start}>Start camera</button>}
       {phase === 'recording' && <button type="button" className="primary" onClick={() => stop.current?.()}>Finish</button>}
-      {phase === 'review' && <button type="button" className="primary" disabled={!result} onClick={() => onInsert(result)}>Insert into draft</button>}
+      {phase === 'review' && <button type="button" className="primary" disabled={!result} onClick={() => onInsert(result)}>{standalone ? 'Keep result' : 'Insert into draft'}</button>}
     </footer>
   </dialog>, document.body);
 }

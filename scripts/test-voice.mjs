@@ -113,6 +113,7 @@ try {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
       getUserMedia: async constraints => {
         if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
+        if (window.__blockedCamera) throw new DOMException('Request is not allowed', 'NotAllowedError');
         if (window.__unsupportedCamera) throw new DOMException('Not supported', 'NotSupportedError');
         window.__cameraConstraints = constraints;
         let stream;
@@ -202,6 +203,24 @@ try {
     wisprAudio = route.request().postDataJSON().wav;
     return route.fulfill({ json: { text: 'Direct from Wispr Flow' } });
   });
+  // The web bench can open the wand without launching a session.
+  await page.goto(`${origin}/#token=${f.token}`);
+  await page.getByRole('button', { name: 'Magic wand' }).click();
+  const bench = page.getByRole('dialog', { name: 'Magic wand' });
+  await expect(bench).toContainText('No message will be sent.');
+  await page.evaluate(() => { window.__blockedCamera = true; });
+  await bench.getByText('Start camera').click();
+  await expect(bench.getByRole('alert')).toContainText('Allow Camera for this site');
+  f.runner.silentResult = { text: 'run tests' };
+  await page.evaluate(() => { window.__blockedCamera = false; window.__faceVisible = true; });
+  await bench.getByRole('button', { name: 'Try again' }).click();
+  await expect(bench.getByText('run desks', { exact: false })).toBeVisible();
+  await bench.getByText('Finish').click();
+  await bench.getByText('Keep result').click();
+  await expect(page.locator('output')).toHaveText('run tests');
+  assert.deepEqual(sent(), []);
+  assert.ok(!f.mutations.some(m => m.method === 'OpenSession'));
+  f.runner.capture = undefined;
   await page.goto(`${origin}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const pill = page.locator('.voice-pill');
@@ -238,7 +257,7 @@ try {
   await expect(silent.getByRole('alert')).toContainText('local browser');
   assert.equal(f.runner.capture?.batches.length ?? 0, 0);
   await page.evaluate(() => { window.__unsupportedCamera = false; });
-  await silent.getByText('Try again').click();
+  await silent.getByRole('button', { name: 'Try again' }).click();
   await expect(silent.getByText(/Center your face/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__detections)).toBeGreaterThan(4);
   const constraints = await page.evaluate(() => window.__cameraConstraints);

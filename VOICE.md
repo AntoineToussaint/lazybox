@@ -52,6 +52,14 @@ saves the frames. The Runner allows one recording at a time with a
 been removed. The previous `RecognizeSilent` RPC returns Unimplemented.
 Update client and Runner together to use the new capability.
 
+To test a branch before merging, run `make run` and `make web` in separate
+terminals in the same checkout. Open the full Agent window link in the
+browser on the computer with the camera. Select **Magic wand** on the launch
+screen or navigate to `/?view=wand` in that same tab. This development-only
+page uses the regular capture dialog without starting an agent. **Keep result**
+shows text on the page until you reload. Allow camera access for both the
+site and the browser in system settings.
+
 For a local Runner integration check, put the bundle directory containing
 `lazybox-visual-speech` on PATH, set `LAZYBOX_TEST_SILENT_FRAMES` to a directory of
 sorted 25 fps JPEGs and `LAZYBOX_TEST_SILENT_EXCERPT` to a known phrase.

@@ -33,3 +33,5 @@ export { configureVoice } from './voice/voice-session';
 export { configureExternalTerminal, type ExternalTerminalHost } from './handoff';
 export { configureSystemSounds, type SystemSoundHost } from './sounds';
 export { configureTitleBar, DRAG_REGION } from './title-bar';
+
+export { WandBench } from './voice/SilentDictation';

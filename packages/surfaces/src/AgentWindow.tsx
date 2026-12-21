@@ -117,6 +117,7 @@ export type AgentWindowProps = {
   embedded?: boolean;
   showCommands?: boolean;
   allowStart?: boolean;
+  wandBench?: boolean;
   /** Set only by an explicit Quick start action; never persisted. */
   autoStart?: boolean;
   onLaunching?(pending?: PendingLaunch): void;
@@ -162,7 +163,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, wandBench = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -1003,6 +1004,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
       onCatalog={slash.updateSnippetCatalog} onInsert={insertSnippet}
       onSend={(text, key) => send(undefined, text, key)}/>}
     {!embedded && <WindowTopbar connecting={connecting} info={info} sessionID={sessionID} session={session}/>}
+    {wandBench && !sessionID && info?.silentStreamAvailable && <button className="primary" type="button" onClick={() => location.assign('?view=wand')}><Icon name="wand"/> Magic wand</button>}
     {chatReview.launcher.error && <div className="error" role="alert">
       <span>Could not start the review: {chatReview.launcher.error}</span>
       <button onClick={() => chatReview.launcher.setError('')}>Dismiss</button>

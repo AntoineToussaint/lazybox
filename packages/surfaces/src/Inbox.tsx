@@ -1,3 +1,4 @@
+import { trackedPollFor } from './tracked-items-poll';
 import { showToast } from './toasts';
 import { NoteInbox } from './WorkspaceNote';
 import { useNoteInbox } from './workspace-notes';
@@ -14,7 +15,7 @@ import { useLiveStatus } from './LiveIndicator';
 import { useRunner } from './RunnerContext';
 import { conversationDetails, conversationName } from './conversation-model';
 import { useKeyboardAction, useKeymap, type Keymap } from './keyboard';
-import { ageLabel, attentionTitle, deriveAttention, noticeFor, observeAttention, seenMark, type Attention, type AttentionState, type Inbox } from './attention';
+import { ageLabel, attentionTitle, deriveAttention, noticeFor, observeAttention, seenMark, type Attention, pullTriggerNotices, type AttentionState, type Inbox } from './attention';
 import { announceAttention } from './voice/voice-session';
 import { attentionChanges, deliverAttention } from './attention-alerts';
 import { bindings, displayKey, isChord } from './actions';
@@ -171,6 +172,21 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
   const offered = useRef(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const tracked = useTrackedItems();
+  useEffect(() => {
+    if (host?.notifyAttention) return trackedPollFor(api).keepNotificationsLive();
+  }, [api, host]);
+  const notified = useRef(new Set<string>());
+  useEffect(() => {
+    if (!host?.notifyAttention || !info?.runnerId || !tracked.loaded) return;
+    const notices = pullTriggerNotices(info.runnerId, tracked.links, notified.current, key => {
+      if (localStorage.getItem(key)) return false;
+      localStorage.setItem(key, '1');
+      return true;
+    });
+    if (notices.length) deliverAttention(notices, preferences, { host, focused: attentionWindowFocused(),
+      open: n => onOpen({ collectionId: n.collectionId, sessionId: n.sessionId, commandId: '' }) });
+  }, [host, info?.runnerId, tracked, preferences, onOpen]);
   const previous = useRef<Map<string, Attention>>(undefined);
   const open = useRef(onOpen); open.current = onOpen;
   const latest = useRef({ collections, selection, preferences, viewing, keymap }); latest.current = { collections, selection, preferences, viewing, keymap };

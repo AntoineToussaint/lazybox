@@ -260,6 +260,14 @@ try{
  const pull = (key,category) => ({collectionId:next.collectionId,sessionId:next.id,role:'delivers',
    item:{kind:'pull_request',ref:{provider:'github',key},state:{category},pullRequest:{checks:'success',mergeable:true}}});
  const links = [pull('org/fastapi#153','merged'),pull('org/cli#1473','open')];
+ Object.assign(links[1].item.pullRequest,{headSha:'a'.repeat(40),base:'main',head:'feature'});
+ const changes=[];
+ await page.route('**/SetPullTrigger', async route=>{
+   const body=route.request().postDataJSON();
+   changes.push(body);
+   links[1].triggers=[{id:'grant-1',action:body.action,active:!body.cancel,status:body.cancel?'Cancelled':'Waiting',headSha:body.expectedHead,method:body.method}];
+   await route.fulfill({json:links[1]});
+ });
  await page.route('**/ListLinks', route=>route.fulfill({json:{links}}));
  await page.route('**/GetDeliveryOutcome', route=>route.fulfill({status:400,json:{code:'failed_precondition',message:'no delivery contract'}}));
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=${next.collectionId}&session=${next.id}#token=${f.token}`);
@@ -278,6 +286,20 @@ try{
  await expect(progress.locator('li')).toHaveCount(0);
  await expect(progress.locator('summary button')).toBeVisible();
  await progress.locator('summary strong').click();
+ const add=progress.getByLabel('Add trigger for org/cli#1473');
+ await add.selectOption('merge');
+ await expect(progress).toContainText('Automatically merge aaaaaaaa into main');
+ assert.equal(changes.length,0);
+ await progress.getByLabel('Merge method').selectOption('merge');
+ await progress.getByRole('button',{name:'Authorize automatic merge'}).click();
+ await expect(progress.locator('summary')).toContainText('1 waiting');
+ assert.equal(changes[0].expectedHead,'a'.repeat(40));
+ assert.equal(changes[0].expectedBase,'main');
+ assert.equal(changes[0].method,'merge');
+ assert.equal(changes[0].sessionId,next.id);
+ await progress.getByRole('button',{name:'Cancel Merge when green'}).click();
+ await expect(progress).toContainText('Cancelled');
+ assert.equal(changes[1].previousId,'grant-1');
  await expect(progress.locator('.completion-track span')).toHaveCount(4);
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
  const remainingOnly=progress.getByRole('button',{name:'Remaining only'});

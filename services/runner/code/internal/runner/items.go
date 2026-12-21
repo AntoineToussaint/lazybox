@@ -264,7 +264,7 @@ func (b *Bench) trackItems(ctx context.Context, readBranches bool) {
 	// need an independent poll even if those reads keep postponing the normal pass.
 	pilots := map[string][]workitems.LinkView{}
 	for _, l := range t.store.Links(workitems.Filter{Live: true, Roles: []string{workitems.RoleDelivers, workitems.RoleOrigin}}) {
-		if p, ok := t.store.Pilot(l.Workspace, l.Ref); ok && p.Active {
+		if p, ok := t.store.Pilot(l.Workspace, l.Ref); (ok && p.Active) || l.Watching() {
 			pilots[l.Ref.ID()] = append(pilots[l.Ref.ID()], l)
 		}
 	}
@@ -312,6 +312,16 @@ func (b *Bench) trackItems(ctx context.Context, readBranches bool) {
 					continue
 				}
 				link.Item = fresh
+				for _, trigger := range link.Triggers {
+					if trigger.Active {
+						if err := b.pollPullTrigger(ctx, link, trigger); err != nil {
+							if b.pauseOn(err) {
+								return
+							}
+							log.Printf("PR trigger: %v", err)
+						}
+					}
+				}
 				if err := b.pollPilot(ctx, link); err != nil {
 					if b.pauseOn(err) {
 						return

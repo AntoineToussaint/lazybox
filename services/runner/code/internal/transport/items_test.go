@@ -678,3 +678,61 @@ func TestReplyRetryOnRejectionAndUncertainty(t *testing.T) {
 		t.Fatalf("expected 3 GitHub calls, got %d", calls.Load())
 	}
 }
+
+func TestPullTriggerOwnerAndMerge(t *testing.T) {
+	f := newItemsFixture(t)
+	ctx := t.Context()
+	owner := bearer(timeout(t), ownerToken)
+	credential := bearer(timeout(t), agentToken(t, f.agent.Open.Env))
+	head := strings.Repeat("a", 40)
+	pr := &githubtest.PR{Number: 3, Title: "Fix", Head: "agent/fix", Base: "main", HeadSHA: head, State: "open", MergeableState: "clean"}
+	f.github.Update(func(s *githubtest.Server) {
+		s.Pulls["team/api"] = []*githubtest.PR{pr}
+		s.Checks[head] = []githubtest.Check{{ID: 1, Name: "unit", Status: "in_progress"}}
+	})
+	_, err := f.client.LinkItem(credential, &pb.LinkItemRequest{SessionId: f.session.ID, Url: "https://github.com/team/api/pull/3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.bench.TrackItems(ctx)
+	link := f.links(t)["team/api#3"]
+	req := &pb.SetPullTriggerRequest{CollectionId: f.mine.Id, SessionId: f.session.ID, Ref: link.Item.Ref, ExpectedHead: head, ExpectedBase: "main", Action: "merge", Method: "squash"}
+	if _, err = f.client.SetPullTrigger(credential, req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("agent merge: %v", err)
+	}
+	set := func() *pb.ItemLink {
+		got, err := f.client.SetPullTrigger(owner, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := set()
+	if _, err = f.client.SetPullTrigger(owner, req); err == nil {
+		t.Fatal("duplicate grant")
+	}
+	req.PreviousId = first.Triggers[0].Id
+	req.Cancel = true
+	if set().Triggers[0].Active {
+		t.Fatal("cancel")
+	}
+	req.Cancel = false
+	set()
+	req.Action = "checks"
+	req.Method = ""
+	req.PreviousId = ""
+	set()
+	f.bench.TrackItems(ctx)
+	if !f.links(t)["team/api#3"].Triggers[0].Active {
+		t.Fatal("premature merge")
+	}
+	f.github.Update(func(s *githubtest.Server) {
+		s.Checks[head] = []githubtest.Check{{ID: 1, Name: "unit", Status: "completed", Conclusion: "success"}}
+	})
+	f.bench.TrackItems(ctx)
+	f.bench.TrackItems(ctx)
+	got := f.links(t)["team/api#3"]
+	if got.Item.State.Category != "merged" || got.Triggers[0].Active || got.Triggers[1].Active || got.Triggers[0].Status != "Merged" {
+		t.Fatalf("result %v", got)
+	}
+}

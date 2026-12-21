@@ -62,6 +62,19 @@ A mistake affects only its entry: it is left out and reported with its line
 (Settings, or `lazybox actions validate`); a save that is not valid YAML at all
 keeps the last good version.
 
+## Watch a pull request once
+
+In the chat that opened the PR, expand the progress bar and choose **Add trigger**.
+Choose a notification, a CI repair, a review follow-up or a merge. Check the
+commit and confirm. Expand the bar again to cancel a pending action or see
+its result. A push stops the old watch. A merge needs your explicit confirmation
+and applies only to the commit and target shown.
+
+For example, ask your agent to “let me know when CI finishes on #42”.
+The Runner tracks the result after the turn ends. Check **Settings → Notifications**
+for desktop alerts. See [one-shot PR triggers](../../GITHUB.md#one-shot-pr-triggers)
+for the conditions for each action.
+
 ## Hooks: run something when an agent needs you
 
 ```yaml

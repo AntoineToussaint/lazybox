@@ -201,7 +201,7 @@ function RenameSubscriptionDialog({ profile, onClose }: { profile: Profile; onCl
   </DraggableDialog>;
 }
 
-export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, copySignInCode, chooseRepositoryFolder, chooseMarkdownFile, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; chooseMarkdownFile?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
+export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, openIncognitoSignIn, copySignInCode, chooseRepositoryFolder, chooseMarkdownFile, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; chooseMarkdownFile?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; openIncognitoSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
   const subscriptionsPanel = useRef<HTMLElement>(null);
   useCardHeight(subscriptionsPanel);
   const { api, info, refresh } = useRunner();
@@ -365,18 +365,22 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     }).catch(() => { if (!controller.signal.aborted) setError('Could not open this sign-in’s terminal. Try again.'); });
     return () => controller.abort();
   }, [api, inTerminal, flow?.terminalId]);
-  const open = async () => {
+  const chooseBrowser = !!flow && (flow.signInAgain || info?.profiles.some(profile =>
+    profile.managed && profile.provider === flow.provider && profile.id !== flow.profileId));
+  const open = async (incognito = false) => {
     if (!flow?.signInUrl) return;
     try {
-      if (openSignIn) await openSignIn(flow.signInUrl);
+      setError('');
+      if (incognito && openIncognitoSignIn) await openIncognitoSignIn(flow.signInUrl);
+      else if (openSignIn) await openSignIn(flow.signInUrl);
       else { const url = new URL(flow.signInUrl); if (url.protocol !== 'https:' || url.username || url.password) throw new Error(); window.open(url.href, '_blank', 'noopener,noreferrer'); }
-    } catch { setError('Could not open the sign-in page in your browser. Open it again to retry.'); }
+    } catch { setError(incognito ? 'Could not open Chrome Incognito. Open a private window manually or use your regular browser.' : 'Could not open the sign-in page in your browser. Open it again to retry.'); }
   };
   useEffect(() => {
-    // Signing in again waits for the person: the browser may be signed in to
-    // another account, so the dialog names the right one first.
-    if (flow?.state === 'awaiting_login' && flow.signInUrl && autoOpen.current && !flow.signInAgain) {
+    // A second account can inherit the same browser session as a renewal.
+    if (flow?.state === 'awaiting_login' && flow.signInUrl && autoOpen.current) {
       autoOpen.current = false;
+      if (chooseBrowser) return;
       // Native hosts can open the system browser after the asynchronous RPC.
       // Browser hosts retain the explicit button to avoid popup blockers.
       if (openSignIn) void open();
@@ -433,7 +437,20 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   const pending = !!flowID && !terminal(flow?.state);
   // Whose sign-in it must be, as the provider last named it.
   const againEmail = flow?.signInAgain ? profiles.find(profile => profile.id === flow.profileId)?.availability?.email : '';
-  const signInAs = flow?.signInAgain && <p className="sign-in-as">{againEmail ? <>Sign in as <strong>{againEmail}</strong>. </> : null}Your browser may already be signed in to another account: switch accounts there first.{flow.provider === 'claude' && <> Claude may email you a sign-in link; if it opens in another browser, choose <strong>Finish in a terminal</strong> below.</>}</p>;
+  const privateOption = chooseBrowser && openIncognitoSignIn;
+  const signInAs = chooseBrowser && flow && <p className="sign-in-as">
+    {againEmail && <>Sign in as <strong>{againEmail}</strong>. Lazybox checks the email after sign-in. </>}
+    {privateOption ? 'Close existing Chrome Incognito windows first to start a fresh session.'
+      : flow.userCode ? 'Enter the code in a private window to avoid using the wrong account.'
+      : 'To avoid using the wrong account, copy the link into a private window.'}
+    {flow.provider === 'claude' && <> If Claude’s email link opens in another browser, choose <strong>Finish in a terminal</strong> below.</>}
+  </p>;
+  const browserButtons = <>
+    {privateOption && <button className="primary" data-autofocus disabled={!flow?.signInUrl} onClick={() => void open(true)}>Open Chrome Incognito <Icon name="external"/></button>}
+    <button className={privateOption ? undefined : 'primary'} data-autofocus={privateOption ? undefined : true} disabled={!flow?.signInUrl} onClick={() => void open()}>
+      {chooseBrowser || flow?.userCode || inTerminal ? 'Open sign-in page' : 'Open again'} <Icon name="external"/>
+    </button>
+  </>;
   // Where Lazybox can sign in again: an account it signed in itself, and for
   // Claude only while Claude sign-in in Lazybox is on (CLAUDE_COMPLIANCE.md).
   const cardSignIn = (profile: Profile) => {
@@ -606,13 +623,13 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           {signInAs}
           <p>Enter this code on the sign-in page:</p>
           <div className="device-code-control"><input className="device-code" aria-label="Sign-in code" readOnly value={flow.userCode} onFocus={event => event.currentTarget.select()}/><button onClick={() => void copyCode()}>{copied ? 'Copied' : 'Copy code'}</button><span className="copy-status" role="status">{copied ? 'Code copied to clipboard' : ''}</span>{copyError && <p role="alert">{copyError}</p>}</div>
-          <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => void open()}>Open sign-in page <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
+          <div className="enrollment-actions">{browserButtons}<button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
           {local && <p className="sign-in-hint">ChatGPT says device code sign-in is off? <button className="quiet sign-in-other" onClick={() => void signInWith('browser')}>Sign in with the browser instead</button></p>}
         </> : flow?.state === 'awaiting_login' && flow.terminalId && inTerminal ? <>
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in the terminal</EnrollmentStatus>
           {flow.signInAgain && againEmail && <p className="sign-in-as">Sign in as <strong>{againEmail}</strong>.</p>}
           <ol className="sign-in-steps">
-            <li>Open Claude’s sign-in page and enter your email there. <span className="sign-in-step-actions"><button className="primary" data-autofocus disabled={!flow.signInUrl} onClick={() => void open()}>Open sign-in page <Icon name="external"/></button><button disabled={!flow.signInUrl} onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button></span></li>
+            <li>Open Claude’s sign-in page and enter your email there. <span className="sign-in-step-actions">{browserButtons}<button disabled={!flow.signInUrl} onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button></span></li>
             <li>Claude emails you a 6-digit code: type it <strong>on that page</strong>, never in the terminal.</li>
             <li>If the page then shows a long code with <strong>Copy code</strong>, paste it at Claude’s prompt below (click the terminal, then ⌘V). Otherwise there’s nothing to paste.</li>
           </ol>
@@ -626,7 +643,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in your browser</EnrollmentStatus>
           {signInAs}
           <p>Lazybox continues when you’re done.</p>
-          <div className="enrollment-actions">{flow.signInAgain && <button onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button>}<button className="primary" data-autofocus onClick={() => void open()}>{flow.signInAgain ? 'Open sign-in page' : 'Open again'} <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
+          <div className="enrollment-actions">{chooseBrowser && <button onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button>}{browserButtons}<button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
           {copyError && <p role="alert">{copyError}</p>}
           {flow.provider === 'codex' && <button className="quiet sign-in-other" onClick={() => void signInWith('device')}>Use a code instead (for another device)</button>}
           {flow.terminalId && <p className="sign-in-hint">Signed in from an email link in another browser, and Lazybox is still waiting? <button className="quiet sign-in-other" onClick={() => setInTerminal(true)}>Finish in a terminal</button></p>}

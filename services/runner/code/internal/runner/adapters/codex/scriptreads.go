@@ -82,6 +82,9 @@ func (r *scriptReader) command(cmd syntax.Command, dir string) string {
 			return ""
 		case "cat", "bat", "batcat", "less", "more", "head", "tail", "nl", "sed":
 			for _, operand := range readOperands(name, c.Args[1:]) {
+				if base := filepath.Base(operand); base == "." || base == ".." || strings.HasSuffix(operand, "/") {
+					continue
+				}
 				if len(r.files) == agent.ToolFilesLimit {
 					break
 				}
@@ -155,7 +158,7 @@ func readOperands(name string, words []*syntax.Word) []string {
 		args = args[1:]
 	}
 	for _, arg := range args {
-		if strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "+") || strings.HasSuffix(arg, "/") {
+		if strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "+") {
 			return nil
 		}
 	}

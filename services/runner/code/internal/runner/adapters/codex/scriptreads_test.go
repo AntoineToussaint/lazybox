@@ -43,6 +43,8 @@ func TestAScriptStatesTheFilesItsReadingCommandsName(t *testing.T) {
 		{"a cd in a pipe stays there", `cd docs | cat; cat README.md`, []string{"/w/README.md"}},
 		{"a cd at the end of a pipe might change the shell", `pwd | cd docs; cat README.md`, nil},
 		{"no directories or standard input", `cat .; cat docs/; cat -`, nil},
+		{"directory operands below root", `cat docs/.; cat docs/sub/..; cd docs && cat .`, nil},
+		{"a parent path ending in a file", `cd docs && cat ../README.md`, []string{"/w/README.md"}},
 		{"a cd in the background stays there", `cd docs & cat README.md`, []string{"/w/README.md"}},
 		{"an absolute name after a move that cannot be followed", `cd "$D"; cat README.md /w/docs/a.md`, []string{"/w/docs/a.md"}},
 

@@ -99,7 +99,7 @@ export function useComposerOffers(sessionId: string, onOffer: (text: string) => 
 // onShared receives the session it was claimed for: a claim cannot be undone,
 // so it is delivered even if the view has moved on (into that session's draft).
 export function useSharedRuns(api: RunnerClient, sessionId: string, conversationId: string, onShared: (sessionId: string, command: CommandStatus, view: string) => void) {
-  const [active, setActive] = useState<{sessionId: string; count: number}>();
+  const [active, setActive] = useState<{sessionId: string; rows: CommandStatus[] | null}>();
   const handler = useRef(onShared); handler.current = onShared;
   useEffect(() => {
     if (!sessionId || !conversationId) return;
@@ -110,8 +110,8 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
         const { commands } = await listSessionCommands(api, sessionId, control.signal);
         if (control.signal.aborted) return;
         // Workspace terminal runs also appear here, but belong to the person.
-        const count = commands.filter(command => command.sessionId === sessionId && !command.done).length;
-        setActive(old => old?.sessionId === sessionId && old.count === count ? old : {sessionId, count});
+        const rows = commands.filter(command => command.sessionId === sessionId && !command.done);
+        setActive(old => old?.sessionId === sessionId && !rows.length && old.rows?.length === 0 ? old : {sessionId, rows});
         for (const command of commands) {
           if (control.signal.aborted) return;
           if (command.shareWith !== conversationId || !command.done || tried.has(command.id)) continue;
@@ -122,13 +122,13 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
           if (claim.claimed && view) handler.current(sessionId, claim.status!, view);
         }
       }
-      catch { if (!control.signal.aborted) setActive(undefined); }
+      catch { if (!control.signal.aborted) setActive({sessionId, rows: null}); }
       finally { updating = false; }
     };
     void update(); const timer = setInterval(() => void update(), 1500);
     return () => { control.abort(); clearInterval(timer); };
   }, [api, sessionId, conversationId]);
-  return active?.sessionId === sessionId ? active.count : undefined;
+  return active?.sessionId === sessionId ? active.rows : undefined;
 }
 
 // RunTracker reports each command once, the first time it is listed. The first

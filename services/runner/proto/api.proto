@@ -1886,7 +1886,10 @@ message Session {
   string mission_permission_ceiling = 55;
   FollowThrough follow_through = 56;
   bool parallel_delegation = 57;
+  // Present on Runners that distinguish turn completion from background work.
+  SessionWork work = 58;
 }
+
 message SetWorkspaceSupervisionRequest {
   string collection_id = 1;
   string session_id = 2;
@@ -5629,3 +5632,15 @@ message SecondOpinionRequest {
   string session_id = 5;
 }
 message SecondOpinionResponse { string delta = 1; }
+
+// Session-owned work only. Command details require ListCommands.
+message SessionWork {
+  // working, waiting, queued, idle, unknown, needs-input or failed.
+  string state = 1;
+  uint32 running_commands = 2;
+  uint32 queued_commands = 3;
+  uint32 running_children = 4;
+  uint32 background_shells = 5;
+  // True for a wait on external evidence with no active agent turn.
+  bool supervising = 6;
+}

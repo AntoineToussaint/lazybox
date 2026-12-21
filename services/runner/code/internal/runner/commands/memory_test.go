@@ -87,6 +87,9 @@ func TestACommandWaitsForMemoryAndStartsWhenTheHeavyOneEnds(t *testing.T) {
 	if third.Status().Queued == "" {
 		t.Fatal("the third command started past the one waiting before it")
 	}
+	if got := m.ActivityBySession()["s"]; got.Running != 1 || got.Queued != 2 {
+		t.Fatal(got)
+	}
 	listed := 0
 	for _, s := range m.List("s") {
 		if s.Queued != "" {

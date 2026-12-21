@@ -1,4 +1,5 @@
 import type { DeliveryOutcome, ItemLink, Session } from '@lazybox/protocol';
+import { sessionWork, commandSummary, workLabel } from './agent-status';
 import { requestSummary } from './attention';
 import { headline, summary } from './delivery-model';
 import { pullStatus, statusLabel } from './pull-requests-model';
@@ -16,13 +17,13 @@ type Work = {
   session: Session; tasks?: Task[]; delivery?: DeliveryOutcome | null;
   links: readonly ItemLink[]; trackingError: boolean; running: boolean;
   plan?: readonly Step[];
-  commands?: number; background?: number; stale: boolean; unavailable: boolean;
+  commands?: number; queuedCommands?: number; background?: number; stale: boolean; unavailable: boolean;
 };
 
 // Only explicit merge goals require a merge. Opening a PR alone never expands
 // the person's request. An unrelated workspace or a matching number in a
 // different repository cannot satisfy a step.
-export function completion({ session, tasks, plan, links, trackingError, delivery, running, commands, background, stale, unavailable }: Work) {
+export function completion({ session, tasks, plan, links, trackingError, delivery, running, commands, queuedCommands = 0, background, stale, unavailable }: Work) {
   const pulls = links.filter(link => link.collectionId === session.collectionId && link.item?.pullRequest && link.item.ref?.provider === 'github');
   const steps: Step[] = (tasks || []).map(({text, status, owner, blockedBy, evidence, head}) => {
     const match = /^(Merge|Checks pass on) ([\w.-]+\/[\w.-]+#\d+)$/i.exec(text.trim());
@@ -101,18 +102,21 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
   const person = remaining.find(s => s.person);
   const blocker = remaining.find(s => s.blocked);
   const next = remaining[0];
-  const canContinue = !!tasks && !unavailable && !stale && !failed && !pending &&
+  const work = sessionWork(session);
+  const canContinue = work === 'idle' && !!tasks && !unavailable && !stale && !failed && !pending &&
     !['waiting_input','waiting_approval'].includes(session.status) && !running && !session.queuedMessages.length &&
     !background && commands === 0 && delivery !== undefined &&
     remaining.some(step => !step.person && !step.pending && !step.unknown && !step.blocked);
   const state = (label: string, hint: string, tone = 'open') => ({label, hint, tone, steps, canContinue, count: steps.length - remaining.length});
   if (unavailable) return state('Unconfirmed', 'Waiting for current status');
   if (pending || ['waiting_input','waiting_approval'].includes(session.status)) return state('Needs you', pending ? requestSummary(pending) : 'Reply to the agent', 'attention');
+  if (work === 'unknown') return state('Unconfirmed', 'Agent status unknown');
   if (failed || blocker) return state('Blocked', blocker ? blocker.detail + ' · ' + blocker.text : 'Agent stopped unexpectedly', 'attention');
   if (person) return state('Needs you', person.text.replace(/^You:\s*/i, ''), 'attention');
-  if (background && !running) return state('Waiting', 'Background work still running');
-  if (running || session.queuedMessages.length) return state('Working', next?.text || (tasks || delivery ? 'Finishing the current request' : 'No checklist yet'));
-  if (commands) return state('Waiting', commands + (commands === 1 ? ' command running' : ' commands running'));
+  if (running || work === 'working') return state('Working', next?.text || (tasks || delivery ? 'Finishing the current request' : 'No checklist yet'));
+  if (commands) return state(commands === queuedCommands ? 'Queued' : 'Waiting', commandSummary(commands - queuedCommands, queuedCommands));
+  if (work === 'queued' || work === 'waiting') return state(work === 'queued' ? 'Queued' : 'Waiting', workLabel(session));
+  if (background) return state('Waiting', 'Background work still running');
   if (next?.unknown || next?.pending) return state(next.unknown ? 'Unconfirmed' : 'Waiting', next.detail + ' · ' + next.text);
   // A provider plan describes activity. Neither that plan nor a tracked
   // PR establishes the outcomes the person actually requested.

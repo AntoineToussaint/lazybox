@@ -366,7 +366,7 @@ test('a contested name runs Lazybox\'s command by default, then the agent\'s, th
  const list=contested();
  assert.equal(findCommand(list,'diff')?.key,'lazybox:diff');
  assert.equal(findCommand(list,'cr')?.key,'provider:cr','no Lazybox command of that name: the agent\'s before the snippet');
- assert.equal(findCommand(list,'new')?.key,'lazybox:clear','an alias is a name too');
+ assert.equal(findCommand(list,'new')?.key,'lazybox:new');
  const byKey=Object.fromEntries(list.map(c=>[c.key,c]));
  assert.deepEqual(byKey['provider:diff'].yields,['diff']);assert.equal(byKey['provider:diff'].badge,'/agent:diff');
  assert.deepEqual(byKey['snippet:diff'].yields,['diff']);assert.equal(byKey['snippet:diff'].badge,'/snippet:diff');
@@ -389,9 +389,9 @@ test('the person\'s choice gives a contested name to another claimant; a choice 
  assert.equal(decideSend('/diff main',list).kind,'provider');
  assert.equal(findCommand(list,'lazybox:diff')?.key,'lazybox:diff','Lazybox\'s is still one qualifier away');
  assert.equal(findCommand(list,'cr')?.key,'snippet:cr');assert.equal(decideSend('/cr',list).kind,'snippet');
- // Only the alias changes hands: /clear is still Lazybox's.
+ // Giving /new to the provider leaves /clear alone.
  assert.equal(findCommand(list,'new')?.key,'provider:new');assert.equal(findCommand(list,'clear')?.key,'lazybox:clear');
- const clear=list.find(c=>c.key==='lazybox:clear')!;assert.deepEqual(clear.yields,['new']);assert.equal(clear.badge,undefined,'its own name still runs it');
+ const clear=list.find(c=>c.key==='lazybox:clear')!;assert.equal(clear.yields,undefined);assert.equal(clear.badge,undefined,'its own name still runs it');
  // No agent command or snippet claims these: Lazybox's keeps them.
  assert.equal(findCommand(list,'model')?.key,'lazybox:model');assert.equal(findCommand(list,'rename')?.key,'lazybox:rename');
  const menu=slashMenu('/diff',list)!;
@@ -428,9 +428,9 @@ test('Enter runs what the typed name means, whatever was used most before: after
  // Given back: the agent's was used most meanwhile, and the name is Lazybox's again.
  const back=slashMenu('/diff',contested(),false,{'provider:diff':{count:9},'lazybox:diff':{count:1}})!;
  assert.equal(back.kind==='commands'&&back.items[back.best].command.key,'lazybox:diff');
- // An alias typed in full is what it means too.
+ // An exact /new still takes precedence over a more frequent provider command.
  const alias=slashMenu('/new',contested(),false,{'provider:new':{count:9}})!;
- assert.equal(alias.kind==='commands'&&alias.items[alias.best].command.key,'lazybox:clear');
+ assert.equal(alias.kind==='commands'&&alias.items[alias.best].command.key,'lazybox:new');
  // A prefix is still a matter of habit.
  const prefix=slashMenu('/di',contested(),false,{'provider:diff':{count:9}})!;
  assert.equal(prefix.kind==='commands'&&prefix.items[prefix.best].command.key,'provider:diff');});
@@ -441,6 +441,31 @@ test('Settings names Lazybox\'s commands of every kind of conversation, each onc
  assert.ok(every.every(c=>!c.disabled&&!c.unsupported));
  assert.ok(!lazyboxCommands(ctx()).some(c=>c.name==='skills'),'a Claude conversation has no /skills');});
 
+test('clear and clean reset the current agent, only new starts another conversation',()=>{
+ for(const provider of ['claude','codex']){
+  const list=lazyboxCommands(ctx({provider,workspace:false}));
+  for(const name of ['clear','clean']){
+   const cmd=findCommand(list,name);
+   assert.equal(cmd?.key,'lazybox:clear');
+   assert.equal(cmd?.disabled,undefined);
+   assert.match(findCommand(lazyboxCommands(ctx({provider,busy:true})),name)?.disabled||'',/turn/);
+  }
+  assert.equal(findCommand(list,'new')?.disabled,'Only in a workspace');
+ }
+});
+
+test('context reset respects other agents, occupied aliases and activity gates',()=>{
+ const agent=mergeCatalog(emptyCatalog(),{commands:[{name:'clear',description:'Clear agent history'},{name:'clean',description:'Clean project'}]});
+ const acp=lazyboxCommands(ctx({provider:'acp:gemini'}));
+ const list=slashCommandList(acp,providerCommands(agent,acp),[]);
+ for(const name of ['/clear','/clean']) assert.equal(decideSend(name,list).kind,'provider');
+ const own=lazyboxCommands(ctx({cleanTaken:true,clearBlocked:'Wait for running commands'}));
+ assert.equal(findCommand(own,'clear')?.disabled,'Wait for running commands');
+ assert.equal(findCommand(own,'clean'),undefined);
+ assert.equal(decideSend('/clean',slashCommandList(own,providerCommands(agent,own),[])).kind,'provider');
+ assert.ok(findCommand(lazyboxCommands(ctx({coding:false})),'clear')?.disabled);
+ assert.ok(findCommand(lazyboxCommands(ctx({live:false})),'clear')?.disabled);
+});
 test('slash suggestions tolerate missing, extra, mistyped and swapped letters without changing what is sent',()=>{
  const list=all();
  for(const query of ['revw','review'.replace('ie','ei'),'reviww','reeview','revieew','reviwe','rveiw']){

@@ -260,3 +260,19 @@ Disabling lifetime EOF cleanup reproduces the stranded-process failure.
 The process guard, commands, JSONL and Runner suites run under Go's race detector.
 These tests exercise real local subprocesses with fixture programs. They do not
 qualify live Claude/Codex processes, detached descendants, containers or reboot.
+
+## Conversation activity
+
+Session.work classifies a conversation as working, waiting, queued, idle,
+unknown, failed or needing input. The Runner counts session-owned commands
+separately from provider children and workspace terminal runs. Counts reveal
+no command text. ListCommands remains the source for command details.
+A queued command has no running process yet. A command or server can keep
+the conversation waiting long after the main turn finishes.
+
+The CLI's wait --until idle waits for children, queued inputs and owned
+commands, including persistent servers. To wait for one command instead,
+use lazybox wait with its command ID. An unconfirmed exit cannot certify idle.
+The phone notifier defers review alerts until activity settles. A prompt
+for the person still takes priority. Older Runners omit Session.work and
+clients can only infer activity from the fields they receive.

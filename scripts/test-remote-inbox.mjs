@@ -113,6 +113,8 @@ try {
   // Answer a question. The conversation appears once its commands strip is known, so nothing
   // above the question arrives later and moves Send answer under the person's thumb. The fake
   // Runner holds the commands (a route would not: the service worker controls the page).
+  f.commands.push({id:'workspace-run',collectionId:'beta',title:'Unrelated terminal run',done:false},
+    {id:'queued-run',sessionId:'beta-session',title:'Build docs',done:false,queued:'Waiting for memory'});
   const commandsHeld = f.holdCommandReads('beta-session');
   await phone.locator('.remote-row').filter({ hasText: 'Ship release notes' }).locator('.remote-row-open').click();
   const question = phone.locator('.request').filter({ hasText: 'Agent question' });
@@ -120,6 +122,9 @@ try {
   await expect(phone.getByRole('status').filter({ hasText: 'Loading conversation' })).toBeVisible();
   await expect(question, 'no question before the strip above it is known').toHaveCount(0);
   commandsHeld.release();
+  const strip = phone.getByRole('navigation',{name:'Commands'});
+  await expect(strip).toContainText('Queued · Waiting for memory');
+  await expect(strip).not.toContainText('Unrelated terminal run');
   await expect(question).toBeVisible();
   const placed = await question.getByRole('button', { name: 'Send answer' }).boundingBox();
   await expect(phone.getByRole('navigation', { name: 'Commands' })).toBeVisible();

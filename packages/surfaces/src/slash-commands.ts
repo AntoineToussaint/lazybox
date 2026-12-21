@@ -381,6 +381,8 @@ export type SlashContext = {
   shellBlock: boolean;
   /** The agent's catalog has /compact. */
   compact: boolean;
+  clearBlocked?: string;
+  cleanTaken?: boolean;
   detail: string;
   /** More than one subscription of this provider: switching means something. */
   subscriptions: number;
@@ -418,7 +420,11 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
       disabled: unless(notLive, ctx.browser === 'has' && `${agentName} has the browser`, ctx.browser === 'off' && 'The agent browser is off in Settings → Browser', !ctx.browser && 'The agent browser is not available in this conversation'),
       unsupported: !ctx.browser, keywords: 'chromium web page preview playwright' },
     { key: 'lazybox:compact', name: 'compact', group: 'lazybox', icon: 'collapse', description: 'Compact the context: summarize the conversation so far', disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.compact && (isAcp(ctx.provider) ? `${agentName} has no /compact; see its own commands` : 'Not available until the agent reports its commands')), unsupported: !ctx.compact, keywords: 'summarize context shrink tokens' },
-    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', aliases: ['new'], disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
+    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'collapse', description: 'Clear agent context and messages in this conversation (files stay unchanged)',
+      aliases: ctx.cleanTaken || isAcp(ctx.provider) ? [] : ['clean'],
+      disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.coding && 'Only in a coding conversation', !['claude', 'codex'].includes(ctx.provider) && 'Use the agent’s own context command', ctx.clearBlocked),
+      unsupported: isAcp(ctx.provider), keywords: 'reset context history' },
+    { key: 'lazybox:new', name: 'new', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
     ...(ctx.costDashboard ? [{ key: 'lazybox:pr-cost', name: 'pr-cost', group: 'lazybox', icon: 'activity', description: 'Show workspace and pull request cost estimates', keywords: 'dashboard spend' } as SlashCommand] : []),
     { key: 'lazybox:cost', name: 'cost', group: 'lazybox', icon: 'activity', description: 'Token cost of this conversation', aliases: ['usage'], keywords: 'tokens price money spend' },
     // Claude and Codex report what a running conversation connected to; the

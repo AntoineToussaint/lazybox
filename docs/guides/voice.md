@@ -26,7 +26,9 @@ eight-second recording limit. If the wand reports skipped frames, check the word
 If the guide cannot find you, choose **Frame manually**. Check that only
 you are in the square and select **Start recording**. Wait for the same countdown and red banner. The square stays fixed.
 The frame count shows how much video the Runner has received. **Preview**
-appears when the first words are available.
+appears when the first words are available. After capture, check how many
+frames arrived and whether tracking paused. A continuous track can still
+produce incorrect words.
 
 In automatic mode your device tracks your face locally. The Runner receives the square crop
 without audio and up to the last 500 characters of your draft for context.

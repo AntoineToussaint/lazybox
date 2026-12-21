@@ -49,6 +49,9 @@ sampling resumes from the live camera and the dialog flags the gap. Ordered, non
 When the detector misses a frame, the client looks near the last position
 for the same upper-face pattern at nearby scales. The reference comes from
 the most recent confirmed detection and lives only in memory during capture.
+During fast motion the crop follows position more quickly and holds its zoom
+through small scale fluctuations. A much weaker, closely overlapping detection
+of similar size can be treated as a duplicate after tracking locks.
 Tracking cannot verify identity. Brief gaps reuse
 at most two previous frames. Longer detection gaps pause uploads while the
 client shows a live local guide for up to four seconds. The eight-second
@@ -92,6 +95,9 @@ For a tightly cropped square sample of 20 to 200 frames, run
 Set `TEST_CHROMIUM=1` for Chromium instead of WebKit.
 It places the speaker and a brief second face in a simulated HD scene, runs
 the real local detector and sends temporary crops through the Runner test.
+Set `TEST_FACE_PAN=1` to move the speaker across 570 pixels and check the
+same expected phrase on the moving footage. A tracking pass alone does
+not verify recognition.
 
 ## Wispr Flow
 

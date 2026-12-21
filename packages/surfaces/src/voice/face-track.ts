@@ -9,9 +9,10 @@ const matches = (a: Face, b: Face) =>
 // reacquire a different subject in the middle of an utterance.
 export function faceTrack(width: number, height: number, hint?: (message: string) => void) {
   let last: Face | undefined;
-  let confirmations = 0;
+  let confirmations = 0, movingFrames = 0;
   const motion = headMotion();
   return (faces: Face[], image?: GrayFrame) => {
+    if (!last) movingFrames = 0;
     const candidates = faces.filter(face => {
       if (face.size < Math.min(width, height) * .17 || face.size < 80) return false;
       if (last) return matches(last, face);
@@ -29,10 +30,22 @@ export function faceTrack(width: number, height: number, hint?: (message: string
       if (confirmations < 3) { last = undefined; confirmations = 0; }
       return;
     }
+    // Filter detector jitter, but follow deliberate movement immediately.
+    // Otherwise the next valid detection can fall outside the association gate.
+    const smooth = (from: number, to: number) => {
+      const delta = to - from;
+      const gain = Math.min(1, Math.max(.45, Math.abs(delta) / (.14 * face.size)));
+      return from + gain * delta;
+    };
+    const moving = detected && last && distance(last, detected) > .1 * last.size;
+    const motionWindow = moving ? 5 : Math.max(0, movingFrames - 1);
     const tracked: Face = last && detected ? {
-      x: .55 * last.x + .45 * face.x,
-      y: .55 * last.y + .45 * face.y,
-      size: .85 * last.size + .15 * face.size,
+      x: smooth(last.x, face.x),
+      y: smooth(last.y, face.y),
+      // Sideways movement changes which detector scales vote on each frame.
+      // Keep the zoom steady unless the subject actually approaches or recedes.
+      size: motionWindow && Math.abs(face.size - last.size) < .12 * last.size
+        ? last.size : .85 * last.size + .15 * face.size,
     } : face;
     // Trim optional padding when the face fits but the padded square would
     // extend past the image. Keep the crop centered on the original track.
@@ -42,8 +55,12 @@ export function faceTrack(width: number, height: number, hint?: (message: string
     )));
     const x = Math.round(tracked.x - size / 2), y = Math.round(tracked.y - .45 * size);
     // Do not shift the crop onto a neighbor or fall back to the whole frame.
-    const overlap = faces.some(other => other !== face && Math.abs(other.x - (x + size/2)) < (size + other.size)/2 &&
-          Math.abs(other.y - (y + size/2)) < (size + other.size)/2);
+    const overlap = faces.some(other => {
+      if (other === face) return false;
+      if (motionWindow && confirmations >= 3 && detected && weakDuplicate(detected, other)) return false;
+      return Math.abs(other.x - (x + size/2)) < (size + other.size)/2 &&
+        Math.abs(other.y - (y + size/2)) < (size + other.size)/2;
+    });
     if (size < 1.2 * tracked.size || x < 0 || y < 0 || x + size > width || y + size > height || overlap) {
       hint?.(overlap ? 'Another face may be in the crop. Keep just one in view.'
         : 'Too close to the edge. Move back and center your face.');
@@ -51,6 +68,7 @@ export function faceTrack(width: number, height: number, hint?: (message: string
       return;
     }
     if (image && detected) motion.confirm(image, tracked);
+    movingFrames = motionWindow;
     last = tracked;
     if (detected) confirmations++;
     if (confirmations < 3) hint?.('Face found. Hold still…');
@@ -97,4 +115,13 @@ export function steadyFaceTrack(width: number, height: number, hint: (message: s
     live = true;
     return box;
   };
+}
+
+// During motion a second, much weaker cluster can straddle the cheek.
+// Only discount it against the unique detection matching the existing track.
+export function weakDuplicate(face: Face, other: Face) {
+  return face.strength !== undefined && other.strength !== undefined &&
+    face.strength > 5 * other.strength &&
+    Math.min(face.size, other.size) >= .75 * Math.max(face.size, other.size) &&
+    distance(face, other) < .75 * Math.max(face.size, other.size);
 }

@@ -242,6 +242,7 @@ try {
   assert.deepEqual(await bench.boundingBox(), dialogBox);
   await bench.getByText('Finish').click();
   await expect(bench.getByText('Keep result')).toBeVisible();
+  await expect(bench.getByText(/frames received · Fixed view/)).toBeVisible();
   assert.deepEqual(await bench.boundingBox(), dialogBox);
   await bench.getByText('Keep result').click();
   await expect(page.locator('output')).toHaveText('run tests');
@@ -361,6 +362,7 @@ try {
   await silent.getByText('Finish').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
+  await expect(silent.getByText(/frames received · No tracking pauses/)).toBeVisible();
   assert.equal(await stoppedCameras(), 2);
   await expect(message).toHaveValue('Please');
   await silent.getByLabel('send', { exact: true }).check();

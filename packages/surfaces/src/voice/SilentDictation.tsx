@@ -84,6 +84,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   const [countdown, setCountdown] = useState(0);
   const [remaining, setRemaining] = useState(8);
   const [received, setReceived] = useState(0);
+  const [lostTrack, setLostTrack] = useState(false);
   const [skipped, setSkipped] = useState(false);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState('');
@@ -120,6 +121,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     setRemaining(8);
     setReceived(0);
     setSeconds(25);
+    setLostTrack(false);
     setSkipped(false);
     setPreview('');
     setPaused(false);
@@ -159,7 +161,10 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
           stop.current = streamFrames(camera, crop.current!, detect, signal, {
             countdown: setCountdown, remaining: setRemaining, gap: () => setSkipped(true),
             mode: () => framing.current, hint: setHint, seconds: setSeconds, ready: () => setCropReady(true),
-          }, () => setPhase('recording'), setPaused, async (frames, finish) => {
+          }, () => setPhase('recording'), paused => {
+            setPaused(paused);
+            if (paused) setLostTrack(true);
+          }, async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });
             if (!signal.aborted && frames.length) setReceived(n => n + frames.length);
           }, () => {
@@ -209,7 +214,10 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       </>}
       {phase === 'recording' && paused && <p>Return to the guide. This view stays on your device.</p>}
       {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
-      {skipped && phase !== 'error' && <p>Some frames were skipped. Check the result.</p>}
+      {received > 0 && (phase === 'review' || phase === 'error') && <small>
+        {received} frames received · {manual ? 'Fixed view' : lostTrack ? 'Tracking interrupted' : 'No tracking pauses'}
+      </small>}
+      {skipped && <p>Some frames were skipped. Check the result.</p>}
       {phase === 'reading' && <p role="status">Working…</p>}
       {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
       {phase === 'error' && <p role="alert">{result}</p>}

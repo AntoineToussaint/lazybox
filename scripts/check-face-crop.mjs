@@ -23,7 +23,7 @@ try {
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/packages/surfaces/package.json`);
-  const crops = await page.evaluate(async frames => {
+  const crops = await page.evaluate(async ({frames, pan}) => {
     const { loadFaceDetector } = await import('/packages/surfaces/src/voice/face-detector.ts');
     const { faceTrack, steadyFaceTrack } = await import('/packages/surfaces/src/voice/face-track.ts');
     const detect = await loadFaceDetector(), track = faceTrack(1920, 1080);
@@ -38,18 +38,19 @@ try {
     let locked = false, followed = 0;
     let missed = 0;
     for (const [i, frame] of frames.entries()) {
+      const dx = pan ? Math.round(285 * Math.sin(i * .22)) : 0;
       const img = new Image();
       img.src = 'data:image/jpeg;base64,' + frame;
       await img.decode();
       ctx.fillStyle = '#888';
       ctx.fillRect(0, 0, 1920, 1080);
-      ctx.drawImage(img, 750, 330, 420, 420);
-      if (i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
+      ctx.drawImage(img, 750 + dx, 330, 420, 420);
+      if (!pan && i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
       const { faces, image } = detect(source);
       const box = track(faces, image);
       // A second pass follows the same speaker during sideways motion with
       // a short turn and no detector boxes. Do not use it for the excerpt.
-      if (followed < 10) {
+      if (!pan && followed < 10) {
         const shift = locked ? (followed + 1) * 15 : 0;
         const angle = Math.sin(shift / 150 * Math.PI) * .08;
         ctx.fillRect(0, 0, 1920, 1080);
@@ -68,8 +69,8 @@ try {
         } else if (head) locked = true;
         // Restore the still scene for the recognition check below.
         ctx.fillRect(0, 0, 1920, 1080);
-        ctx.drawImage(img, 750, 330, 420, 420);
-        if (i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
+        ctx.drawImage(img, 750 + dx, 330, 420, 420);
+        if (!pan && i >= 8 && i < 20) ctx.drawImage(img, 55, 295, 360, 360);
       }
       if (!box) {
         if (!result.length) continue;
@@ -78,13 +79,13 @@ try {
         continue;
       }
       missed = 0;
-      if (box.x < 415 || box.x > 960 || box.x + box.size < 960) throw new Error('Wrong subject');
+      if (box.x < 415 || box.x > 960 + dx || box.x + box.size < 960 + dx) throw new Error('Wrong subject');
       out.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, 384, 384);
       result.push(crop.toDataURL('image/jpeg', 0.92).split(',')[1]);
     }
-    if (followed !== 10) throw new Error('Could not verify motion tracking');
+    if (!pan && followed !== 10) throw new Error('Could not verify motion tracking');
     return result;
-  }, files.map(name => readFileSync(join(input, name), 'base64')));
+  }, {pan: !!process.env.TEST_FACE_PAN, frames: files.map(name => readFileSync(join(input, name), 'base64'))});
   assert.ok(crops.length >= files.length - 7, 'Expected a stable lock in the first eight frames');
   crops.forEach((frame, i) => writeFileSync(join(dir, String(i).padStart(3, '0') + '.jpg'), frame, 'base64'));
   execFileSync(process.execPath, ['../../../scripts/go-test-guard.mjs', '-count=1', '-run', '^TestSilentSample$', './internal/transport'], {

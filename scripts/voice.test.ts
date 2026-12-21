@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { frameUpload } from '../packages/surfaces/src/frame-upload';
 import { faceScanner } from '../packages/surfaces/src/voice/face-detector';
-import { faceTrack, steadyFaceTrack } from '../packages/surfaces/src/voice/face-track';
+import { faceTrack, steadyFaceTrack, weakDuplicate } from '../packages/surfaces/src/voice/face-track';
 import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -455,4 +455,26 @@ test('short bursts cannot start recording or resume a paused crop', () => {
   assert.ok(tick(true));
   for (let i = 0; i < 20; i++) assert.equal(tick(i % 5 !== 0, true), undefined);
   assert.ok(tick(true, true));
+});
+
+test('the crop keeps pace across rapid movement and leaves room for the mouth', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 300 };
+  for (let i = 0; i < 3; i++) track([face]);
+  for (const change of [80, 160, 240, 320, 240, 160, 80, 0]) {
+    const person = { ...face, x: face.x + change, y: face.y + change / 3 };
+    const box = track([person]);
+    assert.ok(box, 'lost a continuously visible moving face');
+    assert.ok(Math.abs(box.x + box.size / 2 - person.x) <= person.size * .1, 'crop lagged behind');
+    assert.ok(box.y + box.size > person.y + person.size / 2, 'chin clipped');
+  }
+});
+
+test('suppress a weak duplicate window but retain possible neighboring faces', () => {
+  const face = { x: 1266, y: 480, size: 263, strength: 49 };
+  const duplicate = { x: 1095, y: 450, size: 275, strength: 4 };
+  assert.ok(weakDuplicate(face, duplicate));
+  for (const other of [{ ...duplicate, strength: 37 }, { ...duplicate, x: 990 }, { ...duplicate, size: 120 }]) {
+    assert.equal(weakDuplicate(face, other), false);
+  }
 });

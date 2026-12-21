@@ -702,7 +702,9 @@ export class SubagentFold {
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {
-      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !text(data.message)) return;
+      // A late wait or close may repeat an evicted child's answer. Only a
+      // spawn can introduce an unnamed child that has already finished.
+      if (e.status && !['running', 'starting'].includes(e.status) && !e.name && !toolUseId && !text(data.prompt).trim()) return;
       const command = COMMAND_TASKS.has(e.agentKind) || COMMAND_TASKS.has(text(data.taskType));
       if (!this.create(id, e.parentAgentId || 'root', at, command ? 'command' : 'agent')) return;
       if (toolUseId) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;

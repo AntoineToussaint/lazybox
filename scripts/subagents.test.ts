@@ -838,3 +838,14 @@ test('Codex reports an answer in completion status even without message deltas',
   t = fold(t, status('running', 'Reviewing'), record(30, { type: 'message_delta', agentId, text: 'Detailed answer', data: { itemId: 'last' } }), status('done', 'Detailed…'));
   assert.equal(t.subagents.byId[agentId].result, 'Detailed answer');
 });
+
+test('late Codex outcomes cannot recreate a missing child without spawn information', () => {
+  for (const status of ['completed', 'done', 'failed', 'stopped', 'shutdown']) {
+    const t = fold(emptyTranscript(), record(10, { type: 'agent_status', agentId: 'codex:missing', status, data: { message: 'Earlier result' } }));
+    assert.deepEqual(t.subagents.order, [], status);
+    assert.equal(t.messages.length, 0);
+  }
+  const agentId = 'codex:spawn';
+  const t = fold(emptyTranscript(), record(10, { type: 'agent_status', agentId, status: 'done', data: { prompt: 'Check coverage', message: 'Covered' } }));
+  assert.equal(t.subagents.byId[agentId].result, 'Covered');
+});

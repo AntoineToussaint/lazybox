@@ -389,3 +389,46 @@ func TestDroppedReplies(t *testing.T) {
 	readUntil(t, other, "mark\r\n")
 	check(t, w.CloseTerminal(t.Context(), other.Status().ID))
 }
+
+type gatewayOutage struct {
+	http.RoundTripper
+	polls atomic.Int32
+}
+
+func (g *gatewayOutage) RoundTrip(r *http.Request) (*http.Response, error) {
+	body, err := r.GetBody()
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	var q request
+	if err = json.NewDecoder(body).Decode(&q); err != nil {
+		return nil, err
+	}
+	if q.Op == "next" {
+		codes := []int{503, 502, 504, 429}
+		if n := int(g.polls.Add(1)); n <= len(codes) {
+			r.Body.Close()
+			return &http.Response{StatusCode: codes[n-1], Body: http.NoBody}, nil
+		}
+	}
+	return g.RoundTripper.RoundTrip(r)
+}
+
+func TestGatewayOutage(t *testing.T) {
+	f, _ := setup(t)
+	c, _ := f.config(t)
+	gateway := &gatewayOutage{RoundTripper: c.Transport}
+	c.Transport = gateway
+	w, err := Open(t.Context(), c)
+	check(t, err)
+	defer w.Detach()
+	term, err := w.Start("terminal", 80, 24)
+	check(t, err)
+	check(t, term.Write([]byte("echo recovered-$((3+4))\n")))
+	readUntil(t, term, "recovered-7")
+	if gateway.polls.Load() < 5 || term.Status().Done {
+		t.Fatal(term.Status())
+	}
+	check(t, w.CloseTerminal(t.Context(), term.Status().ID))
+}

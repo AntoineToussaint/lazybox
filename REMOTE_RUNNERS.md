@@ -1227,7 +1227,9 @@ The [HTTP backend](services/runner/code/internal/runner/substrate/backend.go)
 sends bounded JSON POSTs with a bearer credential and a derived
 `ate-target-actor` of `atespace/name`. Redirects are refused. Every request
 and response carries the assignment. A new attach replaces the connection
-lease. Three-second output polls carry cumulative acknowledgments. The Runner
+lease. Three-second output polls carry cumulative acknowledgments. Only those polls retry automatically
+on transport failure or HTTP 429, 502, 503 and 504. The delay doubles from
+100 ms to a five-second cap until recovery, cancellation or a definitive error. The Runner
 persists the byte cursor before acknowledgment and rejects regression. The
 terminal view uses the existing bounded host scrollback. Supply a stable writer
 and increasing sequence per keyboard. Input acceptance means submission to

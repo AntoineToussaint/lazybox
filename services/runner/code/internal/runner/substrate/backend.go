@@ -90,11 +90,16 @@ func (b *backend) call(ctx context.Context, q request) (response, error) {
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
+	case http.StatusOK:
 	case http.StatusPreconditionFailed:
 		return r, collections.ErrFileChanged
 	case http.StatusConflict:
 		return r, sh.ErrSuperseded
-	case http.StatusOK:
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests:
+		if q.Op == "next" {
+			return r, errTransport
+		}
+		fallthrough
 	default:
 		return r, fmt.Errorf("actor %s failed (HTTP %d)", q.Op, res.StatusCode)
 	}
@@ -249,17 +254,21 @@ func (c *connection) Next(ctx context.Context) (*sh.Message, *sh.Exit, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(c.lifetime, cancel)()
-	for retries := 0; ; {
+	// Only the cumulative-ACK poll is replayable. Keep the same lease
+	// through outages until detach, cancellation or a definitive rejection.
+	const initialDelay = 100 * time.Millisecond
+	delay := initialDelay
+	for {
 		r, err := c.send(ctx, request{Op: "next", Seq: c.ack.Load()})
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		if errors.Is(err, errTransport) && retries < 3 {
-			retries++
+		if errors.Is(err, errTransport) {
 			select {
 			case <-ctx.Done():
 				return nil, nil, ctx.Err()
-			case <-time.After(time.Duration(retries) * 100 * time.Millisecond):
+			case <-time.After(delay):
+				delay = min(2*delay, 5*time.Second)
 			}
 			continue
 		}
@@ -280,6 +289,6 @@ func (c *connection) Next(ctx context.Context) (*sh.Message, *sh.Exit, error) {
 		if err != nil || r.Message != nil || r.Exit != nil {
 			return r.Message, r.Exit, err
 		}
-		retries = 0
+		delay = initialDelay
 	}
 }

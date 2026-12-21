@@ -228,8 +228,10 @@ async function run(name,engine){
   const endGap=await pane.evaluate(node=>{node.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));return node.scrollHeight-node.clientHeight-node.scrollTop;});
   assert.ok(endGap<3,'End resumes following immediately, before native scrolling or another streamed delta');
   await page.keyboard.press('End');await follows('End');
-  await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');
-  await expect(latest,'ArrowUp stops following').toBeVisible();await settle('ArrowUp');
+  // Alpha is the first sidebar row. Navigation at that edge keeps following.
+  await pane.focus();await page.keyboard.press('ArrowUp');
+  await follows('ArrowUp at the first workspace');
+  await pane.focus();
   await page.keyboard.press('Home');await holds('Home mid-stream');
   await latest.click();await follows('The Latest pill after Home');
   await expect.poll(gap).toBeLessThan(3);
@@ -385,9 +387,9 @@ async function run(name,engine){
   // The end of the mounted rows, with later turns still beyond them.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-window.__space(node).after;node.dispatchEvent(new Event('scroll'));});
   await expect.poll(below).toBeLessThan(2);
-  await pane.focus();await page.keyboard.press('ArrowDown');
+  await pane.focus();await page.keyboard.press('PageDown');
   await expect(pane).toContainText('KEYBOARD_TAIL');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('PageDown');
   await expect(latest).toBeHidden();
   await folded.evaluate(node=>node.remove());
   await expect(pane).toContainText('KEYBOARD_TAIL');
@@ -458,6 +460,20 @@ async function run(name,engine){
    }finally{release();await page.unroute('**/ReadSessionTail',hold);}
   }
   await reviewShot(page, {path:`/tmp/lazybox-chat-scroll-${name}.png`});
+  // In a maximized chat there is no visible sidebar, so arrows still scroll.
+  await page.getByRole('button',{name:'Maximize Agent chat',exact:true}).click();
+  await expect(page.locator('.panel-collections')).toBeHidden();
+  await pane.focus();await page.keyboard.press('End');
+  await expect.poll(gap).toBeLessThan(3);await expect(latest).toBeHidden();
+  await pane.focus();await expect(pane).toBeFocused();
+  await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');
+  await expect(latest,'ArrowUp stops following').toBeVisible();await settle('ArrowUp');
+  // Check delivery directly, independent of native scroll animation. Away from the
+  // edge, the browser must receive ArrowDown for native scrolling.
+  await page.keyboard.press('PageUp');await expect.poll(gap).toBeGreaterThan(40);
+  const nativeDown=await pane.evaluate(node=>node.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true})));
+  assert.ok(nativeDown,'A hidden sidebar must yield ArrowDown to the transcript');
+  await expect(pane).toContainText('Cold answer 23');
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   console.log(`PASS ${name}: true bottom after late header, resize and Mermaid; reading held mid-stream against wheel, PageUp, Home, ArrowUp and a scrollbar drag; Latest pill, End, wheel to bottom and send resume following; layout shifts above the viewport keep the reading position.`);
  }finally{streaming?.();await browser?.close();await server.close();await fixture.close();}

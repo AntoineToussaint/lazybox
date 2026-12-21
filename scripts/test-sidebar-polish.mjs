@@ -39,9 +39,11 @@ await page.keyboard.press('Backspace');
 await expect(box).toHaveValue('draft');
 await page.keyboard.press('ArrowUp');
 await expect(conversations.last()).toHaveAttribute('aria-current','page');
-await box.blur();
+// From the transcript, plain arrows change conversation even when the chat can scroll.
+await page.locator('.embedded-chat .messages:visible').first().focus();
 await page.keyboard.press('ArrowUp');
 await expect(conversations.first()).toHaveAttribute('aria-current','page');
+await conversations.first().blur();
 await page.keyboard.press('ArrowUp');
 await expect(beta).toBeFocused();
 await page.getByRole('button',{name:'Fold the 2 conversations of Beta release'}).click();

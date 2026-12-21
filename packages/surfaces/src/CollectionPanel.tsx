@@ -275,7 +275,7 @@ function WorkspaceList({
         return;
       }
       const root = panel.current, from = event.target;
-      if (!root || !(from instanceof HTMLElement) || !root.getClientRects().length) return;
+      if (!root || !(from instanceof HTMLElement) || !root.getClientRects().length || getComputedStyle(root).visibility !== "visible") return;
       const row = root.contains(from) && from.matches(".workspace-link, .conversation-link");
       if (!row && from !== document.body) {
         if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
@@ -312,8 +312,17 @@ function WorkspaceList({
         next.scrollIntoView({ block: "nearest" });
       }
     };
+    // The transcript records scroll intent on window. Claim its navigation keys
+    // first, even at a sidebar boundary, so they don't pause a following chat.
+    const transcriptKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.matches(".messages")) keydown(event);
+    };
+    document.addEventListener("keydown", transcriptKey);
     window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
+    return () => {
+      document.removeEventListener("keydown", transcriptKey);
+      window.removeEventListener("keydown", keydown);
+    };
   });
 
   useEffect(() => {

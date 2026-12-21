@@ -208,7 +208,9 @@ for cannot be restarted from, and the list says why.
 With the workspace sidebar visible, press **↑** or **↓** from a sidebar row,
 the chat transcript or the page background to open the previous or next
 visible entry. Fold a workspace to skip its conversations. The arrows stop
-at the ends of the list. The message box keeps its usual editing keys.
+at the ends of the list. Use **Page Up** and **Page Down** to scroll the
+transcript. When the sidebar is hidden, the arrows also scroll the transcript.
+The message box keeps its usual editing keys.
 
 **Backspace** asks to delete the selected conversation. Check its name,
 then choose **Delete** or press **Esc** to cancel. You have five minutes to

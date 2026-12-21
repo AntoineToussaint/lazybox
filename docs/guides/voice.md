@@ -233,8 +233,15 @@ excerpts of the conversation and related artifacts to a separate read-only
 assistant and keeps that context in Runner history. It prepares all three
 lengths together, without sending a message to your working agent. Replay
 in the same open chat reuses them while the evidence and pace are unchanged.
-The workspace voice reads the summary. Choosing an OpenAI voice also sends
-the spoken text to OpenAI and uses the configured API account.
+
+Choose a **Recap voice** beside the length buttons. **Preview** plays a short
+sample without summarizing the conversation. Your choice applies only to
+recaps in this workspace. **Workspace voice** follows the usual voice again.
+
+With no voice chosen, Catch Me Up prefers an installed Premium voice in
+your device language. On a Mac, download one in **System Settings →
+Accessibility → Read & Speak → System voice**. Choosing an OpenAI voice
+sends the sample or spoken recap to OpenAI and uses the configured API account.
 
 ## Talk in a desktop conversation
 

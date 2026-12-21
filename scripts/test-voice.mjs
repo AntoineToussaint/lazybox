@@ -39,7 +39,7 @@ function fakeSpeech({ recognition = true } = {}) {
   window.__spoken = [];
   const synth = {
     current: null,
-    getVoices: () => [{ voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' }],
+    getVoices: () => [{ voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' }],
     speak(u) { window.__spoken.push({ text: u.text, rate: u.rate, voice: u.voice?.voiceURI || '' }); this.current = u; },
     cancel() { const u = this.current; this.current = null; u?.onerror?.(); },
     addEventListener() {}, removeEventListener() {},
@@ -223,10 +223,21 @@ try {
     long: 'You asked for an API index. The agent indexed the public endpoints and checked each link. Review the index before publishing.' };
   const recapCalls = () => f.mutations.filter(m => m.method === 'RecapConversation');
   await expect(recap).toBeVisible();
+  const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
+  await expect(recapVoice).toHaveValue('voice-premium');
+  await recap.getByRole('button', { name: 'Preview recap voice' }).click();
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-premium');
+  await recap.getByRole('button', { name: 'Stop recap' }).click();
+  await recapVoice.selectOption('voice-en');
+  await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });
+  await expect(recap).toHaveCount(0);
+  await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
+  await expect(recapVoice).toHaveValue('voice-en');
   assert.equal(recapCalls().length, 0);
   for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
     await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
+    assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-en');
     assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
     assert.equal(recapCalls().at(-1).body.knownRevision || '', field === 'short' ? '' : 'r1');
     if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });

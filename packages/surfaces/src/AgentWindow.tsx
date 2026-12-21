@@ -1035,7 +1035,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
           {!embedded && completion}
           {shown && !assistant && !talking && session?.id === sessionID && extensions.value?.extensions.some(ext => extensionHasGrant(ext, 'recap:conversation')) &&
-            <CatchMeUp key={JSON.stringify([speaker.id, sessionID])} sessionId={sessionID} voice={replyVoice()} speaker={speaker}/>}
+            <CatchMeUp key={JSON.stringify([speaker.id, sessionID])} sessionId={sessionID} voice={replyVoice()} speaker={speaker} store={viewState}/>}
           <DelegationOverview key={`delegation:${sessionID}`}/>
           {talking && <TalkControls key={`talk:${sessionID}`} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}

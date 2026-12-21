@@ -104,6 +104,7 @@ textarea.is-dictating{caret-color:var(--accent)}
 .recap-actions strong{margin-right:4px;color:var(--text)}
 .recap-actions strong svg,.recap-actions button svg{color:var(--accent)}
 .recap-actions button{font-size:inherit;min-height:27px;border-radius:14px;padding:3px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.recap-actions select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line-subtle);border-radius:7px;max-width:min(175px,100%);min-height:27px;padding:2px 5px;text-overflow:ellipsis}
 .recap-actions button[data-active=true]{color:var(--accent);border-color:currentColor;opacity:1}
 .recap-actions .icon-button{margin-left:auto;padding:3px}
 .voice-recap p{margin:6px 0 2px;max-height:5.8em;overflow:auto;overflow-wrap:anywhere;line-height:1.45;user-select:text}

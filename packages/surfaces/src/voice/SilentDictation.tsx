@@ -70,16 +70,18 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
     const control = new AbortController();
     capture.current = control;
     const { signal } = control;
+    let startupError = 'Could not load the face detector on this device.';
     const fail = (error: unknown) => {
       if (signal.aborted) return;
       control.abort();
-      setResult(humanError(error));
+      setResult([startupError, humanError(error)].filter(Boolean).join(' '));
       setPhase('error');
     };
     setPhase('opening');
     try {
       const detect = await loadFaceDetector();
       if (signal.aborted) return;
+      startupError = 'Could not open the camera. Check camera permission or open this chat in a local browser with camera access.';
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false });
       const camera = video.current;
       const release = () => {
@@ -89,11 +91,13 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
       };
       if (signal.aborted || !camera) return release();
       signal.addEventListener('abort', release, { once: true });
-      const opening = window.setTimeout(() => fail(new Error('The camera or recognizer took too long to start.')), 15000);
+      startupError = 'Could not start the camera preview on this device.';
+      const opening = window.setTimeout(() => fail(new Error('Startup timed out.')), 15000);
       signal.addEventListener('abort', () => clearTimeout(opening), { once: true });
       camera.srcObject = stream;
       await camera.play();
       if (signal.aborted) return;
+      startupError = 'Could not start recognition on the Runner.';
       const context = draft ? [Array.from(draft).slice(-500).join('')] : [];
       let id = '';
       for await (const update of api.streamSilent({ context }, { signal, timeoutMs: 90000 })) {
@@ -102,6 +106,7 @@ function Capture({ draft, onClose, onInsert }: { draft: string; onClose(): void;
           if (!update.id) throw new Error('Could not start silent dictation.');
           id = update.id;
           clearTimeout(opening);
+          startupError = '';
           setPhase('framing');
           stop.current = streamFrames(camera, crop.current!, detect, signal, () => setPhase('recording'), async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });

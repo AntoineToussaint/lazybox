@@ -11,6 +11,10 @@ The automatic engine on macOS recognizes speech on your Mac. Lazybox does not sa
 
 When the Runner detects a compatible visual speech recognizer, the
 composer shows a **Magic wand** beside the microphone in any supported chat.
+The camera belongs to the device running the client. For a web test, open
+the Agent window link in a local browser with camera access. The Agent
+browser panel does not forward your webcam.
+
 Select the wand, choose **Start camera** and allow camera access. Center your
 face in the guide in good light. Wait for the square preview and streaming
 indicator, then mouth a short phrase. If tracking stops, try again.

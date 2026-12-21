@@ -113,6 +113,7 @@ try {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
       getUserMedia: async constraints => {
         if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
+        if (window.__unsupportedCamera) throw new DOMException('Not supported', 'NotSupportedError');
         window.__cameraConstraints = constraints;
         let stream;
         if (useMockDevice) {
@@ -229,6 +230,12 @@ try {
   await wand.click();
   await expect(silent).toBeVisible();
   assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await page.evaluate(() => { window.__unsupportedCamera = true; });
+  await silent.getByText('Start camera').click();
+  await expect(silent.getByRole('alert')).toContainText('Could not open the camera');
+  await expect(silent.getByRole('alert')).toContainText('local browser');
+  assert.equal(f.runner.capture?.batches.length ?? 0, 0);
+  await page.evaluate(() => { window.__unsupportedCamera = false; });
   await silent.getByText('Cancel').click();
   await wand.click();
   await silent.getByText('Start camera').click();

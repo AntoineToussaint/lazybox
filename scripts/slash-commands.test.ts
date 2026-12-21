@@ -440,3 +440,31 @@ test('Settings names Lazybox\'s commands of every kind of conversation, each onc
  assert.equal(new Set(every.map(c=>c.key)).size,every.length);
  assert.ok(every.every(c=>!c.disabled&&!c.unsupported));
  assert.ok(!lazyboxCommands(ctx()).some(c=>c.name==='skills'),'a Claude conversation has no /skills');});
+
+test('slash suggestions tolerate missing, extra, mistyped and swapped letters without changing what is sent',()=>{
+ const list=all();
+ for(const query of ['revw','review'.replace('ie','ei'),'reviww','reeview','revieew','reviwe','rveiw']){
+  const {items,best}=rankCommands(query,list,{'provider:review-pr':{count:500}});
+  assert.equal(items[best]?.command.key,'lazybox:review',query);
+  assert.deepEqual(decideSend('/'+query,list),{kind:'text'});
+ }
+ assert.deepEqual(rankCommands('revw',list).items.find(i=>i.command.key==='lazybox:review')?.positions,[0,1,2,5]);
+ assert.equal(rankCommands('qzxv',list).items.length,0);
+});
+
+test('usage breaks close matches across groups but cannot override exact names, aliases or strong prefixes',()=>{
+ const list=all();
+ const best=(q:string,key:string,count=5000)=>{
+  const result=rankCommands(q,list,{[key]:{count}});
+  return result.items[result.best]?.command.key;
+ };
+ assert.equal(best('revw','snippet:review',3),'snippet:review');
+ assert.equal(best('reviwe','snippet:review',3),'snippet:review');
+ assert.equal(best('rev','provider:review-pr',1),'provider:review-pr');
+ assert.equal(best('review','provider:review-pr'),'lazybox:review');
+ const extended=[...list,{...list[0],name:'yolotest',key:'provider:yolotest'}];
+ const alias=rankCommands('yolo',extended,{'provider:yolotest':{count:5000}});
+ assert.equal(alias.items[alias.best].command.name,'permissions');
+ const near=rankCommands('yloo',extended);
+ assert.equal(near.items[near.best]?.command.name,'permissions');
+});

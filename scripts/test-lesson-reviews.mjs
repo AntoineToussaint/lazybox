@@ -63,7 +63,8 @@ try {
   const chat = page.locator('.embedded-chat:visible').first();
   const badge = chat.locator('p[data-agent-highlight="lesson"]');
   await expect(badge.locator('strong')).toHaveText('Lesson learned');
-  await expect(badge.locator('code')).toHaveText('checks/AGENTS.md');
+  // RichContent turns inline paths into file buttons when the file opener is available.
+  await expect(badge.locator('code, button.inline-file')).toHaveText('checks/AGENTS.md');
   await expect(badge).toHaveCSS('border-left-width','3px');
   const summary = chat.locator('.completion summary');
   await summary.click();

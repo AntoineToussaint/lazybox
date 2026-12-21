@@ -891,7 +891,8 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const firstTurn = conversation.find(m => m.type === 'operation_accepted' && !m.origin);
   const clearBlocked = transcript.loading || transcript.partial || transcript.error || disconnected || refreshError
     ? 'Wait for the full conversation to load'
-    : workingTurn || sending || !canCompose || queued.length || session?.pending.length || runningSubagents(session).length || activeCommands
+    : activeCommands == null ? 'Wait for command status before clearing context'
+    : workingTurn || sending || !canCompose || queued.length || session?.pending.length || runningSubagents(session).length || activeCommands.length
     ? 'Finish pending work and stop running commands before clearing context'
     : !firstTurn ? 'There are no messages to clear' : undefined;
   const slash = useSlashCommands({

@@ -565,6 +565,7 @@ try{
  const beforeClear=opens();
  for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
   const id='reset-'+provider;
+  const reads=f.holdCommandReads(id);
   f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
   const stream=f.openEvents(id);
   stream.push({type:'command_catalog',providerDataJson:data(catalog)});
@@ -578,6 +579,10 @@ try{
   await page.getByText(id,{exact:true}).first().click();
   await expect(chat).toContainText('Second reset prompt');
   await message.fill('/clear'.slice(0, -1));
+  const clear=menu.getByRole('option').filter({hasText:'/clear'});
+  await expect(clear).toContainText('Wait for command status');
+  reads.release();
+  await expect(clear).toBeEnabled();
   await message.press('Enter');
   await expect(message).toHaveValue('/clear ');
   assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));

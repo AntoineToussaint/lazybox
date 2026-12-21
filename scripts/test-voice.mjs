@@ -811,6 +811,14 @@ try {
   Object.assign(f.sessions[1], { status: 'done', busy: false, pending: [], agents: root('done', Date.now()) });
   const beta = f.openEvents('beta-session');
   const desktop = await team.newPage(), mobile = await team.newPage();
+  // The workspace list already has both names. A slow details request
+  // must not remove the speaker label from the first reply.
+  let releaseDetails;
+  const details = new Promise(resolve => { releaseDetails = resolve; });
+  await desktop.route('**/GetCollection', async route => {
+    await details;
+    await route.continue();
+  });
   for (const [tab, id] of [[desktop, 'alpha'], [mobile, 'beta']]) {
     await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
     await expect(tab.getByRole('textbox', {name:'Message', exact:true})).toBeVisible();
@@ -830,6 +838,7 @@ try {
   };
   result(alpha, 'floor-a', 'First update.');
   await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. First update.');
+  releaseDetails();
   result(beta, 'floor-b', 'Second update.');
   await expect.poll(() => mobile.evaluate(() => navigator.locks.query().then(locks => locks.pending.length))).toBeGreaterThan(0);
   assert.equal(await mobile.evaluate(() => window.__speaking()), false);

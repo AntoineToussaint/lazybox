@@ -112,6 +112,7 @@ export type AgentWindowProps = {
   emptyWorkspace?: boolean;
   initialSessionId?: string;
   collectionId?: string;
+  collectionName?: string;
   embedded?: boolean;
   showCommands?: boolean;
   allowStart?: boolean;
@@ -160,7 +161,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -221,7 +222,11 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const voiceWorkspace = session?.collectionId || collectionId;
   const replyVoice = () => workspaceVoice(viewState, voiceWorkspace);
   const workspace = useSessionWorkspace(api, session?.collectionId || collectionId, !!info, revision);
-  const speaker = workspaceSpeaker(info?.runnerId, voiceWorkspace, workspace?.id === voiceWorkspace ? workspace.name : '');
+  // Workspace details refresh independently of the chat. Keep the list's
+  // name available during that gap, only for the same workspace.
+  const workspaceName = workspace?.id === voiceWorkspace ? workspace.name
+    : voiceWorkspace === collectionId ? collectionName : '';
+  const speaker = workspaceSpeaker(info?.runnerId, voiceWorkspace, workspaceName);
   const { recent: events, messages: conversation, status: stream } = transcript;
   const scroll = useChatScroll(transcript.reader, conversation, session?.pending.length, shown);
   const { jumpToLatest } = scroll;
@@ -1068,7 +1073,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
           </div>)}
           {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
-          {!talking && <Composer correctionContext={{ workspace: workspace?.name || '', title: realTitle, messages: conversation }} workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
+          {!talking && <Composer correctionContext={{ workspace: workspaceName, title: realTitle, messages: conversation }} workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" aria-label="Talk" title="Talk" disabled={sending || restoring || !!uncertainSend || draftToSend()}
               onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}><Icon name="waveform" size={17}/><span>Talk</span></button>}
             limited={limited} message={sending ? followUpText : message} files={files} attachments={boxes} missingFiles={missingFiles} uncertainSend={uncertainSend} handedOver={handedOver}

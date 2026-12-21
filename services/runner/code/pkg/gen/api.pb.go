@@ -6020,8 +6020,10 @@ type AgentActivity struct {
 	Tool string `protobuf:"bytes,12,opt,name=tool,proto3" json:"tool,omitempty"`
 	// When phase or tool last changed.
 	PhaseSinceUnixMillis int64 `protobuf:"varint,13,opt,name=phase_since_unix_millis,json=phaseSinceUnixMillis,proto3" json:"phase_since_unix_millis,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Short provider-reported progress or outcome for a sub-agent row.
+	ActivitySummary string `protobuf:"bytes,14,opt,name=activity_summary,json=activitySummary,proto3" json:"activity_summary,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AgentActivity) Reset() {
@@ -6143,6 +6145,13 @@ func (x *AgentActivity) GetPhaseSinceUnixMillis() int64 {
 		return x.PhaseSinceUnixMillis
 	}
 	return 0
+}
+
+func (x *AgentActivity) GetActivitySummary() string {
+	if x != nil {
+		return x.ActivitySummary
+	}
+	return ""
 }
 
 type ListHistoryRequest struct {
@@ -46462,7 +46471,7 @@ const file_api_proto_rawDesc = "" +
 	"\awindows\x18\x05 \x03(\v2\x1d.lazybox.bench.v1.UsageWindowR\awindows\x12\x12\n" +
 	"\x04plan\x18\x06 \x01(\tR\x04plan\x125\n" +
 	"\x17observed_at_unix_millis\x18\a \x01(\x03R\x14observedAtUnixMillis\x12\x14\n" +
-	"\x05email\x18\b \x01(\tR\x05email\"\xd1\x03\n" +
+	"\x05email\x18\b \x01(\tR\x05email\"\xfc\x03\n" +
 	"\rAgentActivity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x1b\n" +
@@ -46477,7 +46486,8 @@ const file_api_proto_rawDesc = "" +
 	" \x01(\x03R\x17turnStartedAtUnixMillis\x12\x14\n" +
 	"\x05phase\x18\v \x01(\tR\x05phase\x12\x12\n" +
 	"\x04tool\x18\f \x01(\tR\x04tool\x125\n" +
-	"\x17phase_since_unix_millis\x18\r \x01(\x03R\x14phaseSinceUnixMillis\"\x96\x01\n" +
+	"\x17phase_since_unix_millis\x18\r \x01(\x03R\x14phaseSinceUnixMillis\x12)\n" +
+	"\x10activity_summary\x18\x0e \x01(\tR\x0factivitySummary\"\x96\x01\n" +
 	"\x12ListHistoryRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\rR\x06offset\x12(\n" +

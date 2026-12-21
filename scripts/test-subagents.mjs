@@ -119,6 +119,16 @@ try{
  {const head=await card(A).locator(':scope > .subagent-head').boundingBox(),box=await card(A).boundingBox(),open=await card(A).getByRole('button',{name:/in a panel$/}).boundingBox();
   assert.ok(open.y>=head.y&&open.y+open.height<=head.y+head.height+0.5&&open.x+open.width<=box.x+box.width-4,'the panel button sits inside the header row');}
  await expect(card(A).locator('.subagent-progress')).toHaveText('Reading the transcript fold');
+ const overview=chat.locator('.delegation-overview');
+ await overview.locator('summary').click();
+ await expect(overview).toContainText('Reading the transcript fold');
+ await overview.getByRole('button',{name:/Survey every adapter/}).click();
+ await expect(chat.locator('.subagent-panel .subagent-outcome article')).toContainText('LONG_RESULT_END');
+ await chat.getByRole('button',{name:'Ask for update'}).click();
+ const draft=chat.getByRole('textbox',{name:'Message',exact:true});
+ await expect(draft).toHaveValue(/Survey every adapter/);
+ await draft.fill('');
+ await overview.locator('summary').click();
  {const first=await card(A).locator('.subagent-stats time').textContent();await expect.poll(()=>card(A).locator('.subagent-stats time').textContent(),{timeout:4000}).not.toBe(first);}
  await expect(messages.locator('.message').filter({hasText:'skips every event'}),'a sub-agent\'s prose is not a main message').toHaveCount(0);
  // Finished ones: outcome and result.

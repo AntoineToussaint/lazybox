@@ -271,6 +271,8 @@ try{
   await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
   if(query==='/revw'){
    const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   // A touch elsewhere must not change the remembered mouse coordinates.
+   await message.dispatchEvent('pointerdown',{clientX:20,clientY:20,pointerType:'touch'});
    for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
   }
   await message.press('Tab');

@@ -419,15 +419,17 @@ function installListeners() {
     if (event.button !== 0 || event.detail === 0) return; // a keyboard click is its own gesture
     event.preventDefault(); event.stopImmediatePropagation();
   };
-  let pointerPosition: { x: number; y: number } | undefined;
+  // Touching a preview does not move the mouse parked over the chat.
+  const positions = new Map<string, { x: number; y: number }>();
   const pointerMove = (event: PointerEvent) => {
     // Some WebKit builds report movementX/Y as zero even for real movement.
+    const pointerPosition = positions.get(event.pointerType);
     if (!pointerPosition || pointerPosition.x !== event.clientX || pointerPosition.y !== event.clientY) movedPointerEvents.add(event);
-    pointerPosition = { x: event.clientX, y: event.clientY };
+    positions.set(event.pointerType, { x: event.clientX, y: event.clientY });
     press.move(event);
   };
   const pointerDown = (event: PointerEvent) => {
-    pointerPosition = { x: event.clientX, y: event.clientY };
+    positions.set(event.pointerType, { x: event.clientX, y: event.clientY });
     menuPress = false;
     selectionAtPress = event.pointerType === 'mouse' && (event.button === 2 || (event.button === 0 && event.ctrlKey))
       ? selectionAt({ x: event.clientX, y: event.clientY }) : null;

@@ -28,9 +28,16 @@ everyone in view and within the installed model's research license.
 After **Start camera**, the client opens `StreamSilent` with the last 500
 characters of the draft as optional context. The Runner starts one
 `lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
-The client sends ordered, non-replayed `PushSilent` batches with that ID.
-Each contains up to ten full-frame JPEGs (128 KiB each, up to 640 by 480).
-The client samples at 25 fps for up to eight seconds, without audio.
+The client requests 1920 by 1080 video when available. The bundled
+[Pico detector](packages/surfaces/src/voice/pico/README.md) runs locally.
+Three consecutive detections of one centered face start streaming. The client
+crops the original camera image before resizing. Ordered, non-replayed
+`PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
+Tracking uses position and size and cannot verify identity. Brief gaps reuse
+the previous crop. Sustained loss ends capture without a full-frame fallback.
+The [frame upload queue](packages/surfaces/src/frame-upload.ts) handles ordering,
+backpressure, cancellation and draining independently of the source or codec.
+The silent dictation client samples at 25 fps for up to eight seconds, without audio.
 The Runner may be on another machine. Video and draft context go to the
 Runner and the local recognition process, never to the selected chat agent.
 
@@ -48,6 +55,10 @@ sorted 25 fps JPEGs and `LAZYBOX_TEST_SILENT_EXCERPT` to a known phrase.
 From `services/runner/code`, run
 `node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.
 Without the frame directory the sample test skips and fixture tests still run.
+For a tightly cropped square sample of 20 to 200 frames, run
+`node scripts/check-face-crop.mjs` at the repository root with the same settings.
+It places the speaker and a brief second face in a simulated HD scene, runs
+the real WebKit detector and sends temporary crops through the Runner test.
 
 ## Wispr Flow
 

@@ -11,12 +11,13 @@ The automatic engine on macOS recognizes speech on your Mac. Lazybox does not sa
 
 When the Runner detects a compatible visual speech recognizer, the
 composer shows a **Magic wand** beside the microphone in any supported chat.
-Select the wand, choose **Start camera** and allow camera access. Face the
-camera in good light and mouth a short phrase once streaming starts.
+Select the wand, choose **Start camera** and allow camera access. Center your
+face in the guide in good light. Wait for the square preview and streaming
+indicator, then mouth a short phrase. If tracking stops, try again.
 
-Your Runner sends the recognizer the full camera frame without audio and up to the
-last 500 characters of your draft for context. Keep other people and private
-material out of view. The preview can change as more frames arrive.
+Your device tracks your face locally. The Runner receives the square crop
+without audio and up to the last 500 characters of your draft for context.
+The crop can include nearby people or objects. Keep private material out of view. The preview can change as more frames arrive.
 **Cancel** or Esc stops the stream and leaves the draft unchanged. Frames
 already sent may have been processed.
 

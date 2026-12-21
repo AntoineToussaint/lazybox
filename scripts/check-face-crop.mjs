@@ -25,7 +25,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/packages/surfaces/package.json`);
   const crops = await page.evaluate(async frames => {
     const { loadFaceDetector } = await import('/packages/surfaces/src/voice/face-detector.ts');
-    const { faceTrack } = await import('/packages/surfaces/src/voice/face-track.ts');
+    const { faceTrack, steadyFaceTrack } = await import('/packages/surfaces/src/voice/face-track.ts');
     const detect = await loadFaceDetector(), track = faceTrack(1920, 1080);
     const source = document.createElement('canvas'), crop = document.createElement('canvas');
     source.width = 1920;
@@ -34,7 +34,7 @@ try {
     const ctx = source.getContext('2d');
     const out = crop.getContext('2d', { willReadFrequently: true });
     const result = [];
-    const moving = faceTrack(1920, 1080);
+    const moving = steadyFaceTrack(1920, 1080, () => {});
     let locked = false, followed = 0;
     let missed = 0;
     for (const [i, frame] of frames.entries()) {
@@ -59,7 +59,7 @@ try {
         ctx.drawImage(img, -210, -210, 420, 420);
         ctx.restore();
         const sample = detect(source);
-        const head = moving(locked ? [] : sample.faces, sample.image);
+        const head = moving(locked || i % 2 ? [] : sample.faces, sample.image, i * 40, false);
         if (locked) {
           if (!head || Math.abs(head.x + head.size / 2 - (960 + shift)) > 85) {
             throw new Error(`Lost moving speaker at frame ${i}`);

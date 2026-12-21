@@ -5,7 +5,7 @@ import { Icon } from '../Icons';
 import { useRunner } from '../RunnerContext';
 import { humanError } from '../human-error';
 import { loadFaceDetector, type Detect } from './face-detector';
-import { faceTrack } from './face-track';
+import { steadyFaceTrack } from './face-track';
 import { mergeDictation } from './voice-model';
 
 // Keep camera results outside the speech-command path. Even a transcript that
@@ -232,7 +232,7 @@ function streamFrames(
   const source = document.createElement('canvas');
   source.width = camera.videoWidth;
   source.height = camera.videoHeight;
-  const track = faceTrack(source.width, source.height, framing.hint);
+  const track = steadyFaceTrack(source.width, source.height, framing.hint);
   const size = Math.floor(.8 * Math.min(source.width, source.height));
   const center = { x: Math.floor((source.width - size) / 2), y: Math.floor((source.height - size) / 2), size };
   const full = source.getContext('2d');
@@ -261,10 +261,11 @@ function streamFrames(
       const mode = framing.mode();
       if (started === undefined) framing.seconds(Math.max(0, Math.ceil((frameUntil - performance.now()) / 1000)));
       const detection = mode === 'auto' ? detect(source) : undefined;
-      const box = detection ? track(detection.faces, detection.image) : center;
+      const now = performance.now();
+      const recovering = missingSince !== undefined && due - count >= 3;
+      const box = detection ? track(detection.faces, detection.image, now, recovering) : center;
       // Detector misses are separate from encoder stalls. Keep the original
       // track and the eight-second deadline. Never switch to a fixed crop automatically.
-      const now = performance.now();
       if (!box && missingSince !== undefined && now - missingSince >= 4000) {
         if (count >= 20) return stop();
         throw new Error('Camera lost track. Try Frame manually for a fixed view.');

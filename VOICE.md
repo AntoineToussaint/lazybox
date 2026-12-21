@@ -30,8 +30,10 @@ characters of the draft as optional context. The Runner starts one
 `lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
 The client requests 1920 by 1080 video when available. The bundled
 [Pico detector](packages/surfaces/src/voice/pico/README.md) runs locally.
-In automatic mode three consecutive detections of one centered face start
-streaming. The dialog shows framing hints and a 25-second countdown.
+Automatic streaming requires three detections of the same subject and
+a usable crop for at least half a second. Motion matching can bridge
+missed detections during framing. After a pause the crop must stay
+stable for at least 160 ms before uploads resume. The dialog shows framing hints and a 25-second countdown.
 **Frame manually** switches to a fixed center crop spanning 80% of the
 shorter camera dimension. This mode skips local detection and waits for
 **Start recording** before transmitting the square shown in the preview.

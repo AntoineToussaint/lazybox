@@ -87,7 +87,8 @@ const faceFixture = {
     return `export async function loadFaceDetector() {
       return ({width, height}) => {
         window.__detections++;
-        return {faces: window.__faceVisible ? [{x: width / 2, y: height / 2, size: Math.min(width, height) * 0.35}] : []};
+        const burst = window.__burst && window.__detections % 9 < 4;
+        return {faces: window.__faceVisible || burst ? [{x: width / 2, y: height / 2, size: Math.min(width, height) * 0.35}] : []};
       };
     }`;
   },
@@ -290,7 +291,16 @@ try {
   const oval = await guide.boundingBox();
   assert.ok(Math.abs((oval.x + oval.width / 2) - (frame.x + frame.width / 2)) < 2);
   assert.ok(Math.abs((oval.y + oval.height / 2) - (frame.y + frame.height / 2)) < 2);
-  await page.evaluate(() => { window.__faceVisible = true; });
+  // Repeated short bursts must neither start capture nor flash a new hint.
+  const initial = await page.evaluate(() => {
+    window.__burst = true;
+    return window.__detections;
+  });
+  await expect.poll(() => page.evaluate(() => window.__detections)).toBeGreaterThan(initial + 20);
+  await expect(guide).toBeVisible();
+  await expect(silent.getByText('Finish')).toHaveCount(0);
+  assert.equal(f.runner.capture.batches.length, 0);
+  await page.evaluate(() => { window.__burst = false; window.__faceVisible = true; });
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await expect(guide).toBeHidden();
   await expect(silent.locator('canvas')).toBeVisible();

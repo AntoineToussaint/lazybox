@@ -18,7 +18,7 @@ export function faceTrack(width: number, height: number, hint?: (message: string
       return Math.abs(face.x - width/2) < width * .16 && Math.abs(face.y - height/2) < height * .24;
     });
     const detected = candidates.length === 1 ? candidates[0] : undefined;
-    const face = detected ?? (image && last && confirmations >= 3 && !candidates.length
+    const face = detected ?? (image && last && !candidates.length
       ? motion.follow(image, last) : undefined);
     if (!face) {
       const largest = Math.max(0, ...faces.map(f => f.size));
@@ -52,8 +52,49 @@ export function faceTrack(width: number, height: number, hint?: (message: string
     }
     if (image && detected) motion.confirm(image, tracked);
     last = tracked;
-    confirmations++;
+    if (detected) confirmations++;
     if (confirmations < 3) hint?.('Face found. Hold still…');
     if (confirmations >= 3) return {x, y, size};
+  };
+}
+
+// A few hits can be a passing face or a camera settling exposure. Keep
+// acquisition local until the crop is continuously usable. Once uploading,
+// keep the original track and require a shorter stable run after a pause.
+export function steadyFaceTrack(width: number, height: number, hint: (message: string) => void) {
+  let reason = '', pending = '', since = 0, changes = 0;
+  const acquire = () => faceTrack(width, height, message => { reason = message; });
+  let track = acquire();
+  let first = 0, consecutive = 0, last = 0, live = false;
+  return (faces: Face[], image: GrayFrame | undefined, now: number, recovering: boolean) => {
+    if (now - last > 160) {
+      consecutive = 0;
+      if (!live) track = acquire();
+    }
+    last = now;
+    const box = track(faces, image);
+    if (!live) {
+      const message = box ? 'Checking framing…' : reason;
+      if (pending !== message) {
+        pending = message;
+        since = now;
+        if (++changes === 5) hint('Tracking is intermittent. Hold steady or choose Frame manually.');
+      }
+      if (now - since >= 240 && changes) {
+        changes = 0;
+        hint(message);
+      }
+    }
+    if (!box) {
+      if (!live && consecutive) track = acquire();
+      consecutive = 0;
+      return;
+    }
+    if (consecutive === 0) first = now;
+    consecutive++;
+    if (!live && (consecutive < 10 || now - first < 500)) return;
+    if (recovering && (consecutive < 5 || now - first < 160)) return;
+    live = true;
+    return box;
   };
 }

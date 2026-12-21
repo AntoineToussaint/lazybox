@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { frameUpload } from '../packages/surfaces/src/frame-upload';
 import { faceScanner } from '../packages/surfaces/src/voice/face-detector';
-import { faceTrack } from '../packages/surfaces/src/voice/face-track';
+import { faceTrack, steadyFaceTrack } from '../packages/surfaces/src/voice/face-track';
 import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -440,4 +440,19 @@ test('the crop follows a moving textured subject through detector misses and rej
   }
   assert.equal(track([], {...frame(178, 72), gray: new Uint8Array(256 * 144)}), undefined);
   assert.equal(track([{...face, x: 218}], frame(178, 72)), undefined);
+});
+
+test('short bursts cannot start recording or resume a paused crop', () => {
+  const hints: string[] = [];
+  const track = steadyFaceTrack(1920, 1080, text => hints.push(text));
+  const face = { x: 960, y: 540, size: 300 };
+  let time = 0;
+  const tick = (seen: boolean, paused = false) => track(seen ? [face] : [], undefined, time += 40, paused);
+  for (let i = 0; i < 36; i++) assert.equal(tick(i % 9 < 4), undefined);
+  assert.equal(hints.length, 1);
+  assert.match(hints[0], /intermittent/);
+  for (let i = 0; i < 15; i++) assert.equal(tick(true), undefined);
+  assert.ok(tick(true));
+  for (let i = 0; i < 20; i++) assert.equal(tick(i % 5 !== 0, true), undefined);
+  assert.ok(tick(true, true));
 });

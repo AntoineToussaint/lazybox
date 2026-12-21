@@ -10,8 +10,8 @@ The automatic engine on macOS recognizes speech on your Mac. Lazybox does not sa
 ## Dictate silently with the camera
 
 When your Runner has a silent recognizer configured and your browser can
-record video, the conversation composer shows a **Silent dictation** camera
-button. Open it and choose **Start camera**. Allow camera access and face the
+record video, the conversation composer shows a **Magic wand**
+button beside the microphone. Select the wand and choose **Start camera**. Allow camera access and face the
 camera in good light. Mouth a short phrase while the recording light is on.
 
 Choose **Stop and transcribe**, or let the recording stop after eight seconds.

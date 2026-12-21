@@ -36,7 +36,7 @@ export function SilentDictation({ textarea, value, onCommit }: {
     setSelection({ original: value, from, to });
   };
   return <>
-    <button type="button" className="icon-button" aria-label="Silent dictation" title="Dictate with the camera" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="camera"/></button>
+    <button type="button" className="icon-button" aria-label="Magic wand for silent dictation" title="Magic wand" onMouseDown={event => event.preventDefault()} onClick={open}><Icon name="wand"/></button>
     {selection && selection.original === value && <Capture onClose={() => setSelection(undefined)} onInsert={words => {
       const merged = mergeDictation(value.slice(0, selection.from), value.slice(selection.to), words);
       pending.current = merged;

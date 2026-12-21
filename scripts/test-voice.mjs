@@ -180,15 +180,19 @@ try {
     if (clip.mimeType === 'video/webm') return route.fulfill({ json: { text: 'run tests', alternatives: ['run desks'] } });
     return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
   });
-  const camera = page.getByRole('button', { name: 'Silent dictation' });
+  const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
+  await expect(wand).toHaveAttribute('title', 'Magic wand');
+  await expect(wand.locator('svg path').first()).toBeVisible();
   const silent = page.getByRole('dialog', { name: 'Silent dictation' });
   const capture = async () => {
-    await camera.click();
+    await wand.click();
     await silent.getByText('Start camera').click();
     await expect(silent.getByText('Stop and transcribe')).toBeVisible();
   };
   await message.fill('Please');
-  await camera.click();
+  await wand.click();
+  await expect(silent).toBeVisible();
+  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
   await silent.getByText('Start camera').click();
   await expect(silent.getByRole('alert')).toContainText('WebM or MP4');
   assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);

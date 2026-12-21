@@ -23,7 +23,7 @@ An optional second program ranks text only. Neither program serves a live
 model or chat session. Streaming video to a remote agent remains outside
 this demo. The person chooses whether to insert a candidate and send it.
 
-The camera control appears when the Runner can resolve the programs in
+The magic wand button appears when the Runner can resolve the programs in
 `LAZYBOX_SILENT_COMMANDS`. This is an operator setting. Use trusted, local
 programs with preinstalled model files. The Runner checks executable paths,
 so test the weights and script dependencies separately before recording.

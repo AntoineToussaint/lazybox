@@ -29,7 +29,7 @@ Camera access is requested only after choosing **Start camera**.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `LAZYBOX_SILENT_COMMANDS` | Unset | Enables the camera control on compatible clients. Supply a JSON array of one or two argument arrays. Each starts with an absolute executable path. The first program receives silent video and the optional second program ranks text. Use trusted local programs. |
+| `LAZYBOX_SILENT_COMMANDS` | Unset | Enables the magic wand button for silent dictation on compatible clients. Supply a JSON array of one or two argument arrays. Each starts with an absolute executable path. The first program receives silent video and the optional second program ranks text. Use trusted local programs. |
 | `LAZYBOX_TEST_SILENT_CLIP` | Unset | Opts the Runner sample test into using a public, audio-free WebM or MP4 clip by absolute path. |
 | `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Required with the test clip. The returned draft must contain this phrase, ignoring case. |
 

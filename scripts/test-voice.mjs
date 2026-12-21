@@ -17,7 +17,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
-f.runner.silentDictationAvailable = true;
+f.runner.silentStreamAvailable = true;
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
 const root = (status, updated) => [{ id: 'root', name: 'Main agent', status, updatedAtUnixMillis: ms(updated) }];
@@ -77,38 +77,80 @@ function fakeSpeech({ recognition = true } = {}) {
 }
 
 f.remote.tailscale = { ...f.remote.tailscale, enabled: true, state: 'serving' };
-const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url }, '/remote/v1/': { target: f.url } } } });
+// Replace only the detector. Real camera playback, cropping, JPEG encoding and
+// streaming still run in the browser, with a controllable face at frame center.
+const faceFixture = {
+  name: 'voice-test-face-detector',
+  enforce: 'pre',
+  load(id) {
+    if (!id.endsWith('/voice/face-detector.ts')) return;
+    return `export async function loadFaceDetector() {
+      return ({width, height}) => {
+        window.__detections++;
+        return window.__faceVisible ? [{x: width / 2, y: height / 2, size: Math.min(width, height) * 0.35}] : [];
+      };
+    }`;
+  },
+};
+const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [faceFixture, react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url }, '/remote/v1/': { target: f.url } } } });
 let browser;
 try {
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Linux WebKit stalls on the second canvas.captureStream() playback.
+  // Its Playwright mock camera supports repeated capture and real track cleanup.
+  const mockDevice = process.platform === 'linux' && !process.env.TEST_CHROMIUM;
+  if (mockDevice) await context.grantPermissions(['camera'], { origin });
   const errors = await collectContextPageErrors(context);
   await context.addInitScript(fakeSpeech);
-  await context.addInitScript(() => {
+  await context.addInitScript(useMockDevice => {
+    const devices = navigator.mediaDevices;
+    window.__cameraTracks = [];
+    window.__detections = 0;
+    window.__faceVisible = false;
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
       getUserMedia: async constraints => {
         if (!constraints.video) return { getTracks: () => [{ stop() {} }] };
+        if (window.__unsupportedCamera) throw new DOMException('Not supported', 'NotSupportedError');
         window.__cameraConstraints = constraints;
-        const stream = new MediaStream();
-        stream.getTracks = () => [{ stop() { window.__cameraStops++; } }];
+        let stream;
+        if (useMockDevice) {
+          // Exercise the lower-resolution fallback. Software WebKit in CI
+          // can stall generating a second 1080p mock stream.
+          stream = await devices.getUserMedia({ audio: false, video: { width: 640, height: 480, frameRate: 25 } });
+          if (!stream.getVideoTracks()[0]?.label.startsWith('Mock video device')) {
+            stream.getTracks().forEach(track => track.stop());
+            throw new Error('Expected Playwright mock camera');
+          }
+        } else {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1920;
+          canvas.height = 1080;
+          const ctx = canvas.getContext('2d');
+          stream = canvas.captureStream(25);
+          const timer = setInterval(() => {
+            if (!stream.active) return clearInterval(timer);
+            // Red side panels must never appear in the cropped camera feed.
+            ctx.fillStyle = 'red';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = 'lime';
+            ctx.fillRect(420, 0, 1080, 1080);
+          }, 40);
+        }
+        window.__cameraTracks.push(...stream.getVideoTracks());
         return stream;
       },
     } });
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: class {
       state = 'inactive';
-      static isTypeSupported(type) { return window.__videoTypes?.includes(type) ?? false; }
-      constructor(stream, options) {
-        this.mimeType = options?.videoBitsPerSecond ? options.mimeType || 'video/x-matroska' : 'audio/webm';
-        if (options?.videoBitsPerSecond) window.__recordedType = this.mimeType;
-      }
+      mimeType = 'audio/webm';
+      static isTypeSupported() { return false; }
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        const type = this.mimeType;
-        if (type.startsWith('video/')) this.mimeType = '';
-        this.ondataavailable?.({ data: new Blob([type.startsWith('video/') ? 'fixture video' : 'fixture audio'], { type }) });
+        this.ondataavailable?.({ data: new Blob(['fixture audio'], { type: this.mimeType }) });
         queueMicrotask(() => this.onstop?.());
       }
     } });
@@ -129,7 +171,7 @@ try {
       buffer.getChannelData(0).fill(0.3);
       return Promise.resolve(buffer);
     };
-  });
+  }, mockDevice);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.route('**/WisprStatus', route => route.fulfill({ json: { configured: true } }));
@@ -172,14 +214,9 @@ try {
   await expect(message).toBeEnabled({ timeout: 15000 });
 
   // Silent video goes only to the recognizer. Even "send" is a draft.
-  await page.evaluate(() => { window.__cameraStops = 0; });
-  let clip, captureError = false;
-  await page.route('**/RecognizeSilent', route => {
-    clip = route.request().postDataJSON();
-    if (captureError) return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Clip too short' } });
-    if (clip.mimeType === 'video/webm') return route.fulfill({ json: { text: 'run tests', alternatives: ['run desks'] } });
-    return route.fulfill({ json: { text: 'send', alternatives: ['sand'], ambiguous: true } });
-  });
+  const stoppedCameras = () => page.evaluate(() =>
+    window.__cameraTracks.filter(track => track.readyState === 'ended').length);
+  f.runner.silentResult = { text: 'send', alternatives: ['sand'], ambiguous: true };
   const wand = page.getByRole('button', { name: 'Magic wand for silent dictation' });
   await expect(wand).toHaveAttribute('title', 'Magic wand');
   await expect(wand.locator('svg path').first()).toBeVisible();
@@ -193,27 +230,67 @@ try {
   await wand.click();
   await expect(silent).toBeVisible();
   assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await page.evaluate(() => { window.__unsupportedCamera = true; });
   await silent.getByText('Start camera').click();
-  await expect(silent.getByRole('alert')).toContainText('WebM or MP4');
-  assert.equal(await page.evaluate(() => window.__cameraConstraints), undefined);
+  await expect(silent.getByRole('alert')).toContainText('Could not open the camera');
+  await expect(silent.getByRole('alert')).toContainText('local browser');
+  assert.equal(f.runner.capture?.batches.length ?? 0, 0);
+  await page.evaluate(() => { window.__unsupportedCamera = false; });
   await silent.getByText('Cancel').click();
-  await page.evaluate(() => { window.__videoTypes = ['video/mp4', 'video/webm', 'video/webm;codecs=vp8']; });
-  await capture();
-  assert.equal(await page.evaluate(() => window.__recordedType), 'video/webm;codecs=vp8');
-  assert.equal(await page.evaluate(() => window.__cameraConstraints.audio), false);
+  await wand.click();
+  await silent.getByText('Start camera').click();
+  await expect(silent.getByText(/Center your face/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__detections)).toBeGreaterThan(4);
+  const constraints = await page.evaluate(() => window.__cameraConstraints);
+  assert.equal(constraints.audio, false);
+  assert.equal(constraints.video.width.ideal, 1920);
+  assert.equal(constraints.video.height.ideal, 1080);
+  assert.equal(f.runner.capture?.batches.length ?? 0, 0);
+  await expect(silent.locator('canvas')).toBeHidden();
+  const guide = silent.locator('.silent-guide');
+  await expect(guide).toBeVisible();
+  const frame = await silent.locator('video').boundingBox();
+  const oval = await guide.boundingBox();
+  assert.ok(Math.abs((oval.x + oval.width / 2) - (frame.x + frame.width / 2)) < 2);
+  assert.ok(Math.abs((oval.y + oval.height / 2) - (frame.y + frame.height / 2)) < 2);
+  await page.evaluate(() => { window.__faceVisible = true; });
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
+  await expect(guide).toBeHidden();
+  await expect(silent.locator('canvas')).toBeVisible();
+  const first = f.runner.capture;
+  assert.deepEqual(first.context, ['Please']);
+  assert.ok(first.batches[0].length <= 10);
+  const jpeg = Buffer.from(first.batches[0][0], 'base64');
+  assert.equal(jpeg.readUInt16BE(), 0xffd8);
+  assert.ok(jpeg.length <= 128 * 1024);
+  await expect(message).toHaveValue('Please');
+  await expect(silent.getByText('Insert into draft')).toHaveCount(0);
+  const decoded = await page.evaluate(async base64 => {
+    const data = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const img = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    img.close();
+    return { width: canvas.width, height: canvas.height,
+      edges: [5, canvas.width - 5].map(x => [...ctx.getImageData(x, canvas.height / 2, 1, 1).data]) };
+  }, first.batches[0][0]);
+  assert.equal(decoded.width, 384);
+  assert.equal(decoded.height, 384);
+  if (!mockDevice) for (const [red, green] of decoded.edges) assert.ok(green > 200 && red < 50);
   await page.keyboard.press('Escape');
   await expect(silent).toHaveCount(0);
-  assert.equal(await page.evaluate(() => window.__cameraStops), 1);
-  assert.equal(clip, undefined);
-  await page.evaluate(() => { window.__videoTypes = ['video/mp4']; });
+  assert.equal(await stoppedCameras(), 1);
+  await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
   await capture();
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await silent.getByText('Stop and transcribe').click();
   const insert = silent.getByText('Insert into draft');
   await expect(insert).toBeDisabled();
-  assert.equal(await page.evaluate(() => window.__cameraStops), 2);
-  assert.equal(clip.mimeType, 'video/mp4');
-  assert.equal(Buffer.from(clip.video, 'base64').toString(), 'fixture video');
+  assert.equal(await stoppedCameras(), 2);
   await expect(message).toHaveValue('Please');
   await silent.getByLabel('send', { exact: true }).check();
   await insert.click();
@@ -221,20 +298,49 @@ try {
   assert.deepEqual(sent(), []);
   await message.fill('');
 
-  await page.evaluate(() => { window.__videoTypes = ['video/webm']; });
+  f.runner.silentResult = { text: 'run tests', alternatives: ['run desks'] };
   await capture();
   await silent.getByText('Stop and transcribe').click();
   await expect(silent.getByLabel('run tests', { exact: true })).toBeChecked();
   await insert.click();
   await expect(message).toHaveValue('Run tests');
   await message.fill('');
-  captureError = true;
+  f.runner.silentError = 'Clip too short';
   await capture();
-  await silent.getByText('Stop and transcribe').click();
   await expect(silent.getByRole('alert')).toContainText('Clip too short');
   await silent.getByText('Cancel').click();
   await expect(message).toHaveValue('');
   assert.deepEqual(sent(), []);
+
+  f.runner.silentError = '';
+  // An encoder stall must end capture rather than distort the speed of speech.
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toBlob;
+    let first = true;
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      if (first) {
+        first = false;
+        return original.call(this, callback, ...args);
+      }
+      HTMLCanvasElement.prototype.toBlob = original;
+      original.call(this, blob => setTimeout(() => callback(blob), 400), ...args);
+    };
+  });
+  await capture();
+  await expect(silent.getByRole('alert')).toContainText('Camera frames dropped');
+  assert.equal(await stoppedCameras(), 5);
+  await silent.getByText('Cancel').click();
+  await capture();
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
+  const lost = f.runner.capture;
+  await page.evaluate(() => { window.__faceVisible = false; });
+  await expect(silent.getByRole('alert')).toContainText('Face tracking lost');
+  await expect.poll(() => lost.closed).toBe(true);
+  assert.equal(await stoppedCameras(), 6);
+  await expect(silent.getByText('Insert into draft')).toHaveCount(0);
+  if (mockDevice) await context.clearPermissions();
+  await silent.getByText('Cancel').click();
+  await expect(message).toHaveValue('');
 
   // The mic is in the composer row; its tooltip names the key.
   const mic = page.getByRole('button', { name: 'Dictate', exact: true });

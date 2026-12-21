@@ -157,6 +157,7 @@ export function renderNotices({ version, components, node }) {
   }
   out.push(
     ...section('Fonts (in the app\'s interface)', fonts, c => line(c, `${FONTS[c.name]}: ${label(c)}`)),
+    ...section('Bundled models', components.filter(c => c.kind === 'model')),
     ...section('npm packages', components.filter(c => c.kind === 'npm')),
     ...section('Go modules (the lazybox CLI and the Runner)', components.filter(c => c.kind === 'go')),
     ...section('Rust crates (the desktop app)', components.filter(c => c.kind === 'rust')),
@@ -173,6 +174,8 @@ export function renderNotices({ version, components, node }) {
 /** Collects every component and writes the notices; returns what needs attention. */
 export function writeNotices({ out, version, nodeLicense, nodeVersion = '', omit, desktop = true }) {
   const components = [...npmComponents(root, { omit }), ...goComponents(), ...(desktop ? rustComponents() : [])];
+  components.push({ kind: 'model', name: 'Pico facefinder', version: '6ed0feb1', license: 'MIT',
+    files: [join(root, 'packages/surfaces/src/voice/pico/LICENSE')] });
   const node = nodeLicense ? { kind: 'node', name: 'Node.js', version: nodeVersion, license: 'MIT and others (see its LICENSE)', files: [nodeLicense] } : undefined;
   writeFileSync(out, renderNotices({ version, components, node }));
   return {

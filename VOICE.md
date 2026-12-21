@@ -35,13 +35,16 @@ a usable crop for at least half a second. Motion matching can bridge
 missed detections during framing. After a pause the crop must stay
 stable for at least 160 ms before uploads resume. The dialog allows 25 seconds to frame.
 Both modes show a three-second local countdown before encoding and uploading.
-The red Recording banner and eight-second clock begin with the first encoded crop.
+Automatic framing zooms to a square 1.3 times the detected face size during the countdown.
+The red Recording banner and eight-second clock begin with the first captured crop.
 Sustained tracking loss during the countdown returns to framing.
 **Frame manually** switches to a fixed center crop spanning 80% of the
 shorter camera dimension. This mode skips local detection and waits for
 **Start recording** before transmitting the square shown in the preview.
-The client
-crops the original camera image before resizing. Ordered, non-replayed
+The client crops the original camera image before resizing.
+Up to 16 cropped squares wait in memory for JPEG encoding, so a delayed callback
+does not block sampling. If the browser misses more than two frame intervals,
+sampling resumes from the live camera and the dialog flags the gap. Ordered, non-replayed
 `PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
 When the detector misses a frame, the client looks near the last position
 for the same upper-face pattern at nearby scales. The reference comes from

@@ -84,6 +84,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   const [countdown, setCountdown] = useState(0);
   const [remaining, setRemaining] = useState(8);
   const [received, setReceived] = useState(0);
+  const [skipped, setSkipped] = useState(false);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState('');
   const [phase, setPhase] = useState<'ready' | 'opening' | 'framing' | 'recording' | 'reading' | 'review' | 'error'>('ready');
@@ -119,6 +120,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     setRemaining(8);
     setReceived(0);
     setSeconds(25);
+    setSkipped(false);
     setPreview('');
     setPaused(false);
     setPhase('opening');
@@ -155,7 +157,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
           startupError = '';
           setPhase('framing');
           stop.current = streamFrames(camera, crop.current!, detect, signal, {
-            countdown: setCountdown, remaining: setRemaining,
+            countdown: setCountdown, remaining: setRemaining, gap: () => setSkipped(true),
             mode: () => framing.current, hint: setHint, seconds: setSeconds, ready: () => setCropReady(true),
           }, () => setPhase('recording'), setPaused, async (frames, finish) => {
             await api.pushSilent({ id, frames, finish }, { signal, timeoutMs: 15000 });
@@ -181,7 +183,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       throw new Error('The wand stopped before the result was ready.');
     } catch (error) { fail(error); }
   };
-  const showCrop = (phase === 'recording' && !paused) || (phase === 'framing' && manual);
+  const showCrop = (phase === 'recording' && !paused) || (phase === 'framing' && (manual || countdown > 0));
   return createPortal(<dialog ref={dialog} className="silent-dictation" aria-label="Magic wand" onCancel={onClose}>
     <strong>Magic wand</strong>
     <div className="wand-cue" data-live={phase === 'recording' && !paused}>
@@ -196,7 +198,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
     </div>
     <div className="silent-framing" hidden={phase !== 'opening' && phase !== 'framing' && phase !== 'recording'}>
       <video ref={video} autoPlay playsInline muted className={showCrop ? 'tracking' : ''}/>
-      {((phase === 'framing' && !manual) || (phase === 'recording' && paused)) && <span className="silent-guide" aria-hidden="true"/>}
+      {((phase === 'framing' && !showCrop) || (phase === 'recording' && paused)) && <span className="silent-guide" aria-hidden="true"/>}
       <canvas ref={crop} width={384} height={384} hidden={!showCrop} aria-label="Crop sent to your Runner"/>
     </div>
     <div className="wand-details">
@@ -207,6 +209,7 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
       </>}
       {phase === 'recording' && paused && <p>Return to the guide. This view stays on your device.</p>}
       {phase === 'recording' && <small>{received ? `${received} frames received` : 'Sending first frames…'}{!preview && received > 0 && ' · Waiting for preview…'}</small>}
+      {skipped && phase !== 'error' && <p>Some frames were skipped. Check the result.</p>}
       {phase === 'reading' && <p role="status">Working…</p>}
       {(phase === 'recording' || phase === 'reading') && preview && <p aria-live="polite"><strong>Preview</strong> {preview}</p>}
       {phase === 'error' && <p role="alert">{result}</p>}
@@ -234,11 +237,11 @@ function Capture({ standalone, draft, onClose, onInsert }: { standalone?: boolea
   </dialog>, document.body);
 }
 
-// Send small ordered batches while the camera runs. At most one encoding and one
-// upload can be in flight. Stop capture immediately, then drain before finishing.
+// Sample independently of JPEG callback latency. Encode in capture order,
+// then drain both queues before finishing.
 function streamFrames(
   camera: HTMLVideoElement, canvas: HTMLCanvasElement, detect: Detect, signal: AbortSignal,
-  framing: { countdown(value: number): void; remaining(value: number): void; mode(): 'auto' | 'preview' | 'fixed'; hint(message: string): void; seconds(value: number): void; ready(): void },
+  framing: { gap(): void; countdown(value: number): void; remaining(value: number): void; mode(): 'auto' | 'preview' | 'fixed'; hint(message: string): void; seconds(value: number): void; ready(): void },
   onStart: () => void,
   onPause: (paused: boolean) => void,
   push: (frames: Uint8Array[], finish: boolean) => Promise<void>,
@@ -263,18 +266,52 @@ function streamFrames(
   let lastCrop = 0;
   const elapsedFrames = () => started === undefined ? 0 : Math.min(200, Math.round((performance.now() - started) / 40));
   let missingSince: number | undefined;
-  const tooSlow = () => fail(new Error('Camera frames dropped. Close other apps and try again.'));
   let previous: Uint8Array | undefined;
-  let capturing = true, encoding = false, count = 0;
-  const sample = async () => {
+  let capturing = true, count = 0;
+  // Only cropped squares enter the queue. Reuse up to 16 buffers (~9 MiB)
+  // to absorb a slow encoder without blocking the next camera sample.
+  const free: HTMLCanvasElement[] = [];
+  let pending = 0;
+  let tail = Promise.resolve();
+  const queueCrop = (repeats: number) => {
+    const snapshot = free.pop() ?? document.createElement('canvas');
+    if (snapshot.width !== canvas.width || snapshot.height !== canvas.height) {
+      snapshot.width = canvas.width;
+      snapshot.height = canvas.height;
+    }
+    const copy = snapshot.getContext('2d', { willReadFrequently: true });
+    if (!copy) throw new Error('Could not copy the camera crop.');
+    copy.drawImage(canvas, 0, 0);
+    pending++;
+    tail = tail.then(async () => {
+      if (signal.aborted) return;
+      const encode = (quality: number) => new Promise<Blob | null>(resolve => snapshot.toBlob(resolve, 'image/jpeg', quality));
+      let blob = await encode(.92);
+      if (blob && blob.size > 128 * 1024) blob = await encode(.8);
+      if (!blob || blob.type !== 'image/jpeg' || blob.size > 128 * 1024) throw new Error('Could not encode camera video.');
+      const frame = new Uint8Array(await blob.arrayBuffer());
+      if (signal.aborted) return;
+      const frames = Array<Uint8Array>(repeats).fill(previous ?? frame);
+      frames.push(frame);
+      if (!upload.enqueue(frames)) throw new Error('Video upload is too slow. Try a shorter phrase.');
+      previous = frame;
+    }).catch(fail).finally(() => {
+      pending--;
+      free.push(snapshot);
+    });
+  };
+  const sample = () => {
     if (!capturing || signal.aborted) return;
-    // The recognizer interprets every frame as 40 ms. Repeat the previous frame for
-    // small scheduling gaps, but never compress a long stall into one frame.
     if (started !== undefined) framing.remaining(Math.max(0, Math.ceil((recordingEnd - performance.now()) / 1000)));
     let due = Math.min(199, elapsedFrames());
-    if (due - count > 3 && missingSince === undefined) return tooSlow();
-    if (encoding || due < count) return;
-    encoding = true;
+    if (due < count || pending >= 16) return;
+    // Do not fabricate a long run of frozen frames after a browser stall.
+    // Resume with the next live crop, keeping the original wall-clock limit.
+    if (due - count > 2 && missingSince === undefined) {
+      framing.gap();
+      started = performance.now() - count * 40;
+      due = count;
+    }
     try {
       full.drawImage(camera, 0, 0, source.width, source.height);
       const mode = framing.mode();
@@ -333,14 +370,7 @@ function streamFrames(
           return;
         }
       }
-      const encode = (quality: number) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-      let blob = await encode(.92);
-      if (blob && blob.size > 128 * 1024) blob = await encode(.8);
-      if (!blob || blob.type !== 'image/jpeg' || blob.size > 128 * 1024) throw new Error('Could not encode camera video.');
-      const frame = new Uint8Array(await blob.arrayBuffer());
-      if (signal.aborted || mode !== framing.mode()) return;
-      // WebKit can take several frame intervals to initialize JPEG encoding.
-      // Keep the guide up until the first crop is ready, before speech begins.
+      queueCrop(due - count);
       if (started === undefined) {
         countdownEnd = undefined;
         started = performance.now();
@@ -349,21 +379,9 @@ function streamFrames(
         deadline = window.setTimeout(stop, 8000);
         onStart();
       }
-      const frames: Uint8Array[] = [];
-      while (count < due) {
-        frames.push(previous ?? frame);
-        count++;
-      }
-      frames.push(frame);
-      if (!upload.enqueue(frames)) throw new Error('Video upload is too slow. Try a shorter phrase.');
-      previous = frame;
-      count++;
+      count = due + 1;
+      if (count >= 200) stop();
     } catch (error) { fail(error); }
-    finally {
-      encoding = false;
-      if (!capturing) upload.finish();
-    }
-    if (count >= 200 && capturing) stop();
   };
   const cleanup = () => {
     capturing = false;
@@ -372,10 +390,10 @@ function streamFrames(
   };
   const stop = () => {
     if (!capturing) return;
-    if (missingSince === undefined && elapsedFrames() - count > 3) return tooSlow();
+    if (missingSince === undefined && elapsedFrames() - count > 2) framing.gap();
     cleanup();
     onStop();
-    if (!encoding) upload.finish();
+    void tail.then(() => upload.finish());
   };
   const interval = window.setInterval(sample, 40);
   signal.addEventListener('abort', cleanup, { once: true });

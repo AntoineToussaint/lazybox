@@ -335,7 +335,7 @@ test('framing requires three consecutive centered detections and a bounded crop'
   assert.equal(track([face, { ...face, x: 700 }]), undefined);
   assert.equal(track([face]), undefined);
   assert.equal(track([face]), undefined);
-  assert.deepEqual(track([face]), { x: 690, y: 297, size: 540 });
+  assert.deepEqual(track([face]), { x: 765, y: 365, size: 390 });
 });
 
 test('tracking smooths motion, skips overlaps and does not jump to a bystander', () => {
@@ -344,7 +344,7 @@ test('tracking smooths motion, skips overlaps and does not jump to a bystander',
   const other = { ...face, x: 250 };
   for (let i = 0; i < 3; i++) track([face, other]);
   const moved = track([other, { ...face, x: 1000 }]);
-  assert.ok(moved && moved.x > 690 && moved.x < 730);
+  assert.ok(moved && moved.x > 765 && moved.x < 805);
   assert.equal(track([face, { ...face, x: 1300 }]), undefined);
   assert.equal(track([]), undefined);
   for (let i = 0; i < 5; i++) assert.equal(track([{ ...other, x: 730 }]), undefined);

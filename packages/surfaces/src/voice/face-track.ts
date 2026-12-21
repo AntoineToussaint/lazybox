@@ -36,7 +36,7 @@ export function faceTrack(width: number, height: number, hint?: (message: string
     } : face;
     // Trim optional padding when the face fits but the padded square would
     // extend past the image. Keep the crop centered on the original track.
-    const size = Math.min(Math.round(1.8 * tracked.size), Math.floor(Math.min(
+    const size = Math.min(Math.round(1.3 * tracked.size), Math.floor(Math.min(
       .95 * Math.min(width, height), 2 * tracked.x, 2 * (width - tracked.x),
       tracked.y / .45, (height - tracked.y) / .55,
     )));

@@ -320,6 +320,7 @@ try {
   await page.evaluate(() => { window.__faceVisible = true; });
   await expect(silent.getByText(/Get ready · 3/)).toBeVisible();
   await expect(silent.getByText(/Get ready · 2/)).toBeVisible();
+  await expect(silent.locator('canvas')).toBeVisible();
   await expect(silent.getByText(/Get ready · 1/)).toBeVisible();
   assert.equal(f.runner.capture.batches.length, 0);
   await expect(silent.getByText(/Recording · Start now/)).toBeVisible();
@@ -383,7 +384,7 @@ try {
   assert.deepEqual(sent(), []);
 
   f.runner.silentError = '';
-  // An encoder stall must end capture rather than distort the speed of speech.
+  // A delayed JPEG must not stop the camera or block sampling subsequent crops.
   await page.evaluate(() => {
     const original = HTMLCanvasElement.prototype.toBlob;
     let first = true;
@@ -393,11 +394,18 @@ try {
         return original.call(this, callback, ...args);
       }
       HTMLCanvasElement.prototype.toBlob = original;
-      original.call(this, blob => setTimeout(() => callback(blob), 400), ...args);
+      const before = window.__detections;
+      original.call(this, blob => setTimeout(() => {
+        window.__sampledDuringDelay = window.__detections - before;
+        callback(blob);
+      }, 400), ...args);
     };
   });
   await startCamera();
-  await expect(silent.getByRole('alert')).toContainText('Camera frames dropped', { timeout: 8500 });
+  await expect(silent.getByText('run desks', { exact: false })).toBeVisible({ timeout: 8500 });
+  await silent.getByText('Finish').click();
+  await expect(insert).toBeVisible();
+  assert.ok(await page.evaluate(() => window.__sampledDuringDelay >= 3));
   assert.equal(await stoppedCameras(), 5);
   await silent.getByText('Cancel').click();
   await capture();

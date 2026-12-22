@@ -32,6 +32,9 @@ import './agents-panel.css';
 
 const read = <T,>(store: ViewStateStore | undefined, name: string, fallback: T): T => { try { const value = JSON.parse(readPreference(store, name) || 'null'); return value ?? fallback; } catch { return fallback; } };
 const write = (store: ViewStateStore | undefined, name: string, value: unknown) => { try { writePreference(store, name, JSON.stringify(value)); } catch { /* a convenience */ } };
+// Give Running the first two slots without changing inbox priority.
+const statusFilters: AttentionState[] = ['working', ...attentionOrder.filter(state => state !== 'working')];
+type Scope = AttentionState | 'highlights' | 'unfinished' | 'supervised' | undefined;
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : [];
 
 /**
@@ -56,7 +59,12 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [conducting, conduct] = useState(false);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
-  const [scope, setScope] = useState<AttentionState | 'highlights' | 'unfinished' | 'supervised'>();
+  const [scope, changeScope] = useState<Scope>(() => read(viewState, 'agents.runningOnly', false) ? 'working' : undefined);
+  const setScope = (next: Scope) => {
+    changeScope(next);
+    if (scope === 'working' || next === 'working') write(viewState, 'agents.runningOnly', next === 'working');
+  };
+  const selectedStatus = statusFilters.find(state => state === scope);
   const clearFilters = () => { setScope(undefined); setFilter(''); };
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
@@ -220,19 +228,19 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agent-counts" role="group" aria-label="Filter by agent status">
-      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' || scope === 'unfinished' || scope === 'supervised' ? undefined : scope}
-        style={{ transform: `translateX(${scope && scope !== 'highlights' && scope !== 'unfinished' && scope !== 'supervised' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
-      {attentionOrder.map(state => {
-        const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
-        return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
+      <span aria-hidden="true" className="agent-selection" data-state={selectedStatus}
+        style={{ transform: `translateX(${selectedStatus && selectedStatus !== 'working' ? (statusFilters.indexOf(selectedStatus) + 1) * 100 : 0}%)` }}/>
+      {statusFilters.map(state => {
+        const name = state === 'working' ? 'Running' : state === 'idle' ? 'Done or idle' : attentionTitle[state];
+        return <button key={state} data-state={state} data-empty={!counts[state] || undefined} type="button" title={state === 'working' ? scope === state ? 'Show all conversations' : 'Show running conversations only' : name} aria-label={`${name} (${counts[state]})`}
           aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
-          <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
-          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', waiting: 'Wait', unknown: 'Unknown', idle: 'Idle' })[state]}</span>
+          <AttentionIcon state={state} size={state === 'working' ? 15 : 12}/><strong key={counts[state]}>{counts[state]}</strong>
+          <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Running', waiting: 'Wait', unknown: 'Unknown', idle: 'Idle' })[state]}</span>
         </button>;
       })}
     </div>
     <div className="agents-list">
-    <div className="agent-shortcuts">
+    {scope !== 'working' && <div className="agent-shortcuts">
     {!filtering && queue.length > 0 && onShowSession && <button type="button" className="catch-trigger" aria-haspopup="dialog"
       onClick={() => catchUp(true)}>Catch up · {queue.length}</button>}
     {(supervised.size > 0 || scope === 'supervised') && <button type="button" className="agents-unfinished"
@@ -250,7 +258,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
       <span>{scope === 'highlights' ? 'Show all' : 'Filter'}</span>
     </button>}
-    </div>
+    </div>}
     {catchingUp && <AgentCatchUp rows={queue} now={now} offline={inbox.offline.length}
       location={row => inbox.multi ? workspace(row) + ' · ' + runnerName(row) : workspace(row)}
       close={() => catchUp(false)} open={open} mark={row => inbox.mark([{ key: row.key, at: seenMark(row) }])}/>}
@@ -258,8 +266,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}
-    {!inbox.rows.length && <div className="agents-empty"><Icon name="activity" size={20}/><p>Agents from every workspace show up here, the ones that need you first.</p></div>}
-    {inbox.rows.length > 0 && filtering && !visibleCount && <div className="agents-empty"><p>{scope ? "No conversations match these filters." : <>No agent matches “{filter.trim()}”.</>}</p><button onClick={clearFilters}>Clear filter</button></div>}
+    {!inbox.rows.length && !filtering && <div className="agents-empty"><Icon name="activity" size={20}/><p>Agents from every workspace show up here, the ones that need you first.</p></div>}
+    {filtering && !visibleCount && <div className="agents-empty"><p>{scope === 'working' && !filter.trim() ? 'No agents running.' : scope ? "No conversations match these filters." : <>No agent matches “{filter.trim()}”.</>}</p><button onClick={clearFilters}>Clear filter</button></div>}
     {sections.map(section => {
       const shut = closed.includes(section.id);
       return <section key={section.id} className="agents-group" data-group={section.id} aria-label={section.title}>
@@ -286,7 +294,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               : <button className="agent-row" {...peekProps({ kind: 'conversation', sessionId: row.session.id, workspaceId: row.session.collectionId, title: row.session.title, ...(inbox.multi ? { runner: row.runner } : {}) })}
                   aria-current={!elsewhere && row.session.id === target.sessionId ? 'true' : undefined} title={[title, conversationDetails(row.session, info?.profiles || []), row.line].filter(Boolean).join('\n')}
                   {...(elsewhere ? { onClick: () => open(row) } : conversationRowGestures({ collectionId: row.session.collectionId, sessionId: row.session.id, commandId: '' }, () => open(row)))}>
-                  <span className="agent-mark"><AttentionIcon state={row.state} size={14}/>{dot && <i className="unread-dot"/>}</span>
+                  <span className="agent-mark">{row.state === 'working' ? <LiveIndicator tone="busy"/> : <AttentionIcon state={row.state} size={14}/>}{dot && <i className="unread-dot"/>}</span>
                   <span className="sr-only">{attentionTitle[row.state]}{dot ? ', unread' : ''}{pinned ? ', pinned' : ''}: </span>
                   <span className="agent-main">
                     <span className="agent-title"><strong>{title}</strong>{pinned && section.id !== 'pinned' && <span className="agent-pinned" aria-hidden="true"><Icon name="pin" size={10}/></span>}

@@ -181,6 +181,10 @@ and their arrangement only — never accounts or permissions.
 
 ## Windows
 
+On macOS, opening a panel or conversation in a new window from full screen
+opens it in its own full-screen Space on the same display. Bringing an
+existing window forward keeps its current size and display.
+
 Use a second screen:
 
 - **Open workspace window** (Page actions, or the palette: *Open this workspace

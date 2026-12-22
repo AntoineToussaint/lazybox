@@ -168,8 +168,29 @@ func wireReaction(r runner.Reaction) *pb.PullRequestReaction {
 }
 
 func wireLink(l workitems.LinkView) *pb.ItemLink {
-	return &pb.ItemLink{Item: wireItem(l.Item), CollectionId: l.Workspace, SessionId: l.Session, ConversationId: l.Conversation, Role: l.Role, Source: l.Source,
+	out := &pb.ItemLink{Item: wireItem(l.Item), CollectionId: l.Workspace, SessionId: l.Session, ConversationId: l.Conversation, Role: l.Role, Source: l.Source,
 		LinkedAtUnixMillis: millis(l.At), CollectionName: l.WorkspaceName, CollectionDeleted: l.Deleted, Member: l.Member}
+	for _, t := range l.Triggers {
+		if t.Sending {
+			t.Status = "Sending"
+		}
+		out.Triggers = append(out.Triggers, &pb.PullTrigger{Id: t.ID, Action: t.Action, HeadSha: t.Head, Active: t.Active, Status: t.Status, SessionId: t.Session, ConversationId: t.Conversation, Method: t.Method})
+	}
+	return out
+}
+
+// Only notification registration is allowed to the delivering agent.
+func (s *Service) SetPullTrigger(ctx context.Context, r *pb.SetPullTriggerRequest) (*pb.ItemLink, error) {
+	ref := refOf(r.Ref)
+	t := workitems.Trigger{Action: r.Action, Head: r.ExpectedHead, Base: r.ExpectedBase, Method: r.Method, Session: r.SessionId}
+	if err := s.Bench.SetPullTrigger(r.CollectionId, ref, t, r.PreviousId, r.Cancel); err != nil {
+		return nil, rpcError(err)
+	}
+	link, err := s.Bench.DeliveredLink(r.CollectionId, ref)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return wireLink(link), nil
 }
 
 func wireItem(item workitems.Item) *pb.Item {

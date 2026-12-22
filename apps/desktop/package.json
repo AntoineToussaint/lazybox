@@ -14,7 +14,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.13.0"
+    "@tauri-apps/cli": "2.13.1"
   },
   "scripts": {
     "build": "vite build && tauri build --debug --bundles app",

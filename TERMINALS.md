@@ -51,7 +51,16 @@ existing approval notification preferences. After expiry, the transcript keeps
 the command under **View command**. A new request is needed to run it.
 
 For sign-in, **Run and take over** gives you the keyboard. The agent receives
-only the exit status or signal. For ordinary prompts, the agent can request
+an ID immediately after launch. **Terminal waiting for you** shows the latest
+prompt before your first input. Use **Show terminal** to type. The prompt
+preview stays out of conversation history. With `interactive_read`, the agent
+can check the ID for completion, exit status or signal and a redacted receipt.
+Private terminal bytes stay out of the receipt, including echoed input.
+
+For non-secret commands, `agentRead: true` requests **Run with read-only access**.
+You keep the keyboard. The agent sees output including anything echoed as you
+type. Choose **Run privately** for secrets. In Full Access the requested mode
+starts immediately. For ordinary prompts, the agent can request
 `agentInput: true`. **Run with agent input** lets that writable conversation
 read output and send keystrokes until the command exits, including after a
 subscription switch. A shell or interpreter can execute further commands
@@ -62,8 +71,7 @@ The command runs in the conversation's workspace and environment, with terminal
 variables added and Lazybox credentials stripped. Closing its terminal hangs
 up the command. Undecided requests expire after ten minutes or a Runner
 restart. An approved terminal survives a Runner restart and can be reopened
-from the workspace panel. A restart during the tool call can leave the
-agent without the exit status.
+from the workspace panel. Use the original terminal ID to check the outcome after reconnecting.
 
 ### Run a command for you
 

@@ -61,7 +61,7 @@ func (s *Service) OpenTerminal(ctx context.Context, r *pb.OpenTerminalRequest) (
 }
 
 func (s *Service) DecideTerminalHandoff(_ context.Context, r *pb.DecideTerminalHandoffRequest) (*pb.TerminalStatus, error) {
-	t, err := s.Bench.DecideTerminalHandoff(r.HandoffId, r.Accept, r.AllowAgentInput)
+	t, err := s.Bench.DecideTerminalHandoff(r.HandoffId, r.Accept, r.AllowAgentInput, r.AllowAgentRead)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -74,7 +74,10 @@ func (s *Service) DecideTerminalHandoff(_ context.Context, r *pb.DecideTerminalH
 func (s *Service) ListTerminals(ctx context.Context, r *pb.ListTerminalsRequest) (*pb.ListTerminalsResponse, error) {
 	w := &pb.ListTerminalsResponse{}
 	for _, t := range s.Bench.Terminals.List(r.CollectionId) {
-		w.Terminals = append(w.Terminals, wireTerminal(t))
+		item := wireTerminal(t)
+		item.HandoffPrompt = t.HandoffPrompt
+		item.HandoffInputReceived = t.HandoffInputReceived
+		w.Terminals = append(w.Terminals, item)
 	}
 	return w, nil
 }

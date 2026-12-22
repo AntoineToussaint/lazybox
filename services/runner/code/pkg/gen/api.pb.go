@@ -10536,6 +10536,7 @@ type AgentEvent struct {
 	NativeId           string                 `protobuf:"bytes,13,opt,name=native_id,json=nativeId,proto3" json:"native_id,omitempty"`
 	Account            *AccountObservation    `protobuf:"bytes,14,opt,name=account,proto3" json:"account,omitempty"`
 	TerminalAgentInput bool                   `protobuf:"varint,15,opt,name=terminal_agent_input,json=terminalAgentInput,proto3" json:"terminal_agent_input,omitempty"`
+	TerminalAgentRead  bool                   `protobuf:"varint,16,opt,name=terminal_agent_read,json=terminalAgentRead,proto3" json:"terminal_agent_read,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -10671,6 +10672,13 @@ func (x *AgentEvent) GetAccount() *AccountObservation {
 func (x *AgentEvent) GetTerminalAgentInput() bool {
 	if x != nil {
 		return x.TerminalAgentInput
+	}
+	return false
+}
+
+func (x *AgentEvent) GetTerminalAgentRead() bool {
+	if x != nil {
+		return x.TerminalAgentRead
 	}
 	return false
 }
@@ -18748,13 +18756,16 @@ type TerminalStatus struct {
 	// The shell waits at a prompt, in the folder it started in, with nothing
 	// running: a window may type a command into it rather than open another.
 	Idle bool `protobuf:"varint,22,opt,name=idle,proto3" json:"idle,omitempty"`
-	// For interactive commands: agent, person (shared output), or private.
+	// For interactive commands: agent, person (shared output), observer (no agent writes), or private.
 	KeyboardControl string `protobuf:"bytes,23,opt,name=keyboard_control,json=keyboardControl,proto3" json:"keyboard_control,omitempty"`
 	// The extension command this terminal runs (OpenTerminalRequest.run). Its
 	// extension's panel shows it, not the workspace's Terminal panel.
-	Run           string `protobuf:"bytes,24,opt,name=run,proto3" json:"run,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Run string `protobuf:"bytes,24,opt,name=run,proto3" json:"run,omitempty"`
+	// Owner-only, transient prompt before any keyboard input. Never a transcript.
+	HandoffPrompt        string `protobuf:"bytes,25,opt,name=handoff_prompt,json=handoffPrompt,proto3" json:"handoff_prompt,omitempty"`
+	HandoffInputReceived bool   `protobuf:"varint,26,opt,name=handoff_input_received,json=handoffInputReceived,proto3" json:"handoff_input_received,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *TerminalStatus) Reset() {
@@ -18953,6 +18964,20 @@ func (x *TerminalStatus) GetRun() string {
 		return x.Run
 	}
 	return ""
+}
+
+func (x *TerminalStatus) GetHandoffPrompt() string {
+	if x != nil {
+		return x.HandoffPrompt
+	}
+	return ""
+}
+
+func (x *TerminalStatus) GetHandoffInputReceived() bool {
+	if x != nil {
+		return x.HandoffInputReceived
+	}
+	return false
 }
 
 type ListTerminalsRequest struct {
@@ -39638,6 +39663,7 @@ type DecideTerminalHandoffRequest struct {
 	HandoffId       string                 `protobuf:"bytes,1,opt,name=handoff_id,json=handoffId,proto3" json:"handoff_id,omitempty"`
 	Accept          bool                   `protobuf:"varint,2,opt,name=accept,proto3" json:"accept,omitempty"`
 	AllowAgentInput bool                   `protobuf:"varint,3,opt,name=allow_agent_input,json=allowAgentInput,proto3" json:"allow_agent_input,omitempty"`
+	AllowAgentRead  bool                   `protobuf:"varint,4,opt,name=allow_agent_read,json=allowAgentRead,proto3" json:"allow_agent_read,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -39689,6 +39715,13 @@ func (x *DecideTerminalHandoffRequest) GetAccept() bool {
 func (x *DecideTerminalHandoffRequest) GetAllowAgentInput() bool {
 	if x != nil {
 		return x.AllowAgentInput
+	}
+	return false
+}
+
+func (x *DecideTerminalHandoffRequest) GetAllowAgentRead() bool {
+	if x != nil {
+		return x.AllowAgentRead
 	}
 	return false
 }
@@ -47079,7 +47112,7 @@ const file_api_proto_rawDesc = "" +
 	"\n" +
 	"stop_agent\x18\v \x01(\bR\tstopAgent\x12\x1d\n" +
 	"\n" +
-	"live_model\x18\f \x01(\bR\tliveModel\"\x87\x04\n" +
+	"live_model\x18\f \x01(\bR\tliveModel\"\xb7\x04\n" +
 	"\n" +
 	"AgentEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12+\n" +
@@ -47099,7 +47132,8 @@ const file_api_proto_rawDesc = "" +
 	"agent_kind\x18\f \x01(\tR\tagentKind\x12\x1b\n" +
 	"\tnative_id\x18\r \x01(\tR\bnativeId\x12>\n" +
 	"\aaccount\x18\x0e \x01(\v2$.lazybox.bench.v1.AccountObservationR\aaccount\x120\n" +
-	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\"\xcb\x14\n" +
+	"\x14terminal_agent_input\x18\x0f \x01(\bR\x12terminalAgentInput\x12.\n" +
+	"\x13terminal_agent_read\x18\x10 \x01(\bR\x11terminalAgentRead\"\xcb\x14\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -47809,7 +47843,7 @@ const file_api_proto_rawDesc = "" +
 	"\x03run\x18\b \x01(\tR\x03run\"2\n" +
 	"\x0fTerminalRequest\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\tR\n" +
-	"terminalId\"\xcb\x05\n" +
+	"terminalId\"\xa8\x06\n" +
 	"\x0eTerminalStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rcollection_id\x18\x02 \x01(\tR\fcollectionId\x12\x1c\n" +
@@ -47835,7 +47869,9 @@ const file_api_proto_rawDesc = "" +
 	"\rprompts_ready\x18\x15 \x01(\x04R\fpromptsReady\x12\x12\n" +
 	"\x04idle\x18\x16 \x01(\bR\x04idle\x12)\n" +
 	"\x10keyboard_control\x18\x17 \x01(\tR\x0fkeyboardControl\x12\x10\n" +
-	"\x03run\x18\x18 \x01(\tR\x03runB\f\n" +
+	"\x03run\x18\x18 \x01(\tR\x03run\x12%\n" +
+	"\x0ehandoff_prompt\x18\x19 \x01(\tR\rhandoffPrompt\x124\n" +
+	"\x16handoff_input_received\x18\x1a \x01(\bR\x14handoffInputReceivedB\f\n" +
 	"\n" +
 	"_exit_code\";\n" +
 	"\x14ListTerminalsRequest\x12#\n" +
@@ -49596,12 +49632,13 @@ const file_api_proto_rawDesc = "" +
 	"\x1cListPendingDeletionsResponse\x12?\n" +
 	"\tdeletions\x18\x01 \x03(\v2!.lazybox.bench.v1.PendingDeletionR\tdeletions\"%\n" +
 	"\x13UndoDeletionRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x81\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xab\x01\n" +
 	"\x1cDecideTerminalHandoffRequest\x12\x1d\n" +
 	"\n" +
 	"handoff_id\x18\x01 \x01(\tR\thandoffId\x12\x16\n" +
 	"\x06accept\x18\x02 \x01(\bR\x06accept\x12*\n" +
-	"\x11allow_agent_input\x18\x03 \x01(\bR\x0fallowAgentInput\"\xcd\x01\n" +
+	"\x11allow_agent_input\x18\x03 \x01(\bR\x0fallowAgentInput\x12(\n" +
+	"\x10allow_agent_read\x18\x04 \x01(\bR\x0eallowAgentRead\"\xcd\x01\n" +
 	"\x1cRunReviewVerificationRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +

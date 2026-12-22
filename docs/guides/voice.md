@@ -236,7 +236,12 @@ in the same open chat reuses them while the evidence and pace are unchanged.
 
 Choose a **Recap voice** beside the length buttons. **Preview** plays a short
 sample without summarizing the conversation. Your choice applies only to
-recaps in this workspace. **Workspace voice** follows the usual voice again.
+recaps in this workspace. The menu has at most six choices. **Workspace voice**
+follows your usual voice. Up to three system voices appear with Premium voices
+in your language first. Two paid OpenAI options appear separately. A saved
+selection stays visible even if it falls outside the recommendations.
+Find all system voices in **Settings → Voice**. Talk’s **Workspace voice**
+menu also lists all supported OpenAI voices.
 
 With no voice chosen, Catch Me Up prefers an installed Premium voice in
 your device language. On a Mac, download one in **System Settings →

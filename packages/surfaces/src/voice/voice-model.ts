@@ -9,10 +9,28 @@
 
 import type { SpeechVoice } from '@lazybox/platform';
 
-export function premiumVoice(voices: SpeechVoice[], locale: string): string {
+// Keep the recap menu short even when the OS lists hundreds of voices.
+// A saved choice occupies a slot, including when that voice was removed.
+export function recapVoices(voices: SpeechVoice[], locale: string, choice: string) {
   const language = locale.split('-')[0];
-  const local = voices.filter(v => v.premium && !v.id.startsWith('openai:') && v.language.split('-')[0] === language);
-  return (local.find(v => v.language === locale) ?? local[0])?.id ?? '';
+  const matches = (v: SpeechVoice) => v.language.split('-')[0] === language;
+  const rank = (v: SpeechVoice) => {
+    if (!matches(v)) return 6;
+    if (v.premium) return v.language === locale ? 0 : 1;
+    // Prefer Apple's standard narrators over its novelty and character voices.
+    const tier = v.id.startsWith('com.apple.voice.') ? 2 : 4;
+    return v.language === locale ? tier : tier + 1;
+  };
+  const local = voices.filter(v => !v.id.startsWith('openai:')).sort((a, b) => rank(a) - rank(b));
+  const preferred = local.find(v => v.premium && matches(v))?.id ?? '';
+  const selected = choice && !choice.startsWith('openai:') ? choice : '';
+  const saved = local.find(v => v.id === selected);
+  const options = local.slice(0, 3);
+  if (selected && !options.some(v => v.id === selected)) {
+    options.splice(2);
+    if (saved) options.push(saved);
+  }
+  return { preferred, options, unavailable: !!selected && !saved };
 }
 
 // ---- Preferences -----------------------------------------------------------

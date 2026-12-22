@@ -39,7 +39,8 @@ function fakeSpeech({ recognition = true } = {}) {
   window.__spoken = [];
   const synth = {
     current: null,
-    getVoices: () => [{ voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' }],
+    getVoices: () => [{ voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' },
+      ...Array.from({ length: 178 }, (_, i) => ({ voiceURI: 'extra-' + i, name: 'Extra ' + i, lang: 'ja-JP' }))],
     speak(u) { window.__spoken.push({ text: u.text, rate: u.rate, voice: u.voice?.voiceURI || '' }); this.current = u; },
     cancel() { const u = this.current; this.current = null; u?.onerror?.(); },
     addEventListener() {}, removeEventListener() {},
@@ -224,6 +225,9 @@ try {
   const recapCalls = () => f.mutations.filter(m => m.method === 'RecapConversation');
   await expect(recap).toBeVisible();
   const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
+  await expect(recapVoice.locator('option[value="voice-en"]')).toHaveCount(1);
+  await expect(recapVoice.locator('option')).toHaveCount(6);
+  await expect(recapVoice.locator('option[value^="extra-"]')).toHaveCount(0);
   // A cloud choice must not linger in another open chat after opting out.
   const openRecapWindow = async id => {
     const tab = await context.newPage();

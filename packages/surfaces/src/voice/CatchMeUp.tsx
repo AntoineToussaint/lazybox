@@ -8,7 +8,7 @@ import { Icon } from '../Icons';
 import { humanError } from '../human-error';
 import type { Speaker } from './voice-floor';
 import { dictating, readAloud, subscribeVoicePreferences, synthesizer, useVoicePreferences, workspaceVoice } from './voice-session';
-import { premiumVoice, speakableText } from './voice-model';
+import { recapVoices, speakableText } from './voice-model';
 
 const lengths = { short: '10s', medium: '30s', long: '1 min' } as const;
 type Length = keyof typeof lengths;
@@ -22,7 +22,8 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const choice = useSyncExternalStore(subscribeVoicePreferences, () => readPreference(store, preference));
   const inherited = useSyncExternalStore(subscribeVoicePreferences, () => workspaceVoice(store, workspace)) || defaults.voice;
   // Empty means explicitly follow the workspace. Null means no choice yet.
-  const selected = choice ?? (inherited ? '' : premiumVoice(voices, navigator.language));
+  const { preferred, options, unavailable } = recapVoices(voices, navigator.language, choice ?? '');
+  const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
   const cache = useRef<ConversationRecap | undefined>(undefined);
   const current = useRef<AbortController | undefined>(undefined);
@@ -83,9 +84,8 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       <select aria-label="Recap voice" title="Recap voice" disabled={!!active} value={selected}
         onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
         <option value="">Workspace voice</option>
-        {selected && !selected.startsWith('openai:') && !voices.some(v => v.id === selected) &&
-          <option value={selected} disabled>Voice unavailable</option>}
-        <VoiceOptions voices={voices}/>
+        {unavailable && <option value={selected} disabled>Voice unavailable</option>}
+        <VoiceOptions voices={options} cloud={selected === 'openai:coral' ? ['marin', 'coral'] : ['marin', 'cedar']}/>
       </select>
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>

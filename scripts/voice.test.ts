@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyResult, applySpokenPunctuation, defaultCommandWords, defaultVoicePreferences, dictationView, elapsed, emptyDictation, joinSpoken, mergeDictation,
-  parseSpokenCommand, parseVoicePreferences, premiumVoice, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
+  parseSpokenCommand, parseVoicePreferences, recapVoices, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
 } from '../packages/surfaces/src/voice/voice-model';
 import { workspaceVoice, saveWorkspaceVoice } from '../packages/surfaces/src/voice/voice-session';
 import { replyOfTurn } from '../packages/surfaces/src/voice/useReadAloudReplies';
@@ -21,13 +21,26 @@ import { actionDefinition, displayBinding } from '../packages/surfaces/src/actio
 const english: DictationOptions = { language: 'en-US', spokenPunctuation: true, spokenCommands: true, words: defaultCommandWords };
 const french: DictationOptions = { ...english, language: 'fr-FR' };
 
+test('recap menu favors matching Premium narrators and reserves a slot for a saved choice', () => {
+  const voice = (id: string, language = 'en-US', premium = false) => ({ id, name: id, language, premium });
+  const catalog = [voice('Bells'), voice('saved', 'fr-FR'), voice('com.apple.voice.compact.en-US.Samantha'),
+    voice('Daniel', 'en-GB', true), voice('Ava', 'en-US', true), voice('openai:marin')];
+  const menu = (id: string) => recapVoices(catalog, 'en-US', id);
+  assert.deepEqual(menu('').options.map(v => v.name), ['Ava', 'Daniel', 'com.apple.voice.compact.en-US.Samantha']);
+  assert.deepEqual(menu('saved').options.map(v => v.name), ['Ava', 'Daniel', 'saved']);
+  assert.equal(menu('saved').unavailable, false);
+  assert.equal(menu('removed').unavailable, true);
+  assert.equal(menu('removed').options.length, 2);
+  assert.deepEqual(menu('openai:marin'), menu(''));
+});
+
 test('automatic recap voice needs verified native quality and a matching language', () => {
   const browser = { id: 'web', name: 'Ava (Premium)', language: 'en-US' };
   const installed = { id: 'native', name: 'Ava', language: 'en-US', premium: true };
-  assert.equal(premiumVoice([browser], 'en-US'), '');
-  assert.equal(premiumVoice([browser, installed], 'en-GB'), 'native');
-  assert.equal(premiumVoice([installed], 'fr-FR'), '');
-  assert.equal(premiumVoice([{ ...installed, id: 'openai:cedar' }], 'en-US'), '');
+  assert.equal(recapVoices([browser], 'en-US', '').preferred, '');
+  assert.equal(recapVoices([browser, installed], 'en-GB', '').preferred, 'native');
+  assert.equal(recapVoices([installed], 'fr-FR', '').preferred, '');
+  assert.equal(recapVoices([{ ...installed, id: 'openai:cedar' }], 'en-US', '').preferred, '');
 });
 
 test('a spoken command ends an utterance, in English and in French', () => {

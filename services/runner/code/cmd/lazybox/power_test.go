@@ -821,6 +821,31 @@ func TestRunnerConnectionFailurePreservesCause(t *testing.T) {
 	}
 }
 
+func TestRunnerConnectionHintOnlyForBlockedLocalAgentDial(t *testing.T) {
+	for _, tc := range []struct {
+		url    string
+		scoped bool
+		cause  string
+		want   bool
+	}{
+		{"http://127.0.0.1:1234", true, "dial tcp: connect: operation not permitted", true},
+		{"http://[::1]:1234", true, "dial tcp: connect: permission denied", true},
+		{"http://localhost:1234", true, "dial tcp: connection refused", false},
+		{"http://example.org", true, "dial tcp: permission denied", false},
+		{"http://localhost:1234", false, "dial tcp: permission denied", false},
+	} {
+		c := &client{target: target{URL: tc.url, Scoped: tc.scoped}}
+		err := c.explain(connect.NewError(connect.CodeUnavailable, errors.New(tc.cause)))
+		if exitCode(err) != exitUnavailable || !strings.Contains(err.Error(), tc.cause) || strings.Contains(err.Error(), "local Runner access") != tc.want {
+			t.Errorf("%+v: %v", tc, err)
+		}
+		refusal := c.explain(connect.NewError(connect.CodePermissionDenied, errors.New(tc.cause)))
+		if exitCode(refusal) != exitDenied || refusal.Error() != tc.cause {
+			t.Errorf("unexpected advice for a Runner refusal: %v", refusal)
+		}
+	}
+}
+
 func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
 	for _, tc := range []struct {
 		session *pb.Session

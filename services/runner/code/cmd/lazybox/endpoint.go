@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -266,6 +267,12 @@ func (c *client) explain(err error) error {
 		}
 		return fail(exitFailure, "this Runner does not support that yet (%s); update it", message)
 	case connect.CodeUnavailable:
+		if c.target.Scoped && strings.Contains(message, "dial tcp") &&
+			(strings.Contains(message, "operation not permitted") || strings.Contains(message, "permission denied")) {
+			if u, parseErr := url.Parse(c.target.URL); parseErr == nil && (strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback()) {
+				message += ". If sandboxed, request local Runner access for this command and retry with the same endpoint"
+			}
+		}
 		var op *net.OpError
 		if errors.As(err, &op) || strings.Contains(message, "connection refused") || strings.Contains(message, "dial") {
 			return fail(exitUnavailable, "Runner connection failed at %s (from %s): %s", c.target.URL, c.target.EndpointPath, message)

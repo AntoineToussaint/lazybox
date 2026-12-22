@@ -349,7 +349,7 @@ export type SpeechRecognizerHost = {
 };
 /** Only a native host that verified an installed Premium voice sets premium. */
 export type SpeechVoice = { id: string; name: string; language: string; premium?: boolean };
-/** Read-aloud: the desktop's AVSpeechSynthesizer or the browser's speechSynthesis. */
+/** The desktop uses AVSpeechSynthesizer or a local voice pack. Browsers use speechSynthesis. */
 export type SpeechSynthesizerHost = {
   voices(): Promise<SpeechVoice[]>;
   /** Resolves when the text was read or reading stopped. */

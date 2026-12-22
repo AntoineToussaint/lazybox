@@ -191,6 +191,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn render_ahead_waits_for_playback_and_propagates_device_errors() {
+        let output = Command::new("python3")
+            .args([
+                "-I",
+                "-S",
+                "-c",
+                include_str!("test_local_speech.py"),
+                SCRIPT,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn playback_waits_for_completion_reports_failure_and_reaps_on_stop() {

@@ -6,9 +6,11 @@ import (
 	"regexp"
 	"slices"
 
-	"mvdan.cc/sh/v3/syntax"
 	"strconv"
 	"strings"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // Agent output names pull requests in two ways. A command that creates one
@@ -189,21 +191,10 @@ func ToolCreatesPullRequest(name string, input []byte) bool {
 	switch name {
 	case "create_pull_request", "mcp__github__create_pull_request":
 		return true
-	case "Shell command", "Bash", "exec_command":
-		var command string
-		if json.Unmarshal(input, &command) != nil {
-			var args struct{ Command, Cmd string }
-			if json.Unmarshal(input, &args) != nil {
-				return false
-			}
-			command = args.Command
-			if command == "" {
-				command = args.Cmd
-			}
-		}
-		return createsPullRequestCommand(command)
+	default:
+		command := agent.ShellCommand(name, input)
+		return command != "" && createsPullRequestCommand(command)
 	}
-	return false
 }
 
 // Found is a URL in output, and whether the output's command created it.

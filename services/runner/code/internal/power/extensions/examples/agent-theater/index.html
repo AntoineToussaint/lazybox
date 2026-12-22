@@ -11,6 +11,7 @@
 <script src="network.js" defer></script>
 <script src="timeline.js" defer></script>
 <script src="footsteps.js" defer></script>
+<script src="operations.js" defer></script>
 <script src="theater.js" defer></script>
 </head>
 <body>
@@ -25,6 +26,21 @@
   <p id="partial" class="notice" hidden>Partial snapshot. Older agents may be missing. Open the conversation to inspect its recorded history.</p>
   <p id="access" class="notice" hidden></p>
   <section id="stage" aria-label="Subagent activity" hidden>
+    <details id="operations" class="network" open>
+      <summary>Operations <span>Agent requests and workspace status</span></summary>
+      <div id="ops-lock" class="atlas-locked" hidden>
+        <p>See agent operations, repository state, service runs and deployment alerts. Review the additional permissions first.</p>
+        <button id="ops-review" type="button" class="primary">Review access…</button>
+        <p id="ops-elsewhere" hidden>Use the shield in this panel’s toolbar to review access.</p>
+      </div>
+      <div id="ops-body" hidden>
+        <div class="ops-stations" role="group" aria-label="Operation details"></div>
+        <div class="ops-caption"><h2 id="ops-title">Recent activity</h2><button id="ops-all" hidden>All activity</button></div>
+        <p id="ops-note" class="missing"></p>
+        <ol id="ops-list" aria-label="Operations"></ol>
+        <p id="ops-warn" class="missing" role="status" hidden></p>
+      </div>
+    </details>
     <details id="network" class="network" open>
       <summary>Activity constellation <span>Who delegates to whom</span></summary>
       <div class="network-controls"><p>Comets reveal delegation links; ripples mark progress and report changes. This is activity, not a message trace.</p><div class="network-actions"><button id="activity-labels" aria-pressed="true" title="Short labels prioritize the selected and working agents where space allows">Activity labels</button><button id="center-network">Center selected</button><button id="motion" aria-pressed="false">Pause motion</button></div></div>

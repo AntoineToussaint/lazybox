@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-21.2',
+    date: '2026-12-21',
+    title: 'Operations in Agent Theater',
+    items: [
+      { title: 'Follow agent requests', body: 'See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.' },
+    ],
+  },
+  {
     id: '2026-12-21.1',
     date: '2026-12-21',
     title: 'Footsteps shows more of what Codex reads',

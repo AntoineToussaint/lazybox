@@ -56,7 +56,7 @@ declare namespace Lazybox {
     /** Not yet seen by the person. */
     unread: boolean;
   }
-  interface Command { id: string; title: string; state: 'running' | 'succeeded' | 'failed' | 'stopped'; exitCode?: number; startedAt: number }
+  interface Command { workspace?: boolean; queued?: boolean; piped?: boolean; id: string; title: string; state: 'running' | 'succeeded' | 'failed' | 'stopped'; exitCode?: number; startedAt: number }
   interface MissionTask {
     id: string; title: string; status: string; reason: string;
     /** Older clients omit both blockedBy and owner. With blockedBy present, missing owner means unassigned. */
@@ -106,6 +106,8 @@ declare namespace Lazybox {
     access: { review(): Promise<{ shown: boolean }> };
     /** read:workspaces */
     workspaces: { list(): Promise<{ workspaces: Workspace[] }>; focused(): Promise<{ workspace: Workspace | null }> };
+    /** read:git — local summary for the focused workspace. No paths, remote fetch or pull request details. */
+    git: { focused(): Promise<{ workspaceId: string; repositories: { member: string; branch: string; head: string; upstream: string; ahead: number; behind: number; dirty: number; dirtyTruncated: boolean; unavailable: boolean }[] }> };
     runtime: {
       /** read:runtime — status and ports, without script bodies or logs. */
       read(workspaceId: string): Promise<{
@@ -118,7 +120,7 @@ declare namespace Lazybox {
     /** show:github — opens a GitHub issue, pull request or Actions run. */
     github: { open(url: string): Promise<{ shown: true }> };
     /** read:releases — deployments for workspace repositories. */
-    releases: { list(): Promise<{ items: { id: string; repository: string; environment: string; reason: string; url: string }[]; truncated: boolean }> };
+    releases: { list(workspaceId?: string): Promise<{ items: { id: string; repository: string; environment: string; reason: string; url: string }[]; truncated: boolean }> };
     /** read:pulls — metadata for tracked pull requests. */
     pulls: { list(workspaceId?: string): Promise<{ truncated: boolean; pulls: { conversationId: string; key: string; title: string; repository: string; number: number; status: string; detail: string; workspaceId: string; sessionId: string; url: string; checkUrl: string; checks: string; failingChecks: { name: string; url: string }[] }[]; error: string }> };
     artifacts: {
@@ -135,6 +137,9 @@ declare namespace Lazybox {
     subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; truncated: boolean;
       /** How many background commands the bounded activity holds, running or ended. They are not agents and are never in `agents`: say that they exist, and where to find them. Absent in an app that does not report it yet. */
       backgroundCommands?: number;
+      /** read:operations — also requires read:subagents. Up to 64 recent shell requests. The result is for the entire call. */
+      workspaceId?: string;
+      operations?: { sequence: number; at: number; agentId: string; station: string; label: string; state: string; observation: string }[];
       /** The latest files the conversation's agents read or changed, oldest first, bounded: a live view, not a record. Path is relative to the conversation's working directory; agentId is an agent's id, or "root" for the main agent; kind is read or edit (a deletion or a move is an edit); sequence orders them and only grows, also across a Runner restart. A path is the name the agent used: no symbolic link is followed. Absent in an app that does not report them yet. */
       touches?: { sequence: number; path: string; agentId: string; kind: 'read' | 'edit'; at: number }[];
       agents: {

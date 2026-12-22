@@ -58,7 +58,7 @@ func (r *scriptReader) command(cmd syntax.Command, dir string) string {
 		next := after
 		if call, ok := c.X.Cmd.(*syntax.CallExpr); ok && c.Op == syntax.AndStmt && !c.X.Negated &&
 			len(call.Args) == 2 && call.Args[0].Lit() == "cd" && len(call.Assigns) == 0 {
-			if name := literalArg(call.Args[1]); name != "" && !strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "+") {
+			if name := agent.LiteralArg(call.Args[1]); name != "" && !strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "+") {
 				next = fromDir(dir, name)
 			}
 		}
@@ -76,7 +76,7 @@ func (r *scriptReader) command(cmd syntax.Command, dir string) string {
 		if len(c.Args) == 0 {
 			return dir
 		}
-		name := literalArg(c.Args[0])
+		name := agent.LiteralArg(c.Args[0])
 		switch name {
 		case "", "cd", "chdir", "pushd", "popd", ".", "source", "eval", "builtin", "command":
 			return ""
@@ -125,7 +125,7 @@ var (
 func readOperands(name string, words []*syntax.Word) []string {
 	args := make([]string, len(words))
 	for i, w := range words {
-		args[i] = literalArg(w)
+		args[i] = agent.LiteralArg(w)
 		if args[i] == "" {
 			return nil
 		}
@@ -163,27 +163,4 @@ func readOperands(name string, words []*syntax.Word) []string {
 		}
 	}
 	return args
-}
-
-// Accept a single literal or a simple quoted word. Skip text that
-// requires the shell to interpret escapes, patterns or substitutions.
-func literalArg(w *syntax.Word) string {
-	if len(w.Parts) != 1 {
-		return ""
-	}
-	switch p := w.Parts[0].(type) {
-	case *syntax.Lit:
-		if !strings.ContainsAny(p.Value, "\\*?[]{}~") {
-			return p.Value
-		}
-	case *syntax.SglQuoted:
-		if !p.Dollar {
-			return p.Value
-		}
-	case *syntax.DblQuoted:
-		if value := (&syntax.Word{Parts: p.Parts}).Lit(); !p.Dollar && !strings.Contains(value, "\\") {
-			return value
-		}
-	}
-	return ""
 }

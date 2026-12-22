@@ -456,6 +456,12 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		if m.Checks[0].Status != "failed" || len(m.Repairs) != 1 || m.Repairs[0].Run != receipt.Id || m.Candidate.Status != "repair-required" {
 			t.Fatal(m.Checks, m.Repairs, m.Candidate)
 		}
+		brief := m.Repairs[0].Brief
+		for _, want := range []string{"search file exists", "checks/**", "exit code 1"} {
+			if !strings.Contains(brief, want) {
+				t.Fatalf("repair is missing %q: %s", want, brief)
+			}
+		}
 		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
 			t.Fatal("failed candidate accepted")
 		}

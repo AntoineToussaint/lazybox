@@ -9,6 +9,19 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-21.1',
+    date: '2026-12-21',
+    title: 'Follow running agents across workspaces',
+    items: [
+      { title: 'See what’s running', body: 'Look for the larger ring and tinted conversation row in the sidebar. Choose **Running** in Agents to follow active conversations across workspaces, including those with a running sub-agent. Lazybox remembers your choice.' },
+      { title: 'Stop the right command', body: 'Running commands stay in order as their status refreshes. New commands appear at the bottom, keeping Stop buttons in place.' },
+      { title: 'Keep full screen on Mac', body: 'Open a chat or panel in a new window from full screen to give it its own full-screen Space on the same display.' },
+      { title: 'Navigate from the sidebar', body: 'With a conversation row focused, use the arrow keys to move between conversations and workspaces. Backspace asks before deleting a conversation.' },
+      { title: 'Switch subscriptions', body: 'Use private sign-in from Settings to choose another account when your browser is already signed in.' },
+      { title: 'Spot blockers', body: 'A Blocker highlight tells you what stopped an agent and what it needs to continue.' },
+    ],
+  },
+  {
     id: '2026-12-17.1',
     date: '2026-12-17',
     title: 'Codex sub-agents have names, and stay finished',

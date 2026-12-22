@@ -20,6 +20,7 @@ import (
 const itemsUsage = `Usage:
   lazybox link <pull request or issue URL> [--role delivers|mentions] [--workspace W]
   lazybox items [--workspace W | --all]
+  lazybox items notify <pull request> --head SHA [--on checks|merged]
   lazybox items wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]`
 
 // looksLikeItemURL tells `lazybox link URL` from `lazybox link` (the CLI on
@@ -127,6 +128,9 @@ func (c *cli) linkItem(args []string) error {
 }
 
 func (c *cli) items(args []string) error {
+	if len(args) > 0 && args[0] == "notify" {
+		return c.itemsNotify(args[1:])
+	}
 	if len(args) > 0 && args[0] == "wait" {
 		return c.itemsWait(args[1:])
 	}
@@ -273,4 +277,60 @@ func closedSince(at int64) string {
 		return ""
 	}
 	return " " + time.UnixMilli(at).Local().Format("Jan 2 15:04")
+}
+
+// itemsNotify is a one-time subscription. It never waits on CI or starts a command.
+func (c *cli) itemsNotify(args []string) error {
+	f := c.flags("items notify")
+	head := f.String("head", "", "full commit to watch")
+	on := f.String("on", "checks", "checks or merged")
+	workspace := f.String("workspace", "", "workspace delivering the pull request")
+	pos, err := c.parse(f, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || len(*head) != 40 || (*on != "checks" && *on != "merged") {
+		return fail(exitUsage, "use lazybox items notify PR --head FULL_SHA [--on checks|merged]")
+	}
+	cl, err := c.dial()
+	if err != nil {
+		return err
+	}
+	session, collection, err := c.itemScope(cl, *workspace)
+	if err != nil {
+		return err
+	}
+	list, err := got(cl.ListLinks(c.ctx, connect.NewRequest(&pb.ListLinksRequest{SessionId: session, CollectionId: collection})))
+	if err != nil {
+		return err
+	}
+	link, err := pickPullRequest(list.Links, pos[0])
+	if err != nil {
+		return err
+	}
+	pr := link.Item.PullRequest
+	if pr == nil || pr.HeadSha != *head {
+		return fail(exitFailure, "tracking does not show that commit for %s", itemName(link.Item))
+	}
+	if session == "" {
+		session = link.SessionId
+	}
+	req := &pb.SetPullTriggerRequest{SessionId: session, CollectionId: link.CollectionId, Ref: link.Item.Ref, ExpectedHead: *head, ExpectedBase: pr.Base, Action: *on}
+	for _, row := range link.Triggers {
+		if row.Action == *on {
+			if row.Active {
+				return fail(exitFailure, "already watching %s at %s", itemName(link.Item), short(row.HeadSha))
+			}
+			req.PreviousId = row.Id
+		}
+	}
+	updated, err := got(cl.SetPullTrigger(c.ctx, connect.NewRequest(req)))
+	if err != nil {
+		return err
+	}
+	if c.json {
+		return c.printProtoJSON(updated)
+	}
+	fmt.Fprintf(c.stdout, "Watching %s at %s for %s. Lazybox will notify you once.\n", itemName(link.Item), short(*head), *on)
+	return nil
 }

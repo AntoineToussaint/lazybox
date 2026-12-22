@@ -92,3 +92,12 @@ label.auto-continue-choice{display:flex;align-items:flex-start;gap:8px;cursor:po
 label.auto-continue-choice input{flex:none;width:auto;margin-top:2px}
 .auto-continue-choice small{display:block;color:var(--text-muted);margin-top:3px;font-size:calc(11px * var(--text-scale));line-height:1.4}
 .new-task-field>.auto-continue-choice{grid-column:-2/-1}
+
+.pull-triggers{border-top:1px solid var(--line);padding:8px 0;margin-top:6px}
+.pull-triggers select,.pull-triggers button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:3px 7px;max-width:100%;cursor:pointer}
+.pull-triggers button:hover,.trigger-row[data-active=true]{color:var(--accent)}
+.trigger-row,.trigger-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:5px;color:var(--text-soft)}
+.trigger-row span{flex:1}
+.trigger-confirm{padding:8px;margin-top:6px;background:var(--accent-bg);border-radius:6px}
+.trigger-confirm span{width:100%}
+.pull-triggers [role=alert]{color:var(--warn)}

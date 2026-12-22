@@ -42,7 +42,7 @@ export type TranscriptMessage = { id: string; type: string; text: string; turnId
   delegationRequested?: boolean;
   terminalHandoff?: TerminalHandoff };
 
-export type TerminalHandoff = { id: string; workspaceId: string; cwd: string; argv: string[]; agentInput?: boolean; status: string; terminalId?: string };
+export type TerminalHandoff = { id: string; workspaceId: string; cwd: string; argv: string[]; agentInput?: boolean; agentRead?: boolean; status: string; terminalId?: string };
 /** One line about an agent tree, as the Runner recorded it (runner/orchestrator.go). */
 export type LineageNote = { kind: string; conversation: string; session: string; mission: string; direction: string; plan: string };
 /** An agent review of this conversation's work (the Runner's review_started /
@@ -356,14 +356,16 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
         if (legacyShared && argv && typeof argv === 'object' && 'argv' in argv) argv = argv.argv;
         if (!Array.isArray(argv) || argv.some(value => typeof value !== 'string')) continue;
         add({ id: record.cursor.toString(), type: event.type, text: '', turnId: event.turnId,
-          terminalHandoff: { id: event.requestId, workspaceId: event.name, cwd, argv, agentInput, status: event.status, terminalId: event.status === 'running' ? event.text : undefined } });
+          terminalHandoff: { id: event.requestId, workspaceId: event.name, cwd, argv, agentInput, agentRead: event.terminalAgentRead, status: event.status, terminalId: event.status === 'running' ? event.text : undefined } });
         next.appendToLast = false;
       } else {
         const current = messages ?? state.messages;
         const index = current.findLastIndex(message => message.terminalHandoff?.id === event.requestId);
         const handoff = current[index]?.terminalHandoff;
         if (handoff) replaceAt(index, { ...current[index], terminalHandoff: {
-          ...handoff, status: event.status, terminalId: event.text || handoff.terminalId,
+          ...handoff, status: event.status,
+          ...(event.status === 'running' && { agentInput: event.terminalAgentInput, agentRead: event.terminalAgentRead }),
+          terminalId: event.text || handoff.terminalId,
         } });
       }
       continue;

@@ -232,6 +232,40 @@ A repository whose origin is not on GitHub can commit and push; its card says
 pull requests need GitHub. Without a GitHub connection, a GitHub origin says to
 connect one.
 
+### One-shot PR triggers
+
+Expand the progress bar in the conversation that delivered the PR. Under
+**Add trigger**, choose an action and confirm. The collapsed bar counts
+waiting actions. Expand it to see the commit and result, or cancel a
+waiting action. Each PR keeps the latest grant for each action.
+
+| Action | When it fires |
+| --- | --- |
+| Notify when checks finish | The Runner sees success or failure on the selected commit. |
+| Notify when merged | The selected PR and commit merge. |
+| Fix failed checks | A failing check authorizes one repair turn. Success ends the watch quietly in the conversation. |
+| Handle review feedback | The first read with actionable feedback authorizes one turn covering current unresolved, non-outdated threads from trusted reviewers. |
+| Merge when green | The owner chooses squash, merge commit or rebase and explicitly confirms the target. The Runner rechecks GitHub by PR number for the same head and base, an open non-draft PR, complete successful checks, clean mergeability and no pending or negative review decision. The merge request includes the approved SHA. |
+
+A different commit, branch, or base stops the grant. Closing the PR also
+settles it. Re-arm on the new revision if needed. Agent turns use the
+original conversation and require the matching local repository, branch
+and commit. A busy conversation waits. Auto Pilot and one-shot triggers
+cannot both claim the same kind of agent follow-up.
+
+The shared tracker saves grants and outcomes in the item store. A write
+or agent turn is reserved on disk before dispatch. If delivery cannot be
+confirmed, inspect the PR and conversation before trying again. Desktop
+alerts follow Settings → Notifications and use the shared Runner snapshot.
+An app that was closed sees the latest results when it reconnects.
+No per-trigger process or agent turn is needed to deliver a notification.
+
+For a notification alone an agent can run
+`lazybox items notify NUMBER --head FULL_SHA` or append `--on merged`.
+The command returns immediately. A scoped agent can register a notification
+for its own conversation only. Cancellation, agent work and merging require
+the owner. Use `items wait` when a command needs the result as an exit code.
+
 ### PR Auto Pilot
 
 **Auto Pilot** in **Create PR** grants the Runner up to five follow-up turns in
@@ -378,9 +412,9 @@ end on the previous head's checks, which is why agents wrote polling loops
 and sleeps around it.
 
 It reads the Runner's snapshot (`ListLinks`), never GitHub, and asks with
-focus, so open pull requests are read every minute while it waits. A
-pull request tracking has never read, with tracking unable to read
-(`tracking_error`, e.g. GitHub not connected), fails at once (exit 6).
+focus, so open pull requests are read every minute while it waits. A fresh delivery link can be selected before the first GitHub refresh.
+Workspace-wide tracking errors may concern another branch. The wait continues
+until the selected PR has a result or the timeout expires.
 
 ### Mission delivery
 
@@ -461,7 +495,9 @@ outside it.
 ### Access
 
 `ListLinks` and `LinkItem` admit an agent's credential for its own execution
-only (the Runner derives the workspace and conversation). Everything else —
+only (the Runner derives the workspace and conversation). An agent can also
+register a checks or merge notification through `SetPullTrigger` for its own
+conversation. Everything else —
 `UnlinkItem`, the reactions, merging, updating a branch — is the owner's; a
 paired phone reads with `read` and sends failures or a review with `respond`,
 never merges or updates a branch.

@@ -1,9 +1,9 @@
 import { agentHighlight } from '../packages/surfaces/src/agent-highlight.ts';
 import { create } from '@bufbuild/protobuf';
-import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
+import { AgentEventSchema, ItemLinkSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
+import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, pullTriggerNotices, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 type Agent = { id?: string; status?: string; updated?: number; ended?: number; lastTurnStatus?: string; parentId?: string };
@@ -285,4 +285,19 @@ test('post-turn commands defer review once and queued work never claims a workin
   const idle = row('idle',0,0);
   assert.equal(noticeFor(prior,idle,prefs,false)?.kind,'review');
   assert.equal(noticeFor(observeAttention(idle,prior),idle,prefs,false),undefined);
+});
+
+test('one-shot notices survive reconnects and skip waiting and cancelled triggers', () => {
+  const link = create(ItemLinkSchema, {collectionId:'alpha',item:{ref:{key:'org/api#4'}},triggers:[
+    {id:'a',active:true,status:'Waiting'}, {id:'b',status:'Cancelled'},
+    {id:'c',status:'Checks failed',sessionId:'chat',headSha:'abcdef1234'},
+  ]});
+  const saved = new Set<string>();
+  const claim = (key: string) => { if (saved.has(key)) return false; saved.add(key); return true; };
+  const read = () => pullTriggerNotices('runner', [link], new Set(), claim);
+  assert.deepEqual(read().map(n => [n.kind,n.sessionId,n.title,n.body]), [['failed','chat','org/api#4','Checks failed · abcdef12']]);
+  assert.deepEqual(read(), []);
+  link.triggers[0].active = false;
+  link.triggers[0].status = 'Merged';
+  assert.equal(read()[0].kind, 'review');
 });

@@ -157,6 +157,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	},
 	// Its own workspace's links: the Runner derives the workspace and the
 	// conversation from the execution, never the request.
+	pb.RunnerService_SetPullTrigger_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.SetPullTriggerRequest)
+		return ok && r.SessionId == who.session && inOwnWorkspace(agents, who.session, r.CollectionId) && !r.Cancel && r.Method == "" && (r.Action == "checks" || r.Action == "merged")
+	},
 	pb.RunnerService_ListLinks_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListLinksRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session && r.CollectionId == "" && !r.All

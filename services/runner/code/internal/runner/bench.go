@@ -1442,6 +1442,7 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 		return "", agent.ErrUnsupported
 	}
 	var p struct {
+		AgentRead            bool     `json:"agentRead"`
 		AgentInput           bool     `json:"agentInput"`
 		Input                string   `json:"input"`
 		Action               string   `json:"action"`
@@ -1468,7 +1469,7 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 	}
 	var value any
 	if p.Action == agent.InteractiveCommandAction {
-		v, err := b.requestTerminalHandoff(ctx, e, p.Argv, p.Cwd, pinnedEnv, p.AgentInput)
+		v, err := b.requestTerminalHandoff(ctx, e, p.Argv, p.Cwd, pinnedEnv, p.AgentInput, p.AgentRead)
 		if err != nil {
 			return "", err
 		}

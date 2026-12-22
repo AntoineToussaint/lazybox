@@ -97,6 +97,34 @@ try {
     await shot(page, `${scheme}-${width}`);
     await page.locator('.panel-agents .agent-row').first().hover();
     await shot(page, `${scheme}-${width}-hover`);
+    const active = page.locator('.panel-agents');
+    const running = active.getByRole('button', {name: 'Running (1)'});
+    await expect(running.getByText('Running')).toBeVisible();
+    const busy = page.locator('.panel-collections .conversation-link').filter({hasText:'Index the API'});
+    await expect(busy.locator('.live-indicator')).toHaveCSS('width', '14px');
+    await expect(busy).not.toHaveCSS('background-image', 'none');
+    if (scheme === 'dark' && width === 1024) {
+      await running.click();
+      await expect(active.locator('.agent-row')).toHaveCount(1);
+      await expect(active.locator('.agent-row')).toContainText('Index the API');
+      await page.reload();
+      await expect(running).toHaveAttribute('aria-pressed', 'true');
+      await expect(active.locator('.agent-row')).toHaveCount(1);
+      await shot(page, 'running');
+      const current = f.sessions[0], previous = {...current};
+      Object.assign(current, {busy:false, status:'done', agents:[root('done', Date.now(), {lastTurnStatus:'completed', turnEndedAtUnixMillis:ms(Date.now())})]});
+      await expect(active.getByText('No agents running.')).toBeVisible({timeout:10000});
+      await expect(active.locator('.agent-row')).toHaveCount(0);
+      await expect(busy.locator('[data-tone=busy]')).toHaveCount(0);
+      Object.assign(current, previous);
+      await expect(running).toHaveAttribute('aria-pressed', 'true', {timeout:10000});
+      await expect(active.locator('.agent-mark .live-indicator')).toHaveCSS('width', '14px');
+      await active.getByRole('searchbox').fill('no-such-match');
+      await expect(active.locator('.agent-row')).toHaveCount(0);
+      await active.getByRole('searchbox').press('Escape');
+      await expect(running).toHaveAttribute('aria-pressed', 'false');
+      await expect(active.locator('li[data-state="needs-input"]')).toHaveCount(1);
+    }
     await context.close();
   }
 

@@ -330,6 +330,8 @@ service RunnerService {
   rpc ReadPullDiscussion(PullDiscussionRequest) returns (PullDiscussionPage);
   rpc MarkPullComment(MarkPullCommentRequest) returns (PullCommentMark);
   rpc ReplyToPull(ReplyToPullRequest) returns (PullReply);
+  // Agent credentials can only request checks or merged notifications for their own conversation.
+  rpc SetPullTrigger(SetPullTriggerRequest) returns (ItemLink);
   rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
@@ -1595,6 +1597,28 @@ message ItemLink {
   string member = 9;
   // The conversation's id (session_id is the execution that linked it).
   string conversation_id = 10;
+  repeated PullTrigger triggers = 11;
+}
+message PullTrigger {
+  string id = 1;
+  string action = 2; // checks, merged, fix, review, merge
+  string head_sha = 3;
+  string method = 4;
+  bool active = 5;
+  string status = 6;
+  string session_id = 7;
+  string conversation_id = 8;
+}
+message SetPullTriggerRequest {
+  string collection_id = 1;
+  ItemRef ref = 2;
+  string session_id = 3;
+  string action = 4;
+  string expected_head = 5;
+  string expected_base = 6;
+  string method = 7;
+  string previous_id = 8; // compare-and-swap, including cancellation
+  bool cancel = 9;
 }
 message PullRequestSummary {
   int64 number = 1; string title = 2; string url = 3;
@@ -1798,6 +1822,7 @@ message AgentEvent {
   string native_id = 13;
   AccountObservation account = 14;
   bool terminal_agent_input = 15;
+  bool terminal_agent_read = 16;
 }
 message Session {
   string id = 1;
@@ -2845,11 +2870,14 @@ message TerminalStatus {
   // The shell waits at a prompt, in the folder it started in, with nothing
   // running: a window may type a command into it rather than open another.
   bool idle = 22;
-  // For interactive commands: agent, person (shared output), or private.
+  // For interactive commands: agent, person (shared output), observer (no agent writes), or private.
   string keyboard_control = 23;
   // The extension command this terminal runs (OpenTerminalRequest.run). Its
   // extension's panel shows it, not the workspace's Terminal panel.
   string run = 24;
+  // Owner-only, transient prompt before any keyboard input. Never a transcript.
+  string handoff_prompt = 25;
+  bool handoff_input_received = 26;
 }
 message ListTerminalsRequest {
   string collection_id = 1;
@@ -5069,6 +5097,7 @@ message DecideTerminalHandoffRequest {
   string handoff_id = 1;
   bool accept = 2;
   bool allow_agent_input = 3;
+  bool allow_agent_read = 4;
 }
 
 message RunReviewVerificationRequest {

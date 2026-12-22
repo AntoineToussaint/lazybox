@@ -198,7 +198,7 @@ export async function startRunnerFixture(nowMs = Date.now) {
   // shows it again, as zsh's line editor does with typeahead.
   // A line starting `watch ` keeps running until Ctrl+C.
   const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0,refuseRun='',refuseStop='',loseRunReply=false,loseWriteReplies=0;
-  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
+  const terminalStatus=t=>({id:t.id,handoffInputReceived:!!t.input?.length,handoffPrompt:t.handoffPrompt&&!t.input.length?t.handoffPrompt:"",keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
   // As the Runner does: the shell's command-end marks (OSC 133;D;<status>) counted, with the latest status; prompts ready (133;B); idle at the last one.
   const shellMarks=t=>{const text=t.output.toString();const ends=[...text.matchAll(/\x1b\]133;D;(\d+)\x07/g)];const marks=[...text.matchAll(/\x1b\]133;([BCD])/g)];const ready=marks.filter(m=>m[1]==='B').length;
     return {promptMarks:true,...(ends.length?{commandEnds:String(ends.length),lastCommandStatus:Number(ends.at(-1)[1])}:{}),...(ready?{promptsReady:String(ready)}:{}),idle:!t.done&&marks.at(-1)?.[1]==='B'};};
@@ -1169,10 +1169,10 @@ actions:
         const request=channel?.events.find(record=>record.event.type==='terminal_handoff'&&record.event.requestId===body.handoffId)?.event;
         if(!request)return error('not_found','Handoff missing');
         if(!body.accept){channel.push({...request,status:'declined',text:''});return json({});}
-        const t={id:'interactive-'+body.handoffId,keyboardControl:body.allowAgentInput?'agent':'private',collectionId:request.name,place:'interactive-command',cwd:request.text,directory:'',title:'Interactive command',cols:100,rows:30,createdAt:nowMs(),output:Buffer.alloc(0),line:'',ready:true,input:[],resizes:[],done:false,clients:new Set()};
+        const t={id:'interactive-'+body.handoffId,handoffPrompt:"Enter device code:",keyboardControl:body.allowAgentInput?'agent':body.allowAgentRead?'observer':'private' ,collectionId:request.name,place:'interactive-command',cwd:request.text,directory:'',title:'Interactive command',cols:100,rows:30,createdAt:nowMs(),output:Buffer.alloc(0),line:'',ready:true,input:[],resizes:[],done:false,clients:new Set()};
         terminals.set(t.id,t);terminalOutput(t,'Enter device code: ');
         // As the Runner (terminal_handoff.go): the request already said the command; repeated here, it would be a second card.
-        channel.push({...request,status:'running',text:t.id,providerDataJson:''});
+        channel.push({...request,terminalAgentInput:!!body.allowAgentInput,terminalAgentRead:!!body.allowAgentRead,status:'running',text:t.id,providerDataJson:''});
         return json(terminalStatus(t));
       }
       case 'OpenTerminal': {

@@ -127,3 +127,22 @@ func TestPrintableDropsControlCharacters(t *testing.T) {
 		}
 	}
 }
+
+func TestItemsNotify(t *testing.T) {
+	r, env, show := tracked(t)
+	head := strings.Repeat("a", 40)
+	show(pullRequestSnapshot(head, "pending"))
+	for _, action := range []string{"checks", "merged"} {
+		out := r.cli(env, "", "items", "notify", "1121", "--head", head, "--on", action)
+		if out.code != 0 || !strings.Contains(out.stdout, "Watching") {
+			t.Fatalf("%+v", out)
+		}
+	}
+	if r.cli(env, "", "items", "notify", "1121", "--head", head, "--on", "merge").code == 0 {
+		t.Fatal("agent requested merge")
+	}
+	show(pullRequestSnapshot(head, "success"))
+	if out := r.cli(env, "", "items", "--json"); !strings.Contains(out.stdout, "Checks passed") {
+		t.Fatal(out)
+	}
+}

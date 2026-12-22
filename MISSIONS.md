@@ -110,4 +110,18 @@ The first mission design is retired. It covered the task board with Assign, Repo
 
 ## Verification
 
+Run `make factory-trial` for a disposable end-to-end exercise. It builds
+the standalone Runner, CLI and worker, creates a private home and Git
+repository, and drives a signed-addition goal through the CLI. It needs
+Node on the verifier's system path and the platform verification sandbox.
+
+The trial scripts the owner and provider responses. The first worker
+commits an incorrect implementation. The real check must reject it for
+the expected reason and open a repair. A second worker must receive the
+failed expectation in its assignment and fix the inherited commit.
+Acceptance requires a different delivery manifest, the same verifier
+and a passing check. The trial verifies the original checkout is clean,
+stops its Runner and removes the temporary files. It uses no subscription
+and makes no changes to Dev or Working.
+
 The [planned browser gate](scripts/test-planned-mission-flow.mjs) drives the desktop creation, plan approval, worker, candidate, check and acceptance path against the Runner. The [transport scenarios](services/runner/code/internal/transport/planned_delivery_test.go) cover grounded council review, changed verifier approval, report immutability, remote CI and downgrade using a release-0 binary when supplied through `LAZYBOX_TEST_R0_RUNNER`. The [store tests](services/runner/code/internal/missionv2/store_test.go) exercise dependency topology, historical outcomes, torn tails and stale descendants. The [roster scenario](services/runner/code/internal/transport/planned_roster_test.go) covers blind review by several roles, per-role findings, a round that stays open until every role reports, and a policy pinned by digest while its file is edited.

@@ -503,6 +503,7 @@ func Prompt(op Operation) string {
 }
 
 type Event struct {
+	TerminalAgentRead  bool            `json:"terminalAgentRead,omitempty"`
 	TerminalAgentInput bool            `json:"terminalAgentInput,omitempty"`
 	Type               string          `json:"type"`
 	SessionID          string          `json:"sessionId,omitempty"`

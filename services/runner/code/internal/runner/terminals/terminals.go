@@ -66,10 +66,12 @@ type Spec struct {
 	// Place is "" in the workspace; "repository-home" (RepositoryID's home
 	// checkout) or "user-home" for a shell started outside it, at Cwd
 	// (runner/homes.go). Directory is then "".
-	PersonControls    bool   `json:"personControls,omitempty"`
-	AgentConversation string `json:"agentConversation,omitempty"`
-	Place             string `json:"place,omitempty"`
-	RepositoryID      string `json:"repositoryId,omitempty"`
+	PersonControls      bool   `json:"personControls,omitempty"`
+	HandoffConversation string `json:"handoffConversation,omitempty"`
+	AgentRead           bool   `json:"agentRead,omitempty"`
+	AgentConversation   string `json:"agentConversation,omitempty"`
+	Place               string `json:"place,omitempty"`
+	RepositoryID        string `json:"repositoryId,omitempty"`
 	// Run names the extension command it runs (runner/extension_runs.go).
 	Run string `json:"run,omitempty"`
 	// PromptMarks: the shell says when its prompt is ready for input (zsh
@@ -86,15 +88,17 @@ func (s Spec) HasCredential() bool {
 
 // Status is a terminal's state. Output [Offset-Retained, Offset) is readable.
 type Status struct {
-	ID        string    `json:"id"`
-	Spec      Spec      `json:"spec"`
-	CreatedAt time.Time `json:"createdAt"`
-	Offset    uint64    `json:"offset"`
-	Retained  uint64    `json:"retained"`
-	Done      bool      `json:"done"`
-	ExitCode  *int      `json:"exitCode,omitempty"`
-	Signal    string    `json:"signal,omitempty"`
-	Error     string    `json:"error,omitempty"`
+	HandoffInputReceived bool      `json:"-"`
+	HandoffPrompt        string    `json:"-"`
+	ID                   string    `json:"id"`
+	Spec                 Spec      `json:"spec"`
+	CreatedAt            time.Time `json:"createdAt"`
+	Offset               uint64    `json:"offset"`
+	Retained             uint64    `json:"retained"`
+	Done                 bool      `json:"done"`
+	ExitCode             *int      `json:"exitCode,omitempty"`
+	Signal               string    `json:"signal,omitempty"`
+	Error                string    `json:"error,omitempty"`
 
 	// CommandEnds counts the command lines the shell said ended (its OSC
 	// 133;D;<status> mark, agentshell's zsh integration) in the output this
@@ -176,6 +180,7 @@ type keyedStart struct {
 }
 
 type Terminal struct {
+	preview bool       // under mu, never enabled when adopting existing scrollback
 	inputMu sync.Mutex // Order keyboard transfers with writes to the PTY.
 	// written is the last chunk typed from each writer (WriteOnce), writers
 	// the order they first typed in; both under inputMu.
@@ -515,6 +520,7 @@ func (m *Manager) Start(spec Spec, requestKey string) (t *Terminal, err error) {
 		return fail(fmt.Errorf("shell failed to start: %w", err))
 	}
 	t = m.newTerminal(r)
+	t.preview = spec.Place == InteractiveCommandPlace && spec.AgentConversation == ""
 	t.key = requestKey
 	m.mu.Lock()
 	m.items[r.ID] = t
@@ -658,6 +664,13 @@ func (t *Terminal) append(data []byte, end uint64) {
 	if limit := t.m.opts.Scrollback; len(t.buf) > 2*limit {
 		t.buf = append([]byte(nil), t.buf[len(t.buf)-limit:]...)
 	}
+	if t.preview {
+		// The owner's card only needs the last pre-input line, never a
+		// replay of what the person typed, even when the PTY echoes it.
+		tail := t.buf[max(0, len(t.buf)-512):]
+		line := strings.TrimSpace(strings.ToValidUTF8(string(tail), ""))
+		t.status.HandoffPrompt = line[strings.LastIndexAny(line, "\r\n")+1:]
+	}
 	t.status.Offset = end
 	t.status.Retained = uint64(min(len(t.buf), t.m.opts.Scrollback))
 	t.broadcastLocked()
@@ -716,6 +729,7 @@ func (t *Terminal) follow(host sessionhost.TerminalConnection) {
 func (t *Terminal) finish(exit *int, signal string, cause error, forget bool) {
 	t.once.Do(func() {
 		t.mu.Lock()
+		t.status.HandoffPrompt = ""
 		t.status.Done = true
 		t.status.ExitCode = exit
 		t.status.Signal = signal
@@ -763,6 +777,9 @@ func (t *Terminal) live() (sessionhost.TerminalConnection, error) {
 func (s Spec) KeyboardControl() string {
 	if s.Place != InteractiveCommandPlace {
 		return ""
+	}
+	if s.AgentRead {
+		return "observer"
 	}
 	if s.AgentConversation == "" {
 		return "private"
@@ -844,7 +861,14 @@ func (t *Terminal) writeInput(data []byte, agent bool) error {
 }
 
 func (t *Terminal) writeInputLocked(data []byte, agent bool, writer string, sequence uint64) error {
-	control := t.Status().Spec.KeyboardControl()
+	t.mu.Lock()
+	control := t.status.Spec.KeyboardControl()
+	if !agent && (control == "private" || control == "observer") && len(data) > 0 {
+		t.preview = false
+		t.status.HandoffInputReceived = true
+		t.status.HandoffPrompt = ""
+	}
+	t.mu.Unlock()
 	if agent && control != "agent" {
 		return errors.New("the person controls this terminal; wait for them to return control")
 	}

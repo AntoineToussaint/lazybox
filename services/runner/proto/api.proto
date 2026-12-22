@@ -1822,6 +1822,7 @@ message AgentEvent {
   string native_id = 13;
   AccountObservation account = 14;
   bool terminal_agent_input = 15;
+  bool terminal_agent_read = 16;
 }
 message Session {
   string id = 1;
@@ -2869,11 +2870,14 @@ message TerminalStatus {
   // The shell waits at a prompt, in the folder it started in, with nothing
   // running: a window may type a command into it rather than open another.
   bool idle = 22;
-  // For interactive commands: agent, person (shared output), or private.
+  // For interactive commands: agent, person (shared output), observer (no agent writes), or private.
   string keyboard_control = 23;
   // The extension command this terminal runs (OpenTerminalRequest.run). Its
   // extension's panel shows it, not the workspace's Terminal panel.
   string run = 24;
+  // Owner-only, transient prompt before any keyboard input. Never a transcript.
+  string handoff_prompt = 25;
+  bool handoff_input_received = 26;
 }
 message ListTerminalsRequest {
   string collection_id = 1;
@@ -5093,6 +5097,7 @@ message DecideTerminalHandoffRequest {
   string handoff_id = 1;
   bool accept = 2;
   bool allow_agent_input = 3;
+  bool allow_agent_read = 4;
 }
 
 message RunReviewVerificationRequest {

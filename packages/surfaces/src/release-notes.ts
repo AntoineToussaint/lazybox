@@ -9,6 +9,17 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '0.1.0-pre.2',
+    date: '2026-12-21',
+    title: 'Follow a pull request and take over a terminal',
+    items: [
+      { title: 'Find a waiting terminal', body: 'The conversation shows the first prompt and a shortcut back to it when you scroll away. Choose **Show terminal** to type. Your agent can keep working and check the result without seeing private terminal output.' },
+      { title: 'Keep the keyboard', body: 'For commands without secrets, choose **Run with read-only access** to let the agent follow output while you type. This includes echoed input. Use **Run privately** for passwords.' },
+      { title: 'Act when a PR changes', body: 'Expand the progress bar and choose **Add trigger** to get a notification, fix a failing check, handle review feedback or merge once checks pass. Each action applies to the selected commit.' },
+      { title: 'Watch a PR immediately', body: 'Start a check watch as soon as you link a PR. A timeout refreshing another branch no longer stops the watch.' },
+    ],
+  },
+  {
     id: '2026-12-21.1',
     date: '2026-12-21',
     title: 'Follow running agents across workspaces',

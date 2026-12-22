@@ -412,9 +412,9 @@ end on the previous head's checks, which is why agents wrote polling loops
 and sleeps around it.
 
 It reads the Runner's snapshot (`ListLinks`), never GitHub, and asks with
-focus, so open pull requests are read every minute while it waits. A
-pull request tracking has never read, with tracking unable to read
-(`tracking_error`, e.g. GitHub not connected), fails at once (exit 6).
+focus, so open pull requests are read every minute while it waits. A fresh delivery link can be selected before the first GitHub refresh.
+Workspace-wide tracking errors may concern another branch. The wait continues
+until the selected PR has a result or the timeout expires.
 
 ### Mission delivery
 

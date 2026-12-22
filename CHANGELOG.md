@@ -23,6 +23,15 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-21.1] - 2026-12-21 · Follow running agents across workspaces
+
+- **See what’s running** Look for the larger ring and tinted conversation row in the sidebar. Choose **Running** in Agents to follow active conversations across workspaces, including those with a running sub-agent. Lazybox remembers your choice.
+- **Stop the right command** Running commands stay in order as their status refreshes. New commands appear at the bottom, keeping Stop buttons in place.
+- **Keep full screen on Mac** Open a chat or panel in a new window from full screen to give it its own full-screen Space on the same display.
+- **Navigate from the sidebar** With a conversation row focused, use the arrow keys to move between conversations and workspaces. Backspace asks before deleting a conversation.
+- **Switch subscriptions** Use private sign-in from Settings to choose another account when your browser is already signed in.
+- **Spot blockers** A Blocker highlight tells you what stopped an agent and what it needs to continue.
+
 ## [2026-12-17.1] - 2026-12-17 · Codex sub-agents have names, and stay finished
 
 - **Codex sub-agents are named** A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.

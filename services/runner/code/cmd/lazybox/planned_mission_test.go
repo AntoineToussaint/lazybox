@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -34,7 +36,7 @@ func TestMissionReportPlanningLoop(t *testing.T) {
 		t.Helper()
 		got := r.cli(env, input, append([]string{"mission"}, args...)...)
 		if got.code != exitOK || !json.Valid([]byte(got.stdout)) {
-			t.Fatalf("%v: %+v", args, got)
+			t.Fatalf("%v: %v %s %s", args, got.err, got.stderr, got.stdout)
 		}
 		return got.stdout
 	}
@@ -47,7 +49,8 @@ func TestMissionReportPlanningLoop(t *testing.T) {
 	// Switch from the owner to exactly what the coordinator inherited.
 	until(t, "coordinator did not start", func() bool { return len(r.provider.opened) > 0 })
 	env = map[string]string{}
-	for _, pair := range (<-r.provider.opened).Open.Env {
+	native := <-r.provider.opened
+	for _, pair := range native.Open.Env {
 		key, value, _ := strings.Cut(pair, "=")
 		env[key] = value
 	}
@@ -63,5 +66,21 @@ func TestMissionReportPlanningLoop(t *testing.T) {
 	run("", "post", "--to", "all", "Trial started")
 	if !strings.Contains(run("", "board", "--json"), "Trial started") {
 		t.Fatal("missing handoff")
+	}
+
+	// Follow the exact starter command in the Runner's first message.
+	until(t, "missing coordinator brief", func() bool { return len(native.Applied) > 0 })
+	brief := (<-native.Applied).Text
+	command := regexp.MustCompile(`lazybox artifact template ([a-z-]+)`).FindStringSubmatch(brief)
+	if command == nil {
+		t.Fatal("no starter in coordinator brief")
+	}
+	var plan bytes.Buffer
+	if err := artifactVerb(t.Context(), env["LAZYBOX_V2_ENDPOINT"], []string{"template", command[1]}, strings.NewReader(""), &plan, &plan); err != nil {
+		t.Fatal(err)
+	}
+	result := run(plan.String(), "plan", "put", "-")
+	if !strings.Contains(result, "awaiting-approval") || !strings.Contains(result, "proposedPlan") {
+		t.Fatalf("expected a proposed plan awaiting owner approval, got %s", result)
 	}
 }

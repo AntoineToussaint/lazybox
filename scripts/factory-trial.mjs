@@ -114,6 +114,12 @@ async function provider() {
 }
 
 async function trial() {
+  const live = process.argv[2] === '--live-codex';
+  assert.ok(process.argv.length === (live ? 3 : 2), 'usage: factory-trial.mjs [--live-codex]');
+  const { liveGoal, validateLivePlan } = await import('./factory-live.mjs');
+  if (live) {
+    assert.ok(process.env.CODEX_HOME, 'Select a signed-in CODEX_HOME for the live trial');
+  }
   const root = mkdtempSync(join(tmpdir(), 'factory-trial-'));
   const bin = resolve('bin');
   const providerPath = join(root, 'provider.mjs');
@@ -139,18 +145,28 @@ async function trial() {
   try {
     mkdirSync(repo);
     git(repo, env, 'init', '-q', '-b', 'main');
-    writeFileSync(join(repo, 'verify.mjs'), verifier);
+    const checks = live
+      ? verifier + 'for (let a=-12; a<=12; a++) for(let b=-12; b<=12; b++) assert.equal(add(a,b),a+b);\n'
+      : verifier;
+    writeFileSync(join(repo, 'verify.mjs'), checks);
+    if (live) {
+      env.CODEX_HOME = process.env.CODEX_HOME;
+      writeFileSync(join(repo, 'add.mjs'), broken);
+      git(repo, env, 'add', 'add.mjs');
+    }
     git(repo, env, 'add', 'verify.mjs');
     git(repo, env, 'commit', '-qm', 'test: require signed addition');
     const initial = git(repo, env, 'rev-parse', 'HEAD');
-    copyFileSync(source, providerPath);
-    chmodSync(providerPath, 0o700);
+    if (!live) {
+      copyFileSync(source, providerPath);
+      chmodSync(providerPath, 0o700);
+    }
     const config = join(root, 'runner.json');
     writeFileSync(
       config,
       JSON.stringify({
         profiles: [{ id: 'trial', provider: 'codex', isolation: 'inherited' }],
-        codexBinary: providerPath,
+        codexBinary: live ? undefined : providerPath,
         repositories: [{ id: 'math', path: repo }],
       }),
     );
@@ -187,15 +203,49 @@ async function trial() {
         }),
       );
     let current;
+    const started = Date.now();
+    const seen = new Map();
+    const requests = new Set();
+    const closing = new Map();
+    if (live) console.log('Private trial endpoint:', endpoint);
+    function observe() {
+      const listing = JSON.parse(
+        execFileSync(join(bin, 'lazybox'), ['ls', '--json', '--endpoint', endpoint], {
+          env,
+          cwd: root,
+          timeout: 5000,
+          encoding: 'utf8',
+        }),
+      );
+      const sessions = listing.workspaces.flatMap((w) => w.conversations);
+      for (const id of closing.keys()) if (!sessions.some((s) => s.session === id)) closing.delete(id);
+      for (const session of sessions) {
+        const info = JSON.stringify([session.session, session.state, session.pending, session.fault]);
+        for (const req of session.pending ?? []) requests.add(session.session + '/' + req.id);
+        if (seen.get(session.session) !== info) {
+          seen.set(session.session, info);
+          console.log('TRIAL', info);
+        }
+        // Engine.Close marks a session unconfirmed while waiting for the
+        // provider. A persistent fault still needs to fail the trial.
+        if (session.fault === 'native_exit_unconfirmed') {
+          if (!closing.has(session.session)) closing.set(session.session, Date.now());
+          if (Date.now() - closing.get(session.session) < 15000) continue;
+        }
+        if (session.fault) throw Error(session.fault);
+        closing.delete(session.session);
+      }
+    }
     async function wait(label, ready) {
-      const deadline = Date.now() + 15000;
+      const deadline = live ? started + 360000 : Date.now() + 15000;
       do {
         if (interrupted) throw Error('Trial interrupted by ' + interrupted);
         if (runner.exitCode != null || runner.signalCode) throw Error('Runner exited before ' + label);
         if (existsSync(join(root, 'failure'))) throw Error(readFileSync(join(root, 'failure'), 'utf8'));
         if (current) current = cli(['show', current.id]);
         if (ready()) return console.log('PASS', label);
-        await delay(100);
+        if (live && current) observe();
+        await delay(live ? 1500 : 100);
       } while (Date.now() < deadline);
       throw Error(
         `Timed out at ${label} (state ${current?.status}, worker ${current?.attempts?.at(-1)?.status}, check ${current?.checks?.at(-1)?.status})`,
@@ -216,10 +266,10 @@ async function trial() {
     current = cli(['create', '-'], {
       requestKey: 'trial',
       title: 'Signed addition',
-      goal,
+      goal: live ? liveGoal : goal,
       profileId: 'trial',
       permission: 'ask',
-      spendCapMicrousd: '10000000',
+      spendCapMicrousd: live ? '2000000' : '10000000',
       supervised: false,
       members: [{ key: 'math', repositoryId: 'math' }],
     });
@@ -265,24 +315,65 @@ async function trial() {
       return { subject, check, output };
     }
     await wait('coordinator proposed a plan', () => current.proposedPlan);
-    assert.deepEqual(JSON.parse(current.proposedPlan.content), makePlan());
+    const plan = JSON.parse(current.proposedPlan.content);
+    if (live) {
+      console.log('Proposed task', JSON.stringify(plan.tasks[0]?.brief));
+      validateLivePlan(plan, makePlan().doneWhen[0].check);
+    } else assert.deepEqual(plan, makePlan());
     current = mutate('decide', 'approve', { digest: current.proposedPlan.digest, approve: true });
     const first = await attempt('add');
-    assert.equal(first.check.status, 'failed', first.output);
-    assert.match(first.output, /mixed-sign addition failed/);
-    assert.equal(current.candidate.status, 'repair-required');
-    assert.equal(current.repairs.length, 1);
-    const repair = current.repairs[0];
-    assert.equal(repair.run, first.check.id);
-    console.log('PASS rejected faulty output and opened a repair');
-    const fixed = await attempt(repair.id);
-    assert.notEqual(first.subject.manifestDigest, fixed.subject.manifestDigest);
-    assert.equal(fixed.check.status, 'passed', fixed.output);
-    assert.equal(fixed.check.manifestDigest, fixed.subject.manifestDigest);
-    assert.ok(first.check.verifierDigest);
-    assert.equal(first.check.verifierDigest, fixed.check.verifierDigest);
-    act('accept', { ...fixed.subject, note: 'Repaired candidate passes both signed addition cases' });
+    if (live) {
+      assert.equal(first.check.status, 'passed', first.output);
+      assert.equal(first.check.manifestDigest, first.subject.manifestDigest);
+      const commit = current.candidate.members[0].commit;
+      assert.match(commit, /^[a-f0-9]{40,64}$/);
+      assert.equal(git(repo, env, 'show', commit + ':verify.mjs'), checks.trim());
+      assert.equal(git(repo, env, 'rev-parse', commit + '^'), initial);
+      const files = git(repo, env, 'diff', '--name-only', initial, commit).split('\n').sort();
+      assert.deepEqual(files, ['FRICTION.md', 'add.mjs']);
+      const note = git(repo, env, 'show', commit + ':FRICTION.md');
+      assert.ok(note.length > 0);
+      console.log('Agent feedback', JSON.stringify(note.slice(0, 1600)));
+      console.log(
+        'Implementation',
+        JSON.stringify(git(repo, env, 'show', commit + ':add.mjs').slice(0, 1000)),
+      );
+      act('accept', {
+        ...first.subject,
+        note: 'Signed sums passed with an unchanged verifier and a friction report',
+      });
+    } else {
+      assert.equal(first.check.status, 'failed', first.output);
+      assert.match(first.output, /mixed-sign addition failed/);
+      assert.equal(current.candidate.status, 'repair-required');
+      assert.equal(current.repairs.length, 1);
+      const repair = current.repairs[0];
+      assert.equal(repair.run, first.check.id);
+      console.log('PASS rejected faulty output and opened a repair');
+      const fixed = await attempt(repair.id);
+      assert.notEqual(first.subject.manifestDigest, fixed.subject.manifestDigest);
+      assert.equal(fixed.check.status, 'passed', fixed.output);
+      assert.equal(fixed.check.manifestDigest, fixed.subject.manifestDigest);
+      assert.ok(first.check.verifierDigest);
+      assert.equal(first.check.verifierDigest, fixed.check.verifierDigest);
+      act('accept', { ...fixed.subject, note: 'Repaired candidate passes both signed addition cases' });
+    }
     await wait('delivery accepted', () => current.status === 'accepted');
+    if (live) {
+      await wait('no pending provider shutdown', () => {
+        observe();
+        return closing.size === 0;
+      });
+      console.log(
+        'Trial metrics',
+        JSON.stringify({
+          requests: requests.size,
+          elapsedMs: Date.now() - started,
+          agents: seen.size,
+          commit: current.candidate.members[0].commit,
+        }),
+      );
+    }
     assert.equal(git(repo, env, 'rev-parse', 'HEAD'), initial);
     assert.equal(git(repo, env, 'status', '--porcelain'), '');
   } finally {

@@ -124,4 +124,27 @@ and a passing check. The trial verifies the original checkout is clean,
 stops its Runner and removes the temporary files. It uses no subscription
 and makes no changes to Dev or Working.
 
+### Live Factory trial
+
+`make factory-trial-live` uses the installed Codex CLI and the signed-in
+profile selected by `CODEX_HOME`. It sends the sample task to the provider
+and consumes subscription usage. The Runner has a temporary home and
+repository. Codex keeps its normal profile state. The six-minute exercise
+uses manual dispatch with a $2 admission cap. An admitted turn can cost
+more. The deterministic trial above remains the default offline exercise.
+
+The operator script checks the proposed task scope, signoffs and exact
+verification command before approving this disposable plan. A real worker
+must repair the seeded bug and commit feedback in `FRICTION.md`. The
+operator checks the changed paths, verifier and manifest before acceptance.
+The transcript includes the feedback and observed requests. The sample
+repository and Runner state are deleted on exit.
+
+Agents run with Ask permissions. The trial prints its temporary endpoint
+path and session IDs. An operator can inspect a waiting session with
+`bin/lazybox debug SESSION --json --endpoint ENDPOINT` and review each
+pending command before using `bin/lazybox approve SESSION --endpoint ENDPOINT`
+or `bin/lazybox deny SESSION --endpoint ENDPOINT`. Keep the endpoint file
+private. Use the trial endpoint for every operator command.
+
 The [planned browser gate](scripts/test-planned-mission-flow.mjs) drives the desktop creation, plan approval, worker, candidate, check and acceptance path against the Runner. The [transport scenarios](services/runner/code/internal/transport/planned_delivery_test.go) cover grounded council review, changed verifier approval, report immutability, remote CI and downgrade using a release-0 binary when supplied through `LAZYBOX_TEST_R0_RUNNER`. The [store tests](services/runner/code/internal/missionv2/store_test.go) exercise dependency topology, historical outcomes, torn tails and stale descendants. The [roster scenario](services/runner/code/internal/transport/planned_roster_test.go) covers blind review by several roles, per-role findings, a round that stays open until every role reports, and a policy pinned by digest while its file is edited.

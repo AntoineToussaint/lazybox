@@ -213,6 +213,9 @@ holds across commands, and incoming lines leave the composer in place. Each run'
 Runner records the same numbers in telemetry (`commands` table, one row per
 run) to measure savings (step 6).
 
+The conversation lists active commands oldest first. New commands appear at
+the bottom so a refresh keeps each **Stop** button beside the same command.
+
 **Reading the output as a log** (`log-lines.ts` reads it, `LogView.tsx`
 shows it, in the docked console, the console window and the live bar's
 tail). Output from several services (Codefly's `api/web  > …` and

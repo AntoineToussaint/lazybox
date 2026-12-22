@@ -1163,3 +1163,64 @@ Southstar and asks for a handoff note.
   marked new to an area. Learning a profile from conversations
   (`LearnCloneStyle`) was exercised with a scripted assistant only, never a
   live model.
+
+## 2026-12-17 — Codex 0.177.4: how sub-agents are announced and let go
+
+Three turns of the installed `codex-cli 0.177.4` app-server over stdio, with
+the person's own Codex home and account (not a Lazybox-managed one), a
+read-only sandbox and a scratch folder: one sub-agent that reads and searches
+(twice), and eight sub-agents spawned one after another. Every JSON-RPC
+message was recorded. Checked against the bindings that binary generates
+(`codex app-server generate-ts --experimental`). Codex's source was read on
+the default branch of its public repository that day, not at the 0.177.4 tag:
+supporting evidence only, and marked below where a statement rests on it.
+
+- **A sub-agent is announced by one item.** `item/started` and
+  `item/completed` on the spawning thread carry
+  `{"type":"subAgentActivity","kind":"started","agentThreadId":…,"agentPath":"/root/worker_1"}`.
+  No `thread/started` followed for the child and no `collabAgentToolCall`
+  with tool `spawnAgent`; the only collaboration call was `wait`, with no
+  receivers and no agent states. The item has no prompt. In all ten
+  recorded spawns the spawner was the main agent and the item came before
+  the child's own first event. The adapter now names the child after the
+  last segment of `agentPath` and takes its spawner from the thread the item
+  is on.
+- **The same item with `kind: completed`** arrived on the main agent's
+  thread, before or after the child's own `turn/completed` (both orders were
+  recorded). From the source only: it goes to the thread that started the
+  work, which need not be the spawner. The adapter reads nothing from it.
+- **A finished child is reported `notLoaded`.** In the run of eight, each
+  spawn from the fourth on was preceded by
+  `thread/status/changed {"type":"notLoaded"}` for the oldest finished
+  child. Neither run with a single sub-agent had one. The adapter still
+  reports it as `unknown`; the activity fold no longer lets `unknown`
+  replace an ended status.
+- **Tests:** `testdata/subagents-0.177.4.jsonl` is reduced from the run of
+  eight: the announcements, thread statuses and turns of the first three
+  sub-agents, up to the first `notLoaded`. Their order and the item's fields
+  are as recorded; thread, turn and call ids are shortened, and the fields
+  of the other notifications that the adapter does not read are dropped.
+  `TestRecordedSubAgentsAreNamedAndStayFinished` replays it through the
+  fixture app-server, the adapter's read loop and the engine.
+- **Live, through the adapter and the engine:** a temporary test (not kept)
+  opened the real `codex` with this adapter and an engine, read-only, and
+  asked for six sub-agents one after another. The engine's activity named
+  them `worker_1` to `worker_6` under the main agent; Codex reported three
+  of them `notLoaded` (the adapter's `unknown`) after they finished, and all
+  six read `done` when the main agent's turn ended. The person's own Codex
+  home again, and no rotation layer, client or panel.
+- **Not verified:**
+  - 0.177.4 stays outside `codex.TestedVersions` (0.164.0 to 0.171): only
+    the items above were checked, not everything the adapter sends and reads.
+  - Whether a Codex inside the tested range sends `subAgentActivity`, or
+    sends it beside a `spawnAgent` call (the sub-agent would then be named
+    by whichever arrived last).
+  - A sub-agent spawned by a sub-agent, and the `interacted` and
+    `interrupted` kinds: none was recorded. The nested case is tested with
+    lines written in the recorded shape.
+  - An announcement that arrives after the child's turn ended (Codex's own
+    client allows for it; the source only). The rotation layer ignores one;
+    tested with written events.
+  - A Codex started by Lazybox with its managed home, a running Lazybox
+    showing these sub-agents in Agent Theater, and the conversation whose
+    screen recording prompted this (its journal was not read).

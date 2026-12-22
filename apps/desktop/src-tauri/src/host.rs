@@ -432,13 +432,66 @@ pub fn report(app: &tauri::AppHandle, error: String) {
 }
 
 pub fn open(app: &tauri::AppHandle, label: &str) -> Result<(), String> {
-    open_with_updates(app, label, false)
+    open_surface(app, label, false, None)
 }
 
-fn open_with_updates(
+#[derive(Debug, PartialEq)]
+enum InitialMode {
+    Normal,
+    Maximized,
+    Fullscreen,
+}
+
+fn initial_mode(macos: bool, opener_fullscreen: bool, maximized: bool) -> InitialMode {
+    if macos && opener_fullscreen {
+        InitialMode::Fullscreen
+    } else if maximized {
+        InitialMode::Maximized
+    } else {
+        InitialMode::Normal
+    }
+}
+
+// Only newly detached windows inherit a Space. Look up the actual opener:
+// WebKit may already have focused the popout by the time it is built.
+fn apply_initial_mode(
+    window: &tauri::WebviewWindow,
+    opener: Option<&str>,
+    maximized: bool,
+) -> tauri::Result<()> {
+    let app = window.app_handle();
+    let macos = cfg!(target_os = "macos");
+    let source = opener
+        .filter(|_| macos)
+        .and_then(|label| app.get_window(label));
+    let fullscreen = source
+        .as_ref()
+        .is_some_and(|w| w.is_fullscreen().unwrap_or(false));
+    match initial_mode(macos, fullscreen, maximized) {
+        InitialMode::Normal => Ok(()),
+        InitialMode::Maximized => window.maximize(),
+        InitialMode::Fullscreen => {
+            // A restored frame may be on another display. Use the source display
+            // for the new Space and retain the frame for leaving full screen.
+            let monitor = source.and_then(|w| w.current_monitor().ok().flatten());
+            let result = match monitor {
+                Some(m) => window.set_fullscreen_on_monitor(m.position().cast()),
+                None => window.set_fullscreen(true),
+            };
+            if let Err(error) = result {
+                // A failed transition must not strand a detached chat off screen.
+                report(app, format!("Could not enter full screen: {error}"));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn open_surface(
     app: &tauri::AppHandle,
     label: &str,
     check_updates: bool,
+    opener: Option<&str>,
 ) -> Result<(), String> {
     // No layout lock may be held while calling a native window API.
     let surface: Surface = {
@@ -530,9 +583,7 @@ fn open_with_updates(
     window
         .set_zoom(app.state::<crate::appearance::Zoom>().level())
         .map_err(|e| e.to_string())?;
-    if surface.maximized {
-        window.maximize().map_err(|e| e.to_string())?;
-    }
+    apply_initial_mode(&window, opener, surface.maximized).map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
     Ok(())
@@ -619,12 +670,22 @@ pub fn runner_bootstrap(window: Webview, host: State<'_, Host>) -> Result<Window
 pub fn save_surface(app: tauri::AppHandle, window: Webview, target: Target) -> Result<(), String> {
     mutate(&app, |layout| layout.save_target(window.label(), target))
 }
+fn detach_opener(label: &str) -> Result<&str, String> {
+    allow(
+        is_app_window(label),
+        "Only an app window can open another window",
+    )?;
+    Ok(label)
+}
+
 #[tauri::command]
 pub fn open_console(
+    window: Webview,
     app: tauri::AppHandle,
     session_id: String,
     command_id: String,
 ) -> Result<(), String> {
+    let opener = detach_opener(window.label())?;
     let target = Target {
         session_id,
         command_id,
@@ -632,15 +693,17 @@ pub fn open_console(
         ..Target::default()
     };
     let label = mutate(&app, |layout| layout.console(target))?;
-    open(&app, &label)
+    open_surface(&app, &label, false, Some(opener))
 }
 #[tauri::command]
 pub fn open_chat(
+    window: Webview,
     app: tauri::AppHandle,
     panel_id: String,
     session_id: String,
     collection_id: String,
 ) -> Result<(), String> {
+    let opener = detach_opener(window.label())?;
     let label = mutate(&app, |layout| {
         layout.chat(Target {
             panel_id,
@@ -649,7 +712,7 @@ pub fn open_chat(
             ..Target::default()
         })
     })?;
-    if let Err(error) = open(&app, &label) {
+    if let Err(error) = open_surface(&app, &label, false, Some(opener)) {
         if let Some(window) = app.get_window(&label) {
             let _ = window.close();
         }
@@ -679,7 +742,7 @@ pub fn open_web_window(
             ..Target::default()
         })
     })?;
-    open(&app, &label)
+    open_surface(&app, &label, false, Some(window.label()))
 }
 /// A detached Web panel goes back: its page opens in a Web panel of the main
 /// window, and its own window closes.
@@ -703,16 +766,23 @@ pub fn dock_web(app: tauri::AppHandle, window: Webview, url: String) -> Result<(
     Ok(())
 }
 #[tauri::command]
-pub fn open_mission(app: tauri::AppHandle, mission_id: String) -> Result<(), String> {
+pub fn open_mission(
+    window: Webview,
+    app: tauri::AppHandle,
+    mission_id: String,
+) -> Result<(), String> {
+    let opener = detach_opener(window.label())?;
     let label = mutate(&app, |layout| layout.mission(mission_id))?;
-    open(&app, &label)
+    open_surface(&app, &label, false, Some(opener))
 }
 #[tauri::command]
 pub fn open_artifact(
+    window: Webview,
     app: tauri::AppHandle,
     collection_id: String,
     artifact_id: String,
 ) -> Result<(), String> {
+    let opener = detach_opener(window.label())?;
     let label = mutate(&app, |layout| {
         layout.artifact(Target {
             collection_id,
@@ -720,10 +790,15 @@ pub fn open_artifact(
             ..Target::default()
         })
     })?;
-    open(&app, &label)
+    open_surface(&app, &label, false, Some(opener))
 }
 #[tauri::command]
-pub fn open_workspace(app: tauri::AppHandle, collection_id: String) -> Result<(), String> {
+pub fn open_workspace(
+    window: Webview,
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<(), String> {
+    let opener = detach_opener(window.label())?;
     let label = mutate(&app, |layout| {
         let target = layout
             .surfaces
@@ -736,7 +811,7 @@ pub fn open_workspace(app: tauri::AppHandle, collection_id: String) -> Result<()
             });
         layout.workspace(target)
     })?;
-    open(&app, &label)
+    open_surface(&app, &label, false, Some(opener))
 }
 /// A workspace window takes a chat back from its window: that window closes
 /// and the calling window comes forward, where the chat now is.
@@ -1242,6 +1317,9 @@ fn popout_window(
             if let Err(error) = window.set_zoom(level) {
                 report(app, format!("Could not zoom the panel's window: {error}"));
             }
+            if let Err(error) = apply_initial_mode(&window, Some(opener), false) {
+                report(app, error.to_string());
+            }
             tauri::webview::NewWindowResponse::Create { window }
         }
         Err(error) => {
@@ -1456,11 +1534,15 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             {
                 report(app, error);
             }
-            let captured = geometry(window).ok();
+            let captured = if cfg!(target_os = "macos") && window.is_fullscreen().unwrap_or(false) {
+                None
+            } else {
+                geometry(window).ok()
+            };
             mutate(app, |layout| {
                 // Closing is use: it counts for which window is kept longest, whatever its size.
                 layout.touch(label)?;
-                if !layout.record_geometry(label, captured.clone())? {
+                if captured.is_some() && !layout.record_geometry(label, captured.clone())? {
                     eprintln!(
                         "window {label}: closing size not kept (cannot be restored): {captured:?}"
                     );
@@ -1471,6 +1553,10 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
         WindowEvent::Moved(_)
         | WindowEvent::Resized(_)
         | WindowEvent::ScaleFactorChanged { .. } => {
+            // A native Space is transient, never the saved windowed frame.
+            if cfg!(target_os = "macos") && window.is_fullscreen().unwrap_or(false) {
+                return;
+            }
             let maximized = window.is_maximized().unwrap_or(false);
             let captured = if maximized {
                 None
@@ -1735,7 +1821,7 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
         // The window in front runs it; with none in front, the main window.
         let label = menu_target(focused);
         if action == "help.updates" && (!is_workspace_window(&label) || label == "main") {
-            if let Err(error) = open_with_updates(app, "main", true) {
+            if let Err(error) = open_surface(app, "main", true, None) {
                 report(app, error);
             }
             return;
@@ -1837,6 +1923,24 @@ pub fn second_instance(app: &tauri::AppHandle, args: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detach_requires_an_app_opener() {
+        assert_eq!(detach_opener("workspace-abc").ok(), Some("workspace-abc"));
+        assert!(detach_opener("viewer-abc").is_err());
+        assert!(detach_opener("popout-abc").is_err());
+    }
+
+    #[test]
+    fn mac_detach_inherits_fullscreen_before_saved_maximization() {
+        use InitialMode::*;
+        for saved in [false, true] {
+            assert_eq!(initial_mode(true, true, saved), Fullscreen);
+            let restored = if saved { Maximized } else { Normal };
+            assert_eq!(initial_mode(true, false, saved), restored);
+            assert_eq!(initial_mode(false, true, saved), restored);
+        }
+    }
 
     fn menu_action(id: &str, section: &str, accelerator: Option<&str>) -> ActionMenuItem {
         ActionMenuItem {

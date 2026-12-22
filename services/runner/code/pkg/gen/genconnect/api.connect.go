@@ -200,6 +200,12 @@ const (
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	// RunnerServiceStreamSilentProcedure is the fully-qualified name of the RunnerService's
+	// StreamSilent RPC.
+	RunnerServiceStreamSilentProcedure = "/lazybox.bench.v1.RunnerService/StreamSilent"
+	// RunnerServicePushSilentProcedure is the fully-qualified name of the RunnerService's PushSilent
+	// RPC.
+	RunnerServicePushSilentProcedure = "/lazybox.bench.v1.RunnerService/PushSilent"
 	// RunnerServiceRecognizeSilentProcedure is the fully-qualified name of the RunnerService's
 	// RecognizeSilent RPC.
 	RunnerServiceRecognizeSilentProcedure = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
@@ -989,7 +995,10 @@ type RunnerServiceClient interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
-	// Single silent clip for review in the composer. Never submits a turn.
+	// Open the response stream first, then upload batches with the returned id.
+	StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest]) (*connect.ServerStreamForClient[gen.SilentUpdate], error)
+	PushSilent(context.Context, *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error)
+	// Retired clip API.
 	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -1901,6 +1910,18 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceWisprStatusProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		streamSilent: connect.NewClient[gen.StreamSilentRequest, gen.SilentUpdate](
+			httpClient,
+			baseURL+RunnerServiceStreamSilentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("StreamSilent")),
+			connect.WithClientOptions(opts...),
+		),
+		pushSilent: connect.NewClient[gen.PushSilentRequest, gen.PushSilentResponse](
+			httpClient,
+			baseURL+RunnerServicePushSilentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("PushSilent")),
 			connect.WithClientOptions(opts...),
 		),
 		recognizeSilent: connect.NewClient[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse](
@@ -3320,6 +3341,8 @@ type runnerServiceClient struct {
 	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
 	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
+	streamSilent                 *connect.Client[gen.StreamSilentRequest, gen.SilentUpdate]
+	pushSilent                   *connect.Client[gen.PushSilentRequest, gen.PushSilentResponse]
 	recognizeSilent              *connect.Client[gen.RecognizeSilentRequest, gen.RecognizeSilentResponse]
 	transcribeWispr              *connect.Client[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse]
 	searchItems                  *connect.Client[gen.SearchItemsRequest, gen.ItemPage]
@@ -3826,6 +3849,16 @@ func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, req *connect.
 // WisprStatus calls lazybox.bench.v1.RunnerService.WisprStatus.
 func (c *runnerServiceClient) WisprStatus(ctx context.Context, req *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return c.wisprStatus.CallUnary(ctx, req)
+}
+
+// StreamSilent calls lazybox.bench.v1.RunnerService.StreamSilent.
+func (c *runnerServiceClient) StreamSilent(ctx context.Context, req *connect.Request[gen.StreamSilentRequest]) (*connect.ServerStreamForClient[gen.SilentUpdate], error) {
+	return c.streamSilent.CallServerStream(ctx, req)
+}
+
+// PushSilent calls lazybox.bench.v1.RunnerService.PushSilent.
+func (c *runnerServiceClient) PushSilent(ctx context.Context, req *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error) {
+	return c.pushSilent.CallUnary(ctx, req)
 }
 
 // RecognizeSilent calls lazybox.bench.v1.RunnerService.RecognizeSilent.
@@ -5074,7 +5107,10 @@ type RunnerServiceHandler interface {
 	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
 	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
-	// Single silent clip for review in the composer. Never submits a turn.
+	// Open the response stream first, then upload batches with the returned id.
+	StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest], *connect.ServerStream[gen.SilentUpdate]) error
+	PushSilent(context.Context, *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error)
+	// Retired clip API.
 	RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -5982,6 +6018,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceWisprStatusProcedure,
 		svc.WisprStatus,
 		connect.WithSchema(runnerServiceMethods.ByName("WisprStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceStreamSilentHandler := connect.NewServerStreamHandler(
+		RunnerServiceStreamSilentProcedure,
+		svc.StreamSilent,
+		connect.WithSchema(runnerServiceMethods.ByName("StreamSilent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServicePushSilentHandler := connect.NewUnaryHandler(
+		RunnerServicePushSilentProcedure,
+		svc.PushSilent,
+		connect.WithSchema(runnerServiceMethods.ByName("PushSilent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceRecognizeSilentHandler := connect.NewUnaryHandler(
@@ -7454,6 +7502,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
+		case RunnerServiceStreamSilentProcedure:
+			runnerServiceStreamSilentHandler.ServeHTTP(w, r)
+		case RunnerServicePushSilentProcedure:
+			runnerServicePushSilentHandler.ServeHTTP(w, r)
 		case RunnerServiceRecognizeSilentProcedure:
 			runnerServiceRecognizeSilentHandler.ServeHTTP(w, r)
 		case RunnerServiceTranscribeWisprProcedure:
@@ -8137,6 +8189,14 @@ func (UnimplementedRunnerServiceHandler) SynthesizeReply(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.WisprStatus is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) StreamSilent(context.Context, *connect.Request[gen.StreamSilentRequest], *connect.ServerStream[gen.SilentUpdate]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StreamSilent is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) PushSilent(context.Context, *connect.Request[gen.PushSilentRequest]) (*connect.Response[gen.PushSilentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.PushSilent is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) RecognizeSilent(context.Context, *connect.Request[gen.RecognizeSilentRequest]) (*connect.Response[gen.RecognizeSilentResponse], error) {

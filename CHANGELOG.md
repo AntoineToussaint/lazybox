@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-17.1] - 2026-12-17 · Codex sub-agents have names, and stay finished
+
+- **Codex sub-agents are named** A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.
+- **Finished stays finished** A Codex sub-agent that finished no longer turns into **Not reported** a moment later, when Codex lets go of its thread. An agent that is lost while it works is still shown as not reported. Conversations already showing it are not repaired.
+- **A sub-agent's sub-agent stays under it** Agent Theater's Delegation view and constellation keep it under the agent that started it, where it used to move under the main agent at its next event (Codex and Claude).
+
 ## [2026-12-14.5] - 2026-12-14 · Watch the agents walk the code
 
 - **Footsteps** Agent Theater maps where in the code the agents are working, from the folder tree of the files they touch: each folder with a touched file is a labelled cluster, joined by lines to the folders it shares with others. Reads are cool, edits warm; a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. It follows Claude, Codex and ACP agents alike, and when more folders are touched than fit, the deepest are drawn inside their parent and the map says so. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.

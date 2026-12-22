@@ -2,6 +2,10 @@
 // and French, how stretches of speech become text and join a draft, how a
 // spoken query ranks palette items and what it is allowed to run, read-aloud
 // text, preferences, and the voice keys in the keymap.
+import { readFileSync } from 'node:fs';
+import { frameUpload } from '../packages/surfaces/src/frame-upload';
+import { faceScanner } from '../packages/surfaces/src/voice/face-detector';
+import { faceTrack } from '../packages/surfaces/src/voice/face-track';
 import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -312,4 +316,82 @@ test('draft suggestions abstain on tied terms, identifiers, code, commands and l
     'https://alzybox.dev', 'use `alzybox`', '```sh\nrun alzybox\n```', ' '.repeat(2000) + 'alzybox']) {
     assert.equal(suggestCorrection(draft, words), undefined, draft);
   }
+});
+
+test('the bundled detector rejects a blank image and invalid model data', () => {
+  const model = readFileSync(new URL('../packages/surfaces/src/voice/pico/facefinder.bin', import.meta.url));
+  const scan = faceScanner(Uint8Array.from(model).buffer);
+  assert.deepEqual(scan(new Uint8Array(256 * 144).fill(128), 256, 144), []);
+  assert.throws(() => faceScanner(new ArrayBuffer(24)), /local face detector/);
+});
+
+test('framing requires three consecutive centered detections and a bounded crop', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 300 };
+  for (const size of [90, 650]) {
+    for (let i = 0; i < 3; i++) assert.equal(track([{ ...face, size }]), undefined);
+  }
+  assert.equal(track([face]), undefined);
+  assert.equal(track([face, { ...face, x: 700 }]), undefined);
+  assert.equal(track([face]), undefined);
+  assert.equal(track([face]), undefined);
+  assert.deepEqual(track([face]), { x: 690, y: 297, size: 540 });
+});
+
+test('tracking smooths motion, skips overlaps and does not jump to a bystander', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 300 };
+  const other = { ...face, x: 250 };
+  for (let i = 0; i < 3; i++) track([face, other]);
+  const moved = track([other, { ...face, x: 1000 }]);
+  assert.ok(moved && moved.x > 690 && moved.x < 730);
+  assert.equal(track([face, { ...face, x: 1300 }]), undefined);
+  assert.equal(track([]), undefined);
+  for (let i = 0; i < 5; i++) assert.equal(track([{ ...other, x: 730 }]), undefined);
+  assert.ok(track([face]));
+});
+
+test('frame uploads preserve order under pressure and finish once after the last short batch', async () => {
+  const calls: number[][] = [];
+  const gate = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  const upload = frameUpload({
+    signal: new AbortController().signal, batchSize: 2, maxBatch: 3, capacity: 4,
+    fail: finished.reject,
+    async push(frames, finish) {
+      calls.push(frames.map(frame => frame[0]));
+      if (finish) finished.resolve();
+      await gate.promise;
+    },
+  });
+  const enqueue = (...ids: number[]) => upload.enqueue(ids.map(id => Uint8Array.of(id)));
+  assert.ok(enqueue(1));
+  assert.deepEqual(calls, []);
+  assert.ok(enqueue(2));
+  assert.ok(enqueue(3, 4, 5, 6));
+  assert.equal(enqueue(7), false);
+  upload.finish();
+  upload.finish();
+  assert.equal(enqueue(8), false);
+  assert.deepEqual(calls, [[1, 2]]);
+  gate.resolve();
+  await finished.promise;
+  assert.deepEqual(calls, [[1, 2], [3, 4, 5], [6], []]);
+});
+
+test('aborting a frame upload discards queued frames and suppresses late errors', async () => {
+  const control = new AbortController();
+  const gate = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const upload = frameUpload({
+    signal: control.signal, batchSize: 1, maxBatch: 1, capacity: 2,
+    fail: () => calls.push('error'),
+    push: (_, finish) => { calls.push(finish ? 'finish' : 'frame'); return gate.promise; },
+  });
+  upload.enqueue([Uint8Array.of(1), Uint8Array.of(2)]);
+  upload.finish();
+  control.abort();
+  gate.reject(new Error('cancelled'));
+  await Promise.resolve();
+  assert.deepEqual(calls, ['frame']);
 });

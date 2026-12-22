@@ -1176,6 +1176,12 @@ func (s *session) read() {
 					return
 				}
 			case "item/started", "item/completed":
+				// A spawn is reported again as its item completes: announced once.
+				if m.Method == "item/started" {
+					if child, ok := spawnedAgent(m.Params, p.ThreadID, root); ok {
+						emit(child)
+					}
+				}
 				for _, activity := range collaborationEvents(m.Params, root) {
 					emit(activity)
 				}

@@ -863,6 +863,30 @@ actions:
         setTimeout(() => { runner.down = true; setTimeout(() => { runner.instanceId = randomUUID(); runner.down = false; }, runner.restartMs); }, 50);
         return json({ instanceId: stopping });
       }
+      case 'StreamSilent': {
+        if (device) return error('permission_denied', 'owner only');
+        const id = randomUUID();
+        res.writeHead(200, { 'Content-Type': 'application/connect+json' });
+        res.write(frame({ id }));
+        const capture = runner.capture = {
+          id, context: body.context, batches: [], closed: false,
+          update(value) { res.write(frame({ id, ...value })); },
+          finish() { res.end(stream([{ id, ...runner.silentResult, final: true }])); },
+        };
+        res.once('close', () => { capture.closed = true; });
+        return;
+      }
+      case 'PushSilent': {
+        const capture = runner.capture;
+        if (device || !capture || capture.id !== body.id) return error('permission_denied', 'unknown capture');
+        if (runner.silentError) return error('unavailable', runner.silentError);
+        if (body.frames?.length) {
+          capture.batches.push(body.frames);
+          capture.update({ text: 'run desks' });
+        }
+        if (body.finish) capture.finish();
+        return json({});
+      }
       case 'SecondOpinion': {
         if (device) return error('permission_denied', 'owner only');
         runner.opinion = body;
@@ -879,7 +903,7 @@ actions:
         if (body.syncModelsProfileId && availability.sync) availability.sync(report, body.syncModelsProfileId);
         return json(report);
       }
-      case 'Info': return json({ runnerId, silentDictationAvailable: runner.silentDictationAvailable, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
+      case 'Info': return json({ runnerId, silentStreamAvailable: runner.silentStreamAvailable, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
         // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
         const signInTerminal = label => { const t={id:'terminal-'+(++terminalCount),requestKey:'',collectionId:'lazybox-runner',place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+label,cols:80,rows:16,createdAt:nowMs(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()}; terminals.set(t.id,t); terminalOutput(t,"If the browser didn't open, visit:\r\nhttps://claude.ai/oauth/authorize?state=fixture\r\nPaste code here if prompted > "); return t.id; };

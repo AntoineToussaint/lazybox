@@ -76,6 +76,8 @@ const (
 	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
 	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
+	RunnerService_StreamSilent_FullMethodName                 = "/lazybox.bench.v1.RunnerService/StreamSilent"
+	RunnerService_PushSilent_FullMethodName                   = "/lazybox.bench.v1.RunnerService/PushSilent"
 	RunnerService_RecognizeSilent_FullMethodName              = "/lazybox.bench.v1.RunnerService/RecognizeSilent"
 	RunnerService_TranscribeWispr_FullMethodName              = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
 	RunnerService_SearchItems_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SearchItems"
@@ -422,7 +424,10 @@ type RunnerServiceClient interface {
 	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
-	// Single silent clip for review in the composer. Never submits a turn.
+	// Open the response stream first, then upload batches with the returned id.
+	StreamSilent(ctx context.Context, in *StreamSilentRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SilentUpdate], error)
+	PushSilent(ctx context.Context, in *PushSilentRequest, opts ...grpc.CallOption) (*PushSilentResponse, error)
+	// Retired clip API.
 	RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error)
 	TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -1566,6 +1571,35 @@ func (c *runnerServiceClient) WisprStatus(ctx context.Context, in *WisprStatusRe
 	return out, nil
 }
 
+func (c *runnerServiceClient) StreamSilent(ctx context.Context, in *StreamSilentRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SilentUpdate], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[1], RunnerService_StreamSilent_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[StreamSilentRequest, SilentUpdate]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_StreamSilentClient = grpc.ServerStreamingClient[SilentUpdate]
+
+func (c *runnerServiceClient) PushSilent(ctx context.Context, in *PushSilentRequest, opts ...grpc.CallOption) (*PushSilentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PushSilentResponse)
+	err := c.cc.Invoke(ctx, RunnerService_PushSilent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) RecognizeSilent(ctx context.Context, in *RecognizeSilentRequest, opts ...grpc.CallOption) (*RecognizeSilentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecognizeSilentResponse)
@@ -2188,7 +2222,7 @@ func (c *runnerServiceClient) ContinueElsewhere(ctx context.Context, in *Continu
 
 func (c *runnerServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JournalEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[1], RunnerService_WatchEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[2], RunnerService_WatchEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2367,7 +2401,7 @@ func (c *runnerServiceClient) FollowPipe(ctx context.Context, in *FollowPipeRequ
 
 func (c *runnerServiceClient) WatchOutput(ctx context.Context, in *WatchOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[OutputEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[2], RunnerService_WatchOutput_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[3], RunnerService_WatchOutput_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2406,7 +2440,7 @@ func (c *runnerServiceClient) ListTerminals(ctx context.Context, in *ListTermina
 
 func (c *runnerServiceClient) WatchTerminal(ctx context.Context, in *WatchTerminalRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TerminalEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[3], RunnerService_WatchTerminal_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[4], RunnerService_WatchTerminal_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3415,7 +3449,7 @@ func (c *runnerServiceClient) WaitUiRequest(ctx context.Context, in *WaitUiReque
 
 func (c *runnerServiceClient) WatchUiRequests(ctx context.Context, in *WatchUiRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[UiRequest], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[4], RunnerService_WatchUiRequests_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[5], RunnerService_WatchUiRequests_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3724,7 +3758,7 @@ func (c *runnerServiceClient) AnswerConversationStart(ctx context.Context, in *A
 
 func (c *runnerServiceClient) WatchBrowser(ctx context.Context, in *WatchBrowserRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrowserEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[5], RunnerService_WatchBrowser_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[6], RunnerService_WatchBrowser_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3863,7 +3897,7 @@ func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, in *Sess
 
 func (c *runnerServiceClient) SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[6], RunnerService_SecondOpinion_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &RunnerService_ServiceDesc.Streams[7], RunnerService_SecondOpinion_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3998,7 +4032,10 @@ type RunnerServiceServer interface {
 	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
 	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
-	// Single silent clip for review in the composer. Never submits a turn.
+	// Open the response stream first, then upload batches with the returned id.
+	StreamSilent(*StreamSilentRequest, grpc.ServerStreamingServer[SilentUpdate]) error
+	PushSilent(context.Context, *PushSilentRequest) (*PushSilentResponse, error)
+	// Retired clip API.
 	RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error)
 	TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -4740,6 +4777,12 @@ func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *Synthe
 }
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
+}
+func (UnimplementedRunnerServiceServer) StreamSilent(*StreamSilentRequest, grpc.ServerStreamingServer[SilentUpdate]) error {
+	return status.Error(codes.Unimplemented, "method StreamSilent not implemented")
+}
+func (UnimplementedRunnerServiceServer) PushSilent(context.Context, *PushSilentRequest) (*PushSilentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PushSilent not implemented")
 }
 func (UnimplementedRunnerServiceServer) RecognizeSilent(context.Context, *RecognizeSilentRequest) (*RecognizeSilentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecognizeSilent not implemented")
@@ -6437,6 +6480,35 @@ func _RunnerService_WisprStatus_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).WisprStatus(ctx, req.(*WisprStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_StreamSilent_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(StreamSilentRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RunnerServiceServer).StreamSilent(m, &grpc.GenericServerStream[StreamSilentRequest, SilentUpdate]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RunnerService_StreamSilentServer = grpc.ServerStreamingServer[SilentUpdate]
+
+func _RunnerService_PushSilent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PushSilentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).PushSilent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_PushSilent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).PushSilent(ctx, req.(*PushSilentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10695,6 +10767,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_WisprStatus_Handler,
 		},
 		{
+			MethodName: "PushSilent",
+			Handler:    _RunnerService_PushSilent_Handler,
+		},
+		{
 			MethodName: "RecognizeSilent",
 			Handler:    _RunnerService_RecognizeSilent_Handler,
 		},
@@ -11579,6 +11655,11 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "PrepareWorkspace",
 			Handler:       _RunnerService_PrepareWorkspace_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "StreamSilent",
+			Handler:       _RunnerService_StreamSilent_Handler,
 			ServerStreams: true,
 		},
 		{

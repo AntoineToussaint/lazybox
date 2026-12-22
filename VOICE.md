@@ -17,60 +17,48 @@ change is a separate user action and never sends a turn.
 
 ## Experimental silent dictation
 
-This prototype records a single clip. After recording stops, the client sends
-one unary RPC to the Runner. A local research program does the lip reading.
-An optional second program ranks text only. Neither program serves a live
-model or chat session. Streaming video to a remote agent remains outside
-this demo. The person chooses whether to insert a candidate and send it.
+The magic wand works in any supported agent composer. Install the local
+research recognizer with its adjacent visual speech bundle on the
+Runner machine. The Runner searches its PATH and probes
+`lazybox-visual-speech --visual-speech-check` for `visual-speech-v1`. The wand appears
+after a successful check and the next Info refresh. Ordinary ACP chat and
+microphone dictation work independently. Use only with permission from
+everyone in view and within the installed model's research license.
 
-The magic wand button appears when the Runner can resolve the programs in
-`LAZYBOX_SILENT_COMMANDS`. This is an operator setting. Use trusted, local
-programs with preinstalled model files. The Runner checks executable paths,
-so test the weights and script dependencies separately before recording.
+After **Start camera**, the client opens `StreamSilent` with the last 500
+characters of the draft as optional context. The Runner starts one
+`lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
+The client requests 1920 by 1080 video when available. The bundled
+[Pico detector](packages/surfaces/src/voice/pico/README.md) runs locally.
+Three consecutive detections of one centered face start streaming. The client
+crops the original camera image before resizing. Ordered, non-replayed
+`PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
+Tracking uses position and size and cannot verify identity. Brief gaps reuse
+the previous crop. Sustained loss ends capture without a full-frame fallback.
+The [frame upload queue](packages/surfaces/src/frame-upload.ts) handles ordering,
+backpressure, cancellation and draining independently of the source or codec.
+The silent dictation client samples at 25 fps for up to eight seconds, without audio.
+The Runner may be on another machine. Video and draft context go to the
+Runner and the local recognition process, never to the selected chat agent.
 
-Configure one or two argument arrays. Each begins with an absolute executable
-path. No shell is involved. For a reproducible test, use the
-[bench launcher](scripts/silent-demo.sh) from this checkout after `make deps`.
-Supply a prepared offline probe directory containing `recognize.py` and
-`.venv/bin/python`, and optionally a Python ranker. Run the probe's setup
-first to install its research weights and audio-free sample. With `PROBE`
-set to that directory and `RANKER` to the ranker script, run
+The recognizer sends replaceable previews and a final result. Only **Insert into
+draft** changes the message. Sending remains a separate action. Cancel
+closes the stream, releases the camera and ends recognition. Neither side
+saves the frames. The Runner allows one recording at a time with a
+45-second deadline. The old operator command list and clip launcher have
+been removed. The previous `RecognizeSilent` RPC returns Unimplemented.
+Update client and Runner together to use the new capability.
 
-```sh
-export LAZYBOX_TEST_SILENT_CLIP="/absolute/path/to/sample.mp4"
-export LAZYBOX_TEST_SILENT_EXCERPT="by the hour"
-sh scripts/silent-demo.sh sample "$PROBE" "$RANKER"
-sh scripts/silent-demo.sh runner "$PROBE" "$RANKER"
-```
-
-The example excerpt is for the probe's LRS3 sample. Use a matching phrase
-for another clip. Omit the ranker to review raw candidates, or append a
-command configuration JSON path after the ranker to personalize it. In a
-second terminal run `sh scripts/silent-demo.sh web`, open the private URL
-and follow the [camera instructions](docs/guides/voice.md#dictate-silently-with-the-camera).
-Stop both commands with Ctrl+C. The launcher assembles the argument arrays
-at runtime. Model files and stage programs are external prerequisites.
-
-`RecognizeSilent` accepts one WebM or MP4 clip up to 3 MiB, including
-browser output labeled `video/x-matroska` for the Matroska demuxer. The composer
-records up to eight seconds of full-frame video without audio. Only the
-first program receives video on stdin. It locates the mouth and writes a
-JSON object containing `text` and optionally `alternatives` and `ambiguous`.
-The second program receives that JSON on stdin and returns the same shape.
-A failing stage can exit nonzero with a single JSON object on stdout, for
-example `{"publicError":"Clip too short"}`. Only include public guidance. The
-Runner trims it and accepts a single line up to 256 bytes. Other failures
-get a generic stage message. Each program has a 64 KiB output limit. The Runner processes one clip at
-a time with a shared 110-second deadline, discards stderr and does not
-save clips. Operators control what their programs retain. The client never
-replays an interrupted clip and requires explicit insertion before editing
-or sending. A configured Runner may be on another machine.
-
-To check both stages without a camera, set `LAZYBOX_TEST_SILENT_CLIP` to
-the absolute path of a public audio-free test clip and
-`LAZYBOX_TEST_SILENT_EXCERPT` to an expected phrase. From
-`services/runner/code`, run
+For a local Runner integration check, put the bundle directory containing
+`lazybox-visual-speech` on PATH, set `LAZYBOX_TEST_SILENT_FRAMES` to a directory of
+sorted 25 fps JPEGs and `LAZYBOX_TEST_SILENT_EXCERPT` to a known phrase.
+From `services/runner/code`, run
 `node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.
+Without the frame directory the sample test skips and fixture tests still run.
+For a tightly cropped square sample of 20 to 200 frames, run
+`node scripts/check-face-crop.mjs` at the repository root with the same settings.
+It places the speaker and a brief second face in a simulated HD scene, runs
+the real WebKit detector and sends temporary crops through the Runner test.
 
 ## Wispr Flow
 

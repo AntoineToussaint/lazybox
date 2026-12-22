@@ -118,7 +118,10 @@ service RunnerService {
   rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
   rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
-  // Single silent clip for review in the composer. Never submits a turn.
+  // Open the response stream first, then upload batches with the returned id.
+  rpc StreamSilent(StreamSilentRequest) returns (stream SilentUpdate);
+  rpc PushSilent(PushSilentRequest) returns (PushSilentResponse);
+  // Retired clip API.
   rpc RecognizeSilent(RecognizeSilentRequest) returns (RecognizeSilentResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -1012,6 +1015,7 @@ message InfoResponse {
   // Stable across restarts of the same Runner database.
   string runner_id = 11;
   bool silent_dictation_available = 12;
+  bool silent_stream_available = 13;
 }
 message ProviderAvailabilityRequest {
   // Probe the provider programs again (path and version) instead of answering
@@ -5015,6 +5019,23 @@ message SynthesizeReplyRequest {
   double rate = 3;
 }
 message SynthesizeReplyResponse { bytes mp3 = 1; }
+// Opening the stream creates one short-lived recognition process. The first
+// update carries the upload id. Canceling the stream discards the session.
+message StreamSilentRequest { repeated string context = 1; }
+message SilentUpdate {
+  string id = 1;
+  string text = 2;
+  repeated string alternatives = 3;
+  bool ambiguous = 4;
+  bool final = 5;
+}
+// Send sequential batches of JPEG frames in capture order, never replayed.
+message PushSilentRequest {
+  string id = 1;
+  repeated bytes frames = 2;
+  bool finish = 3;
+}
+message PushSilentResponse {}
 message RecognizeSilentRequest {
   bytes video = 1;
   string mime_type = 2;

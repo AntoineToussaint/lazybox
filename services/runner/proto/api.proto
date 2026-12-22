@@ -330,6 +330,8 @@ service RunnerService {
   rpc ReadPullDiscussion(PullDiscussionRequest) returns (PullDiscussionPage);
   rpc MarkPullComment(MarkPullCommentRequest) returns (PullCommentMark);
   rpc ReplyToPull(ReplyToPullRequest) returns (PullReply);
+  // Agent credentials can only request checks or merged notifications for their own conversation.
+  rpc SetPullTrigger(SetPullTriggerRequest) returns (ItemLink);
   rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
@@ -1595,6 +1597,28 @@ message ItemLink {
   string member = 9;
   // The conversation's id (session_id is the execution that linked it).
   string conversation_id = 10;
+  repeated PullTrigger triggers = 11;
+}
+message PullTrigger {
+  string id = 1;
+  string action = 2; // checks, merged, fix, review, merge
+  string head_sha = 3;
+  string method = 4;
+  bool active = 5;
+  string status = 6;
+  string session_id = 7;
+  string conversation_id = 8;
+}
+message SetPullTriggerRequest {
+  string collection_id = 1;
+  ItemRef ref = 2;
+  string session_id = 3;
+  string action = 4;
+  string expected_head = 5;
+  string expected_base = 6;
+  string method = 7;
+  string previous_id = 8; // compare-and-swap, including cancellation
+  bool cancel = 9;
 }
 message PullRequestSummary {
   int64 number = 1; string title = 2; string url = 3;

@@ -18,6 +18,13 @@ const empty: TrackedItems = { links: [], events: [], trackingError: '', pollSeco
 
 export class TrackedItemsPoll {
   snapshot: TrackedItems = empty;
+  private notifiers = 0;
+  // An agent can register a notification while the main window is hidden.
+  // Keep its shared store read alive without reporting focus to GitHub tracking.
+  keepNotificationsLive() {
+    this.notifiers++;
+    return () => { this.notifiers--; };
+  }
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private nudgeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -45,12 +52,12 @@ export class TrackedItemsPoll {
     globalThis.document?.removeEventListener('visibilitychange', this.onVisible);
     globalThis.window?.removeEventListener('focus', this.onVisible);
   }
-  private schedule() { clearTimeout(this.timer); this.timer = setTimeout(() => void this.load(), INTERVAL_MS); }
+  private schedule() { clearTimeout(this.timer); this.timer = setTimeout(() => void this.load(), this.visible() ? INTERVAL_MS : 60_000); }
   /** Ask again soon: a reaction, a merge or a link changed something. */
   nudge() { clearTimeout(this.nudgeTimer); this.nudgeTimer = setTimeout(() => void this.load(), NUDGE_DELAY_MS); }
   async load() {
     if ((this.inflight && !this.inflight.aborted) || this.snapshot.unsupported || !this.listeners.size) return;
-    if (!this.visible()) { this.schedule(); return; }
+    if (!this.visible() && !this.notifiers) { this.schedule(); return; }
     const signal = this.control.signal;
     this.inflight = signal;
     try {

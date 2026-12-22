@@ -9,6 +9,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 )
 
@@ -112,6 +113,15 @@ func (b *Bench) closeFinished(e *Execution, seq uint64, archive bool) {
 		}
 	}
 	if !archive {
+		if store := b.workItems.store; store != nil {
+			for _, link := range store.Links(items.Filter{Workspace: e.CollectionID, Live: true}) {
+				for _, t := range link.Triggers {
+					if t.Active && needsTurn(t.Action) && t.Conversation == conversationOf(e) {
+						return
+					}
+				}
+			}
+		}
 		if !b.follow.TryLock() {
 			return
 		}

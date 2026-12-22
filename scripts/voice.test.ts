@@ -28,12 +28,23 @@ test('recap menu favors matching Premium narrators and reserves a slot for a sav
   const menu = (id: string) => recapVoices(catalog, 'en-US', id);
   assert.deepEqual(menu('').options.map(v => v.name), ['Ava', 'Daniel', 'com.apple.voice.compact.en-US.Samantha']);
   assert.deepEqual(menu('saved').options.map(v => v.name), ['Ava', 'Daniel', 'saved']);
-  assert.equal(menu('saved').unavailable, false);
-  assert.equal(menu('removed').unavailable, true);
   assert.equal(menu('removed').options.length, 2);
   assert.deepEqual(menu('openai:marin'), menu(''));
   const browser = ['Albert', 'Bad News', 'Samantha', 'Karen', 'Daniel'].map(name => voice(name));
   assert.deepEqual(recapVoices(browser, 'en-US', '').options.map(v => v.name), ['Samantha', 'Karen', 'Daniel']);
+});
+
+test('installed voice packs fit the shortlist without becoming the default', () => {
+  const voice = (id: string, premium = false) => ({ id, name: id, language: 'en-US', premium });
+  const system = Array.from({ length: 181 }, (_, i) => voice('system-' + i, i === 0));
+  const packs = [voice('local:glados'), voice('local:vader')];
+  const menu = (id: string) => recapVoices([...system, ...packs], 'en-US', id);
+  assert.deepEqual(menu('').options, [...packs, system[0]]);
+  assert.equal(menu('').preferred, system[0].id);
+  assert.deepEqual(menu('system-12').options, [...packs, system[12]]);
+  assert.deepEqual(menu('local:vader').options, menu('').options);
+  assert.deepEqual(recapVoices(system, 'en-US', 'local:glados').options, system.slice(0, 2));
+  assert.deepEqual(recapVoices([...system, packs[0]], 'fr-FR', '').options[0], packs[0]);
 });
 
 test('automatic recap voice needs verified native quality and a matching language', () => {

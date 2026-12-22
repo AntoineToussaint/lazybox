@@ -15,6 +15,8 @@ export function recapVoices(voices: SpeechVoice[], locale: string, choice: strin
   const language = locale.split('-')[0];
   const matches = (v: SpeechVoice) => v.language.split('-')[0] === language;
   const rank = (v: SpeechVoice) => {
+    // Explicitly installed packs stay visible even on a non-English Mac.
+    if (v.id.startsWith('local:')) return -1;
     if (!matches(v)) return 6;
     if (v.premium) return v.language === locale ? 0 : 1;
     // Browsers may expose names alone. Use a few familiar narrators ahead
@@ -32,7 +34,7 @@ export function recapVoices(voices: SpeechVoice[], locale: string, choice: strin
     options.splice(2);
     if (saved) options.push(saved);
   }
-  return { preferred, options, unavailable: !!selected && !saved };
+  return { preferred, options };
 }
 
 // ---- Preferences -----------------------------------------------------------

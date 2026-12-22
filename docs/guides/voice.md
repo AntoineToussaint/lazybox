@@ -169,7 +169,7 @@ while you dictate.
 
 | | Dictation | On-device | Read aloud |
 | --- | --- | --- | --- |
-| **Desktop app (macOS)** | macOS speech recognition | **Yes** for every language your Mac has for dictation | macOS voices |
+| **Desktop app (macOS)** | macOS speech recognition | **Yes** for every language your Mac has for dictation | macOS voices and installed local packs on Apple Silicon |
 | **Browser** (Chrome, Edge, Safari) | The browser's speech recognition | Only where the browser says so — Chrome usually sends audio to Google, Safari to Apple | The browser's voices |
 | **Phone** (paired web app) | The phone browser's speech recognition: tap the microphone to start, then tap it again to keep the draft | As in the browser | Read the latest reply on demand |
 | **Firefox**, or iOS Safari without Siri | No speech recognition: the microphone button is hidden | — | Firefox reads aloud |
@@ -237,8 +237,8 @@ in the same open chat reuses them while the evidence and pace are unchanged.
 Choose a **Recap voice** beside the length buttons. **Preview** plays a short
 sample without summarizing the conversation. Your choice applies only to
 recaps in this workspace. The menu has at most six choices. **Workspace**
-shows and follows your usual voice. Up to three system voices appear with Premium voices
-in your language first. Two paid OpenAI options appear separately. A saved
+shows and follows your usual voice. Up to three installed voices appear, starting
+with local packs and then Premium voices in your language. Two paid OpenAI options appear separately. A saved
 selection stays visible even if it falls outside the recommendations.
 Find all system voices in **Settings → Voice**. Talk’s **Workspace voice**
 menu also lists all supported OpenAI voices.
@@ -247,6 +247,19 @@ With no voice chosen, Catch Me Up prefers an installed Premium voice in
 your device language. On a Mac, download one in **System Settings →
 Accessibility → Read & Speak → System voice**. Choosing an OpenAI voice
 sends the sample or spoken recap to OpenAI and uses the configured API account.
+
+### Local English voices on Apple Silicon
+
+If you have the packs installed, choose **GLaDOS · Local** or **Darth Vader · Local**
+beside **Voice**. Try **Preview** before playing a recap. The first words can
+take a few seconds, especially for Darth Vader. **Stop** also works during
+startup. Speech runs on the Mac. New summaries still use your subscription.
+
+These optional community models and their runtime are installed separately.
+The [desktop setup](../../VOICE.md#optional-local-speech-packs) lists the files.
+After installing or removing a pack, switch back to Lazybox. If the selected
+voice says **Voice unavailable**, choose **Workspace** or a different voice.
+Talk and Settings have their own voice choices.
 
 ## Talk in a desktop conversation
 

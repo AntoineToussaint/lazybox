@@ -22,7 +22,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const choice = useSyncExternalStore(subscribeVoicePreferences, () => readPreference(store, preference));
   const inherited = useSyncExternalStore(subscribeVoicePreferences, () => workspaceVoice(store, workspace)) || defaults.voice;
   // Empty means explicitly follow the workspace. Null means no choice yet.
-  const { preferred, options, unavailable } = recapVoices(voices, navigator.language, choice ?? '');
+  const { preferred, options } = recapVoices(voices, navigator.language, choice ?? '');
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
   const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
@@ -83,12 +83,13 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       {(Object.keys(lengths) as Length[]).map(length => <button key={length} type="button"
         aria-label={`Play ${lengths[length]} recap`} disabled={!!active} data-active={active === length}
         onClick={() => void play(length)}><Icon name="play" size={11}/>{lengths[length]}</button>)}
-      <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
-        onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
-        <option value="">Workspace · {workspaceName}</option>
-        {unavailable && <option value={selected} disabled>Voice unavailable</option>}
-        <VoiceOptions voices={options} cloud={selected === 'openai:coral' ? ['marin', 'coral'] : ['marin', 'cedar']}/>
-      </select>
+      <label>Voice
+        <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
+          onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
+          <option value="">Workspace · {workspaceName}</option>
+          <VoiceOptions voices={options} selected={selected} cloud={selected === 'openai:coral' ? ['marin', 'coral'] : ['marin', 'cedar']}/>
+        </select>
+      </label>
       {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>

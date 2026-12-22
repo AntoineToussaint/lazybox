@@ -153,7 +153,7 @@ const desktopVoice: VoiceHost = {
     voices: () => invoke<SpeechVoice[]>('speech_voices'),
     async speak(text, { voice, rate }) {
       const mine = ++speaking;
-      await invoke<void>('speech_speak', { options: { text, voice, rate } });
+      if (await invoke<boolean>('speech_speak', { options: { text, voice, rate } })) return;
       // The synthesizer reports no end here: watch it until it stops (or another reading takes over).
       let started = false;
       for (let waited = 0; mine === speaking; waited += 250) {

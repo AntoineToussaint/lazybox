@@ -37,9 +37,15 @@ alpha.push({ type: 'turn_ended', turnId: 't0' });
 function fakeSpeech({ recognition = true } = {}) {
   Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
   window.__spoken = [];
+  window.__packs = location.search.includes('collection=beta');
   const synth = {
     current: null,
-    getVoices: () => [{ voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' },
+    getVoices: () => [
+      ...(window.__packs ? [
+        { voiceURI: 'local:glados', name: 'GLaDOS', lang: 'en-US' },
+        { voiceURI: 'local:vader', name: 'Darth Vader', lang: 'en-US' },
+      ] : []),
+      { voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' },
       ...Array.from({ length: 178 }, (_, i) => ({ voiceURI: 'extra-' + i, name: 'Extra ' + i, lang: 'ja-JP' }))],
     speak(u) { window.__spoken.push({ text: u.text, rate: u.rate, voice: u.voice?.voiceURI || '' }); this.current = u; },
     cancel() { const u = this.current; this.current = null; u?.onerror?.(); },
@@ -262,6 +268,27 @@ try {
   await expect(billing).toHaveCount(0);
   await expect(otherWorkspace.picker).toHaveValue('');
   await same.tab.close();
+  async function removeSelectedPack(tab, picker) {
+    const installed = value => tab.evaluate(present => {
+      window.__packs = present;
+      window.dispatchEvent(new Event('focus'));
+    }, value);
+    await installed(true);
+    await picker.selectOption('local:glados', { timeout: 5000 });
+    await installed(false);
+    await expect(picker.locator('option:checked')).toHaveText('Voice unavailable');
+    await picker.selectOption('');
+    await expect(picker).toHaveValue('');
+  }
+  await expect(otherWorkspace.picker.locator('option')).toHaveCount(6);
+  for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader']]) {
+    await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
+    await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
+    await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
+    await otherWorkspace.tab.getByRole('button', { name: 'Stop recap' }).click();
+  }
+  await expect(recapVoice).toHaveValue('voice-fr');
+  await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
   await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-fr');
@@ -827,6 +854,10 @@ try {
   await page.getByRole('tab', { name: 'Voice' }).click();
   await settings.getByLabel('Agent replies').selectOption('summary');
   await settings.getByRole('switch', { name: 'Conversations that need you' }).check();
+  await removeSelectedPack(page, settings.getByLabel('Voice', { exact: true }));
+  await settings.getByRole('button', { name: 'Play a sample' }).click();
+  await expect.poll(() => page.evaluate(() => window.__speaking() && window.__spoken.at(-1)?.voice)).toBe('');
+  await page.evaluate(() => window.__finishSpeaking());
   await settings.getByLabel('Voice', { exact: true }).selectOption('voice-fr');
   await settings.getByRole('button', { name: 'Play a sample' }).click();
   await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toEqual({ text: 'Voici comment Lazybox lira les réponses de vos agents.', rate: 1, voice: 'voice-fr' });
@@ -898,6 +929,7 @@ try {
   await expect(page.getByLabel('Talk back', {exact:true})).not.toBeChecked();
   await listening();
   await page.getByLabel('Talk back', {exact: true}).check();
+  await removeSelectedPack(page, page.getByLabel('Workspace voice'));
   await page.getByLabel('Workspace voice').selectOption('voice-fr');
   await say('check the tests');
   await expect.poll(() => sent().filter(text => /check the tests/i.test(text)).length).toBe(1);

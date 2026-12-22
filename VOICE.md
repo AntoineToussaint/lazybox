@@ -179,7 +179,7 @@ with nothing heard or `QUIET_TASKS` tasks in a row that heard nothing.
 **Why objc2 and not a Swift helper.** The app already binds AppKit and WebKit
 with objc2 (`capture.rs`), at the same crate versions; `objc2-speech`,
 `objc2-avf-audio` and `objc2-av-foundation` are the same generated bindings, so
-voice adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
+Apple speech adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
 no second build system for CI), no process boundary, and no IPC protocol to
 version. A helper executable would also be a second TCC identity: macOS
 attributes microphone access to the *responsible* process, which for a helper
@@ -207,6 +207,41 @@ named by that overlay and checked by `scripts/release/release.test.mjs`.
 **Web panels** are child webviews labelled `viewer-…`: they hold no capability
 (`host::APP_WEBVIEWS`), so they cannot call `voice_*`, and `viewer.rs` denies
 them device permissions. Voice changes neither.
+
+### Optional local speech packs
+
+The Apple Silicon desktop checks the app’s local data directory on startup
+of each picker and on window focus. For the installed app the folder is
+`~/Library/Application Support/ai.lazybox.app/voices`. Dev and validation
+builds use their own bundle identifiers. No pack or Python runtime ships in
+the app. Install only a trusted runtime and verified data files. Never run
+a model repository’s code or unpack a bundled interpreter into this folder.
+
+- **Runtime** — Create a Python 3.12 virtual environment at `runtime` with
+  `runtime/bin/python`, `piper-tts==1.9.2`, `sounddevice==0.5.6` and
+  `numpy<2.4`. For Vader include `setuptools<81` and
+  [MLX RVC 0.1.0](https://github.com/lextoumbourou/mlx-rvc/tree/f26633539f1aa935337d8ca5e96c78784698bd7a)
+  at that revision with MLX ContentVec 0.1.1. Keep these versions together.
+  The adapter uses the model's internal feature and pitch extractors.
+- **GLaDOS** — Place the English Piper pair `glados.onnx` and
+  `glados.onnx.json` together. Verify both hashes with the
+  [author’s manifest](https://huggingface.co/dnhkng/glados-models/blob/main/MODEL_SOURCES.json).
+- **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
+  pair as `ryan.onnx` and `ryan.onnx.json`,
+  [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
+  as `contentvec.safetensors` and an MLX-converted single-speaker
+  [Vader VI](https://huggingface.co/Homiebear/DarthVaderVI_450e_12150s)
+  RVC v2 model at 32 kHz as `vader.safetensors` and `vader.json`.
+  The desktop accepts no raw PyTorch checkpoints. Review model and voice
+  rights before use. Ryan’s dataset lists CC BY-NC-SA 4.0.
+
+The existing desktop speech commands start the embedded `local_speech.py`
+in the isolated interpreter. The text arrives on stdin. Piper generates
+speech in memory. For Vader, repeat each 50 Hz feature frame to match the
+100 Hz pitch sequence before conversion. The audio lock covers startup and
+playback. Stop, replacement and exit terminate the child. A missing or failed
+pack never triggers paid synthesis. Move its files out and refocus the
+window to remove a voice. Keep the runtime while either pack is installed.
 
 ### Browser: Web Speech
 

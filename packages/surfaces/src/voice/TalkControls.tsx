@@ -95,7 +95,7 @@ export function TalkControls({ pending, speaker, sessionID, workspace, store, bu
       }}/> Talk back</label>
       {talkBack && workspace && <label>Workspace voice <select value={selectedVoice} onChange={event => saveWorkspaceVoice(store, workspace, event.target.value)}>
         <option value="">Use default voice</option>
-        <VoiceOptions voices={voices}/>
+        <VoiceOptions voices={voices} selected={selectedVoice}/>
       </select></label>}
       <button type="button" onClick={expand}>{expanded ? 'Hide history' : 'Show history'}</button>
       <button type="button" onClick={exit}>End Talk</button>

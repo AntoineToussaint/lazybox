@@ -23,6 +23,13 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [0.1.0-pre.2] - 2026-12-21 · Follow a pull request and take over a terminal
+
+- **Find a waiting terminal** The conversation shows the first prompt and a shortcut back to it when you scroll away. Choose **Show terminal** to type. Your agent can keep working and check the result without seeing private terminal output.
+- **Keep the keyboard** For commands without secrets, choose **Run with read-only access** to let the agent follow output while you type. This includes echoed input. Use **Run privately** for passwords.
+- **Act when a PR changes** Expand the progress bar and choose **Add trigger** to get a notification, fix a failing check, handle review feedback or merge once checks pass. Each action applies to the selected commit.
+- **Watch a PR immediately** Start a check watch as soon as you link a PR. A timeout refreshing another branch no longer stops the watch.
+
 ## [2026-12-21.1] - 2026-12-21 · Follow running agents across workspaces
 
 - **See what’s running** Look for the larger ring and tinted conversation row in the sidebar. Choose **Running** in Agents to follow active conversations across workspaces, including those with a running sub-agent. Lazybox remembers your choice.

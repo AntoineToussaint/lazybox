@@ -32,6 +32,8 @@ test('recap menu favors matching Premium narrators and reserves a slot for a sav
   assert.equal(menu('removed').unavailable, true);
   assert.equal(menu('removed').options.length, 2);
   assert.deepEqual(menu('openai:marin'), menu(''));
+  const browser = ['Albert', 'Bad News', 'Samantha', 'Karen', 'Daniel'].map(name => voice(name));
+  assert.deepEqual(recapVoices(browser, 'en-US', '').options.map(v => v.name), ['Samantha', 'Karen', 'Daniel']);
 });
 
 test('automatic recap voice needs verified native quality and a matching language', () => {

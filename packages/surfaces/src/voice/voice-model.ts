@@ -17,8 +17,10 @@ export function recapVoices(voices: SpeechVoice[], locale: string, choice: strin
   const rank = (v: SpeechVoice) => {
     if (!matches(v)) return 6;
     if (v.premium) return v.language === locale ? 0 : 1;
-    // Prefer Apple's standard narrators over its novelty and character voices.
-    const tier = v.id.startsWith('com.apple.voice.') ? 2 : 4;
+    // Browsers may expose names alone. Use a few familiar narrators ahead
+    // of alphabetically early sound effects, never as proof of Premium quality.
+    const narrator = v.id.startsWith('com.apple.voice.') || /^(Ava|Samantha|Daniel|Karen|Moira|Thomas|Amélie)( |$)/.test(v.name);
+    const tier = narrator ? 2 : 4;
     return v.language === locale ? tier : tier + 1;
   };
   const local = voices.filter(v => !v.id.startsWith('openai:')).sort((a, b) => rank(a) - rank(b));

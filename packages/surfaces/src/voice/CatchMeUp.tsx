@@ -25,6 +25,8 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const { preferred, options, unavailable } = recapVoices(voices, navigator.language, choice ?? '');
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
+  const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
+    : voices.find(v => v.id === inherited)?.name || 'System default';
   const cache = useRef<ConversationRecap | undefined>(undefined);
   const current = useRef<AbortController | undefined>(undefined);
   const [active, setActive] = useState<Length | 'sample'>();
@@ -81,12 +83,13 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       {(Object.keys(lengths) as Length[]).map(length => <button key={length} type="button"
         aria-label={`Play ${lengths[length]} recap`} disabled={!!active} data-active={active === length}
         onClick={() => void play(length)}><Icon name="play" size={11}/>{lengths[length]}</button>)}
-      <select aria-label="Recap voice" title="Recap voice" disabled={!!active} value={selected}
+      <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
         onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
-        <option value="">Workspace voice</option>
+        <option value="">Workspace · {workspaceName}</option>
         {unavailable && <option value={selected} disabled>Voice unavailable</option>}
         <VoiceOptions voices={options} cloud={selected === 'openai:coral' ? ['marin', 'coral'] : ['marin', 'cedar']}/>
       </select>
+      {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>
         <button type="button" onClick={stop} aria-label="Stop recap"><Icon name="stop" size={12}/>Stop</button></>}

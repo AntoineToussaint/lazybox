@@ -227,6 +227,7 @@ try {
   const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
   await expect(recapVoice.locator('option[value="voice-en"]')).toHaveCount(1);
   await expect(recapVoice.locator('option')).toHaveCount(6);
+  await expect(recapVoice.locator('option[value=""]')).toHaveText('Workspace · System default');
   await expect(recapVoice.locator('option[value^="extra-"]')).toHaveCount(0);
   // A cloud choice must not linger in another open chat after opting out.
   const openRecapWindow = async id => {
@@ -239,8 +240,11 @@ try {
   const same = await openRecapWindow('alpha'), otherWorkspace = await openRecapWindow('beta');
   await recapVoice.selectOption('openai:marin');
   await expect(same.picker).toHaveValue('openai:marin');
+  const billing = recap.getByText('OpenAI · sends text · billed', { exact: true });
+  await expect(billing).toBeVisible();
   await same.picker.selectOption('voice-fr');
   await expect(recapVoice).toHaveValue('voice-fr');
+  await expect(billing).toHaveCount(0);
   await expect(otherWorkspace.picker).toHaveValue('');
   await same.tab.close();
   await otherWorkspace.tab.close();
@@ -340,6 +344,8 @@ try {
   assert.equal(await stoppedCameras(), 1);
   await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
+  // Escape can return focus at offset zero in Chromium. This case appends to the draft.
+  await message.evaluate(box => box.setSelectionRange(box.value.length, box.value.length));
   await capture();
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await silent.getByText('Stop and transcribe').click();

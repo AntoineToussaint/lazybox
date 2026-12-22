@@ -227,7 +227,6 @@ try {
   const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
   await expect(recapVoice.locator('option[value="voice-en"]')).toHaveCount(1);
   await expect(recapVoice.locator('option')).toHaveCount(6);
-  await expect(recapVoice.locator('option[value=""]')).toHaveText('Workspace · System default');
   await expect(recapVoice.locator('option[value^="extra-"]')).toHaveCount(0);
   // A cloud choice must not linger in another open chat after opting out.
   const openRecapWindow = async id => {
@@ -238,9 +237,25 @@ try {
     return { tab, picker };
   };
   const same = await openRecapWindow('alpha'), otherWorkspace = await openRecapWindow('beta');
+  const billing = recap.getByText('OpenAI · sends text · billed', { exact: true });
+  // An inherited workspace preference can refer to another device's voice.
+  const inherit = voice => page.evaluate(id => {
+    const key = 'lazybox:workspace-voice:alpha';
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
+    window.dispatchEvent(new Event('lazybox-preference'));
+  }, voice);
+  const workspaceOption = recapVoice.locator('option[value=""]');
+  await inherit('openai:coral');
+  await expect(workspaceOption).toHaveText('Workspace · OpenAI · coral');
+  await expect(billing).toBeVisible();
+  await inherit('removed');
+  await expect(workspaceOption).toHaveText('Workspace · Voice unavailable');
+  await expect(billing).toHaveCount(0);
+  await inherit('');
+  await expect(workspaceOption).toHaveText('Workspace · System default');
   await recapVoice.selectOption('openai:marin');
   await expect(same.picker).toHaveValue('openai:marin');
-  const billing = recap.getByText('OpenAI · sends text · billed', { exact: true });
   await expect(billing).toBeVisible();
   await same.picker.selectOption('voice-fr');
   await expect(recapVoice).toHaveValue('voice-fr');

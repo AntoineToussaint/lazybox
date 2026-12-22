@@ -26,7 +26,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
   const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
-    : voices.find(v => v.id === inherited)?.name || 'System default';
+    : inherited ? voices.find(v => v.id === inherited)?.name || 'Voice unavailable' : 'System default';
   const cache = useRef<ConversationRecap | undefined>(undefined);
   const current = useRef<AbortController | undefined>(undefined);
   const [active, setActive] = useState<Length | 'sample'>();

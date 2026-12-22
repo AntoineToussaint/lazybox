@@ -39,6 +39,11 @@ An intermediate audit report promoted to final delivery needs fresh evidence.
 
 The **Board** shows recipients and delivery receipts. Consultant findings and the head’s private responses belong to the review view. Extensions require a separate `read:mission-board` grant. Paired clients require the `mission-decisions` grant to review a plan or accept delivery. See [remote access](REMOTE.md) and [extension grants](docs/reference/extensions.md).
 
+On macOS, isolated checks can read Homebrew's OpenSSL configuration file
+so Homebrew Node can start. This read permission covers only `openssl.cnf`
+in the OpenSSL configuration directory. It excludes adjacent private keys
+and certificate stores.
+
 ## Scheduling and cost
 
 Missions are supervised unless the creation request says `supervised: false` (the New mission form's **Supervise idle work** checkbox, ticked by default). Supervised missions allow two workers on disjoint member chains, with a bounded clock and watchdog: each minute, an idle coordinator of an unfinished mission is asked to continue. Manual missions allow one worker and start turns on request or an explicit mission event. The Runner checks the observed conversation sequence again at dispatch. A pending question or approval, a running turn, an interrupted session or a queued message changes eligibility. A draft still in the client becomes visible to this check when the client submits it.

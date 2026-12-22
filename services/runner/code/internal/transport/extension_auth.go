@@ -55,6 +55,10 @@ var extensionRPCs = map[string][]extensionRule{
 		return ok && r.SessionId != ""
 	}}},
 	pb.RunnerService_ListCollections_FullMethodName: {{grant: power.GrantReadWorkspaces}},
+	pb.RunnerService_ListWorkspaceGitSummaries_FullMethodName: {{grant: power.GrantReadGit, allow: func(_ principal, req any) bool {
+		r, ok := req.(*pb.WorkspaceGitSummariesRequest)
+		return ok && len(r.CollectionIds) == 1 && r.CollectionIds[0] != "" && !r.Changes
+	}}},
 	pb.RunnerService_ListCommands_FullMethodName: {{grant: power.GrantReadCommands, allow: func(_ principal, req any) bool {
 		r, ok := req.(*pb.ListCommandsRequest)
 		return ok && r.SessionId != ""

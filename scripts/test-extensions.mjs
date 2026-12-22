@@ -1,4 +1,4 @@
-import { theaterAgents } from './fixtures/agent-theater.mjs';
+import { theaterAgents, theaterOperations } from './fixtures/agent-theater.mjs';
 import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
 // Extensions panel, the person adds the Agent board example, reads exactly
@@ -802,6 +802,7 @@ async function agentTheater(browser) {
     providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
   });
   reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  chat.operations = theaterOperations('child-review');
   // A file touched before the panel opens: an ember on the map, never a replayed walk.
   chat.touches = [{ sequence: 1, path: 'api/owner.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 5000 }];
   const page = await browser.newPage();
@@ -827,6 +828,29 @@ async function agentTheater(browser) {
   const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   await expect(theater.locator('#network-map .network-node[data-agent="child-review"]')).toBeVisible();
   await expect(theater.locator('.comet')).toHaveCount(0); // Opening a snapshot is not live traffic.
+  const ops = theater.locator('#ops-list');
+  const station = name => theater.locator('.ops-stations button').filter({ hasText: name });
+  await expect(ops).toContainText('go test');
+  await expect(ops).toContainText('Shell failed');
+  await expect(theater.locator('.ops-stations .arrival')).toHaveCount(0);
+  await expect(station('Local')).toContainText('Setup approval');
+  await expect(station('Devbox')).toContainText('2/3 ready');
+  await station('Devbox').click();
+  await expect(ops).toContainText('2 of 3 workloads ready');
+  await expect(ops).not.toContainText('go test');
+  await station('Git').click();
+  await expect(ops).toContainText(/upstream|ahead/);
+  await station('Local').click();
+  await expect(ops).toContainText('storybook');
+  await expect(ops).toContainText('Needs approval');
+  await station('Delivery').click();
+  await expect(ops).toContainText('Production');
+  await expect(station('Delivery')).toContainText('Deploy approval');
+  await station('Execution').click();
+  await expect(ops).toContainText('Managed runs');
+  await expect(ops).toContainText('Agent requests');
+  await expect(ops).toContainText(/No managed runs|Conversation|Workspace/);
+  await theater.locator('#ops-all').click();
   const first = chat.agents.find(a => a.id === 'child-review');
   first.name = 'Check the parser';
   first.brief = 'Review the input format for compatibility.';
@@ -1086,6 +1110,7 @@ async function agentTheater(browser) {
   await theater.getByRole('button', { name: 'Open conversation', exact: true }).click();
   await frame.evaluate(() => { window.theaterOtherSession = true; });
   await expect(theater.locator('#empty')).toContainText('No subagents yet');
+  await expect(ops).not.toContainText('go test');
   await expect(theater.locator('.network-node')).toHaveCount(1);
   await expect(theater.locator('.comet')).toHaveCount(0);
   await expect(theater.locator('#network-event')).toContainText('Earlier work is not replayed');
@@ -1096,9 +1121,11 @@ async function agentTheater(browser) {
   // paths, the section is one sentence and one button, and the button asks
   // Lazybox for its own approval sheet (lazybox.access.review).
   const approved = f.extensions.approvals.get('agent-theater');
-  f.extensions.approvals.set('agent-theater', { ...approved, grants: approved.grants.filter(grant => grant !== 'read:subagent-files') });
+  f.extensions.approvals.set('agent-theater', { ...approved, grants: approved.grants.filter(grant => !['read:subagent-files', 'read:operations'].includes(grant)) });
   const allow = theater.getByRole('button', { name: 'Allow file paths…', exact: true });
   await expect(allow).toBeVisible({ timeout: 15_000 });
+  await expect(theater.locator('#ops-review')).toBeVisible();
+  await expect(theater.locator('#ops-body')).not.toBeVisible();
   await expect(theater.locator('#atlas-map')).not.toBeVisible();
   await theater.locator('#atlas-locked').scrollIntoViewIfNeeded();
   await reviewShot(page, { path: '.cache/agent-theater-locked.png' });

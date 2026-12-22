@@ -7,7 +7,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
 
-const commandSchema = `{"type":"object","properties":{"action":{"type":"string","enum":["start","read","wait","cancel","actions","start_action","interactive","interactive_read","interactive_write","verify","test","review_diff"]},"input":{"type":"string"},"agentInput":{"type":"boolean"},"member":{"type":"string"},"base":{"type":"string"},"revision":{"type":"string"},"path":{"type":"string"},"mergeBase":{"type":"boolean"},"expected":{"type":"string"},"regression":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string","description":"interactive: optional absolute directory inside the conversation workspace."},"id":{"type":"string"},"offset":{"type":"integer","minimum":0},"name":{"type":"string","description":"start_action: the workspace action to start, as actions lists it; omit for the default action."},"restart":{"type":"boolean","description":"start_action: restart it if it is running."}},"required":["action"],"additionalProperties":false}`
+const commandSchema = `{"type":"object","properties":{"action":{"type":"string","enum":["start","read","wait","cancel","actions","start_action","interactive","interactive_read","interactive_write","verify","test","review_diff"]},"input":{"type":"string"},"agentInput":{"type":"boolean"},"agentRead":{"type":"boolean"},"member":{"type":"string"},"base":{"type":"string"},"revision":{"type":"string"},"path":{"type":"string"},"mergeBase":{"type":"boolean"},"expected":{"type":"string"},"regression":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string","description":"interactive: optional absolute directory inside the conversation workspace."},"id":{"type":"string"},"offset":{"type":"integer","minimum":0},"name":{"type":"string","description":"start_action: the workspace action to start, as actions lists it; omit for the default action."},"restart":{"type":"boolean","description":"start_action: restart it if it is running."}},"required":["action"],"additionalProperties":false}`
 
 const reviewFindingSchema = `{"type":"object","properties":{"artifactAnchor":{"type":"string","description":"criterion:<id> or task:<key> in an artifact review."},"file":{"type":"string","description":"Workspace-relative repository/path."},"startLine":{"type":"integer","minimum":1},"endLine":{"type":"integer","minimum":1},"severity":{"type":"string","enum":["blocker","major","minor","nit"]},"title":{"type":"string"},"body":{"type":"string"},"key":{"type":"string","description":"Optional stable key for retrying the same finding."}},"required":["severity","title","body"],"oneOf":[{"required":["file","startLine"]},{"required":["artifactAnchor"]}],"additionalProperties":false}`
 
@@ -31,7 +31,7 @@ func dynamicTools(purpose string, browser bool) []map[string]any {
 	case agent.IsAssistant(purpose):
 		return nil
 	}
-	tools := []map[string]any{{"type": "function", "name": agent.CommandTool, "description": "Start, read, wait for or cancel a runner-owned command. Output remains available to independent human consoles. Start requires human approval. Never repeat a start after receiving its command id. interactive runs argv in a terminal for prompts or sign-in. It starts immediately in Full Access and asks for approval in other writable modes. Set agentInput to true for ordinary prompts. Use interactive_read with the returned id and offset to see prompts and exit status, and interactive_write with id and input to type exact text (include a newline to submit). For credentials omit agentInput so the person types privately and the tool waits for exit. actions lists the workspace's actions (dev servers and the like, with their state and URL); start_action starts one by name (restart: true restarts it); read its output with its commandId.", "inputSchema": json.RawMessage(commandSchema)}}
+	tools := []map[string]any{{"type": "function", "name": agent.CommandTool, "description": "Start, read, wait for or cancel a runner-owned command. Output remains available to independent human consoles. Start requires human approval. Never repeat a start after receiving its command id. interactive runs argv in a terminal for prompts or sign-in. It starts immediately in Full Access and asks for approval in other writable modes. Set agentInput to true for ordinary prompts. Use interactive_read with the returned id and offset to see prompts and exit status, and interactive_write with id and input to type exact text (include a newline to submit). For read-only observation set only agentRead to true (includes echoed input). For credentials omit both flags. Launch returns an id immediately. On waiting_for_person tell the person to use Show terminal. Use interactive_read for completion and a redacted private receipt. actions lists the workspace's actions (dev servers and the like, with their state and URL); start_action starts one by name (restart: true restarts it); read its output with its commandId.", "inputSchema": json.RawMessage(commandSchema)}}
 	tools = append(tools, map[string]any{"type": "function", "name": agent.ReviewFindingTool, "description": "File one proposed finding in the current agent review. Only the assigned reviewer can call this; returns the saved finding ID.", "inputSchema": json.RawMessage(reviewFindingSchema)})
 	if browser {
 		for _, t := range agent.BrowserTools {
@@ -193,7 +193,7 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 	}
 	// Stated once, as the item starts: it names its files from then on.
 	if !completed {
-		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd); len(files) > 0 {
+		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd, i.Type); len(files) > 0 {
 			call["files"] = files
 		}
 	}
@@ -201,13 +201,14 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 }
 
 // toolFiles are the files an item reads or changes (agent.ToolFile): every
-// file of a change, and what Codex parsed a command as reading. They are read
-// from the whole item, whose preview may be cut.
-func toolFiles(changes, actions json.RawMessage, cwd string) []agent.ToolFile {
+// file of a change, what Codex parsed a command as reading, and, where Codex
+// gave up on a script (an unknown action), the files its reading commands
+// name (scriptReads). Use the whole item, whose preview may be cut.
+func toolFiles(changes, actions json.RawMessage, cwd, itemType string) []agent.ToolFile {
 	var edits []struct{ Path string }
 	_ = json.Unmarshal(changes, &edits)
-	var parsed []struct{ Type, Path string }
-	_ = json.Unmarshal(actions, &parsed)
+	var parsed []struct{ Type, Path, Command string }
+	parseErr := json.Unmarshal(actions, &parsed)
 	files := make([]agent.ToolFile, 0, len(edits)+len(parsed))
 	for _, edit := range edits {
 		files = append(files, agent.ToolFile{Path: edit.Path, Kind: "edit"})
@@ -222,6 +223,11 @@ func toolFiles(changes, actions json.RawMessage, cwd string) []agent.ToolFile {
 			path = filepath.Join(cwd, path)
 		}
 		files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+	}
+	if itemType == "commandExecution" && parseErr == nil && len(parsed) == 1 && parsed[0].Type == "unknown" {
+		for _, path := range scriptReads(parsed[0].Command, cwd) {
+			files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+		}
 	}
 	return agent.ToolFiles(files)
 }

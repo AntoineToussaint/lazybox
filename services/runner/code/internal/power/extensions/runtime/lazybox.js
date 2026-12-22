@@ -174,12 +174,13 @@
       return function () { listeners.set(event, (listeners.get(event) || []).filter(function (l) { return l !== listener; })); };
     },
     workspaces: { list: function () { return call('workspaces.list'); }, focused: function () { return call('workspaces.focused'); } },
+    git: { focused: function () { return call('git.focused'); } },
     runtime: {
       read: function (workspaceId) { return call('runtime.read', { workspaceId: workspaceId }); },
       show: function (workspaceId, kind, target) { return call('runtime.show', { workspaceId: workspaceId, kind: kind, target: target }); },
     },
     github: { open: function (url) { return call('github.open', { url: url }); } },
-    releases: { list: function () { return call('releases.list'); } },
+    releases: { list: function (workspaceId) { return call('releases.list', { workspaceId: workspaceId }); } },
     pulls: { list: function (workspaceId) { return call('pulls.list', workspaceId ? { workspaceId: workspaceId } : {}); } },
     artifacts: {
       list: function (workspaceId) { return call('artifacts.list', { workspaceId: workspaceId }); },

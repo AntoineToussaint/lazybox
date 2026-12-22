@@ -9,6 +9,47 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-22.2',
+    date: '2026-12-22',
+    title: 'Spoken conversation recaps',
+    items: [
+      { title: 'Catch Me Up', body: 'Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.' },
+    ],
+  },
+  {
+    id: '2026-12-22.1',
+    date: '2026-12-22',
+    title: 'Agent Theater operations and file reads',
+    items: [
+      { title: 'Follow agent requests', body: 'See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.' },
+      { title: 'Follow reads in a script', body: 'When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.' },
+    ],
+  },
+  {
+    id: '0.1.0-pre.2',
+    date: '2026-12-21',
+    title: 'Follow a pull request and take over a terminal',
+    items: [
+      { title: 'Find a waiting terminal', body: 'The conversation shows the first prompt and a shortcut back to it when you scroll away. Choose **Show terminal** to type. Your agent can keep working and check the result without seeing private terminal output.' },
+      { title: 'Keep the keyboard', body: 'For commands without secrets, choose **Run with read-only access** to let the agent follow output while you type. This includes echoed input. Use **Run privately** for passwords.' },
+      { title: 'Act when a PR changes', body: 'Expand the progress bar and choose **Add trigger** to get a notification, fix a failing check, handle review feedback or merge once checks pass. Each action applies to the selected commit.' },
+      { title: 'Watch a PR immediately', body: 'Start a check watch as soon as you link a PR. A timeout refreshing another branch no longer stops the watch.' },
+    ],
+  },
+  {
+    id: '2026-12-21.1',
+    date: '2026-12-21',
+    title: 'Follow running agents across workspaces',
+    items: [
+      { title: 'See what’s running', body: 'Look for the larger ring and tinted conversation row in the sidebar. Choose **Running** in Agents to follow active conversations across workspaces, including those with a running sub-agent. Lazybox remembers your choice.' },
+      { title: 'Stop the right command', body: 'Running commands stay in order as their status refreshes. New commands appear at the bottom, keeping Stop buttons in place.' },
+      { title: 'Keep full screen on Mac', body: 'Open a chat or panel in a new window from full screen to give it its own full-screen Space on the same display.' },
+      { title: 'Navigate from the sidebar', body: 'With a conversation row focused, use the arrow keys to move between conversations and workspaces. Backspace asks before deleting a conversation.' },
+      { title: 'Switch subscriptions', body: 'Use private sign-in from Settings to choose another account when your browser is already signed in.' },
+      { title: 'Spot blockers', body: 'A Blocker highlight tells you what stopped an agent and what it needs to continue.' },
+    ],
+  },
+  {
     id: '2026-12-17.1',
     date: '2026-12-17',
     title: 'Codex sub-agents have names, and stay finished',
@@ -16,7 +57,6 @@ export const releaseNotes: readonly Release[] = [
       { title: 'Codex sub-agents are named', body: 'A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.' },
       { title: 'Finished stays finished', body: 'A Codex sub-agent that finished no longer turns into **Not reported** a moment later, when Codex lets go of its thread. An agent that is lost while it works is still shown as not reported. Conversations already showing it are not repaired.' },
       { title: 'A sub-agent\'s sub-agent stays under it', body: 'Agent Theater\'s Delegation view and constellation keep it under the agent that started it, where it used to move under the main agent at its next event (Codex and Claude).' },
-      { title: 'Catch Me Up', body: 'Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.' },
     ],
   },
   {

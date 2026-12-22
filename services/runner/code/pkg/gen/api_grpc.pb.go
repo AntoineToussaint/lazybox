@@ -172,6 +172,7 @@ const (
 	RunnerService_ReadPullDiscussion_FullMethodName           = "/lazybox.bench.v1.RunnerService/ReadPullDiscussion"
 	RunnerService_MarkPullComment_FullMethodName              = "/lazybox.bench.v1.RunnerService/MarkPullComment"
 	RunnerService_ReplyToPull_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ReplyToPull"
+	RunnerService_SetPullTrigger_FullMethodName               = "/lazybox.bench.v1.RunnerService/SetPullTrigger"
 	RunnerService_SetPullRequestPilot_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
 	RunnerService_GetPullRequest_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetPullRequest"
 	RunnerService_MergePullRequest_FullMethodName             = "/lazybox.bench.v1.RunnerService/MergePullRequest"
@@ -636,6 +637,8 @@ type RunnerServiceClient interface {
 	ReadPullDiscussion(ctx context.Context, in *PullDiscussionRequest, opts ...grpc.CallOption) (*PullDiscussionPage, error)
 	MarkPullComment(ctx context.Context, in *MarkPullCommentRequest, opts ...grpc.CallOption) (*PullCommentMark, error)
 	ReplyToPull(ctx context.Context, in *ReplyToPullRequest, opts ...grpc.CallOption) (*PullReply, error)
+	// Agent credentials can only request checks or merged notifications for their own conversation.
+	SetPullTrigger(ctx context.Context, in *SetPullTriggerRequest, opts ...grpc.CallOption) (*ItemLink, error)
 	SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error)
 	GetPullRequest(ctx context.Context, in *GetPullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	MergePullRequest(ctx context.Context, in *MergePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
@@ -2568,6 +2571,16 @@ func (c *runnerServiceClient) ReplyToPull(ctx context.Context, in *ReplyToPullRe
 	return out, nil
 }
 
+func (c *runnerServiceClient) SetPullTrigger(ctx context.Context, in *SetPullTriggerRequest, opts ...grpc.CallOption) (*ItemLink, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ItemLink)
+	err := c.cc.Invoke(ctx, RunnerService_SetPullTrigger_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PullRequestPilot)
@@ -4245,6 +4258,8 @@ type RunnerServiceServer interface {
 	ReadPullDiscussion(context.Context, *PullDiscussionRequest) (*PullDiscussionPage, error)
 	MarkPullComment(context.Context, *MarkPullCommentRequest) (*PullCommentMark, error)
 	ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error)
+	// Agent credentials can only request checks or merged notifications for their own conversation.
+	SetPullTrigger(context.Context, *SetPullTriggerRequest) (*ItemLink, error)
 	SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error)
 	GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error)
 	MergePullRequest(context.Context, *MergePullRequestRequest) (*PullRequestStatus, error)
@@ -5067,6 +5082,9 @@ func (UnimplementedRunnerServiceServer) MarkPullComment(context.Context, *MarkPu
 }
 func (UnimplementedRunnerServiceServer) ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReplyToPull not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetPullTrigger(context.Context, *SetPullTriggerRequest) (*ItemLink, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPullTrigger not implemented")
 }
 func (UnimplementedRunnerServiceServer) SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPullRequestPilot not implemented")
@@ -8186,6 +8204,24 @@ func _RunnerService_ReplyToPull_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_SetPullTrigger_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPullTriggerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetPullTrigger(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetPullTrigger_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetPullTrigger(ctx, req.(*SetPullTriggerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_SetPullRequestPilot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetPullRequestPilotRequest)
 	if err := dec(in); err != nil {
@@ -11135,6 +11171,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReplyToPull",
 			Handler:    _RunnerService_ReplyToPull_Handler,
+		},
+		{
+			MethodName: "SetPullTrigger",
+			Handler:    _RunnerService_SetPullTrigger_Handler,
 		},
 		{
 			MethodName: "SetPullRequestPilot",

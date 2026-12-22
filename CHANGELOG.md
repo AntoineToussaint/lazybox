@@ -23,12 +23,36 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-22.2] - 2026-12-22 · Spoken conversation recaps
+
+- **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.
+
+## [2026-12-22.1] - 2026-12-22 · Agent Theater operations and file reads
+
+- **Follow agent requests** See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.
+- **Follow reads in a script** When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.
+
+## [0.1.0-pre.2] - 2026-12-21 · Follow a pull request and take over a terminal
+
+- **Find a waiting terminal** The conversation shows the first prompt and a shortcut back to it when you scroll away. Choose **Show terminal** to type. Your agent can keep working and check the result without seeing private terminal output.
+- **Keep the keyboard** For commands without secrets, choose **Run with read-only access** to let the agent follow output while you type. This includes echoed input. Use **Run privately** for passwords.
+- **Act when a PR changes** Expand the progress bar and choose **Add trigger** to get a notification, fix a failing check, handle review feedback or merge once checks pass. Each action applies to the selected commit.
+- **Watch a PR immediately** Start a check watch as soon as you link a PR. A timeout refreshing another branch no longer stops the watch.
+
+## [2026-12-21.1] - 2026-12-21 · Follow running agents across workspaces
+
+- **See what’s running** Look for the larger ring and tinted conversation row in the sidebar. Choose **Running** in Agents to follow active conversations across workspaces, including those with a running sub-agent. Lazybox remembers your choice.
+- **Stop the right command** Running commands stay in order as their status refreshes. New commands appear at the bottom, keeping Stop buttons in place.
+- **Keep full screen on Mac** Open a chat or panel in a new window from full screen to give it its own full-screen Space on the same display.
+- **Navigate from the sidebar** With a conversation row focused, use the arrow keys to move between conversations and workspaces. Backspace asks before deleting a conversation.
+- **Switch subscriptions** Use private sign-in from Settings to choose another account when your browser is already signed in.
+- **Spot blockers** A Blocker highlight tells you what stopped an agent and what it needs to continue.
+
 ## [2026-12-17.1] - 2026-12-17 · Codex sub-agents have names, and stay finished
 
 - **Codex sub-agents are named** A sub-agent of a current Codex shows the task name its parent gave it (`notes_reader`) where it used to be an unnamed agent with an id, in Agent Theater for one. Codex reports no assignment for these, so there is still none to read.
 - **Finished stays finished** A Codex sub-agent that finished no longer turns into **Not reported** a moment later, when Codex lets go of its thread. An agent that is lost while it works is still shown as not reported. Conversations already showing it are not repaired.
 - **A sub-agent's sub-agent stays under it** Agent Theater's Delegation view and constellation keep it under the agent that started it, where it used to move under the main agent at its next event (Codex and Claude).
-- **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.
 
 ## [2026-12-14.5] - 2026-12-14 · Watch the agents walk the code
 

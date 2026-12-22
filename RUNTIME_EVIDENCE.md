@@ -1224,3 +1224,46 @@ supporting evidence only, and marked below where a statement rests on it.
   - A Codex started by Lazybox with its managed home, a running Lazybox
     showing these sub-agents in Agent Theater, and the conversation whose
     screen recording prompted this (its journal was not read).
+
+## 2026-12-17 — Codex 0.177.4: most command lines state no file
+
+One turn of the installed `codex-cli 0.177.4` app-server over stdio (the
+person's own Codex home, read-only sandbox): the main agent and three
+sub-agents were asked to investigate three parts of this repository and
+change nothing. Every JSON-RPC message was recorded.
+
+- **18 `commandExecution` items.** Their `commandActions`: 15 `unknown`,
+  7 `read`, 6 `search`, 2 `listFiles`. Fifteen items carried one `unknown`
+  action holding the whole script and no `read`; the 7 reads came from the
+  other three. Two of the 7 named files outside the working directory, which
+  the transport does not serve: 5 touches for the run.
+- **Source check on December 21.** The parser in [0.171.0](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/shell-command/src/parse_command.rs#L54-L84)
+  and [0.177.4](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/shell-command/src/parse_command.rs#L54-L84)
+  collapses the command line when one parsed command is unknown.
+- **December 21 replay.** A temporary test passed the 18 recorded start
+  items through `normalizedToolCall` and counted in-directory names after
+  `agent.ToolFiles`. The literal-only fallback added 21 read requests for
+  15 distinct paths from 14 of the 15 unknown scripts, alongside the five
+  provider-reported in-directory reads. This measures intent, including
+  requests for missing files. No commands were executed during replay.
+- **Historical experiment.** The December 17 version checked the filesystem
+  and counted 27 extra reads across 17 names. Option values could be
+  mistaken for paths. The current version removes those checks.
+- **Live on December 17, with that earlier version:** a temporary test (not kept)
+  opened the real `codex` with this adapter and an engine, read-only, on
+  this checkout and asked one question about the code. Codex ran three
+  command lines and reported all three as `unknown`; each now stated files,
+  and the engine held 5 read touches where it would have held none. One of
+  them is `architecture.md`, the name the agent typed for `ARCHITECTURE.md`
+  on a volume that ignores case: a touch is the name the agent used.
+- **Tests:** `TestAScriptStatesTheFilesItsReadingCommandsName` includes examples of
+  the recorded scripts, cut and with other paths;
+  `TestARecordedScriptLeavesTouches` sends one through the fixture
+  app-server, the adapter's read loop and the engine without creating the named files.
+- **Not verified:**
+  - A live run with the literal-only version, or a write-enabled run.
+    Constructed tests cover mutating commands.
+  - Whether a Codex inside `codex.TestedVersions` (0.164.0 to 0.171) reports
+    such scripts as one `unknown` action carrying the script; without that
+    shape the rule states nothing and nothing else changes.
+  - The Footsteps map drawing these touches in a running Lazybox.

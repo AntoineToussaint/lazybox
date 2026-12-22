@@ -328,11 +328,6 @@ mod tests {
         ("setup_state", "reads the service status"),
         ("app_info", "reads the app's version"),
         ("save_view_state", "a window's own view state, by its key"),
-        ("open_console", "opens a Runner command's console window"),
-        ("open_chat", "opens a conversation's window"),
-        ("open_mission", "opens a mission's window"),
-        ("open_artifact", "opens an artifact's window"),
-        ("open_workspace", "opens a workspace's window"),
         (
             "set_action_menu",
             "the menu bar lists actions; the host runs none",

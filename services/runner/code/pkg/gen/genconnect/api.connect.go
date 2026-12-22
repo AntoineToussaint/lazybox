@@ -485,6 +485,9 @@ const (
 	// RunnerServiceReplyToPullProcedure is the fully-qualified name of the RunnerService's ReplyToPull
 	// RPC.
 	RunnerServiceReplyToPullProcedure = "/lazybox.bench.v1.RunnerService/ReplyToPull"
+	// RunnerServiceSetPullTriggerProcedure is the fully-qualified name of the RunnerService's
+	// SetPullTrigger RPC.
+	RunnerServiceSetPullTriggerProcedure = "/lazybox.bench.v1.RunnerService/SetPullTrigger"
 	// RunnerServiceSetPullRequestPilotProcedure is the fully-qualified name of the RunnerService's
 	// SetPullRequestPilot RPC.
 	RunnerServiceSetPullRequestPilotProcedure = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
@@ -1207,6 +1210,8 @@ type RunnerServiceClient interface {
 	ReadPullDiscussion(context.Context, *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error)
 	MarkPullComment(context.Context, *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error)
 	ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error)
+	// Agent credentials can only request checks or merged notifications for their own conversation.
+	SetPullTrigger(context.Context, *connect.Request[gen.SetPullTriggerRequest]) (*connect.Response[gen.ItemLink], error)
 	SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error)
 	GetPullRequest(context.Context, *connect.Request[gen.GetPullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	MergePullRequest(context.Context, *connect.Request[gen.MergePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
@@ -2489,6 +2494,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ReplyToPull")),
 			connect.WithClientOptions(opts...),
 		),
+		setPullTrigger: connect.NewClient[gen.SetPullTriggerRequest, gen.ItemLink](
+			httpClient,
+			baseURL+RunnerServiceSetPullTriggerProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetPullTrigger")),
+			connect.WithClientOptions(opts...),
+		),
 		setPullRequestPilot: connect.NewClient[gen.SetPullRequestPilotRequest, gen.PullRequestPilot](
 			httpClient,
 			baseURL+RunnerServiceSetPullRequestPilotProcedure,
@@ -3438,6 +3449,7 @@ type runnerServiceClient struct {
 	readPullDiscussion           *connect.Client[gen.PullDiscussionRequest, gen.PullDiscussionPage]
 	markPullComment              *connect.Client[gen.MarkPullCommentRequest, gen.PullCommentMark]
 	replyToPull                  *connect.Client[gen.ReplyToPullRequest, gen.PullReply]
+	setPullTrigger               *connect.Client[gen.SetPullTriggerRequest, gen.ItemLink]
 	setPullRequestPilot          *connect.Client[gen.SetPullRequestPilotRequest, gen.PullRequestPilot]
 	getPullRequest               *connect.Client[gen.GetPullRequestRequest, gen.PullRequestStatus]
 	mergePullRequest             *connect.Client[gen.MergePullRequestRequest, gen.PullRequestStatus]
@@ -4330,6 +4342,11 @@ func (c *runnerServiceClient) MarkPullComment(ctx context.Context, req *connect.
 // ReplyToPull calls lazybox.bench.v1.RunnerService.ReplyToPull.
 func (c *runnerServiceClient) ReplyToPull(ctx context.Context, req *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error) {
 	return c.replyToPull.CallUnary(ctx, req)
+}
+
+// SetPullTrigger calls lazybox.bench.v1.RunnerService.SetPullTrigger.
+func (c *runnerServiceClient) SetPullTrigger(ctx context.Context, req *connect.Request[gen.SetPullTriggerRequest]) (*connect.Response[gen.ItemLink], error) {
+	return c.setPullTrigger.CallUnary(ctx, req)
 }
 
 // SetPullRequestPilot calls lazybox.bench.v1.RunnerService.SetPullRequestPilot.
@@ -5320,6 +5337,8 @@ type RunnerServiceHandler interface {
 	ReadPullDiscussion(context.Context, *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error)
 	MarkPullComment(context.Context, *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error)
 	ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error)
+	// Agent credentials can only request checks or merged notifications for their own conversation.
+	SetPullTrigger(context.Context, *connect.Request[gen.SetPullTriggerRequest]) (*connect.Response[gen.ItemLink], error)
 	SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error)
 	GetPullRequest(context.Context, *connect.Request[gen.GetPullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	MergePullRequest(context.Context, *connect.Request[gen.MergePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
@@ -6598,6 +6617,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("ReplyToPull")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceSetPullTriggerHandler := connect.NewUnaryHandler(
+		RunnerServiceSetPullTriggerProcedure,
+		svc.SetPullTrigger,
+		connect.WithSchema(runnerServiceMethods.ByName("SetPullTrigger")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceSetPullRequestPilotHandler := connect.NewUnaryHandler(
 		RunnerServiceSetPullRequestPilotProcedure,
 		svc.SetPullRequestPilot,
@@ -7696,6 +7721,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceMarkPullCommentHandler.ServeHTTP(w, r)
 		case RunnerServiceReplyToPullProcedure:
 			runnerServiceReplyToPullHandler.ServeHTTP(w, r)
+		case RunnerServiceSetPullTriggerProcedure:
+			runnerServiceSetPullTriggerHandler.ServeHTTP(w, r)
 		case RunnerServiceSetPullRequestPilotProcedure:
 			runnerServiceSetPullRequestPilotHandler.ServeHTTP(w, r)
 		case RunnerServiceGetPullRequestProcedure:
@@ -8575,6 +8602,10 @@ func (UnimplementedRunnerServiceHandler) MarkPullComment(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReplyToPull is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetPullTrigger(context.Context, *connect.Request[gen.SetPullTriggerRequest]) (*connect.Response[gen.ItemLink], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetPullTrigger is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error) {

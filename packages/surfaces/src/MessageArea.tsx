@@ -6,6 +6,7 @@ import type { FileLink } from './file-reference';
 import { ConversationSourceContext, currentConversationSource } from './conversation-source';
 import { humanError } from './human-error';
 import type { HandoffMessage, OpenHandoffConversation } from './ConversationHandoff';
+import { LiveHandoffs, useLiveHandoffs } from './TerminalHandoffCard';
 import { ConversationLoading, MessageList } from './MessageList';
 import { MessageScopeProvider } from './MessageArtifactActions';
 import { useFileLinkTracking } from './FileArtifactActions';
@@ -62,9 +63,19 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
 }) {
   const conversation = transcript.messages;
   const approvals = (session?.pending ?? []).filter(request => request.type === 'terminal_handoff').map(request => ({
-    requestId: request.requestId,
+    waiting: false, requestId: request.requestId,
     messageId: conversation.findLast(message => message.terminalHandoff?.id === request.requestId)?.id,
   }));
+  const running = conversation.flatMap(({ id, terminalHandoff: handoff }) =>
+    handoff?.status === 'running' && handoff.terminalId ? [{ id, handoff }] : []);
+  const live = useLiveHandoffs(api, running.map(item => item.handoff));
+  for (const { id, handoff } of running) {
+    const terminal = live.get(handoff.terminalId!);
+    if (!terminal || terminal.done || terminal.handoffInputReceived) continue;
+    if (['private', 'observer'].includes(terminal.keyboardControl) && !approvals.some(item => item.requestId === handoff.id)) {
+      approvals.push({ waiting: true, requestId: handoff.id, messageId: id });
+    }
+  }
   const approvalIds = JSON.stringify(approvals.map(request => request.messageId));
   const [visibleApprovals, setVisibleApprovals] = useState<string[]>([]);
   useEffect(() => {
@@ -129,7 +140,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
           {!transcript.loading && !transcript.error && !spoken && <EmptyConversation agentName={agentName}/>}
           {/* Unmounted history keeps its height: the scrollbar covers the whole conversation. */}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.beforeRef} style={{ height: scroll.before }}/>}
-          <MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onOpinion={onOpinion} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider>{spoken && scroll.end >= conversation.length && <LiveEditLines edits={transcript.live?.edits}/>}</ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider>
+          <LiveHandoffs.Provider value={live}><MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onOpinion={onOpinion} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider>{spoken && scroll.end >= conversation.length && <LiveEditLines edits={transcript.live?.edits}/>}</ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider></LiveHandoffs.Provider>
           {scroll.end<conversation.length && <button type="button" className="show-earlier" onClick={scroll.showLater}>Show later messages</button>}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.afterRef} style={{ height: scroll.after }}/>}
           {session?.fault && !limited && <FaultBanner key={JSON.stringify([sessionID, session.fault, conversation.findLast(message => message.type === 'failure')?.id])} onContinueTurn={onContinueTurn} api={api} session={session} sessionID={sessionID} onError={onError}/>}
@@ -138,7 +149,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
         </div>
       </div>
       {(offscreen.length > 0 || (!scroll.followingLatest && conversation.length > 0)) && <div className="chat-scroll-actions">
-        {offscreen.map(({ requestId, messageId }) => <button key={requestId} disabled={!messageId} onClick={() => messageId && scroll.revealMessage(messageId)}>{messageId ? 'Review terminal request' : 'Loading terminal request…'}{approvals.length > 1 && ` ${approvals.findIndex(request => request.requestId === requestId) + 1}`}</button>)}
+        {offscreen.map(({ requestId, messageId, waiting }) => <button key={requestId} disabled={!messageId} onClick={() => messageId && scroll.revealMessage(messageId)}>{waiting ? 'Terminal waiting for you' : messageId ? 'Review terminal request' : 'Loading terminal request…'}{approvals.length > 1 && ` ${approvals.findIndex(request => request.requestId === requestId) + 1}`}</button>)}
         {!scroll.followingLatest && <button className="jump-to-latest" onClick={scroll.jumpToLatest}>Jump to latest</button>}
       </div>}
     </div>

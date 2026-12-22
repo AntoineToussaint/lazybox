@@ -373,6 +373,7 @@ func (s *Store) Links(f Filter) []LinkView {
 		if !ok {
 			item = Item{Ref: l.Ref}
 		}
+		l.Triggers = slices.Clone(l.Triggers)
 		out = append(out, LinkView{Link: l, Item: item})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
@@ -465,6 +466,7 @@ func (s *Store) ObserveAll(reads []Observation) ([]Event, []Item, error) {
 				}
 			}
 			st.Items[id] = item
+			st.settleTriggers(item)
 			accepted = append(accepted, item)
 			t := st.Tracking[id]
 			t.CheckedAt, t.Failures, t.LastError = now, 0, ""

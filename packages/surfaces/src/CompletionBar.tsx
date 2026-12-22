@@ -1,3 +1,4 @@
+import { PullTriggers, conversationPulls } from './PullTriggers';
 import { useLessonReviews } from './useLessonReviews';
 import { humanError } from './human-error';
 import { currentPlan } from './tool-lines';
@@ -51,6 +52,8 @@ export function CompletionBar({ workspaceWindow, onSession, onContinue, onCheckl
   }, [expanded, messages]);
   const background = useBackgroundRunning();
   const tracked = useTrackedItems();
+  const pulls = conversationPulls(tracked.links, session);
+  const watching = pulls.reduce((n, link) => n + (link.triggers?.filter(t => t.active).length || 0), 0);
   const { artifacts, loaded, error, reload } = useArtifacts(session.collectionId);
   const list = artifacts.find(a => a.kind === 'todo-list' && a.title === 'Definition of done' &&
     (a.originSessionId === session.id || (session.conversationId && a.originConversationId === session.conversationId)));
@@ -105,6 +108,7 @@ export function CompletionBar({ workspaceWindow, onSession, onContinue, onCheckl
       <strong role="status">{automatic && result.label === 'Done' ? 'Unconfirmed' : result.label}</strong>
       {progress.length > 0 && <span className="completion-count">{plan.length > 0 && 'Plan '}{count}/{progress.length}</span>}
       <span className="completion-next">{hint}</span>
+      {watching > 0 && <span className="completion-count">{watching} waiting</span>}
       <span className="completion-toggle" aria-hidden="true">⌄</span>
       {!expanded && !follow?.enabled && result.canContinue && onContinue && <button type="button" className="completion-resume"
         aria-label="Continue remaining work" title="Continue authorized work without answering pending questions"
@@ -118,6 +122,7 @@ export function CompletionBar({ workspaceWindow, onSession, onContinue, onCheckl
         <strong>{missing ? plan.length ? 'Agent plan' : 'Work status' : 'Definition of done'}{version ? ' · v' + version : ''}</strong>
         {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
       </div>
+      {pulls.map(link => <PullTriggers key={JSON.stringify([session.id, link.item?.ref?.key, link.item?.pullRequest?.headSha, link.item?.pullRequest?.base])} link={link} session={session}/>)}
       {follow && (follow.enabled || follow.supervised || follow.workspacePaused) && <div className="supervision-summary">
         <strong>{follow.workspacePaused ? 'Workspace supervision paused' : follow.supervised ? 'Supervised workspace' : 'Continue until done'}</strong>
         {follow.enabled && <span>{follow.attempts || 0}/6 extra turns{follow.stalls ? ' · Checking for progress' : ''}</span>}

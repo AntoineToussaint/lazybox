@@ -121,7 +121,7 @@ func wireAccount(value *agent.AccountObservation) *pb.AccountObservation {
 	return result
 }
 func wireEvent(e agent.Event) *pb.AgentEvent {
-	return &pb.AgentEvent{Type: e.Type, SessionReference: e.SessionID, TurnId: e.TurnID, RequestId: e.RequestID, OperationId: e.OperationID, Text: e.Text, Status: e.Status, ProviderDataJson: e.Data, TerminalAgentInput: e.TerminalAgentInput, AgentId: e.AgentID, ParentAgentId: e.ParentAgentID, Name: e.Name, AgentKind: e.AgentKind, NativeId: e.NativeID, Account: wireAccount(e.Account)}
+	return &pb.AgentEvent{Type: e.Type, SessionReference: e.SessionID, TurnId: e.TurnID, RequestId: e.RequestID, OperationId: e.OperationID, Text: e.Text, Status: e.Status, ProviderDataJson: e.Data, TerminalAgentInput: e.TerminalAgentInput, TerminalAgentRead: e.TerminalAgentRead, AgentId: e.AgentID, ParentAgentId: e.ParentAgentID, Name: e.Name, AgentKind: e.AgentKind, NativeId: e.NativeID, Account: wireAccount(e.Account)}
 }
 
 // wireAgentType is the type a purpose names, for a client to read rather than
@@ -227,6 +227,14 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 			row.Brief, row.Detail, row.Outcome = a.Brief, a.Detail, a.Outcome
 		}
 		response.Agents = append(response.Agents, row)
+	}
+	if who.extension == "" || slices.Contains(who.grants, power.GrantReadOperations) {
+		for _, op := range e.ShellActivity() {
+			response.Operations = append(response.Operations, &pb.ShellActivity{
+				Sequence: op.Sequence, AgentId: op.AgentID, Station: op.Station,
+				Label: op.Label, State: op.State, AtUnixMillis: op.At, Observation: op.Observation,
+			})
+		}
 	}
 	if includeFiles {
 		roots := workspaceRoots(e.Saved.Cwd)

@@ -1,5 +1,5 @@
 import { conversationName } from './conversation-model';
-import type { AgentEvent, Session } from '@lazybox/protocol';
+import type { AgentEvent, ItemLink, Session } from '@lazybox/protocol';
 import { repositoryRequestSummary } from './repository-request-model';
 import { browserRequestSummary } from './browser-model';
 import { startRequestOf, startRequestSummary } from './conversation-request-model';
@@ -315,4 +315,22 @@ export function observeAttention(row: Attention, previous?: Attention): Attentio
   if (previous && ['working', 'waiting', 'unknown'].includes(row.state)) row = { ...row, turnEndedAt: previous.turnEndedAt };
   const completed = completionKey(row) ?? previous?.completed;
   return completed ? { ...row, completed } : row;
+}
+
+// The result belongs to a specific grant, independent of transcript activity.
+// Persist consumption so reconnecting or reopening the app cannot replay it.
+export function pullTriggerNotices(runner: string, links: readonly ItemLink[], seen: Set<string>, claim: (key: string) => boolean): AttentionNotice[] {
+  const notices: AttentionNotice[] = [];
+  for (const link of links) for (const trigger of link.triggers || []) {
+    if (trigger.active || trigger.status === 'Sending' || trigger.status === 'Cancelled' || link.collectionDeleted) continue;
+    const key = 'lazybox:pr-trigger:' + runner + ':' + trigger.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try { if (!claim(key)) continue; }
+    catch { /* Session-only deduplication when storage is unavailable. */ }
+    notices.push({ key, title: link.item?.ref?.key || 'Pull request', body: trigger.status + ' · ' + trigger.headSha.slice(0, 8),
+      kind: /failed|Stopped|unconfirmed/.test(trigger.status) ? 'failed' : 'review',
+      collectionId: link.collectionId, sessionId: trigger.sessionId });
+  }
+  return notices;
 }

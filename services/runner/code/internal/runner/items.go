@@ -264,7 +264,7 @@ func (b *Bench) trackItems(ctx context.Context, readBranches bool) {
 	// need an independent poll even if those reads keep postponing the normal pass.
 	pilots := map[string][]workitems.LinkView{}
 	for _, l := range t.store.Links(workitems.Filter{Live: true, Roles: []string{workitems.RoleDelivers, workitems.RoleOrigin}}) {
-		if p, ok := t.store.Pilot(l.Workspace, l.Ref); ok && p.Active {
+		if p, ok := t.store.Pilot(l.Workspace, l.Ref); (ok && p.Active) || l.Watching() {
 			pilots[l.Ref.ID()] = append(pilots[l.Ref.ID()], l)
 		}
 	}
@@ -312,6 +312,16 @@ func (b *Bench) trackItems(ctx context.Context, readBranches bool) {
 					continue
 				}
 				link.Item = fresh
+				for _, trigger := range link.Triggers {
+					if trigger.Active {
+						if err := b.pollPullTrigger(ctx, link, trigger); err != nil {
+							if b.pauseOn(err) {
+								return
+							}
+							log.Printf("PR trigger: %v", err)
+						}
+					}
+				}
 				if err := b.pollPilot(ctx, link); err != nil {
 					if b.pauseOn(err) {
 						return
@@ -718,12 +728,8 @@ func (b *Bench) ObservePullRequestLoop(workspace, member, repository string, sta
 // itemToolEvent reads one tool call or result of an agent for the pull
 // requests it names (engine TurnHooks.Tool): a command that opens one
 // delivers the URL it printed; any other recognized URL is a mention.
-func (b *Bench) itemToolEvent(e *Execution, ev agent.Event) {
+func (b *Bench) itemToolEvent(e *Execution, ev agent.Event, call toolCall) {
 	if b.workItems.store == nil || e.CollectionID == "" {
-		return
-	}
-	call, ok := toolCallOf(ev)
-	if !ok {
 		return
 	}
 	t := &b.workItems
@@ -763,6 +769,7 @@ func (b *Bench) itemToolEvent(e *Execution, ev agent.Event) {
 // toolCall is one tool event as the engine reports it: a call's input and
 // its result may come apart, under the same id.
 type toolCall struct {
+	Type   string          `json:"type"`
 	ID     string          `json:"id"`
 	Name   string          `json:"name"`
 	Status string          `json:"status"`

@@ -13,9 +13,9 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
 )
 
-// replayed is the activity a conversation's engine holds once the fixture
+// replayed returns the engine once the fixture
 // app-server has sent the notifications in file during the main agent's turn.
-func replayed(t *testing.T, file string) map[string]agent.Activity {
+func replayed(t *testing.T, file string) *engine.Engine {
 	t.Helper()
 	t.Setenv("FIXTURE_REPLAY", file)
 	self, _ := os.Executable()
@@ -43,7 +43,7 @@ func replayed(t *testing.T, file string) map[string]agent.Activity {
 			t.Fatal(err)
 		}
 		if ev.Type == "turn_ended" && ev.AgentID == "root" {
-			return e.Snapshot().Agents
+			return e
 		}
 		cursor = r.Sequence
 	}
@@ -60,7 +60,7 @@ func TestRecordedSubAgentsAreNamedAndStayFinished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agents := replayed(t, file)
+	agents := replayed(t, file).Snapshot().Agents
 	for id, name := range map[string]string{"codex:child-1": "worker_1", "codex:child-2": "worker_2", "codex:child-3": "worker_3"} {
 		got, ok := agents[id]
 		if !ok || got.Name != name || got.ParentID != "root" {
@@ -90,7 +90,7 @@ func TestASubAgentsSubAgentKeepsItsSpawner(t *testing.T) {
 	if err := os.WriteFile(file, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	agents := replayed(t, file)
+	agents := replayed(t, file).Snapshot().Agents
 	if got := agents["codex:grandchild"]; got.Name != "helper" || got.ParentID != "codex:child" {
 		t.Fatalf("the sub-agent's sub-agent lost its name or its spawner: %+v", got)
 	}

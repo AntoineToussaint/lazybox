@@ -5665,6 +5665,19 @@ message FileTouch {
   string kind = 4;
   int64 at_unix_millis = 5;
 }
+// A provider-reported shell call. Labels are fixed categories, never command
+// arguments. A result describes the whole shell call, not each statement.
+message ShellActivity {
+  int64 sequence = 1;
+  string agent_id = 2;
+  string station = 3;
+  string label = 4;
+  string state = 5;
+  int64 at_unix_millis = 6;
+  // Optional bounded summary of a recognized inspection, never raw output.
+  string observation = 7;
+}
+
 message ListSubagentActivityResponse {
   repeated SubagentActivity agents = 1;
   string main_status = 2;
@@ -5678,6 +5691,8 @@ message ListSubagentActivityResponse {
   // never listed in agents: the count lets a reader say that this other work
   // exists. Served with read:subagents, as a number alone.
   int32 background_commands = 5;
+  // Latest 64 shell calls, oldest first. Owner or read:operations only.
+  repeated ShellActivity operations = 6;
 }
 
 message ChecklistProgress {

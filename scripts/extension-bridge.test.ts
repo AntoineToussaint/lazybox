@@ -3,15 +3,32 @@
 // (lazybox.js), its types (lazybox.d.ts), the Runner's grants and icons and
 // the content policies in step with it.
 import { create } from '@bufbuild/protobuf';
-import { CollectionSchema, ExtensionSchema, PlannedMissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
+import { CollectionSchema, CommandStatusSchema, ExtensionSchema, PlannedMissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
-import { attentionRevision, projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
+import { attentionRevision, projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant, reviewRequest } from '../packages/surfaces/src/extension-grants.ts';
 import { extensionPanelLinks } from '../packages/surfaces/src/extension-panels.ts';
+
+test('managed commands distinguish queue, workspace and pipe without revealing arguments or queue reasons', () => {
+  const { commands } = projectCommands([
+    create(CommandStatusSchema, { sessionId: 'session', collectionId: 'alpha', queued: 'private reason', argv: ['private'] }),
+    create(CommandStatusSchema, { collectionId: 'alpha', done: true, exitCode: 0, report: { piped: true } }),
+  ]);
+  assert.equal(commands[0].queued, true);
+  for (const [fields, state] of [[{ queued: '' }, 'running'], [{ queued: 'private reason', done: true, signal: 'interrupt' }, 'stopped']] as const) {
+    const [updated] = projectCommands([create(CommandStatusSchema, fields)]).commands;
+    assert.equal(updated.queued, undefined);
+    assert.equal(updated.state, state);
+  }
+  assert.equal(commands[0].workspace, undefined);
+  assert.equal(commands[1].workspace, true);
+  assert.equal(commands[1].piped, true);
+  assert.ok(!JSON.stringify(commands).includes('private'));
+});
 
 test('panel discovery follows runnable extension state and keeps every panel identity', () => {
   const extensions = ['new', 'enabled', 'review', 'disabled', 'broken'].map(state => create(ExtensionSchema, {
@@ -192,7 +209,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
   const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
   // Additive fields require their own approval as well as the method's read grant.
-  const projectionGrants = ['read:subagent-names', 'read:subagent-messages', 'read:subagent-files'];
+  const projectionGrants = ['read:subagent-names', 'read:subagent-messages', 'read:subagent-files', 'read:operations'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');
   for (const grant of projectionGrants) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);

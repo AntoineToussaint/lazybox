@@ -193,7 +193,7 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 	}
 	// Stated once, as the item starts: it names its files from then on.
 	if !completed {
-		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd); len(files) > 0 {
+		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd, i.Type); len(files) > 0 {
 			call["files"] = files
 		}
 	}
@@ -201,13 +201,14 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 }
 
 // toolFiles are the files an item reads or changes (agent.ToolFile): every
-// file of a change, and what Codex parsed a command as reading. They are read
-// from the whole item, whose preview may be cut.
-func toolFiles(changes, actions json.RawMessage, cwd string) []agent.ToolFile {
+// file of a change, what Codex parsed a command as reading, and, where Codex
+// gave up on a script (an unknown action), the files its reading commands
+// name (scriptReads). Use the whole item, whose preview may be cut.
+func toolFiles(changes, actions json.RawMessage, cwd, itemType string) []agent.ToolFile {
 	var edits []struct{ Path string }
 	_ = json.Unmarshal(changes, &edits)
-	var parsed []struct{ Type, Path string }
-	_ = json.Unmarshal(actions, &parsed)
+	var parsed []struct{ Type, Path, Command string }
+	parseErr := json.Unmarshal(actions, &parsed)
 	files := make([]agent.ToolFile, 0, len(edits)+len(parsed))
 	for _, edit := range edits {
 		files = append(files, agent.ToolFile{Path: edit.Path, Kind: "edit"})
@@ -222,6 +223,11 @@ func toolFiles(changes, actions json.RawMessage, cwd string) []agent.ToolFile {
 			path = filepath.Join(cwd, path)
 		}
 		files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+	}
+	if itemType == "commandExecution" && parseErr == nil && len(parsed) == 1 && parsed[0].Type == "unknown" {
+		for _, path := range scriptReads(parsed[0].Command, cwd) {
+			files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+		}
 	}
 	return agent.ToolFiles(files)
 }

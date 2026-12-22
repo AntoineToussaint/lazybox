@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-22.1',
+    date: '2026-12-22',
+    title: 'Agent Theater operations and file reads',
+    items: [
+      { title: 'Follow agent requests', body: 'See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.' },
+      { title: 'Follow reads in a script', body: 'When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.' },
+    ],
+  },
+  {
     id: '0.1.0-pre.2',
     date: '2026-12-21',
     title: 'Follow a pull request and take over a terminal',

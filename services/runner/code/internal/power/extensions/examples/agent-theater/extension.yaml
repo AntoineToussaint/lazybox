@@ -2,10 +2,10 @@
 lazybox: 1
 name: Agent Theater
 author: Lazybox
-version: 1.4.0
+version: 1.5.0
 category: Mission & Orchestration
-description: Supervise delegated work, find agents needing attention, and read their assignments and reports.
-keywords: [agent, subagent, activity, animation, files, tokens, timeline]
+description: See agent assignments, reports, file activity and shell requests alongside Git, local services, checks and Devbox readiness.
+keywords: [agent, subagent, activity, animation, files, tokens, timeline, git, execution, devbox, deployment]
 panels:
   - id: stage
     title: Agent Theater
@@ -16,5 +16,13 @@ grants:
   - read:subagent-names
   - read:subagent-messages
   - read:subagent-files
+  - read:operations
+  - read:git
+  - read:commands
+  - read:runtime
+  - show:runtime
+  - read:pulls
+  - read:releases
+  - show:github
   - show:conversations
 network: []

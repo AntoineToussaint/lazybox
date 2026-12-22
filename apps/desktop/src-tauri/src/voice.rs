@@ -1,5 +1,5 @@
 //! Voice (VOICE.md): dictation with the macOS Speech framework, on-device,
-//! and read-aloud with AVSpeechSynthesizer.
+//! and read-aloud with AVSpeechSynthesizer or a local voice pack.
 //!
 //! The page never touches the microphone. It asks the host to start a
 //! recognition; the host opens the microphone (AVAudioEngine) only for that

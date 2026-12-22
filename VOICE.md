@@ -223,16 +223,18 @@ a model repository’s code or unpack a bundled interpreter into this folder.
   [MLX RVC 0.1.0](https://github.com/lextoumbourou/mlx-rvc/tree/f26633539f1aa935337d8ca5e96c78784698bd7a)
   at that revision with MLX ContentVec 0.1.1. Keep these versions together.
   The adapter uses the model's internal feature and pitch extractors.
+  Tested with MLX and MLX Metal 0.33.0 on macOS 26.6. Those wheels require
+  macOS 26. Older systems need compatible wheels and remain untested.
 - **GLaDOS** — Place the English Piper pair `glados.onnx` and
   `glados.onnx.json` together. Verify both hashes with the
   [author’s manifest](https://huggingface.co/dnhkng/glados-models/blob/main/MODEL_SOURCES.json).
 - **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
   pair as `ryan.onnx` and `ryan.onnx.json`,
   [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
-  as `contentvec.safetensors` and an MLX-converted single-speaker
+  as `contentvec.safetensors` and an MLX-converted
   [Vader VI](https://huggingface.co/Homiebear/DarthVaderVI_450e_12150s)
   RVC v2 model at 32 kHz as `vader.safetensors` and `vader.json`.
-  The desktop accepts no raw PyTorch checkpoints. Review model and voice
+  Playback uses speaker ID 0. The desktop accepts no raw PyTorch checkpoints. Review model and voice
   rights before use. Ryan’s dataset lists CC BY-NC-SA 4.0.
 
 The existing desktop speech commands start the embedded `local_speech.py`

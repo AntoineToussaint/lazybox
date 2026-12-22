@@ -55,4 +55,8 @@ if __name__ == "__main__":
     import sounddevice as sd
 
     for samples, hz in render(sys.argv[1], float(sys.argv[2]), sys.stdin.read()):
-        sd.play(samples, hz, blocking=True)
+        # Generate the next sentence while this one plays. Keep at most one
+        # sentence ahead, and wait for the last samples before releasing audio.
+        sd.wait()
+        sd.play(samples, hz)
+    sd.wait()

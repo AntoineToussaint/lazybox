@@ -10,7 +10,8 @@ import (
 // The mission verb drives planned missions (planned_mission.go) and the
 // owner's maintenance.
 
-const missionUsage = `Usage:
+const missionUsage = `Factory projects use the same commands under lazybox factory and lazybox mission.
+Usage:
   lazybox mission pilot|review help
   lazybox mission preflight|quiesce`
 

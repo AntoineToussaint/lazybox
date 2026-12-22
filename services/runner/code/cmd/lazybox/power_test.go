@@ -493,9 +493,12 @@ func TestMissionsVerb(t *testing.T) {
 			t.Fatalf("%v: mission %+v, missions %+v", args, singular, plural)
 		}
 	}
-	for _, noun := range []string{"mission", "missions"} {
+	if out := r.cli(r.owner(), "", "factory", "--help"); out.code != exitOK || !strings.Contains(out.stdout, "mission plan put") {
+		t.Fatalf("Factory help should lead to the planning workflow: %+v", out)
+	}
+	for _, noun := range []string{"mission", "missions", "factory"} {
 		completion := findVerb(noun)
-		for _, sub := range []string{"pilot", "review", "preflight", "quiesce"} {
+		for _, sub := range []string{"pilot", "review", "board", "tree", "file", "preflight", "quiesce"} {
 			if !slices.Contains(completion.Subs, sub) {
 				t.Errorf("%s completion missing %s", noun, sub)
 			}

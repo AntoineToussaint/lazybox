@@ -7,6 +7,36 @@
  * Nothing here touches a microphone, a DOM or a clock.
  */
 
+import type { SpeechVoice } from '@lazybox/platform';
+
+// Keep the recap menu short even when the OS lists hundreds of voices.
+// A saved choice occupies a slot, including when that voice was removed.
+export function recapVoices(voices: SpeechVoice[], locale: string, choice: string) {
+  const language = locale.split('-')[0];
+  const matches = (v: SpeechVoice) => v.language.split('-')[0] === language;
+  const rank = (v: SpeechVoice) => {
+    // Explicitly installed packs stay visible even on a non-English Mac.
+    if (v.id.startsWith('local:')) return -1;
+    if (!matches(v)) return 6;
+    if (v.premium) return v.language === locale ? 0 : 1;
+    // Browsers may expose names alone. Use a few familiar narrators ahead
+    // of alphabetically early sound effects, never as proof of Premium quality.
+    const narrator = v.id.startsWith('com.apple.voice.') || /^(Ava|Samantha|Daniel|Karen|Moira|Thomas|Amélie)( |$)/.test(v.name);
+    const tier = narrator ? 2 : 4;
+    return v.language === locale ? tier : tier + 1;
+  };
+  const local = voices.filter(v => !v.id.startsWith('openai:')).sort((a, b) => rank(a) - rank(b));
+  const preferred = local.find(v => v.premium && matches(v))?.id ?? '';
+  const selected = choice && !choice.startsWith('openai:') ? choice : '';
+  const saved = local.find(v => v.id === selected);
+  const options = local.slice(0, 3);
+  if (selected && !options.some(v => v.id === selected)) {
+    options.splice(2);
+    if (saved) options.push(saved);
+  }
+  return { preferred, options };
+}
+
 // ---- Preferences -----------------------------------------------------------
 
 export type EngineChoice = 'auto' | 'system' | 'browser' | 'wispr';

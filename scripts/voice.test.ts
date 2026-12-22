@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyResult, applySpokenPunctuation, defaultCommandWords, defaultVoicePreferences, dictationView, elapsed, emptyDictation, joinSpoken, mergeDictation,
-  parseSpokenCommand, parseVoicePreferences, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
+  parseSpokenCommand, parseVoicePreferences, recapVoices, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
 } from '../packages/surfaces/src/voice/voice-model';
 import { workspaceVoice, saveWorkspaceVoice } from '../packages/surfaces/src/voice/voice-session';
 import { replyOfTurn } from '../packages/surfaces/src/voice/useReadAloudReplies';
@@ -20,6 +20,41 @@ import { actionDefinition, displayBinding } from '../packages/surfaces/src/actio
 
 const english: DictationOptions = { language: 'en-US', spokenPunctuation: true, spokenCommands: true, words: defaultCommandWords };
 const french: DictationOptions = { ...english, language: 'fr-FR' };
+
+test('recap menu favors matching Premium narrators and reserves a slot for a saved choice', () => {
+  const voice = (id: string, language = 'en-US', premium = false) => ({ id, name: id, language, premium });
+  const catalog = [voice('Bells'), voice('saved', 'fr-FR'), voice('com.apple.voice.compact.en-US.Samantha'),
+    voice('Daniel', 'en-GB', true), voice('Ava', 'en-US', true), voice('openai:marin')];
+  const menu = (id: string) => recapVoices(catalog, 'en-US', id);
+  assert.deepEqual(menu('').options.map(v => v.name), ['Ava', 'Daniel', 'com.apple.voice.compact.en-US.Samantha']);
+  assert.deepEqual(menu('saved').options.map(v => v.name), ['Ava', 'Daniel', 'saved']);
+  assert.equal(menu('removed').options.length, 2);
+  assert.deepEqual(menu('openai:marin'), menu(''));
+  const browser = ['Albert', 'Bad News', 'Samantha', 'Karen', 'Daniel'].map(name => voice(name));
+  assert.deepEqual(recapVoices(browser, 'en-US', '').options.map(v => v.name), ['Samantha', 'Karen', 'Daniel']);
+});
+
+test('installed voice packs fit the shortlist without becoming the default', () => {
+  const voice = (id: string, premium = false) => ({ id, name: id, language: 'en-US', premium });
+  const system = Array.from({ length: 181 }, (_, i) => voice('system-' + i, i === 0));
+  const packs = [voice('local:glados'), voice('local:vader')];
+  const menu = (id: string) => recapVoices([...system, ...packs], 'en-US', id);
+  assert.deepEqual(menu('').options, [...packs, system[0]]);
+  assert.equal(menu('').preferred, system[0].id);
+  assert.deepEqual(menu('system-12').options, [...packs, system[12]]);
+  assert.deepEqual(menu('local:vader').options, menu('').options);
+  assert.deepEqual(recapVoices(system, 'en-US', 'local:glados').options, system.slice(0, 2));
+  assert.deepEqual(recapVoices([...system, packs[0]], 'fr-FR', '').options[0], packs[0]);
+});
+
+test('automatic recap voice needs verified native quality and a matching language', () => {
+  const browser = { id: 'web', name: 'Ava (Premium)', language: 'en-US' };
+  const installed = { id: 'native', name: 'Ava', language: 'en-US', premium: true };
+  assert.equal(recapVoices([browser], 'en-US', '').preferred, '');
+  assert.equal(recapVoices([browser, installed], 'en-GB', '').preferred, 'native');
+  assert.equal(recapVoices([installed], 'fr-FR', '').preferred, '');
+  assert.equal(recapVoices([{ ...installed, id: 'openai:cedar' }], 'en-US', '').preferred, '');
+});
 
 test('a spoken command ends an utterance, in English and in French', () => {
   assert.deepEqual(parseSpokenCommand('Fix the login bug. Send.'), { text: 'Fix the login bug.', command: 'send' });

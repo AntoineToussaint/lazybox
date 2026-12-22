@@ -10,6 +10,7 @@ mod feedback;
 mod host;
 mod layout;
 mod links;
+mod local_speech;
 mod menu_close;
 #[cfg(target_os = "macos")]
 mod notifications_macos;
@@ -273,6 +274,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         tauri::RunEvent::Exit => {
             host::finish(app);
+            local_speech::stop();
             links::stop_all(app);
         }
         #[cfg(target_os = "macos")]

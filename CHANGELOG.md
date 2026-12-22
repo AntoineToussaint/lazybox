@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-22.2] - 2026-12-22 · Spoken conversation recaps
+
+- **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.
+- **Local voices** On Apple Silicon, installed GLaDOS and Darth Vader packs appear in the short voice menu. Preview and play them on your Mac. New summaries still use your conversation subscription.
+
 ## [2026-12-22.1] - 2026-12-22 · Agent Theater operations and file reads
 
 - **Follow agent requests** See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.

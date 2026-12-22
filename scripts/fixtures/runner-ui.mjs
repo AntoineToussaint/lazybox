@@ -765,6 +765,11 @@ actions:
       case 'ImportGitHubRepository': { mutations.push({ method, body }); let repo = library.find(item => item.githubId === body.repositoryId); if (!repo) { const remote = githubRepositories.find(item => item.id === body.repositoryId); repo = { id: 'github-' + remote.id, name: remote.name, path: '/fixture/repos/' + remote.id, sourceUrl: remote.htmlUrl, githubId: remote.id,gitIdentity:'github:'+remote.fullName.toLowerCase() }; library.push(repo); } return json({ repository: repo }); }
       case 'ListGitHubItems': return json({ items: [{ id: '501', number: '12', kind: 'issue', title: 'Fix startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/issues/12' }, { id: '502', number: '13', kind: 'pull_request', title: 'Improve startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/pull/13' }], hasMore: false });
       case 'ListSnippets': return json({snippets:[{key:'review',category:'Review',description:'Review this change',body:'Review the current change carefully.',origin:'built-in'},{key:'test',category:'Testing',description:'Run tests',body:'Run the relevant tests.',origin:'global'},{key:'review-pr-ci',category:'Review',description:'Review, prepare PR and follow CI',body:'Start the default reviewer and return to the author for PR and CI.',origin:'workflow'}]});
+      case 'RecapConversation': {
+        mutations.push({ method, body });
+        if (!runner.recap) return error('failed_precondition', 'No conversation messages to recap yet');
+        return json(body.knownRevision === runner.recap.revision ? { revision: body.knownRevision } : runner.recap);
+      }
       case 'GetTelemetry': return json(telemetry(body));
       case 'ArchiveCollection': {
         const workspace=collections.find(c=>c.id===body.collectionId);

@@ -92,6 +92,8 @@ import { showMenuNotice } from './ContextMenu';
 import { useSlashCommands } from './useSlashCommands';
 import { showToast } from './toasts';
 import { useReadAloudReplies, latestAgentReply } from './voice/useReadAloudReplies';
+import { CatchMeUp } from './voice/CatchMeUp';
+import { extensionHasGrant } from './extension-grants';
 import { TalkControls } from './voice/TalkControls';
 import { speakableText } from './voice/voice-model';
 import { dictating, readAloud, voiceState, workspaceVoice } from './voice/voice-session';
@@ -1032,8 +1034,10 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
           {!embedded && completion}
-          <DelegationOverview key={sessionID}/>
-          {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
+          {shown && !assistant && !talking && session?.id === sessionID && extensions.value?.extensions.some(ext => extensionHasGrant(ext, 'recap:conversation')) &&
+            <CatchMeUp key={JSON.stringify([speaker.id, sessionID])} sessionId={sessionID} workspace={voiceWorkspace} speaker={speaker} store={viewState}/>}
+          <DelegationOverview key={`delegation:${sessionID}`}/>
+          {talking && <TalkControls key={`talk:${sessionID}`} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}

@@ -207,7 +207,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
-  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
+  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions', 'recap:conversation'];
   // Additive fields require their own approval as well as the method's read grant.
   const projectionGrants = ['read:subagent-names', 'read:subagent-messages', 'read:subagent-files', 'read:operations'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');

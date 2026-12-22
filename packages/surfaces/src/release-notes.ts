@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-22.2',
+    date: '2026-12-22',
+    title: 'Spoken conversation recaps',
+    items: [
+      { title: 'Catch Me Up', body: 'Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.' },
+      { title: 'Local voices', body: 'On Apple Silicon, installed GLaDOS and Darth Vader packs appear in the short voice menu. Preview and play them on your Mac. New summaries still use your conversation subscription.' },
+    ],
+  },
+  {
     id: '2026-12-22.1',
     date: '2026-12-22',
     title: 'Agent Theater operations and file reads',

@@ -46,6 +46,14 @@ func listExtensions(extensions *power.Extensions, known string) *pb.Extensions {
 	return wireExtensions(snap)
 }
 
+func (s *Service) RecapConversation(ctx context.Context, r *pb.RecapConversationRequest) (*pb.ConversationRecap, error) {
+	recap, err := s.Bench.RecapConversation(ctx, r.SessionId, r.KnownRevision, r.Rate)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return &pb.ConversationRecap{Revision: recap.Revision, Short: recap.Short, Medium: recap.Medium, Long: recap.Long}, nil
+}
+
 // StartLessonReview starts, or returns, the conversation that reviews a
 // piece of work for lessons (runner/lesson_reviews.go).
 func (s *Service) StartLessonReview(ctx context.Context, r *pb.StartLessonReviewRequest) (*pb.SessionResponse, error) {

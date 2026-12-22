@@ -97,7 +97,7 @@ Runner acts on them itself.
 `models:<https address>` is not a bridge grant either: it is the address of a
 [model catalog](#model-catalog), which the Runner downloads itself.
 
-The Runner also implements two optional workflows. Know Me (the `clone-me`
+The Runner also implements optional workflows. Know Me (the `clone-me`
 extension; its id, grant and state file keep their old names so installs and
 approvals keep working) uses `answer:preferences` to hold the person's coding
 preferences, learn them from conversations and, while *Answer routine
@@ -285,6 +285,21 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Review closed work for lessons, then accept each proposed instruction edit as a pull request from Settings → Learning. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
+
+## Catch Me Up
+
+Install **Catch Me Up** and approve `recap:conversation` to enable the
+[spoken recap](docs/guides/voice.md#catch-me-up) in a conversation. The
+host displays the controls. The grant gives sandboxed panels no new methods.
+
+The owner-only `RecapConversation` operation uses the selected session’s
+opening request, recent conversation excerpts, current status, pending
+requests and bounded text from its checklist and up to four other
+artifacts. It skips retired and HTML documents and revisions attributed
+to another conversation. A separate read-only assistant uses the conversation’s
+profile and gateway. The Runner retains assistant context in history.
+The caller keeps the three scripts in memory and passes their revision on
+replay. The Runner checks approval and evidence before allowing reuse.
 
 ## Workspace instructions
 

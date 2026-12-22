@@ -106,9 +106,11 @@ its own limit, and the pull request says so with numbers.
 ## CI
 
 The Linux Go and UI host jobs use the image’s Ubuntu source for apt, including
-Playwright dependency installation. This keeps third-party package feeds out
-of the verification setup and preserves Ubuntu signature checks. Test source
-selection in a disposable Ubuntu container from the repository root.
+Playwright dependency installation. When the image lists other mirrors, CI
+removes regional EC2 and Azure entries that have stalled browser installs.
+The Ubuntu source keeps third-party feeds out of verification setup and
+preserves Ubuntu signature checks. Test source selection in a disposable
+Ubuntu container from the repository root.
 
 ```sh
 docker run --rm -v "$PWD/scripts:/scripts:ro" ubuntu:24.04 sh /scripts/test-ci-apt-mirrors.sh

@@ -255,6 +255,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   SignOutMcpServer: ['mcp_servers', 'once'],
   StartCommand: ['bench', 'once'],
   StartLessonReview: ['extensions', 'once'],
+  RecapConversation: ['extensions', 'once'],
   StartMcpSignIn: ['mcp_servers', 'once'],
   StartReview: ['reviews', 'requestKey'],
   StartWorkspaceAction: ['workspace_runtime', 'once'],

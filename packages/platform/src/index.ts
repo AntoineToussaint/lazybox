@@ -347,8 +347,9 @@ export type SpeechRecognizerHost = {
   openPrivacySettings?(pane: 'microphone' | 'speech' | 'keyboard'): Promise<void>;
   start(options: RecognitionOptions, listener: (event: RecognitionEvent) => void): Promise<RecognitionSession>;
 };
-export type SpeechVoice = { id: string; name: string; language: string };
-/** Read-aloud: the desktop's AVSpeechSynthesizer or the browser's speechSynthesis. */
+/** Only a native host that verified an installed Premium voice sets premium. */
+export type SpeechVoice = { id: string; name: string; language: string; premium?: boolean };
+/** The desktop uses AVSpeechSynthesizer or a local voice pack. Browsers use speechSynthesis. */
 export type SpeechSynthesizerHost = {
   voices(): Promise<SpeechVoice[]>;
   /** Resolves when the text was read or reading stopped. */

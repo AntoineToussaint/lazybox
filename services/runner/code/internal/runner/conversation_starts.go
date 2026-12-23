@@ -145,10 +145,21 @@ type ConversationStart struct {
 
 // conversationStarts keeps every request, persisted so a request (and an
 // agent waiting on it) outlives a Runner restart.
+// A successful start permanently binds one peer to its original starter.
+// Session views need this small index even while a receipt is being written.
+type peerLocation struct{ workspace, conversation string }
+
+func (s *conversationStarts) indexPeer(r *ConversationStart) {
+	if r.Conversation != "" && r.StartedConversation != r.Conversation && r.StartedWorkspace != "" && r.peerOf(r.Conversation, r.StartedWorkspace) {
+		s.parents.Store(peerLocation{r.StartedWorkspace, r.StartedConversation}, r.Conversation)
+	}
+}
+
 type conversationStarts struct {
-	mu    sync.Mutex
-	path  string
-	items map[string]*ConversationStart
+	parents sync.Map // peerLocation -> starter conversation ID
+	mu      sync.Mutex
+	path    string
+	items   map[string]*ConversationStart
 	// changed is closed and replaced whenever a request changes.
 	changed chan struct{}
 	// waiting counts the agents in WaitConversationStart, per request.
@@ -174,6 +185,7 @@ func openConversationStarts(path string) (*conversationStarts, error) {
 	}
 	for _, r := range saved {
 		s.items[r.ID] = r
+		s.indexPeer(r)
 	}
 	return s, nil
 }
@@ -471,6 +483,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	r.Told, r.ResolvedAt = true, s.now()
 	saved := r
 	s.items[r.ID] = &saved
+	s.indexPeer(&saved)
 	err = s.saveLocked()
 	s.broadcastLocked()
 	s.mu.Unlock()
@@ -842,6 +855,7 @@ func (b *Bench) resolveConversationStart(id string, answer func(*ConversationSta
 		s.mu.Unlock()
 		return before, err
 	}
+	s.indexPeer(r)
 	s.broadcastLocked()
 	out := *r
 	s.mu.Unlock()

@@ -378,11 +378,11 @@ function WorkspaceList({
     onError: (body) => showToast({ tone: "failed", title: "Workspaces not reordered", body }),
   });
   const choose = (collection: Collection) => {
-    const { rows } = workspaceConversations(collection.id, index.sessions, tracked.links);
+    const { listed } = workspaceConversations(collection.id, index.sessions, tracked.links);
     // A multi-conversation workspace row leaves the saved tab selection to the layout.
     const sessionId =
-      index.complete && rows.length === 1
-        ? rows[0].id
+      index.complete && listed.length === 1
+        ? listed[0].id
         : target.collectionId === collection.id
           ? target.sessionId
           : "";
@@ -476,7 +476,7 @@ function WorkspaceList({
       <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...(filter === "all" ? reorder.listProps : {})}>
         <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>
         {reorder.items.filter(matches).map((collection) => {
-          const { rows, reviewsOf } = workspaceConversations(collection.id, index.sessions, tracked.links);
+          const { rows, reviewsOf, listed } = workspaceConversations(collection.id, index.sessions, tracked.links);
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.
@@ -488,9 +488,9 @@ function WorkspaceList({
                 note={notes.get(collection.id)}
                 onNote={() => setEditor({ workspace: collection, root, note: notes.get(collection.id)?.note })}
                 conversation={single}
-                featured={single || (index.complete ? featuredConversation(rows) : undefined)}
+                featured={single || (index.complete ? featuredConversation(listed) : undefined)}
                 git={rowGit(git.byWorkspace.get(collection.id), rowPull(tracked.links, collection.id, Date.now()))}
-                conversationCount={rows.length}
+                conversationCount={listed.length}
                 onNewConversation={() => onNewConversation ? onNewConversation(collection.id) :
                   onTarget({
                     collectionId: collection.id,
@@ -517,11 +517,11 @@ function WorkspaceList({
                 onAdd={() => setAddingTo(collection)}
                 onManage={() => setManaging(collection)}
                 onSaved={refresh}
-                fold={rows.length > 1 ? { folded: folded.includes(collection.id), count: rows.length, toggle: () => toggleFold(collection.id) } : undefined}
-                listedBelow={!single && rows.length === 1}
+                fold={listed.length > 1 ? { folded: folded.includes(collection.id), count: listed.length, toggle: () => toggleFold(collection.id) } : undefined}
+                listedBelow={!single && listed.length === 1}
                 hover={{ sessions: rows, summary: git.byWorkspace.get(collection.id), links: tracked.links, onOpenConversation: (sessionId) => onTarget({ collectionId: collection.id, sessionId, commandId: "" }) }}
               />
-              {!single && rows.length > 0 && (rows.length === 1 || !folded.includes(collection.id)) && (
+              {!single && rows.length > 0 && (listed.length === 1 || !folded.includes(collection.id)) && (
                 <div className="workspace-conversations">
                   <ConversationList
                     order={collection.conversationOrder}

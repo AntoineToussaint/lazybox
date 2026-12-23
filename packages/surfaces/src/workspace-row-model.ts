@@ -51,7 +51,7 @@ export function workspaceConversations(id: string, sessions: readonly Session[],
   for (const [child, parent] of placements) {
     if (!parents.has(child) && !children.has(child)) attach(parent, child);
   }
-  return { rows: authors.filter(s => !nested.has(s)), reviewsOf: (author: Session) => children.get(author) ?? [] };
+  return { listed: authors, rows: authors.filter(s => !nested.has(s)), reviewsOf: (author: Session) => children.get(author) ?? [] };
 }
 
 /**

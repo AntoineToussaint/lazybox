@@ -9,10 +9,12 @@ const summary = (...repositories: RepositoryGitSummary[]) => create(WorkspaceGit
 
 test('review peers follow their starter without a PR, and never disappear with an absent parent or a pin', () => {
   const starter = create(SessionSchema, { id: 'continued', conversationId: 'author', collectionId: 'w' });
-  const peer = create(SessionSchema, { id: 'peer', collectionId: 'w', title: 'Review · Fable preview',
+  const peer = create(SessionSchema, { id: 'peer', collectionId: 'w', status: 'waiting_input', title: 'Review · Fable preview',
     lineage: { role: 'review-peer', parentConversationId: 'author' } });
   const group = workspaceConversations('w', [peer, starter], []);
   assert.deepEqual(group.rows, [starter]);
+  assert.deepEqual(group.listed, [peer, starter]);
+  assert.equal(featuredConversation([...group.listed].reverse()), peer);
   assert.deepEqual(group.reviewsOf(starter), [peer]);
   assert.deepEqual(workspaceConversations('w', [peer], []).rows, [peer]);
   const pinned = { ...peer, pinnedAtUnixMillis: 1n };

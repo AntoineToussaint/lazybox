@@ -10,6 +10,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
@@ -110,12 +111,21 @@ func (b *Bench) recordLineageEvent(e *Execution, kind, text string, data map[str
 // LineageOf is a conversation's place in a tree, or false when it has none.
 func (b *Bench) LineageOf(e *Execution, title string) (SessionLineage, bool) {
 	if b.Reviews != nil {
-		if review, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e)); ok {
+		runs := b.Reviews.RunsOf(e.ID, conversationOf(e))
+		for _, review := range runs {
+			if review.Role != reviews.RoleReviewer {
+				continue
+			}
 			parent := review.Run.SourceConversation
 			if parent == "" {
 				parent = review.Run.SourceSession
 			}
 			return SessionLineage{Parent: parent, ParentTitle: review.Run.SourceTitle, Role: "reviewer"}, true
+		}
+		// Older clients render only one generation of review lineage.
+		// Leave authors at the top so their native reviewers stay reachable.
+		if len(runs) > 0 {
+			return SessionLineage{}, false
 		}
 	}
 	// A title opts into placement only. Resolve the real starter from the
@@ -123,14 +133,8 @@ func (b *Bench) LineageOf(e *Execution, title string) (SessionLineage, bool) {
 	topic, marked := strings.CutPrefix(title, "Review · ")
 	starts := b.conversationStarts
 	if marked && strings.TrimSpace(topic) != "" && starts != nil && e.CollectionID != "" {
-		id := conversationOf(e)
-		starts.mu.Lock()
-		defer starts.mu.Unlock()
-		for _, r := range starts.items {
-			if r.StartedConversation == id && r.StartedWorkspace == e.CollectionID &&
-				r.Conversation != "" && r.Conversation != id && r.peerOf(r.Conversation, e.CollectionID) {
-				return SessionLineage{Parent: r.Conversation, Role: "review-peer"}, true
-			}
+		if parent, ok := starts.parents.Load(peerLocation{e.CollectionID, conversationOf(e)}); ok {
+			return SessionLineage{Parent: parent.(string), Role: "review-peer"}, true
 		}
 	}
 	return SessionLineage{}, false

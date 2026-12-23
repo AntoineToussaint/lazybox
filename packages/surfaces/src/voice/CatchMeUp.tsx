@@ -92,7 +92,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
           <VoiceOptions voices={options} selected={selected} cloud={cloud}/>
         </select>
       </label>
-      <RecapAttitude key={JSON.stringify([style.key, style.attitude])} style={style} busy={!!active}/>
+      <RecapAttitude key={style.key} style={style} busy={!!active}/>
       {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>

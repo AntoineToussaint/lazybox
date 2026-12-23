@@ -232,7 +232,9 @@ Each new summary uses your conversation’s subscription. Lazybox sends
 excerpts of the conversation and related artifacts to a separate read-only
 assistant and keeps that context in Runner history. It prepares all three
 lengths together, without sending a message to your working agent. Replay
-in the same open chat reuses them while the evidence and pace are unchanged.
+in the same open chat reuses them while the evidence, pace and attitude
+are unchanged. Changing the attitude generates a fresh set the next time
+you choose a length.
 
 Choose a **Recap voice** beside the length buttons. **Preview** plays a short
 sample without summarizing the conversation. Your choice applies only to

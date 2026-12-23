@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import { readPreference, writePreference } from '../view-state';
 import { subscribeVoicePreferences } from './voice-session';
@@ -36,8 +36,9 @@ export function useRecapAttitude(store: ViewStateStore | undefined, speaker: str
 
 export function RecapAttitude({ style, busy }: { style: ReturnType<typeof useRecapAttitude>; busy: boolean }) {
   const [draft, setDraft] = useState<string>();
+  useEffect(() => setDraft(undefined), [style.attitude]);
   return <>
-    <label className="recap-character">
+    <label className="check-row">
       <input type="checkbox" checked={style.enabled} disabled={busy} onChange={style.toggle}/>
       In character
     </label>
@@ -53,7 +54,7 @@ export function RecapAttitude({ style, busy }: { style: ReturnType<typeof useRec
           }}/>
       </label>
       <span>Preview uses a fixed sample. Your prompt goes to the recap assistant when you play a recap.</span>
-      <button type="button" disabled={busy || !draft.trim()} onClick={() => { style.save(draft); setDraft(undefined); }}>Save</button>
+      <button type="button" className="primary" disabled={busy || !draft.trim()} onClick={() => { style.save(draft); setDraft(undefined); }}>Save</button>
       <button type="button" disabled={busy} onClick={() => setDraft(style.original)}>Reset</button>
       <button type="button" onClick={() => setDraft(undefined)}>Cancel</button>
     </div>}

@@ -125,6 +125,7 @@ try{
  await expect(trash).toHaveCount(0);
  assert.equal(fixture.mutations.filter(m=>m.method==='UndoDeletion').length,1);
  const fixed=await browser.newPage();
+ await collectPageErrors(fixed,errors);
  await fixed.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&workspaceWindow=1&collection=beta&session=beta-session#token=${fixture.token}`);
  const fixedChat=fixed.locator('.embedded-chat[data-session-id="beta-session"]');
  await expect(fixedChat).toBeVisible();

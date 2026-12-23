@@ -1,3 +1,4 @@
+import { useDeletingConversations } from './conversation-deletions';
 import {Code,ConnectError} from '@lazybox/client-core';
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@lazybox/protocol";
@@ -11,6 +12,7 @@ const transientHistoryError = (error: unknown) => [Code.Unavailable, Code.Deadli
 /** One durable navigation index per sidebar, independent of workspace selection. */
 export function useConversationIndex() {
   const { api, info, revision, slow, error: connectionError } = useRunner();
+  const deleting = useDeletingConversations(api);
   const paused = slow || !!connectionError;
   const pauseHistory = useRef(paused);
   pauseHistory.current = paused;
@@ -85,8 +87,8 @@ export function useConversationIndex() {
   useEffect(() => { if (!paused) refresh.current(); }, [api, revision, paused]);
   return {
     sessions: useMemo(
-      () => mergeConversations(saved, info?.sessions || []),
-      [saved, info?.sessions],
+      () => mergeConversations(saved, info?.sessions || []).filter(row => !deleting.has(row.id)),
+      [saved, info?.sessions, deleting],
     ),
     complete,
     error,

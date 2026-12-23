@@ -28,8 +28,9 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 		"workspace":     {20, "adea180355ab1e9a"},
 		"run":           {12, "9b20f29ecc12d392"},
 		"documents":     {12, "cae1f8d5155ef5c1"},
-		"conversations": {6, "19c95ae29de75977"},
+		"conversations": {7, "5327bfc38a91fde1"},
 		"delegation":    {1, "f957d0da2e410d5e"},
+		"close-others":  {1, "129c932c51f46f1c"},
 	}
 	if len(pins) != len(builtinBriefings) {
 		t.Fatalf("%d sections, %d pins", len(builtinBriefings), len(pins))
@@ -122,7 +123,7 @@ func TestANewConversationIsUpToDateAndRecordsItsVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Briefing["conversations"] != "6" || saved.Briefing["workspace"] != "20" {
+	if saved.Briefing["conversations"] != "7" || saved.Briefing["workspace"] != "20" {
 		t.Fatalf("versions not recorded at the start: %v", saved.Briefing)
 	}
 	if !strings.Contains(saved.Context, "--provider codex") || !strings.Contains(saved.Context, "never changes its provider") || !strings.Contains(saved.Context, "only starts copies of yourself") {
@@ -151,12 +152,12 @@ func TestAnOldConversationHearsWhatLazyboxAddedOnceWithItsNextMessage(t *testing
 	if !slices.Equal(u.Sections, []string{"conversations"}) || !u.Features {
 		t.Fatalf("only the changed section: %+v", u)
 	}
-	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "Your own sub-agent tool only starts copies of yourself", "switching this conversation's subscription never changes its provider", "Give peers scope", followUpBriefing} {
+	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "Your own sub-agent tool only starts copies of yourself", "switching this conversation's subscription never changes its provider", "Give peers scope", followUpBriefing, reviewPeerBriefing} {
 		if !strings.Contains(u.Text, want) {
 			t.Fatalf("the update lacks %q:\n%s", want, u.Text)
 		}
 	}
-	if strings.Count(u.Text, "\n- ") != 5 || strings.Contains(u.Text, "##") || strings.Contains(u.Text, "lazybox run") || len(u.Text) > 1050 {
+	if strings.Count(u.Text, "\n- ") != 6 || strings.Contains(u.Text, "##") || strings.Contains(u.Text, "lazybox run") || len(u.Text) > 1050 {
 		t.Fatalf("the delta is one short line, never a re-briefing:\n%s", u.Text)
 	}
 
@@ -164,9 +165,9 @@ func TestAnOldConversationHearsWhatLazyboxAddedOnceWithItsNextMessage(t *testing
 	if got.Context != u.Text || got.Text != "go on" {
 		t.Fatalf("the agent gets the update beside the message: %+v", got)
 	}
-	journaled(t, e, `"briefing_updated"`, `"operationId":"m1"`, `"status":"features"`, `"conversations":"6"`, `with any agent`)
+	journaled(t, e, `"briefing_updated"`, `"operationId":"m1"`, `"status":"features"`, `"conversations":"7"`, `with any agent`)
 	saved, err := b.History.Get(t.Context(), e.ID)
-	if err != nil || saved.Briefing["conversations"] != "6" || saved.Briefing["workspace"] != "20" {
+	if err != nil || saved.Briefing["conversations"] != "7" || saved.Briefing["workspace"] != "20" {
 		t.Fatalf("the versions it now has are durable: %v %v", err, saved.Briefing)
 	}
 
@@ -191,7 +192,7 @@ func TestAConversationBehindHearsOnlyTheChangesItMissed(t *testing.T) {
 		t.Fatalf("sections %v", u.Sections)
 	}
 	lines := strings.Split(strings.TrimPrefix(u.Text, briefingPreamble+"\n"), "\n")
-	if len(lines) != 23 || !strings.Contains(lines[17], "agentRead") || !strings.Contains(lines[22], "conversation ask") || !strings.Contains(lines[16], "**Blocker**") || !strings.Contains(lines[15], "**Lesson learned**") || !strings.Contains(lines[21], "Full access starts a peer directly") || !strings.Contains(lines[13], "**API added**") || !strings.Contains(lines[12], "file delivery") || !strings.Contains(lines[11], "a local folder the person names") || !strings.Contains(lines[10], "lazybox pr-evidence") || !strings.Contains(lines[9], "lazybox profile propose") || !strings.Contains(lines[8], "Full Access") || !strings.Contains(lines[7], "agentInput") || !strings.Contains(lines[6], "blocking question tool") || !strings.Contains(lines[3], "interactive action") || !strings.Contains(lines[4], "repeat the destination") {
+	if len(lines) != 24 || !strings.Contains(lines[23], "Review · <topic>") || !strings.Contains(lines[17], "agentRead") || !strings.Contains(lines[22], "conversation ask") || !strings.Contains(lines[16], "**Blocker**") || !strings.Contains(lines[15], "**Lesson learned**") || !strings.Contains(lines[21], "Full access starts a peer directly") || !strings.Contains(lines[13], "**API added**") || !strings.Contains(lines[12], "file delivery") || !strings.Contains(lines[11], "a local folder the person names") || !strings.Contains(lines[10], "lazybox pr-evidence") || !strings.Contains(lines[9], "lazybox profile propose") || !strings.Contains(lines[8], "Full Access") || !strings.Contains(lines[7], "agentInput") || !strings.Contains(lines[6], "blocking question tool") || !strings.Contains(lines[3], "interactive action") || !strings.Contains(lines[4], "repeat the destination") {
 		t.Fatalf("workspace versions 3 to 20 and the conversation line, one line each:\n%s", u.Text)
 	}
 	if want := "`\"" + filepath.Join(b.Config.CLIDir, "lazybox") + "\"`"; !strings.Contains(lines[0], want) {
@@ -204,8 +205,18 @@ func TestAConversationBehindHearsOnlyTheChangesItMissed(t *testing.T) {
 	// Placed from what it was told: the first conversation line, nothing more.
 	v1 := "## Starting another conversation\nTo start another conversation (e.g. the person asks you to), run `lazybox conversation new --title \"…\" --brief \"…\"`; the person approves it in one click."
 	asIfStartedBefore(t, b, e, strings.Replace(e.Saved.Context, b.cliText(conversationBriefing), v1, 1), nil)
-	if u := b.BriefingUpdate(e); !slices.Equal(u.Sections, []string{"conversations"}) || strings.Count(u.Text, "\n- ") != 5 {
-		t.Fatalf("a conversation at version 1 hears versions 2 through 6: %+v", u)
+	if u := b.BriefingUpdate(e); !slices.Equal(u.Sections, []string{"conversations"}) || strings.Count(u.Text, "\n- ") != 6 {
+		t.Fatalf("a conversation at version 1 hears versions 2 through 7: %+v", u)
+	}
+}
+
+func TestReviewPeerBriefingReachesExistingConversations(t *testing.T) {
+	b, _, e := briefed(t)
+	versions := briefingVersions(b.briefingSections("codex", "", "", false))
+	versions["conversations"] = "6"
+	asIfStartedBefore(t, b, e, e.Saved.Context, versions)
+	if got := b.BriefingUpdate(e).Text; got != briefingPreamble+"\n- "+reviewPeerBriefing {
+		t.Fatalf("expected just the review peer guidance, got %q", got)
 	}
 }
 
@@ -405,5 +416,18 @@ func TestDelegationHasItsOwnBriefingAndUpdate(t *testing.T) {
 	update := b.BriefingUpdate(e)
 	if !slices.Equal(update.Sections, []string{"delegation"}) || update.Text != briefingPreamble+"\n- "+delegationBriefing {
 		t.Fatalf("expected only delegation guidance: %+v", update)
+	}
+}
+
+func TestCloseOthersBriefingReachesNewAndExistingConversations(t *testing.T) {
+	b, _, e := briefed(t)
+	if !strings.Contains(e.Saved.Context, closeOthersBriefing) {
+		t.Fatal("missing close-others handoff")
+	}
+	versions := briefingVersions(b.briefingSections("codex", "", "", false))
+	delete(versions, "close-others")
+	asIfStartedBefore(t, b, e, e.Saved.Context, versions)
+	if update := b.BriefingUpdate(e); update.Text != briefingPreamble+"\n- "+closeOthersBriefing {
+		t.Fatalf("expected only the close-others handoff: %+v", update)
 	}
 }

@@ -218,9 +218,44 @@ transcript. When the sidebar is hidden, the arrows also scroll the transcript.
 The message box keeps its usual editing keys.
 
 **Backspace** asks to delete the selected conversation. Check its name,
-then choose **Delete** or press **Esc** to cancel. You have five minutes to
-**Undo** a deletion. Backspace never deletes a workspace or chooses a
+then choose **Delete** or press **Esc** to cancel. Confirmed rows disappear
+immediately while the Runner schedules deletion. You can keep working.
+If scheduling fails, the row returns and a notification explains why.
+Choose **Undo** from the notification or Recently deleted before the deadline. Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
+
+**Select several conversations** in the Workspaces sidebar with **Shift-click**
+for a range or **Shift+Space** to start with one focused row. Use **Shift+↑/↓**
+to extend the range across visible conversations, click to toggle individual
+rows, or press **Esc** in the selection to clear it. A workspace with a single
+conversation counts as one row. Folding a group drops its hidden rows.
+
+- **Archive** hides the selected chats from Workspaces and Agents. Find them
+  in History and choose **Unarchive** to bring them back. Running conversations
+  and chats waiting for your input stay visible.
+- **Backspace** on a checked row or **Delete** in the selection bar opens one
+  confirmation. Check the names and workspaces. **Undo** restores the group.
+- **Send** opens a separate message box with the recipients listed. Remove any
+  you want to skip, then confirm the count. Send a message, a saved snippet,
+  an agent slash command, **/compact** or **/stop**. Each agent interprets its
+  own commands. Commands that open a Lazybox view need an individual chat.
+  Closed chats need to be resumed first. If some sends fail, **Retry** targets
+  only those without a confirmed delivery.
+
+**End** stops the agent and leaves the conversation visible as Saved.
+To tidy a workspace, open its **…** menu and choose **Archive ended conversations…**.
+Review the names, remove any you want to keep visible, then confirm. The list
+includes ended chats inside a folded workspace. Lazybox checks again before
+archiving and skips chats that have resumed.
+
+**Close the other conversations** by asking the agent in the live coding chat you want
+to keep. Its latest reply can offer **Close other conversations…**. Open the preview
+and use **Keep open** to exclude additional chats. Closing ends selected
+agents and stops their background commands, then archives the chats in
+History. Saved chats only need archiving. The current conversation, other
+workspaces, managed sessions and chats needing process recovery stay out
+of the list. Only you can confirm this action. Cancel to leave everything
+as it was.
 
 ## Hand off to another conversation
 

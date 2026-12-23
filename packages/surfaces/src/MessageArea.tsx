@@ -8,6 +8,7 @@ import { humanError } from './human-error';
 import type { HandoffMessage, OpenHandoffConversation } from './ConversationHandoff';
 import { LiveHandoffs, useLiveHandoffs } from './TerminalHandoffCard';
 import { ConversationLoading, MessageList } from './MessageList';
+import { canCloseFrom } from './conversation-batch';
 import { MessageScopeProvider } from './MessageArtifactActions';
 import { useFileLinkTracking } from './FileArtifactActions';
 import { revealMessage, useRevealRequests, type RevealMessageRequest } from './artifact-events';
@@ -98,7 +99,8 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   }, [approvalIds, scroll.paneRef, scroll.end, scroll.visibleMessages]);
   const offscreen = approvals.filter(request => !request.messageId || !visibleApprovals.includes(request.messageId));
   // Artifact actions on agent messages, and "Open source message" from an artifact.
-  const artifactScope = useMemo(() => session?.collectionId ? { collectionId: session.collectionId, sessionId: sessionID, conversationId: session.conversationId } : undefined, [session?.collectionId, session?.conversationId, sessionID]);
+  const canCloseOthers = !!session && session.id === sessionID && canCloseFrom(session);
+  const artifactScope = useMemo(() => session?.collectionId ? { canCloseOthers, collectionId: session.collectionId, sessionId: sessionID, conversationId: session.conversationId } : undefined, [canCloseOthers, session?.collectionId, session?.conversationId, sessionID]);
   // A file an agent named is tracked from its link, as from the Files tree.
   const fileTracking = useFileLinkTracking(artifactScope?.collectionId, scroll.paneRef);
   const shown = useContext(PanelShownContext);

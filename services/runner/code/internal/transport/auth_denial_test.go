@@ -16,6 +16,8 @@ func TestAgentDenialIsOneActionableLine(t *testing.T) {
 		pb.RunnerService_PutArtifact_FullMethodName:              "its own conversation",
 		pb.RunnerService_Apply_FullMethodName:                    "Apply is the person's",
 		pb.RunnerService_DecideMissionPlan_FullMethodName:        "DecideMissionPlan is the person's",
+		pb.RunnerService_CloseSession_FullMethodName:             "Review closing other conversations",
+		pb.RunnerService_StopSessionResources_FullMethodName:     "Review closing other conversations",
 		pb.RunnerService_DeleteConversation_FullMethodName:       "ask them in your reply",
 	} {
 		got := agentDenial(method)

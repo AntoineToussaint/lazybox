@@ -33,6 +33,10 @@ Reviewers inspect workspace files and file findings without approval cards. Oper
 - **Listed**: a conversation of its own in the sidebar, tabs and workspace
   lists. A companion is reached from its artifact, and a reviewer from its
   review card, the review tray, and a sidebar row in the collapsible Reviews folder beneath the conversation that requested it.
+  For a separate review by a peer, use `lazybox conversation new --title "Review · <topic>" --brief "…"` in the same workspace.
+  The sidebar uses the recorded starter to place the peer in that conversation’s Reviews folder.
+  Rename an existing peer with this prefix to group it, or remove the prefix to ungroup it.
+  Pinned peers, peers with their own reviews and peers without a visible starter stay at the top level.
   The sidebar also groups a separate chat named `Review #397 · …` there
   when a single tracked pull request in that workspace identifies its author.
   This only changes placement. The chat keeps its own permissions. Pinned

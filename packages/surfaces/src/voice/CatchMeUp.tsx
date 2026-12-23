@@ -27,8 +27,11 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
   const style = useRecapAttitude(store, speaker.id, narrator);
-  const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
-    : inherited ? voices.find(v => v.id === inherited)?.name || 'Voice unavailable' : 'System default';
+  function voiceName(id: string) {
+    if (!id) return 'System default';
+    if (id.startsWith('openai:')) return 'OpenAI · ' + id.slice(7);
+    return voices.find(v => v.id === id)?.name || 'Voice unavailable';
+  }
   const cache = useRef<ConversationRecap | undefined>(undefined);
   const current = useRef<AbortController | undefined>(undefined);
   const [active, setActive] = useState<Length | 'sample'>();
@@ -56,10 +59,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
     try {
       if (length === 'sample') {
         if (!canSpeak) return setError('No speech voice is available on this device.');
-        const sample = style.sample ?? (voices.find(v => v.id === narrator)?.language.startsWith('fr')
-          ? 'Bon retour. Les tests sont terminés. Une décision vous attend.'
-          : 'Welcome back. The tests passed, and there’s one decision left for you.');
-        await readAloud(sample, narrator, api, undefined, control.signal);
+        await readAloud(voiceName(narrator), narrator, api, undefined, control.signal);
         return;
       }
       const previous = cache.current;
@@ -92,13 +92,13 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       <label className="recap-voice"><span>Voice</span>
         <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
           onChange={e => writePreference(store, preference, e.target.value)}>
-          <option value="">Workspace · {workspaceName}</option>
+          <option value="">Workspace · {voiceName(inherited)}</option>
           <VoiceOptions voices={options} selected={selected} cloud={cloud}/>
         </select>
       </label>
       <RecapAttitude key={style.key} style={style} busy={!!active}/>
       {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
-      {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
+      {!active && <button type="button" aria-label="Preview recap voice" title="Hear the voice name" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>
         <button type="button" onClick={stop} aria-label={active === 'sample' ? 'Stop preview' : 'Stop recap'}><Icon name="stop" size={12}/>Stop</button></>}
       {script && <button type="button" className="icon-button" aria-label="Hide recap text" onClick={() => setScript('')} disabled={!!active}><Icon name="close" size={13}/></button>}

@@ -303,9 +303,8 @@ replay. The Runner checks approval and evidence before allowing reuse.
 The optional `attitude` field supplies up to 240 characters of quoted
 tone guidance. A change invalidates the cached scripts. The next request
 still prepares all three lengths in one pass with the same evidence and
-grant. For a styled recap, the assistant supplies a short closing remark.
-The Runner includes it in each script before checking length and returns
-an error if the remark is missing. An empty attitude keeps the neutral
+grant. The assistant writes each complete recap in the selected personality.
+The Runner checks the lengths and returns the three scripts without adding text. An empty attitude keeps the neutral
 prompt. The conversation subscription receives this guidance
 and the Runner may retain it in assistant history.
 

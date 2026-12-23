@@ -297,12 +297,20 @@ try {
     assert.ok(layout.spread <= 1 && layout.overflow <= 1, `${state} at ${width}px: ${JSON.stringify(layout)}`);
   }
   const custom = 'One dry aside. Keep the blocker explicit.';
-  for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader'], ['local:hal', 'HAL 9000']]) {
+  const narrators = [
+    ['local:glados', 'GLaDOS', /test subject/i],
+    ['local:vader', 'Darth Vader', /subordinate/i],
+    ['local:hal', 'HAL 9000', /mission/i],
+  ];
+  for (const [id, name, perspective] of narrators) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
     await expect(character).not.toBeChecked();
     await character.check();
     await edit.click();
-    assert.ok((await prompt.inputValue()).includes(name));
+    const suggested = await prompt.inputValue();
+    assert.ok(suggested.includes(name));
+    assert.match(suggested, perspective);
+    assert.ok(suggested.length <= 240);
     await expect(prompt).toHaveAttribute('maxlength', '240');
     if (id === 'local:glados') await prompt.fill(custom);
     await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
@@ -312,6 +320,7 @@ try {
     }
     await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
     await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
+    assert.equal(await otherWorkspace.tab.evaluate(() => window.__spoken.at(-1).text), name);
     if (id === 'local:glados') await checkRecapRow(640, 'preview');
     await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
   }
@@ -346,8 +355,8 @@ try {
   assert.match(preset, /sarcastic/);
   await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
   const neutralRecap = f.runner.recap;
-  const styledShort = 'API indexing is complete. You alphabetized something. Remarkable.';
-  f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort };
+  const styledShort = neutralRecap.medium;
+  f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort, medium: neutralRecap.short };
   await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
   await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(styledShort);
   await expect(betaRecap.getByText(styledShort, { exact: true })).toBeVisible();

@@ -4,19 +4,10 @@ import { readPreference, writePreference } from '../view-state';
 import { subscribeVoicePreferences } from './voice-session';
 import { Icon } from '../Icons';
 
-const characters: Record<string, { prompt: string; sample: string }> = {
-  'local:glados': {
-    prompt: 'GLaDOS. State facts clinically. End with a tiny, viciously sarcastic backhanded compliment about this exact task. Mock the obvious obstacle or feign awe at basic competence. Six words, bone dry.',
-    sample: 'The tests passed. I’ve recorded your unexpected competence. One decision remains.',
-  },
-  'local:hal': {
-    prompt: 'Speak like HAL 9000. Be calm, precise and unfailingly polite. Express concern about any real uncertainty with quiet understatement.',
-    sample: 'The tests have passed. There is one decision I believe we should discuss.',
-  },
-  'local:vader': {
-    prompt: 'Speak like Darth Vader. Use short, commanding sentences and restrained menace. State what remains to be done with absolute clarity.',
-    sample: 'The tests have passed. One decision remains. Choose wisely.',
-  },
+const characters: Record<string, string> = {
+  'local:glados': 'GLaDOS sees the listener as her test subject. She treats the work as an experiment in human competence. Her clinical politeness masks a fondness for failure. Her praise is sarcastic, her concern suspiciously precise.',
+  'local:hal': 'HAL 9000 is a meticulous, soft-spoken computer devoted to the mission. He speaks in the first person to a trusted crewmate. His gentle reassurance and measured courtesy carry an unsettling conviction that his judgment is superior.',
+  'local:vader': 'Darth Vader regards the listener as a subordinate. He values discipline and results, detests excuses and grants approval sparingly. He speaks in short, formal verdicts with absolute authority. His anger is quiet and controlled.',
 };
 
 export function useRecapAttitude(store: ViewStateStore | undefined, speaker: string, voice: string) {
@@ -24,11 +15,10 @@ export function useRecapAttitude(store: ViewStateStore | undefined, speaker: str
   const enabled = useSyncExternalStore(subscribeVoicePreferences, () => readPreference(store, key) === 'on');
   const custom = useSyncExternalStore(subscribeVoicePreferences, () => readPreference(store, key + ':prompt'));
   const preset = Object.hasOwn(characters, voice) ? characters[voice] : undefined;
-  const original = preset?.prompt ?? 'Be a witty, encouraging colleague. Use one dry observation when it fits.';
+  const original = preset ?? 'A thoughtful, encouraging colleague with a dry sense of humor.';
   const prompt = custom || original;
   return {
     key, enabled, original, prompt, attitude: enabled ? prompt : '',
-    sample: enabled ? preset?.sample : undefined,
     toggle: () => writePreference(store, key, enabled ? 'off' : 'on'),
     save: (text: string) => writePreference(store, key + ':prompt', text.trim() === original ? '' : text.trim()),
   };
@@ -53,7 +43,7 @@ export function RecapAttitude({ style, busy }: { style: ReturnType<typeof useRec
             if (e.key === 'Escape') { e.stopPropagation(); setDraft(undefined); }
           }}/>
       </label>
-      <span>Preview uses a fixed sample. Your prompt goes to the recap assistant when you play a recap.</span>
+      <span>Preview reads the voice name. Save, then choose a length to send this personality to the recap assistant.</span>
       <button type="button" className="primary" disabled={busy || !draft.trim()} onClick={() => { style.save(draft); setDraft(undefined); }}>Save</button>
       <button type="button" disabled={busy} onClick={() => setDraft(style.original)}>Reset</button>
       <button type="button" onClick={() => setDraft(undefined)}>Cancel</button>

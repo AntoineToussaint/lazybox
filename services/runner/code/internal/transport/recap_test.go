@@ -63,8 +63,12 @@ func TestRecapConversation(t *testing.T) {
 				if attitude != "" && (!strings.Contains(op.Text, "deadpan") || !strings.Contains(op.Text, "Never invent success") || strings.Contains(o.Context, "deadpan")) {
 					t.Fatalf("style leaked into evidence or displaced the recap rules: %q", op.Text)
 				}
-				if strings.Contains(op.Text, `"closing" (required)`) != (attitude != "") {
+				if strings.Contains(op.Text, "closing") || !strings.Contains(op.Text, "three self-contained strings") {
 					t.Fatalf("wrong narrator instructions: %q", op.Text)
+				}
+				if strings.Contains(op.Text, "Stay in character in every script") != (attitude != "") ||
+					strings.Contains(op.Text, "reaction to a specific detail that recap mentions") != (attitude != "") {
+					t.Fatalf("character direction must cover the whole recap only when enabled: %q", op.Text)
 				}
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
@@ -89,38 +93,20 @@ func TestRecapConversation(t *testing.T) {
 	if err != nil || cached.Revision != rev || cached.Short != "" {
 		t.Fatalf("unchanged: %+v %v", cached, err)
 	}
-	const style = "deadpan with a single dry aside"
-	if run(rev, "gate failed", reply, style, false).err == nil {
-		t.Fatal("accepted a neutral reply without the requested character line")
-	}
-	const closing = "A triumph of quality control."
-	withClosing := strings.TrimSuffix(reply, "}") + `,"closing":"` + closing + `"}`
-	for _, bad := range []string{
-		strings.Replace(withClosing, closing, "  ", 1),
-		strings.Replace(withClosing, "Check failed.", "", 1),
-		strings.Replace(withClosing, "Check failed.", closing, 1),
-		strings.Replace(withClosing, closing, strings.Repeat("word ", 34), 1),
-	} {
-		if run(rev, "gate failed", bad, style, false).err == nil {
-			t.Fatal("accepted missing summary or invalid closing")
-		}
-	}
-	repeated := strings.Replace(withClosing, "The repository gate failed.", "The repository gate failed. "+closing, 1)
-	styled := run(rev, "gate failed", repeated, style, false)
+	const style = "deadpan"
+	styled := run(rev, "gate failed", reply, style, false)
 	if styled.err != nil || styled.recap.Revision == rev {
 		t.Fatalf("style did not refresh the scripts: %+v", styled)
 	}
-	for _, script := range []string{styled.recap.Short, styled.recap.Medium, styled.recap.Long} {
-		if !strings.HasSuffix(script, " "+closing) || strings.Count(script, closing) != 1 {
-			t.Fatalf("missing or repeated character line: %q", script)
-		}
+	if styled.recap.Short != first.recap.Short || styled.recap.Medium != first.recap.Medium || styled.recap.Long != first.recap.Long {
+		t.Fatal("the Runner changed the assistant's scripts")
 	}
 	styledRev := styled.recap.Revision
 	cached, err = s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: styledRev, Rate: 1, Attitude: " " + style + " "})
 	if err != nil || cached.Revision != styledRev || cached.Short != "" {
 		t.Fatalf("unchanged style: %+v %v", cached, err)
 	}
-	neutral := run(styledRev, "gate failed", withClosing, "", false)
+	neutral := run(styledRev, "gate failed", reply, "", false)
 	if neutral.err != nil || neutral.recap.Revision != rev || neutral.recap.Short != first.recap.Short {
 		t.Fatalf("neutral revision not restored: %+v", neutral)
 	}
@@ -129,8 +115,10 @@ func TestRecapConversation(t *testing.T) {
 	}
 	put(doc, id, "gate passed")
 	for _, bad := range []string{"not JSON", `{"short":"incomplete"}`, strings.Replace(reply, "Check failed.", strings.Repeat("word ", 80), 1)} {
-		if run(rev, "gate passed", bad, "", false).err == nil {
-			t.Fatal("accepted invalid recap")
+		for _, attitude := range []string{"", style} {
+			if run(rev, "gate passed", bad, attitude, false).err == nil {
+				t.Fatal("accepted invalid recap")
+			}
 		}
 	}
 	if run(rev, "gate passed", reply, "", true).err == nil {

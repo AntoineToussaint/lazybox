@@ -14,7 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Recaps in character',
     items: [
       { title: 'Compact controls', body: 'The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.' },
-      { title: 'Catch Me Up', body: 'Turn on In character for a closing remark even on a 10-second recap. Try a sarcastic aside from GLaDOS, a measured observation from HAL 9000 or a command from Darth Vader. Edit the tone for each voice and switch back to a neutral recap at any time.' },
+      { title: 'Catch Me Up', body: 'Turn on In character to hear the whole recap from the perspective of GLaDOS, HAL 9000 or Darth Vader. Each voice has an editable personality. Preview reads the voice name.' },
     ],
   },
   {

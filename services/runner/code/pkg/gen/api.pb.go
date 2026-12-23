@@ -37035,10 +37035,12 @@ type RecapConversationRequest struct {
 	// Reuse the caller's scripts if the evidence still matches.
 	KnownRevision string  `protobuf:"bytes,2,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
 	Rate          float64 `protobuf:"fixed64,3,opt,name=rate,proto3" json:"rate,omitempty"`
-	// Optional tone guidance for the three scripts. Empty keeps neutral wording.
-	Attitude      string `protobuf:"bytes,4,opt,name=attitude,proto3" json:"attitude,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Optional tone guidance. Empty keeps neutral wording.
+	Attitude string `protobuf:"bytes,4,opt,name=attitude,proto3" json:"attitude,omitempty"`
+	// Request just 10, 30 or 60 seconds. Zero preserves the legacy three-script reply.
+	DurationSeconds uint32 `protobuf:"varint,5,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RecapConversationRequest) Reset() {
@@ -37099,10 +37101,17 @@ func (x *RecapConversationRequest) GetAttitude() string {
 	return ""
 }
 
+func (x *RecapConversationRequest) GetDurationSeconds() uint32 {
+	if x != nil {
+		return x.DurationSeconds
+	}
+	return 0
+}
+
 type ConversationRecap struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Revision string                 `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
-	// Empty on a revision match.
+	// Empty on a revision match. Otherwise only requested lengths are populated.
 	Short         string `protobuf:"bytes,2,opt,name=short,proto3" json:"short,omitempty"`
 	Medium        string `protobuf:"bytes,3,opt,name=medium,proto3" json:"medium,omitempty"`
 	Long          string `protobuf:"bytes,4,opt,name=long,proto3" json:"long,omitempty"`
@@ -49908,13 +49917,14 @@ const file_api_proto_rawDesc = "" +
 	"\x11forget_answer_ids\x18\x03 \x03(\tR\x0fforgetAnswerIds\x12H\n" +
 	"\x12expected_about_you\x18\x04 \x01(\v2\x1a.lazybox.bench.v1.AboutYouR\x10expectedAboutYou\x12\x14\n" +
 	"\x05items\x18\x05 \x01(\bR\x05items\x12/\n" +
-	"\x13dismiss_suggestions\x18\x06 \x03(\tR\x12dismissSuggestions\"\x90\x01\n" +
+	"\x13dismiss_suggestions\x18\x06 \x03(\tR\x12dismissSuggestions\"\xbb\x01\n" +
 	"\x18RecapConversationRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12%\n" +
 	"\x0eknown_revision\x18\x02 \x01(\tR\rknownRevision\x12\x12\n" +
 	"\x04rate\x18\x03 \x01(\x01R\x04rate\x12\x1a\n" +
-	"\battitude\x18\x04 \x01(\tR\battitude\"q\n" +
+	"\battitude\x18\x04 \x01(\tR\battitude\x12)\n" +
+	"\x10duration_seconds\x18\x05 \x01(\rR\x0fdurationSeconds\"q\n" +
 	"\x11ConversationRecap\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\tR\brevision\x12\x14\n" +
 	"\x05short\x18\x02 \x01(\tR\x05short\x12\x16\n" +

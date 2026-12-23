@@ -41,11 +41,11 @@ func TestRecapConversation(t *testing.T) {
 		recap *pb.ConversationRecap
 		err   error
 	}
-	run := func(known, want, reply, attitude string, revoke bool) outcome {
+	request := func(known, want, reply, attitude string, revoke bool, seconds uint32) outcome {
 		t.Helper()
 		result := make(chan outcome, 1)
 		go func() {
-			r, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: known, Rate: 1, Attitude: attitude})
+			r, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: known, Rate: 1, Attitude: attitude, DurationSeconds: seconds})
 			result <- outcome{r, err}
 		}()
 		select {
@@ -63,8 +63,16 @@ func TestRecapConversation(t *testing.T) {
 				if attitude != "" && (!strings.Contains(op.Text, "deadpan") || !strings.Contains(op.Text, "Never invent success") || strings.Contains(o.Context, "deadpan")) {
 					t.Fatalf("style leaked into evidence or displaced the recap rules: %q", op.Text)
 				}
-				if strings.Contains(op.Text, "closing") || !strings.Contains(op.Text, "three self-contained strings") {
+				if strings.Contains(op.Text, "closing") || strings.Contains(op.Text, "three self-contained strings") != (seconds == 0) {
 					t.Fatalf("wrong narrator instructions: %q", op.Text)
+				}
+				for duration, name := range map[uint32]string{10: "short", 30: "medium", 60: "long"} {
+					if strings.Contains(op.Text, `"`+name+`"`) != (seconds == 0 || seconds == duration) {
+						t.Fatalf("wrong prompt for %ds: %q", seconds, op.Text)
+					}
+				}
+				if strings.Contains(op.Text, "fictional") != (attitude != "") {
+					t.Fatalf("fictional references must be opt-in: %q", op.Text)
 				}
 				if strings.Contains(op.Text, "Stay in character in every script") != (attitude != "") ||
 					strings.Contains(op.Text, "reaction to a specific detail that recap mentions") != (attitude != "") {
@@ -82,6 +90,10 @@ func TestRecapConversation(t *testing.T) {
 			assistant.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 		}
 		return <-result
+	}
+	run := func(known, want, reply, attitude string, revoke bool) outcome {
+		t.Helper()
+		return request(known, want, reply, attitude, revoke, 0)
 	}
 	const reply = `{"short":"Check failed.","medium":"The repository gate failed.","long":"You asked for verification. The repository gate failed."}`
 	first := run("", "gate failed", reply, "", false)
@@ -110,8 +122,42 @@ func TestRecapConversation(t *testing.T) {
 	if neutral.err != nil || neutral.recap.Revision != rev || neutral.recap.Short != first.recap.Short {
 		t.Fatalf("neutral revision not restored: %+v", neutral)
 	}
-	if _, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: rev, Attitude: strings.Repeat("é", 241)}); err == nil {
+	if _, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: rev, Attitude: strings.Repeat("é", 1201)}); err == nil {
 		t.Fatal("accepted oversized attitude")
+	}
+	if _, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, DurationSeconds: 15}); err == nil {
+		t.Fatal("unknown duration")
+	}
+	largeStyle := style + strings.Repeat("🚀", 1200-len(style))
+	previous := rev
+	for _, tc := range []struct {
+		seconds            uint32
+		response, attitude string
+		want               [3]string
+	}{
+		{10, `{"short":"Brief.","medium":false,"long":"Unrequested."}`, "", [3]string{"Brief.", "", ""}},
+		{30, `{"medium":"More detail."}`, "", [3]string{"", "More detail.", ""}},
+		{60, `{"long":"Full report."}`, "", [3]string{"", "", "Full report."}},
+		{10, `{"short":"Styled."}`, largeStyle, [3]string{"Styled.", "", ""}},
+	} {
+		out := request(previous, "gate failed", tc.response, tc.attitude, false, tc.seconds)
+		if out.err != nil {
+			t.Fatal(out.err)
+		}
+		r := out.recap
+		if r.Revision == "" || r.Revision == previous || [3]string{r.Short, r.Medium, r.Long} != tc.want {
+			t.Fatalf("wrong %ds response: %v", tc.seconds, r)
+		}
+		previous = r.Revision
+		hit, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: previous, DurationSeconds: tc.seconds, Attitude: tc.attitude})
+		if err != nil || hit.Revision != previous || hit.Short+hit.Medium+hit.Long != "" {
+			t.Fatalf("cache miss for %ds: %v %v", tc.seconds, hit, err)
+		}
+	}
+	for _, bad := range []string{`{"medium":"Wrong length."}`, `{"short":" "}`, `{"short":"` + strings.Repeat("word ", 35) + `"}`} {
+		if request("", "gate failed", bad, "", false, 10).err == nil {
+			t.Fatal("accepted a missing or oversized short recap")
+		}
 	}
 	put(doc, id, "gate passed")
 	for _, bad := range []string{"not JSON", `{"short":"incomplete"}`, strings.Replace(reply, "Check failed.", strings.Repeat("word ", 80), 1)} {

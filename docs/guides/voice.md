@@ -231,11 +231,12 @@ the narrator or tone also clears the previous text.
 
 Each new summary uses your conversation’s subscription. Lazybox sends
 excerpts of the conversation and related artifacts to a separate read-only
-assistant and keeps that context in Runner history. It prepares all three
-lengths together, without sending a message to your working agent. Replay
-in the same open chat reuses them while the evidence, pace and attitude
-are unchanged. Changing the attitude generates a fresh set the next time
-you choose a length.
+assistant and keeps that context in Runner history. Your working agent
+receives no message. Choosing **10s** generates only the short recap.
+The first play of each other length uses a separate request. Replaying
+a length in the same open chat reuses its text while the conversation
+evidence, word budget and attitude match. Speech starts once the requested
+text is ready.
 
 Choose a **Recap voice** beside the length buttons. In a narrow chat, the
 voice name and durations stay visible while the Voice label and play icons
@@ -258,7 +259,11 @@ Turn on **In character** and choose a length. The assistant writes the
 entire recap in the narrator’s voice using the current conversation and
 its related artifacts. The personality shapes the wording from the
 first sentence. Each narrator reacts to a specific detail in the recap.
-Use the pencil to edit it for this voice in this workspace.
+When a detail fits the narrator’s world, the response can draw on it.
+Use the pencil to edit the personality for this voice in this workspace.
+The counter shows how much room remains out of 1,200 characters. If you
+go over, shorten your draft before saving. An older Runner may still
+prepare all lengths together and limit edits to 240 characters.
 Choose **Reset** and then **Save** to restore the default. Switching off
 **In character** keeps your edits.
 

@@ -24,6 +24,11 @@ await expect(conversations).toHaveCount(2);
 const deletion=page.getByRole('dialog',{name:'Delete conversation',exact:true});
 // Range selection includes single-chat workspaces without navigating.
 const bar=page.getByRole('group',{name:'Selected conversations'});
+await conversations.first().click();
+await expect(conversations.first()).toHaveAttribute('aria-current','page');
+await page.keyboard.press('Backspace');
+await expect(deletion).toContainText('You can undo this for one minute.');
+await page.keyboard.press('Escape');
 await alpha.click();
 await conversations.last().click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');

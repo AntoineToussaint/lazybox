@@ -410,7 +410,16 @@ function WorkspaceList({
         if (!event.detail || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
         const link = event.target.closest<HTMLButtonElement>(".workspace-link, .conversation-link");
-        if (link) focusWhenShown(link, { preventScroll: true });
+        if (!link) return;
+        focusWhenShown(link, { preventScroll: true });
+        // Switching workspaces can rebuild the dock and drop focus onto the body.
+        // Only restore the same selected conversation if nothing else took focus.
+        const id = link.dataset.batchId;
+        if (id) queueMicrotask(() => {
+          if (document.activeElement !== document.body) return;
+          const row = document.querySelector<HTMLElement>(`.collection-panel [data-batch-id="${CSS.escape(id)}"][aria-current="page"]`);
+          focusWhenShown(row, { preventScroll: true });
+        });
       }}>
       {batch.bar}
       {batch.dialog}
@@ -586,7 +595,7 @@ function WorkspaceList({
           });
           setConfirmDelete(undefined);
         }}>
-        You can undo this for five minutes. After that, any running processes for this conversation will stop.
+        You can undo this for one minute. After that, any running processes for this conversation will stop.
       </ConfirmDialog>}
       {deletion.ownership}
       {historyOpen && (

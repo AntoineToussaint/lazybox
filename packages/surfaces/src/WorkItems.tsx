@@ -6,7 +6,7 @@ import type { Collection, Item, ItemDetail } from '@lazybox/protocol';
 type ItemRef = { provider: string; key: string };
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
-import { ITEM_SCOPES, itemNoun, itemRepository, nextScope, providerName, quotedTitle, stateTone, updatedAgo, type ItemScope, type QuotedItem } from './item-context';
+import { ITEM_SCOPES, itemNoun, itemRepository, linearReference, nextScope, providerName, quotedTitle, stateTone, updatedAgo, type ItemScope, type QuotedItem } from './item-context';
 import './work-items.css';
 
 /**
@@ -28,6 +28,7 @@ function StateDot({ category, label }: { category?: string; label?: string }) {
 const details = new Map<string, { at: number; value: Promise<ItemDetail> }>();
 const DETAIL_TTL = 5 * 60_000;
 function readDetail(api: RunnerClient, ref: ItemRef, fresh = false): Promise<ItemDetail> {
+  if (ref.provider === 'linear') return api.getItem({ ref, comments: 0 }, { timeoutMs: 25_000 });
   const key = refKey(ref), cached = details.get(key);
   if (cached && !fresh && Date.now() - cached.at < DETAIL_TTL) return cached.value;
   const value = api.getItem({ ref, comments: 0 }, { timeoutMs: 25_000 });
@@ -111,20 +112,26 @@ export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onCl
   const { api } = useRunner();
   const [query, setQuery] = useState(''), [scope, setScope] = useState<ItemScope>('mine');
   const [result, setResult] = useState<{ items: Item[]; error: string; loading: boolean }>({ items: [], error: '', loading: true });
+  const [linearMode, setLinearMode] = useState(false);
+  const linear = linearMode || linearReference(query) || /^https?:\/\/linear\.app\//i.test(query.trim());
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   useEffect(() => { input.current?.focus(); }, []);
   useEffect(() => {
+    if (linear && !linearReference(query)) {
+      setResult({ items: [], loading: false, error: '' });
+      return;
+    }
     const control = new AbortController();
-    setResult(current => ({ ...current, loading: true, error: '' }));
+    setResult({ items: [], loading: true, error: '' });
     const timer = setTimeout(() => {
-      api.searchItems({ provider: 'github', query, scope, cursor: '' }, { signal: control.signal, timeoutMs: 25_000 })
+      api.searchItems({ provider: linear ? 'linear' : 'github', query, scope, cursor: '' }, { signal: control.signal, timeoutMs: 25_000 })
         .then(page => { if (!control.signal.aborted) { setResult({ items: page.items, error: '', loading: false }); setActive(0); } },
           error => { if (!control.signal.aborted) setResult({ items: [], error: failure(error), loading: false }); });
     }, query ? 250 : 0);
     return () => { control.abort(); clearTimeout(timer); };
-  }, [api, query, scope]);
+  }, [api, query, scope, linear]);
   useEffect(() => { document.getElementById(`${id}-item-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const items = result.items;
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -134,29 +141,30 @@ export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onCl
       case 'ArrowUp': event.preventDefault(); setActive(a => items.length ? (a - 1 + items.length) % items.length : 0); return;
       case 'Enter': event.preventDefault(); event.stopPropagation(); if (items[active]) onPick(items[active]); return;
       case 'Escape': event.preventDefault(); event.stopPropagation(); onClose(); return;
-      case 'Tab': event.preventDefault(); setScope(s => nextScope(s, event.shiftKey ? -1 : 1)); return;
+      case 'Tab': if (linear) return; event.preventDefault(); setScope(s => nextScope(s, event.shiftKey ? -1 : 1)); return;
     }
   };
-  const label = ITEM_SCOPES.find(s => s.id === scope)!.label;
-  const empty = result.loading ? 'Searching…' : result.error ? result.error : scope === 'all' && !query.trim() ? 'Type to search every issue you can read on GitHub' : query ? `No open issue matches “${query}”` : scope === 'mine' ? 'No open issue is assigned to you. Tab looks wider.' : 'No open issue involves you.';
+  const label = linear ? 'Linear' : ITEM_SCOPES.find(s => s.id === scope)!.label;
+  const empty = result.loading ? 'Searching…' : result.error ? result.error : linear ? 'Enter a Linear issue key or link, such as PAY-42' : scope === 'all' && !query.trim() ? 'Type to search every issue you can read on GitHub' : query ? `No open issue matches “${query}”` : scope === 'mine' ? 'No open issue is assigned to you. Tab looks wider.' : 'No open issue involves you.';
   return <div className="item-picker" role="dialog" aria-label="Start from an issue" onMouseDown={event => { if (event.target !== input.current) event.preventDefault(); }}>
     <div className="item-picker-search">
       <Icon name="search" size={13}/>
       <input ref={input} role="combobox" aria-expanded="true" aria-controls={`${id}-items`} aria-activedescendant={items.length ? `${id}-item-${active}` : undefined} aria-label="Search issues" autoComplete="off" spellCheck={false}
-        placeholder="Search issues, or paste a link…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
+        placeholder={linear ? "PAY-42 or Linear issue link" : "Search GitHub or enter a Linear key or link…"} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
     </div>
-    <div className="item-picker-scopes" role="tablist" aria-label="Which issues">
+    {linear ? <div className="item-picker-scopes">Linear issue <button type="button" onClick={() => { setLinearMode(false); setQuery(''); input.current?.focus(); }}>Back to GitHub</button></div> : <div className="item-picker-scopes" role="tablist" aria-label="Which issues">
       {ITEM_SCOPES.map(s => <button key={s.id} type="button" role="tab" tabIndex={-1} aria-selected={s.id === scope} onClick={() => { setScope(s.id); input.current?.focus(); }}>{s.label}</button>)}
+      <button type="button" onClick={() => { setLinearMode(true); setQuery(''); input.current?.focus(); }}>Linear</button>
       <small aria-hidden="true"><kbd>Tab</kbd> {label === 'All of GitHub' ? 'back to yours' : 'wider'}</small>
-    </div>
+    </div>}
     <ul className="item-picker-list" id={`${id}-items`} role="listbox" aria-label={`Issues · ${label}`} aria-busy={result.loading || undefined}>
       {items.map((item, index) => {
         const key = item.ref?.key || '';
         return <li key={key} id={`${id}-item-${index}`} role="option" aria-selected={index === active} className={index === active ? 'active' : undefined}
           onPointerMove={() => setActive(index)} onClick={() => onPick(item)}>
           <StateDot category={item.state?.category} label={item.state?.label}/>
-          <span className="item-picker-repo">{itemRepository(key)}</span>
-          <span className="item-picker-number">#{key.split('#').pop()}</span>
+          <span className="item-picker-repo">{linear ? 'Linear' : itemRepository(key)}</span>
+          <span className="item-picker-number">{linear ? key.split('/').pop() : '#'+key.split('#').pop()}</span>
           <span className="item-picker-title">{item.title}</span>
           <span className="item-picker-labels">{item.labels.slice(0, 3).map(name => <span key={name}>{name}</span>)}</span>
           <small className="item-picker-time" title={item.updatedAtUnixMillis ? new Date(Number(item.updatedAtUnixMillis)).toLocaleString() : undefined}>{updatedAgo(Number(item.updatedAtUnixMillis))}</small>

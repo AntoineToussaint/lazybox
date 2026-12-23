@@ -117,7 +117,7 @@ func TestEnrollmentPersistenceAndRefreshIsolation(t *testing.T) {
 	if strings.Contains(string(wire), "ghu_") || strings.Contains(string(wire), "ghr_") {
 		t.Fatal("public state leaked token")
 	}
-	info, err := os.Stat(store.path)
+	info, err := os.Stat(store.Path)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("credential mode", err)
 	}
@@ -226,16 +226,16 @@ func TestPrivateStoreRejectsSymlinksPermissionsAndCorruption(t *testing.T) {
 	store, _ := NewFileStore(root)
 	target := filepath.Join(root, "target")
 	os.WriteFile(target, []byte("secret"), 0600)
-	os.Symlink(target, store.path)
+	os.Symlink(target, store.Path)
 	if _, err := store.Load(); err == nil {
 		t.Fatal("read symlink")
 	}
-	os.Remove(store.path)
-	os.WriteFile(store.path, []byte(`{}`), 0644)
+	os.Remove(store.Path)
+	os.WriteFile(store.Path, []byte(`{}`), 0644)
 	if _, err := store.Load(); err == nil {
 		t.Fatal("read public credentials")
 	}
-	os.Chmod(store.path, 0600)
+	os.Chmod(store.Path, 0600)
 	if _, err := New(store, &fakeAPI{}); err == nil {
 		t.Fatal("accepted corrupt store")
 	}

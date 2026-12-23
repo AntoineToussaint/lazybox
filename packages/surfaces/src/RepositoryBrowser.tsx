@@ -10,6 +10,7 @@ import {
 import { shortName } from "./repository-request-model";
 import { scanFolders } from "./repository-model";
 import { isMac } from "./workbench";
+import { LinearSettings } from "./LinearSettings";
 import { GitHubSettings } from "./GitHubSettings";
 import { ReplaceRepositoryCopy } from "./RepositoryReplacement";
 import "./repository-browser.css";
@@ -311,6 +312,7 @@ export function RepositoryBrowser({
             copySignInCode={host.copySignInCode}
             onConnectionChange={() => void reload(true)}
           />
+          <LinearSettings />
           <div className="local-discovery">
             <strong>Local repositories</strong>
             <p>

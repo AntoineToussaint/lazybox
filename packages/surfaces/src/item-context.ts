@@ -19,14 +19,18 @@ export type ItemLike = {
 const GITHUB_URL = /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/(issues|pull)\/(\d+)(?:[/?#][^\s]*)?$/i;
 const GITHUB_KEY = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/;
 
+export const linearReference = (value: string) =>
+  /^(?:https:\/\/linear\.app\/[a-z0-9_-]+\/issue\/[a-z][a-z0-9_]{0,31}-[1-9]\d{0,14}(?:[/?#]\S*)?|[a-z][a-z0-9_]{0,31}-[1-9]\d{0,14})$/i.test(value.trim());
+
 /**
  * The item a pasted text names: a GitHub issue or pull request link, or
- * owner/name#123, alone on the clipboard (surrounding words are the person's
+ * owner/name#123, a Linear issue link or TEAM-123, alone on the clipboard (surrounding words are the person's
  * message, not a reference). Undefined otherwise.
  */
 export function itemReference(text: string): string | undefined {
   const value = text.trim();
   if (!value || value.length > 2048 || /\s/.test(value)) return undefined;
+  if (linearReference(value)) return value;
   const url = GITHUB_URL.exec(value);
   if (url && Number(url[4]) > 0) return `${url[1]}/${url[2]}#${Number(url[4])}`;
   const key = GITHUB_KEY.exec(value);

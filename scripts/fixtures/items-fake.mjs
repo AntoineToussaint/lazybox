@@ -51,6 +51,8 @@ export function quote(issue, comments) {
 export function createItemsFake({ collections, github }) {
   const issues = fixtureIssues();
   const searches = [];
+  let workspace = '';
+  const linear = { ref: { provider: 'linear', key: 'acme/PAY-42' }, kind: 'issue', title: 'Refund in Linear', url: 'https://linear.app/acme/issue/PAY-42/refund' };
   const find = key => issues.find(issue => keyOf(issue).toLowerCase() === String(key || '').toLowerCase());
   const resolve = text => {
     const value = String(text || '').trim();
@@ -64,7 +66,16 @@ export function createItemsFake({ collections, github }) {
     issues, searches,
     handle(method, body) {
       switch (method) {
+        case 'GetLinearConnection': return { value: { workspace } };
+        case 'ConnectLinear':
+          if (body.token !== 'fixture-key') return { error: { code: 'invalid_argument', message: 'Linear refused access' } };
+          workspace = 'acme';
+          return { value: { workspace } };
+        case 'DisconnectLinear':
+          workspace = '';
+          return { value: { workspace } };
         case 'SearchItems': {
+          if (body.provider === 'linear') return { value: { items: body.query === 'PAY-42' ? [linear] : [] } };
           if (!connected()) return notConnected;
           searches.push({ query: body.query || '', scope: body.scope || 'mine' });
           const direct = resolve(body.query);
@@ -77,6 +88,7 @@ export function createItemsFake({ collections, github }) {
           return { value: { items: hits.sort((a, b) => Number(b.updated) - Number(a.updated)).map(wireItem), next: '' } };
         }
         case 'GetItem': {
+          if (body.ref?.key === linear.ref.key) return { value: { item: linear } };
           if (!connected()) return notConnected;
           const issue = find(body.ref?.key);
           if (!issue) return { error: { code: 'failed_precondition', message: 'GitHub could not find this issue with the current connection' } };
@@ -84,6 +96,7 @@ export function createItemsFake({ collections, github }) {
             context: quote(issue, true), contextWithoutComments: quote(issue, false) } };
         }
         case 'ResolveItemUrl': {
+          if (body.url === linear.url) return { value: linear.ref };
           const key = resolve(body.url);
           return key ? { value: { provider: 'github', key } } : { error: { code: 'invalid_argument', message: 'not a link Lazybox can start from' } };
         }

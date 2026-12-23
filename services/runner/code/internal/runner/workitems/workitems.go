@@ -171,6 +171,9 @@ func Noun(item *pb.Item) string {
 	provider := "GitHub"
 	if item.Ref != nil && item.Ref.Provider != "github" {
 		provider = item.Ref.Provider
+		if provider == "linear" {
+			provider = "Linear"
+		}
 	}
 	switch item.Kind {
 	case "pull_request":

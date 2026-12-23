@@ -5,12 +5,15 @@ import { itemBranch, itemMessage, itemNoun, itemReference, itemRepository, itemS
 const item = { ref: { provider: 'github', key: 'acme/api#812' }, kind: 'issue', title: 'Fix: refund rounding — in the Résumé ledger!', url: 'https://github.com/acme/api/issues/812' };
 
 test('a pasted issue link or owner/name#N is an item; anything else is the message', () => {
+  assert.equal(itemReference('PAY-142'), 'PAY-142');
+  const linear = 'https://linear.app/acme/issue/PAY-142/refund';
+  assert.equal(itemReference(linear), linear);
   assert.equal(itemReference('https://github.com/acme/api/issues/812'), 'acme/api#812');
   assert.equal(itemReference('  https://github.com/acme/api/issues/812#issuecomment-9\n'), 'acme/api#812');
   assert.equal(itemReference('https://github.com/acme/api/pull/77/files'), 'acme/api#77');
   assert.equal(itemReference('https://www.github.com/acme/my.repo/issues/1?x=y'), 'acme/my.repo#1');
   assert.equal(itemReference('acme/api#812'), 'acme/api#812');
-  for (const text of ['Fix https://github.com/acme/api/issues/812 please', 'https://github.com/acme/api', 'https://github.com/acme/api/issues/0', 'https://gitlab.com/acme/api/issues/1', 'https://github.com.evil.example/acme/api/issues/1', '#812', 'PAY-142', '']) {
+  for (const text of ['Fix https://github.com/acme/api/issues/812 please', 'https://github.com/acme/api', 'https://github.com/acme/api/issues/0', 'https://gitlab.com/acme/api/issues/1', 'https://github.com.evil.example/acme/api/issues/1', '#812', 'PAY-0', 'https://linear.app.evil/acme/issue/PAY-142', '']) {
     assert.equal(itemReference(text), undefined, text);
   }
   assert.equal(itemRepository('acme/api#812'), 'acme/api');

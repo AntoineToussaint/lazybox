@@ -185,6 +185,17 @@ try {
   await expect(
     page.getByRole("region", { name: "GitHub connection" }),
   ).toBeVisible();
+  const linear = page.getByRole("region", { name: "Linear connection" });
+  const apiKey = linear.getByLabel("Linear API key");
+  await apiKey.fill("invalid");
+  await linear.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linear.getByRole("alert")).toContainText("Linear refused access");
+  await expect(apiKey).toHaveValue("");
+  await apiKey.fill("fixture-key");
+  await linear.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linear).toContainText("Connected to acme");
+  await linear.getByRole("button", { name: "Disconnect Linear" }).click();
+  await expect(apiKey).toHaveValue("");
   await page.setViewportSize({ width: 800, height: 700 });
   assert.equal(
     await page.evaluate(

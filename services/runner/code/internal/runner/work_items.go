@@ -24,7 +24,11 @@ func (b *Bench) ItemProviders() []workitems.Provider {
 	if b.GitHub != nil && b.GitHub.Status().State == "connected" {
 		g.WithCredential = b.GitHub.WithCredential
 	}
-	return []workitems.Provider{g}
+	providers := []workitems.Provider{g}
+	if b.Linear != nil {
+		providers = append(providers, b.Linear)
+	}
+	return providers
 }
 
 // ItemProvider returns the provider with that id; "" is the first one.
@@ -48,7 +52,7 @@ func (b *Bench) ResolveItem(reference string) (*pb.ItemRef, error) {
 			return &pb.ItemRef{Provider: p.ID(), Key: key}, nil
 		}
 	}
-	return nil, errors.New("not a link Lazybox can start from: paste a GitHub issue's link, or write owner/name#number")
+	return nil, errors.New("not a link Lazybox can start from: paste a GitHub issue link or a connected Linear issue link, or write owner/name#number or TEAM-123")
 }
 
 // PrepareWorkspaceFromItem is PrepareWorkspace for a new workspace started from

@@ -52,6 +52,16 @@ try {
   const prompt = sheet.getByRole('textbox', { name: 'First message' });
   await expect(prompt).toBeFocused();
   await expect(sheet.getByRole('button', { name: 'From an issue…' })).toBeVisible();
+  await paste(prompt, 'https://linear.app/acme/issue/PAY-42/refund');
+  const linear = sheet.getByRole('group', { name: 'From acme/PAY-42' });
+  await expect(linear).toContainText('Refund in Linear');
+  await linear.getByRole('button', { name: 'Remove acme/PAY-42' }).click();
+  await sheet.getByRole('button', { name: 'From an issue…' }).click();
+  await sheet.getByRole('button', { name: 'Linear', exact: true }).click();
+  await sheet.getByRole('combobox', { name: 'Search issues' }).fill('PAY-42');
+  await sheet.getByRole('option', { name: /Refund in Linear/ }).click();
+  await expect(linear.locator('.item-source-provider')).toHaveText('Linear');
+  await linear.getByRole('button', { name: 'Remove acme/PAY-42' }).click();
   await paste(prompt, ISSUE);
   const source = sheet.getByRole('group', { name: 'From fixture-team/api#812' });
   await expect(source).toBeVisible();

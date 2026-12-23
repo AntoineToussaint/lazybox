@@ -10,7 +10,7 @@
 .batch-actions button { flex: 1 0 auto }
 .batch-actions button:last-child { color: var(--danger) }
 .batch-bar .icon-button { padding: 3px; min-width: 22px }
-.collection-panel [data-batch-id] { scroll-margin-block: 54px 12px; user-select: none }
+.collection-panel [data-batch-id] { scroll-margin-block: 84px 12px }
 .collection-panel :is(.workspace-row,.conversation-row):has(> [data-batch-id][aria-pressed=true]) {
   background: color-mix(in srgb,var(--accent) 16%,var(--surface));
   box-shadow: inset 3px 0 var(--accent); border-radius: 7px;

@@ -182,8 +182,9 @@ or **Merge** is next. Nothing happens without an explicit click.
 The Runner RPCs are `CommitWorkspaceChanges`, `PushWorkspaceBranch`,
 `CreatePullRequest`, `GetPullRequest`, `MergePullRequest` and
 `UpdatePullRequestBranch`. They take a
-workspace and member name, never a path; they are the owner's alone (an agent's
-scoped credential is denied, like every RPC off its allowlist).
+workspace and member name, never a path; ordinary branch reads and all writes here are owner-only.
+An agent may request the read-only readiness checklist through `GetPullRequest`
+for a delivered or origin PR in its own workspace.
 
 - Commit runs `git add --all` and `git commit` in that member's worktree only
   (selected paths commit with `--only`, leaving other staged changes as they
@@ -271,7 +272,8 @@ the owner. Use `items wait` when a command needs the result as an exit code.
 **Auto Pilot** in **Create PR** grants the Runner up to five follow-up turns in
 the selected conversation. Choose CI repair, review feedback, and/or GitHub
 reviewers. A failing head, fresh feedback on an unresolved review thread from
-a repository owner, member or collaborator, or a PR becoming ready for its
+a repository owner, member or collaborator, a changes-requested review
+summary from one of those reviewers (even without inline comments), or a PR becoming ready for its
 selected reviewers can trigger a turn. The Runner waits for the conversation
 to be available and groups pending work into one turn. It keeps watching when
 the PR card is closed. The grant, handled events and remaining budget survive
@@ -366,6 +368,46 @@ private repository answers 404 to a connection that cannot see it), for the
 workspace it concerns, until a read answers. The Pull requests panel shows it
 as one quiet line; `lazybox items` prints it on stderr. Only linked, delivered
 items are polled.
+
+### Checking review readiness
+
+Run `lazybox items ready owner/repo#310 --head FULL_SHA` for a tracked PR.
+Use a full 40-character SHA, including for a stacked branch that is no longer
+checked out. Add `--json` for the PR status and its `readiness` rows. Exit zero
+means the following evidence passed when read. A changed head, unavailable
+evidence or a blocked row produces a nonzero exit. This command never posts
+replies, resolves threads, requests reviews or merges. Existing CI waits and
+merge permissions are unchanged.
+
+- GitHub reports an open, non-draft, cleanly mergeable PR. CI has settled
+  successfully with at least one successful check.
+- A repository owner, member or collaborator other than the author approved
+  this head using a GitHub user account. Active change requests block even
+  when the reviewer only wrote a summary. A PR-author comment containing the
+  review URL is shown as a linked comment. It cannot establish that every
+  question was answered. An edited PR description does not count.
+- Every inline thread is resolved, including outdated threads. An author
+  comment and resolution are separate signals. Open the linked review or
+  thread to verify the substance of each response. General conversation and
+  non-blocking review summaries still need manual inspection.
+- For a linked workspace member, Lazybox checks live findings and active
+  reviews associated with this head. It flags skipped files, failure and
+  missing acceptance receipts on the latest matching review. This check
+  does not certify that an agent reviewed the pushed tree. Confirm the
+  final diff and disposition of findings from earlier heads separately.
+
+A repository can map review skills to exact GitHub check names in
+`.lazybox/review.json` on the PR's **base commit**. For example,
+
+```json
+{"skills":{"security-review":"Security review","code-review":"Code review"}}
+```
+
+Each named check must occur exactly once and succeed. Missing, duplicate,
+skipped and neutral results block. The named job owns execution of the skill.
+Lazybox verifies the check result by name, without attesting to the job's
+implementation. An absent file declares no required skill checks. Malformed
+policies fail the read. Report unverified skills explicitly.
 
 ### Waiting for checks
 

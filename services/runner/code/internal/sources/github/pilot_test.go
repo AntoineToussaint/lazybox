@@ -42,3 +42,18 @@ func TestPilotCommentsReadsCurrentTrustedThreads(t *testing.T) {
 		t.Fatalf("comments %v, %v", ids, err)
 	}
 }
+
+func TestPilotCommentsIncludesStandaloneChangesRequested(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":{"viewer":{"login":"me"},"repository":{"pullRequest":{"reviewThreads":{"nodes":[]},"latestOpinionatedReviews":{"nodes":[
+ {"id":"R1","state":"CHANGES_REQUESTED","authorAssociation":"MEMBER","author":{"login":"reviewer"}},
+ {"id":"R2","state":"APPROVED","authorAssociation":"OWNER","author":{"login":"other"}},
+ {"id":"R3","state":"CHANGES_REQUESTED","authorAssociation":"NONE","author":{"login":"outside"}},
+ {"id":"R4","state":"CHANGES_REQUESTED","authorAssociation":"OWNER","author":{"login":"me"}}]}}}}}`)
+	}))
+	defer server.Close()
+	ids, err := NewAt(server.URL).PilotComments(context.Background(), "token", "team/api", 7)
+	if err != nil || !slices.Equal(ids, []string{"review:R1"}) {
+		t.Fatalf("signals %v, %v", ids, err)
+	}
+}

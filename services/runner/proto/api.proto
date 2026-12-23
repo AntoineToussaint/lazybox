@@ -1426,7 +1426,12 @@ message CreatePullRequestRequest {
   // Empty is the repository's default branch.
   string base = 5; bool draft = 6;
 }
-message GetPullRequestRequest { string collection_id = 1; string member = 2; }
+message GetPullRequestRequest {
+  string collection_id = 1; string member = 2;
+  // Request fresh review evidence for this delivered PR, including a stacked
+  // branch that is no longer checked out. Ordinary status reads stay cheap.
+  ItemRef readiness_for = 3;
+}
 message MergePullRequestRequest {
   string collection_id = 1; string member = 2; int64 number = 3;
   // squash, merge or rebase.
@@ -1472,6 +1477,7 @@ message PullRequestStatus {
   // when it has more than the Runner reads at once and none of those read fails.
   string checks_state = 17;
   string merge_commit = 18; string author = 19; PullRequestPilot pilot = 20;
+  repeated PullReadinessCheck readiness = 21;
 }
 message WorkspaceGitSummariesRequest {
   // Empty is every workspace.
@@ -5761,4 +5767,11 @@ message LinearOriginPage {
   string context = 1;
   repeated string children = 2;
   string next = 3;
+}
+
+message PullReadinessCheck {
+  string name = 1;
+  bool passed = 2;
+  string detail = 3;
+  string url = 4;
 }

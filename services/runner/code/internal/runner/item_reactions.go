@@ -448,17 +448,26 @@ func (b *Bench) importPullRequestReview(ctx context.Context, workspace string, r
 	if err != nil {
 		return Reaction{}, err
 	}
-	// The reviews' own words: the latest review per reviewer that asks for
-	// changes or says something.
+	// A later comment can add a finding without lifting a request for changes.
 	var summaries []string
-	latest := map[string]github.Review{}
+	latest := map[string][]github.Review{}
 	for _, r := range submitted {
-		if r.State == "CHANGES_REQUESTED" || (r.State == "COMMENTED" && strings.TrimSpace(r.Body) != "") {
-			if !trustedAssociation(r.Association) {
-				skipped++
-				continue
-			}
-			latest[r.Author] = r
+		if r.State == "APPROVED" || r.State == "DISMISSED" {
+			delete(latest, r.Author)
+			continue
+		}
+		if r.State != "CHANGES_REQUESTED" && (r.State != "COMMENTED" || strings.TrimSpace(r.Body) == "") {
+			continue
+		}
+		if !trustedAssociation(r.Association) {
+			skipped++
+			continue
+		}
+		current := latest[r.Author]
+		if r.State == "COMMENTED" && len(current) > 0 && current[0].State == "CHANGES_REQUESTED" {
+			latest[r.Author] = []github.Review{current[0], r}
+		} else {
+			latest[r.Author] = []github.Review{r}
 		}
 	}
 	authors := make([]string, 0, len(latest))
@@ -467,13 +476,16 @@ func (b *Bench) importPullRequestReview(ctx context.Context, workspace string, r
 	}
 	slices.Sort(authors)
 	for _, author := range authors {
-		r := latest[author]
-		if body := strings.TrimSpace(r.Body); body != "" {
+		for _, r := range latest[author] {
+			body := strings.TrimSpace(r.Body)
+			if body == "" {
+				continue
+			}
 			verb := "commented"
 			if r.State == "CHANGES_REQUESTED" {
 				verb = "requested changes"
 			}
-			summaries = append(summaries, fmt.Sprintf("**@%s %s:** %s", author, verb, body))
+			summaries = append(summaries, fmt.Sprintf("**@%s %s:** %s\n%s", author, verb, body, r.URL))
 		}
 	}
 	var notes []string
@@ -514,7 +526,7 @@ func (b *Bench) importPullRequestReview(ctx context.Context, workspace string, r
 	if len(unanchored) > 0 {
 		quoted = append(quoted, "Comments whose lines Lazybox could not place in this workspace:\n\n"+strings.Join(unanchored, "\n"))
 	}
-	parts := []string{fmt.Sprintf("[Lazybox] The review of %s on GitHub asks for changes. Lazybox imported its comments into the workspace's Review; address them in the code, then commit and push. When you are done, say which comments you addressed and how, and which you did not and why.", key),
+	parts := []string{fmt.Sprintf("[Lazybox] The review of %s on GitHub asks for changes. Lazybox imported its comments into the workspace's Review; reply in the original thread or link the review URL in a PR comment only if authorized. %s", key, reviewFollowup),
 		itemtext.QuoteExternal("GitHub pull request", key, pullURL("", repository, number), reviewFraming, strings.Join(quoted, "\n\n"))}
 	for _, note := range notes {
 		parts = append(parts, "[Lazybox] "+capitalFirst(note)+".")

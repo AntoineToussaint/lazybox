@@ -1222,6 +1222,9 @@ or SSH selection. Keep the hosted surface separate from the control Bench.
    No agent or arbitrary command RPC is enabled.
 5. Call Workspace.Detach before releasing the claim. Open again to adopt the
    shell. CloseTerminal ends only its process. Retain the actor and edits.
+   If the reader observes exit and detaches before the close reply arrives,
+   the in-flight terminate request still waits for its reply within the
+   HTTP timeout. It keeps the original lease and is never replayed.
 
 The [HTTP backend](services/runner/code/internal/runner/substrate/backend.go)
 sends bounded JSON POSTs with a bearer credential and a derived

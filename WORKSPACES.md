@@ -302,10 +302,10 @@ User guide: [Home checkouts](docs/guides/home-checkouts.md).
 **Where it comes from.** Settings → Repositories → Home checkouts, or the
 workspace's repositories dialog, offers per repository:
 
-- **Create**: a clone at `<homeCheckoutRoot>/<owner>/<name>` (Runner config
+- **Create clone** makes a clone at `<homeCheckoutRoot>/<owner>/<name>` (Runner config
   `homeCheckoutRoot`, default `~/lazybox/repos`), or another path. The folder
   must not exist.
-- **Use an existing folder…**: adopt a checkout the person has. It must be the
+- **Use existing folder…** adopts a checkout the person has. It must be the
   top folder of a checkout of the same repository (same GitHub project or Git
   history, or a clone of the registered folder), outside the worktree root and
   the Runner state.

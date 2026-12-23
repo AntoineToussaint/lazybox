@@ -846,6 +846,8 @@ async function agentTheater(browser) {
   await station('Local').click();
   await expect(ops).toContainText('storybook');
   await expect(ops).toContainText('Needs approval');
+  await expect(station('Delivery')).toContainText('Check alerts');
+  await expect(station('Git')).toContainText('Command finished');
   await station('Delivery').click();
   await expect(ops).toContainText('Production');
   await expect(station('Delivery')).toContainText('Deploy approval');
@@ -954,9 +956,20 @@ async function agentTheater(browser) {
   chat.touches.push({ sequence: 40, path: 'backend/docs/a-new-folder/with/a/long/path/to/wrap/the/caption/notes.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
   await expect(theater.locator('#atlas-event')).toContainText('a-new-folder');
   assert.equal(await sectionHeight(), still, 'a new touch does not move what is under the map');
+  // A late failure must keep its place in a burst, even when its
+  // original request is older than all the new file activity.
+  chat.operations.push({ sequence: 7, agentId: 'child-review', atUnixMillis: Date.now(), station: 'run', label: 'go test', state: 'requested' });
+  await expect(headline).toContainText('Run tests');
+  await expect(station('Tests & runs')).toContainText('Requested');
+  await expect(station('Tests & runs')).toHaveClass(/arrival/);
+  await expect(station('Tests & runs')).not.toHaveClass(/arrival/); // The request must finish animating before the failure.
+  chat.operations.at(-1).state = 'failed';
+  for (let i = 0; i < 6; i++) chat.touches.push({ sequence: 41 + i, path: 'src/' + i + '.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(headline).toContainText('Command failed');
+  await expect(station('Tests & runs')).toHaveClass(/arrival/);
   // A second visitor to the same file cannot refresh the first visitor's age.
-  chat.touches.push({ sequence: 41, path: 'shared.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 200000 },
-    { sequence: 42, path: 'shared.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  chat.touches.push({ sequence: 47, path: 'shared.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 200000 },
+    { sequence: 48, path: 'shared.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
   await expect(theater.locator('#atlas-event')).toContainText('shared.go');
   await expect(atlas).toHaveAccessibleName(/Recent file requests by Main agent\.$/);
   await theater.locator('#show-agents').click();
@@ -985,13 +998,22 @@ async function agentTheater(browser) {
   await expect(theater.locator('.comet[data-from="bad-parent"]')).toHaveCount(0);
   chat.agents = chat.agents.filter(agent => agent.id !== 'bad-parent');
   await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(0);
-  await theater.getByRole('button', { name: 'Pause motion', exact: true }).click();
+  // The previous selection scrolled the inspector into view in a nested frame.
+  // Bring the control back before clicking and check the transition itself.
+  const pause = theater.getByRole('button', { name: 'Pause motion', exact: true });
+  await pause.scrollIntoViewIfNeeded();
+  await pause.click();
+  await expect(theater.locator('#motion')).toHaveAttribute('aria-pressed', 'true');
   assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
   first.detail = 'Checking the paused animation still updates progress.';
-  chat.operations.push({ sequence: 7, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label: 'devbox deploy', state: 'requested' });
+  chat.operations.push({ sequence: 8, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label: 'devbox deploy', state: 'requested' });
   await expect(headline).toContainText('Deploy to Devbox');
   await expect(headline).toContainText('Requested');
   await expect(headline).not.toContainText('ready');
+  for (const [label, observation] of [['devbox status', 'Platform namespace · 2 of 3 workloads ready'], ['devbox check', 'HTTPS passed · sign-in untested']]) {
+    chat.operations.push({ sequence: chat.operations.length + 1, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label, state: 'completed', observation });
+    await expect(headline).toContainText(observation);
+  }
   await expect(theater.locator('.flight, .arrival')).toHaveCount(0);
   await expect(theater.locator('#network-event')).toContainText('Progress updated');
   await expect(theater.locator('.comet')).toHaveCount(0);
@@ -1063,14 +1085,28 @@ async function agentTheater(browser) {
   assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
   await theater.locator('#show-files').click();
   const previousWalks = await atlas.getAttribute('data-walks');
-  chat.touches.push({ sequence: 43, path: 'missed.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
-  chat.operations.at(-1).state = 'completed';
+  chat.touches.push({ sequence: 49, path: 'missed.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  chat.operations.find(op => op.sequence === 8).state = 'completed';
   await frame.evaluate(() => { lazybox.subagents.focused = window.restoreConstellationPoll; });
   await expect(theater.locator('#status')).toContainText('live activity');
   await expect(theater.locator('#atlas-list')).toContainText('missed.go');
   await expect(atlas).toHaveAttribute('data-walks', previousWalks);
   await expect(theater.locator('.comet, .activity-ripple, .flight, .arrival')).toHaveCount(0);
   await theater.locator('#show-agents').click();
+  // A longer badge can wrap beneath the icon. Its height must not cancel the incoming flight.
+  const scene = theater.locator('#operations');
+  await scene.evaluate(node => { node.style.width = '820px'; });
+  await expect(theater.locator('#network-map')).toBeVisible();
+  const beforeWrap = await theater.locator('#world').evaluate(node => node.offsetHeight);
+  chat.operations.push({ sequence: 11, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label: 'devbox status',
+    state: 'completed', observation: 'Platform namespace · no active workloads observed' });
+  await expect(headline).toContainText('no active workloads observed');
+  await expect.poll(() => theater.locator('#world').evaluate(node => node.offsetHeight)).toBeGreaterThan(beforeWrap);
+  const arrival = flight('root', 'devbox');
+  await expect(arrival).toHaveCount(1);
+  assert.ok(await arrival.evaluate(node => new Promise(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve(node.isConnected))))), 'the same trip survives badge reflow');
+  await scene.evaluate(node => { node.style.width = ''; });
   await selected.focus();
   const before = await frame.locator('.name').allTextContents();
   chat.agents.find(a => a.id === 'review-0').status = 'failed';

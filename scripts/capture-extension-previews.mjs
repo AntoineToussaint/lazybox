@@ -10,6 +10,7 @@
 //   --width N           the window's width for that drawing (default 1280). It
 //                       must be wide enough for the app's desktop layout:
 //                       the narrow one has no panel to maximize, and says so
+import {theaterOperations} from './fixtures/agent-theater.mjs';
 import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
 import {webkit, expect} from './fixtures/playwright.mjs';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
@@ -70,7 +71,8 @@ const walked = [
   ['tests', 'read', 'scripts/test-parser.mjs'], ['docs', 'edit', 'docs/guides/parser.md'], ['root', 'read', 'services/ingest/main.go'],
   ['root', 'read', 'services/ingest/queue/batch.go'], ['review', 'edit', 'parser/grammar.go'], ['tests', 'read', 'parser/regress/unicode_test.go'],
 ];
-conversation.touches = walked.map(([agentId, kind, path], index) => ({ sequence: index + 1, agentId, kind, path, atUnixMillis: Date.now() - (walked.length - index) * 9000 }));
+conversation.touches = walked.map(([agentId, kind, path], index) => ({ sequence: index + 1, agentId, kind, path, atUnixMillis: Date.now() - (walked.length - index) * 12000 }));
+if (!recorded) conversation.operations = theaterOperations('tests');
 if (recorded) {
   // As the panel sees it at the end of the walk: the last touch is now.
   const shift = Date.now() - Math.max(...recorded.touches.map(touch => touch.at));
@@ -135,15 +137,18 @@ try {
         await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
       if (id === 'agent-theater') {
-        await page.setViewportSize({ width, height: 1100 });
+        // Fit the entire scene inside the catalog's 32 KiB JPEG budget.
+        await page.setViewportSize({ width: review ? width : 960, height: 1100 });
         const maximize = page.getByRole('button', { name: 'Maximize Agent Theater', exact: true });
         // In a narrow window the app shows one panel at a time and the dock's buttons are gone.
         await maximize.click({ timeout: 5000 }).catch(async error => {
           throw await maximize.count() ? error : new Error(`At ${width} px wide the app has no Maximize button for Agent Theater (its narrow layout docks nothing): give a wider --width.`);
         });
         if (!recorded) await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
+        if (!review) target = inner.locator('#network');
         if (recorded && review) {
-          const map = inner.locator('#atlas');
+          await inner.locator('#show-files').click();
+          const map = inner.locator('#world');
           await expect(inner.locator('#atlas-map')).toHaveAccessibleName(/touched in/);
           await map.scrollIntoViewIfNeeded();
           await map.screenshot({ path: fileURLToPath(new URL('agent-theater-footsteps.png', output)) });
@@ -166,7 +171,7 @@ try {
       await reviewPage(id, page, target);
     } else {
       const box = await target.boundingBox();
-      const height = ({ 'mission-planning': 620, 'agent-theater': 480 })[id] ?? 360;
+      const height = ({ 'mission-planning': 620, 'agent-theater': 515 })[id] ?? 360;
       const clip = {x:box.x,y:box.y,width:id === 'agent-theater' ? box.width : Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }

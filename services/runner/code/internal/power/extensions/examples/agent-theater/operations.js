@@ -44,6 +44,7 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
     warning.hidden = true;
     refresh();
     render();
+    if (key) $('#ops-body').scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
   $('#ops-all').addEventListener('click', () => choose(''));
   $('#ops-review').addEventListener('click', async () => {
@@ -109,7 +110,7 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
   function details() {
     if (selected === 'run') heading('Managed runs');
     if (selected === 'run') source('runs', 'Managed runs', ({ commands }) => {
-      if (!commands.length) row('No managed runs', 'Shell requests may still appear below.');
+      if (!commands.length) row('No managed runs', 'Agent requests appear separately above.');
       for (const c of commands.sort((a, b) => b.startedAt - a.startedAt).slice(0, 20)) {
         const state = c.queued ? 'Queued' : c.piped ? 'Piped · exit unknown' : c.state;
         row(c.title || 'Command', [c.workspace ? 'Workspace' : 'Conversation', clock(c.startedAt), state,
@@ -173,8 +174,8 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
       if (!alerts && last?.state !== 'failed') return ['Check alerts', ''];
     }
     if (!last) return [key === 'files' ? 'Open map' : 'Details', ''];
-    if (last.state === 'failed' || last.observation) return resultOf(last);
-    return [actionName(last), resultOf(last)[1]];
+    if (key === 'files') return [last.kind === 'edit' ? 'Edit requested' : 'Read requested', 'active'];
+    return resultOf(last);
   }
   const actor = op => agentName(op.agentId) || (op.agentId === 'root' ? 'Main agent' : 'Agent ' + op.agentId.slice(-8));
   function headline() {
@@ -184,7 +185,7 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
     const [result, tone] = resultOf(focus);
     bar.dataset.tone = tone;
     text(bar.querySelector('strong'), actor(focus) + ' · ' + actionName(focus));
-    text(bar.querySelector('span'), result);
+    text(bar.querySelector('span'), focus.observation || result);
     text(bar.querySelector('time'), 'Asked ' + clock(focus.at));
     bar.title = [focus.path || focus.label, focus.observation].filter(Boolean).join(' · ');
   }
@@ -193,7 +194,8 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
     headline();
     const rows = operations.filter(op => !selected || selected === op.station).map(op => ({ ...op, agent: agentName(op.agentId) }));
     for (const [key, { tile, badge }] of tiles) {
-      const last = operations.find(op => op.station === key);
+      const last = focus?.station === key ? focus : operations.find(op => op.station === key);
+      tile.classList.toggle('highlighted', key === focus?.station);
       tile.setAttribute('aria-pressed', String(selected === key));
       const [summaryText, tone] = summary(key, last);
       tile.dataset.tone = tone;
@@ -207,8 +209,9 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
     text($('#ops-title'), selected ? destinations[selected][0] : 'Recent requests');
     text($('#ops-note'), notes[selected] || 'Newest requests first. Results cover the whole command. File requests may be declined.');
     list.replaceChildren();
-    details();
-    if (selected && !['devbox', 'files'].includes(selected)) heading('Agent requests · whole shell result');
+    if (selected === 'run') heading('Agent requests · whole command result');
+    else details();
+    if (['git', 'local', 'delivery'].includes(selected)) heading('Agent requests · whole command result');
     if (!rows.length) row('No recent agent requests' + (selected ? ' here' : ''), 'Only reported requests appear here.');
     for (const op of rows) {
       const [result, tone] = resultOf(op);
@@ -216,6 +219,7 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
         [clock(op.at), op.path || op.label, op.observation].filter(Boolean).join(' · '),
         tone, op.agent ? [['Inspect agent', () => selectAgent(op.agentId)]] : []);
     }
+    if (selected === 'run') details();
   }
   function disconnect() {
     session = workspace = selected = '';
@@ -254,7 +258,17 @@ function createOperations(selectAgent, agentName, motion, network, footsteps) {
       $('.ops-stations').hidden = $('#ops-body').hidden = !granted && !filesAllowed;
       refresh();
       render();
-      scene.show(focus, fresh);
+      // A late failure can lead the headline even in a burst of file reads.
+      // Send at most one traveler per agent and destination in the same poll.
+      const arrivals = [];
+      if (fresh.length) {
+        arrivals.push(focus);
+        for (const op of fresh) {
+          if (arrivals.length === 6) break;
+          if (!arrivals.some(a => a.agentId === op.agentId && a.station === op.station)) arrivals.push(op);
+        }
+      }
+      scene.show(focus, arrivals);
     },
     disconnect,
   };

@@ -126,7 +126,7 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
       if (event.shiftKey && event.button === 0 && event.target instanceof Element && event.target.closest(selector)) event.preventDefault();
     },
     archiveEnded: (ended: Session[]) => open('archive-ended', ended.map(row => row.id)),
-    bar: !!ids.length && <div ref={bar} popover="manual" className="batch-bar" role="group" aria-label="Selected conversations">
+    bar: !!ids.length && <div ref={bar} popover="manual" data-avoid-web-view="" className="batch-bar" role="group" aria-label="Selected conversations">
       <strong aria-live="polite">{ids.length} selected</strong>
       <button className="icon-button" aria-label="Clear selection" title="Clear selection (Esc)" onClick={reset}><Icon name="close" size={14}/></button>
       <div className="batch-actions">

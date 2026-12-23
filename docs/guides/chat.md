@@ -233,7 +233,8 @@ for a range or **Shift+Space** to start with one focused row. Use **Shift+â†‘/â†
 to extend the range across visible conversations, click to toggle individual
 rows, or press **Esc** in the selection to clear it. A workspace with a single
 conversation counts as one row. Folding a group drops its hidden rows.
-The selection bar appears in the center of the window. You can keep changing
+The selection bar appears in the center of the window. If it would cover a native
+Browser or Preview page, it moves to the top of the window. You can keep changing
 the selection in the sidebar while the bar is open. Shift-clicking a workspace
 heading with multiple conversations leaves the range and open chat unchanged.
 

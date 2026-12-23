@@ -5,6 +5,7 @@
   color: var(--text); background: var(--surface-raised);
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 15%, transparent);
 }
+.collection-panel .batch-bar[data-above-web-view] { margin-top: 8px }
 .batch-bar strong { margin-right: auto; padding-inline: 3px; font-size: calc(12px * var(--text-scale)); font-weight: 600; white-space: nowrap }
 .batch-bar button, .batch-input button, .batch-input select { font-size: calc(12px * var(--text-scale)); min-height: 26px; padding: 3px 7px; border-radius: 6px }
 .batch-actions { display: flex; flex: 1 0 100%; gap: 4px; flex-wrap: wrap }

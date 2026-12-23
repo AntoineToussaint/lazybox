@@ -47,6 +47,24 @@ test('installed voice packs fit the shortlist without becoming the default', () 
   assert.deepEqual(recapVoices([...system, packs[0]], 'fr-FR', '').options[0], packs[0]);
 });
 
+test('three packs stay available alongside the default Premium or saved voice within six rows', () => {
+  const packs = ['glados', 'vader', 'hal'].map(name => ({ id: 'local:' + name, name, language: 'en-US' }));
+  const premium = { id: 'native', name: 'Ava', language: 'en-US', premium: true };
+  const saved = { id: 'saved', name: 'Luc', language: 'fr-FR' };
+  const menu = (choice = '') => recapVoices([premium, saved, ...packs], 'en-US', choice);
+  assert.deepEqual(menu().options, [...packs, premium]);
+  assert.equal(menu().preferred, premium.id);
+  assert.deepEqual(menu('local:hal').options, [...packs, premium]);
+  assert.deepEqual(menu(saved.id).options, [...packs, saved]);
+  assert.deepEqual(menu('missing').options, packs);
+  for (const id of ['', 'saved', 'missing', 'local:hal', 'openai:coral', 'openai:cedar']) {
+    const { options, cloud } = menu(id);
+    assert.deepEqual(options.slice(0, 3), packs);
+    assert.equal(1 + options.length + Number(id === 'missing') + cloud.length, 6);
+    if (id.startsWith('openai:')) assert.ok(cloud.some(name => 'openai:' + name === id));
+  }
+});
+
 test('automatic recap voice needs verified native quality and a matching language', () => {
   const browser = { id: 'web', name: 'Ava (Premium)', language: 'en-US' };
   const installed = { id: 'native', name: 'Ava', language: 'en-US', premium: true };

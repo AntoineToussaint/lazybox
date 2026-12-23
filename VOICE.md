@@ -228,6 +228,10 @@ a model repository’s code or unpack a bundled interpreter into this folder.
 - **GLaDOS** — Place the English Piper pair `glados.onnx` and
   `glados.onnx.json` together. Verify both hashes with the
   [author’s manifest](https://huggingface.co/dnhkng/glados-models/blob/main/MODEL_SOURCES.json).
+- **HAL 9000** — Install one English Piper pair as `hal.onnx` and
+  `hal.onnx.json`. Use matching files from the same revision of
+  [Campwill’s HAL model](https://huggingface.co/campwill/HAL-9000-Piper-TTS/tree/5ad905a1f42cb33364df9d3856491bca8738b9fa)
+  or the [denoised HAL model](https://github.com/dividebysandwich/piper-voice-models/tree/b9c5f3d1d7b6d0e0f5647ae31dbf13b13b0d3a6f/HAL9000-denoised).
 - **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
   pair as `ryan.onnx` and `ryan.onnx.json`,
   [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
@@ -243,7 +247,7 @@ speech in memory. For Vader, repeat each 50 Hz feature frame to match the
 100 Hz pitch sequence before conversion. The audio lock covers startup and
 playback. Stop, replacement and exit terminate the child. A missing or failed
 pack never triggers paid synthesis. Move its files out and refocus the
-window to remove a voice. Keep the runtime while either pack is installed.
+window to remove a voice. Keep the runtime while any pack is installed.
 
 ### Browser: Web Speech
 

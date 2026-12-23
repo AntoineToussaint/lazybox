@@ -38,7 +38,11 @@ def vader_converter():
 
 
 def render(voice, rate, text):
-    model = {"local:glados": "glados.onnx", "local:vader": "ryan.onnx"}[voice]
+    model = {
+        "local:glados": "glados.onnx",
+        "local:hal": "hal.onnx",
+        "local:vader": "ryan.onnx",
+    }[voice]
     speaker = PiperVoice.load(ROOT / model)
     config = SynthesisConfig(length_scale=1 / rate)
     convert = vader_converter() if voice == "local:vader" else None

@@ -33,9 +33,17 @@ class Device:
             self.playing = None
 
 
+models = []
+
+
+def load(path):
+    models.append(path.name)
+    return SimpleNamespace(synthesize=synthesize)
+
+
 sys.modules["numpy"] = SimpleNamespace()
 sys.modules["piper_tts"] = SimpleNamespace(
-    PiperVoice=SimpleNamespace(load=lambda _: SimpleNamespace(synthesize=synthesize)),
+    PiperVoice=SimpleNamespace(load=load),
     SynthesisConfig=SimpleNamespace,
 )
 sys.modules["sounddevice"] = Device()
@@ -45,6 +53,11 @@ assert events == [
     ("render", "one"), ("play", "one"), ("render", "two"),
     ("finish", "one"), ("play", "two"), ("finish", "two"),
 ], events
+
+sys.argv[1] = "local:hal"
+sys.stdin = io.StringIO("hello")
+exec(script, {"__name__": "__main__"})
+assert models == ["glados.onnx", "hal.onnx"] and events[-1] == ("finish", "hello")
 
 sys.stdin = io.StringIO("fail")
 try:

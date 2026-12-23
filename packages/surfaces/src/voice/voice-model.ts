@@ -28,13 +28,22 @@ export function recapVoices(voices: SpeechVoice[], locale: string, choice: strin
   const local = voices.filter(v => !v.id.startsWith('openai:')).sort((a, b) => rank(a) - rank(b));
   const preferred = local.find(v => v.premium && matches(v))?.id ?? '';
   const selected = choice && !choice.startsWith('openai:') ? choice : '';
-  const saved = local.find(v => v.id === selected);
   const options = local.slice(0, 3);
-  if (selected && !options.some(v => v.id === selected)) {
-    options.splice(2);
+  // When three packs fill the menu, trade one paid suggestion for the
+  // Premium default or the saved row (including a missing selection).
+  const keep = options.some(v => v.id === selected) ? preferred : selected || preferred;
+  const reserve = !!keep && !options.some(v => v.id === keep);
+  const extra = reserve && options.length === 3 && options.every(v => v.id.startsWith('local:'));
+  if (reserve) {
+    if (!extra) options.splice(2);
+    const saved = local.find(v => v.id === keep);
     if (saved) options.push(saved);
   }
-  return { preferred, options };
+  const alternate = choice === 'openai:coral' ? 'coral' : 'cedar';
+  const cloud = extra
+    ? [choice === 'openai:' + alternate ? alternate : 'marin'] as const
+    : ['marin', alternate] as const;
+  return { preferred, options, cloud };
 }
 
 // ---- Preferences -----------------------------------------------------------

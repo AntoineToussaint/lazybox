@@ -237,9 +237,10 @@ in the same open chat reuses them while the evidence and pace are unchanged.
 Choose a **Recap voice** beside the length buttons. **Preview** plays a short
 sample without summarizing the conversation. Your choice applies only to
 recaps in this workspace. The menu has at most six choices. **Workspace**
-shows and follows your usual voice. Up to three installed voices appear, starting
-with local packs and then Premium voices in your language. Two paid OpenAI options appear separately. A saved
-selection stays visible even if it falls outside the recommendations.
+shows and follows your usual voice. Local packs appear first, followed by
+recommended system voices. If all three packs are installed, one of the two
+paid OpenAI suggestions can give way to your saved voice or a Premium
+voice in your language.
 Find all system voices in **Settings → Voice**. Talk’s **Workspace voice**
 menu also lists all supported OpenAI voices.
 
@@ -250,7 +251,7 @@ sends the sample or spoken recap to OpenAI and uses the configured API account.
 
 ### Local English voices on Apple Silicon
 
-If you have the packs installed, choose **GLaDOS · Local** or **Darth Vader · Local**
+If you have the packs installed, choose **HAL 9000 · Local**, **Darth Vader · Local** or **GLaDOS · Local**
 beside **Voice**. Try **Preview** before playing a recap. The first words can
 take a few seconds, especially for Darth Vader. **Stop** also works during
 startup. Speech runs on the Mac. New summaries still use your subscription.

@@ -22,7 +22,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const choice = useSyncExternalStore(subscribeVoicePreferences, () => readPreference(store, preference));
   const inherited = useSyncExternalStore(subscribeVoicePreferences, () => workspaceVoice(store, workspace)) || defaults.voice;
   // Empty means explicitly follow the workspace. Null means no choice yet.
-  const { preferred, options } = recapVoices(voices, navigator.language, choice ?? '');
+  const { preferred, options, cloud } = recapVoices(voices, navigator.language, choice ?? '');
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
   const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
@@ -87,13 +87,13 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
         <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
           onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
           <option value="">Workspace · {workspaceName}</option>
-          <VoiceOptions voices={options} selected={selected} cloud={selected === 'openai:coral' ? ['marin', 'coral'] : ['marin', 'cedar']}/>
+          <VoiceOptions voices={options} selected={selected} cloud={cloud}/>
         </select>
       </label>
       {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>
-        <button type="button" onClick={stop} aria-label="Stop recap"><Icon name="stop" size={12}/>Stop</button></>}
+        <button type="button" onClick={stop} aria-label={active === 'sample' ? 'Stop preview' : 'Stop recap'}><Icon name="stop" size={12}/>Stop</button></>}
       {script && <button type="button" className="icon-button" aria-label="Hide recap text" onClick={() => setScript('')} disabled={!!active}><Icon name="close" size={13}/></button>}
     </div>
     {script && <p tabIndex={0}>{script}</p>}

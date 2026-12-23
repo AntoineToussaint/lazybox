@@ -30,6 +30,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 		"documents":     {12, "cae1f8d5155ef5c1"},
 		"conversations": {7, "5327bfc38a91fde1"},
 		"delegation":    {1, "f957d0da2e410d5e"},
+		"close-others":  {1, "129c932c51f46f1c"},
 	}
 	if len(pins) != len(builtinBriefings) {
 		t.Fatalf("%d sections, %d pins", len(builtinBriefings), len(pins))
@@ -415,5 +416,18 @@ func TestDelegationHasItsOwnBriefingAndUpdate(t *testing.T) {
 	update := b.BriefingUpdate(e)
 	if !slices.Equal(update.Sections, []string{"delegation"}) || update.Text != briefingPreamble+"\n- "+delegationBriefing {
 		t.Fatalf("expected only delegation guidance: %+v", update)
+	}
+}
+
+func TestCloseOthersBriefingReachesNewAndExistingConversations(t *testing.T) {
+	b, _, e := briefed(t)
+	if !strings.Contains(e.Saved.Context, closeOthersBriefing) {
+		t.Fatal("missing close-others handoff")
+	}
+	versions := briefingVersions(b.briefingSections("codex", "", "", false))
+	delete(versions, "close-others")
+	asIfStartedBefore(t, b, e, e.Saved.Context, versions)
+	if update := b.BriefingUpdate(e); update.Text != briefingPreamble+"\n- "+closeOthersBriefing {
+		t.Fatalf("expected only the close-others handoff: %+v", update)
 	}
 }

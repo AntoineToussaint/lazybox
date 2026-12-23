@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {create} from '@bufbuild/protobuf';import {JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
+import {create} from '@bufbuild/protobuf';import {SessionSchema, SnippetSchema, JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
 import { conversationModels, profileModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
 import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,everyLazyboxCommand,nameClaims,typedName,unqualifiedName,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
@@ -492,4 +492,56 @@ test('usage breaks close matches across groups but cannot override exact names, 
  assert.equal(alias.items[alias.best].command.name,'permissions');
  const near=rankCommands('yloo',extended);
  assert.equal(near.items[near.best]?.command.name,'permissions');
+});
+
+import { batchOperation, batchPlan, selectionRange, forConversations, canCloseFrom, closeOthersLine } from '../packages/surfaces/src/conversation-batch';
+
+test('sidebar ranges follow visible order and cannot include a hidden anchor', () => {
+  const rows = ['one','two','three'];
+  assert.deepEqual(selectionRange(rows,'three','one'), rows);
+  assert.deepEqual(selectionRange(rows,'hidden','two'), ['two']);
+  assert.deepEqual(selectionRange(rows,'one','hidden'), []);
+});
+
+test('batch commands respect provider operations and never execute a snippet as a local action', () => {
+  const codex = create(SessionSchema, {provider:'codex'});
+  const claude = create(SessionSchema, {provider:'claude'});
+  const plan = (text: string) => batchPlan(text, [create(SnippetSchema,{key:'pause',body:'/stop'})], [codex,claude]);
+  const compact = plan('/compact');
+  assert.equal(compact.kind,'compact');
+  assert.equal(batchOperation(compact,codex)?.case,'compactContext');
+  assert.deepEqual(batchOperation(compact,claude),{case:'message',value:{text:'/compact',attachments:[]}});
+  assert.equal(plan('/interrupt').kind,'stop');
+  assert.equal(plan('/stop now').kind,'invalid');
+  assert.equal(plan('/model').kind,'invalid');
+  assert.equal(batchPlan('/compact',[],[create(SessionSchema,{provider:'other'})]).kind,'invalid');
+  assert.deepEqual(plan('/snippet:pause'),{kind:'snippet',text:'/stop'});
+  assert.deepEqual(plan('/agent:review-pr 42'),{kind:'provider',text:'/review-pr 42'});
+  assert.deepEqual(plan('/tmp/path'),{kind:'message',text:'/tmp/path'});
+});
+
+test('close others only from a live coding chat and an explicit line outside examples', () => {
+  const chat = create(SessionSchema, {id:'self',collectionId:'workspace',purpose:'coding'});
+  assert.ok(canCloseFrom(chat));
+  for (const changes of [{closed:true},{archivedAtUnixMillis:1n},{purpose:'reviewer'},{historical:true},{recoveryRequired:true}]) {
+    assert.equal(canCloseFrom({...chat,...changes}), false);
+  }
+  const line = 'Review closing other conversations';
+  assert.ok(closeOthersLine('Next\n' + line));
+  assert.ok(!closeOthersLine('> ' + line));
+  assert.ok(!closeOthersLine('~~~text\n' + line + '\n~~~'));
+  assert.ok(!closeOthersLine('````\n```\n' + line));
+});
+
+test('large groups process every chat in order without starting all requests together', async () => {
+  const ids = Array.from({length: 60}, (_, i) => i);
+  let active = 0, peak = 0;
+  const result = await forConversations(ids, async id => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    return id;
+  });
+  assert.deepEqual(result, ids);
+  assert.ok(peak > 1 && peak <= 6);
 });

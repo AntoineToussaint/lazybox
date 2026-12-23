@@ -37035,6 +37035,8 @@ type RecapConversationRequest struct {
 	// Reuse the caller's scripts if the evidence still matches.
 	KnownRevision string  `protobuf:"bytes,2,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
 	Rate          float64 `protobuf:"fixed64,3,opt,name=rate,proto3" json:"rate,omitempty"`
+	// Optional tone guidance for the three scripts. Empty keeps neutral wording.
+	Attitude      string `protobuf:"bytes,4,opt,name=attitude,proto3" json:"attitude,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -37088,6 +37090,13 @@ func (x *RecapConversationRequest) GetRate() float64 {
 		return x.Rate
 	}
 	return 0
+}
+
+func (x *RecapConversationRequest) GetAttitude() string {
+	if x != nil {
+		return x.Attitude
+	}
+	return ""
 }
 
 type ConversationRecap struct {
@@ -49899,12 +49908,13 @@ const file_api_proto_rawDesc = "" +
 	"\x11forget_answer_ids\x18\x03 \x03(\tR\x0fforgetAnswerIds\x12H\n" +
 	"\x12expected_about_you\x18\x04 \x01(\v2\x1a.lazybox.bench.v1.AboutYouR\x10expectedAboutYou\x12\x14\n" +
 	"\x05items\x18\x05 \x01(\bR\x05items\x12/\n" +
-	"\x13dismiss_suggestions\x18\x06 \x03(\tR\x12dismissSuggestions\"t\n" +
+	"\x13dismiss_suggestions\x18\x06 \x03(\tR\x12dismissSuggestions\"\x90\x01\n" +
 	"\x18RecapConversationRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12%\n" +
 	"\x0eknown_revision\x18\x02 \x01(\tR\rknownRevision\x12\x12\n" +
-	"\x04rate\x18\x03 \x01(\x01R\x04rate\"q\n" +
+	"\x04rate\x18\x03 \x01(\x01R\x04rate\x12\x1a\n" +
+	"\battitude\x18\x04 \x01(\tR\battitude\"q\n" +
 	"\x11ConversationRecap\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\tR\brevision\x12\x14\n" +
 	"\x05short\x18\x02 \x01(\tR\x05short\x12\x16\n" +

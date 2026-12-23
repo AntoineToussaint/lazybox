@@ -300,6 +300,11 @@ to another conversation. A separate read-only assistant uses the conversation’
 profile and gateway. The Runner retains assistant context in history.
 The caller keeps the three scripts in memory and passes their revision on
 replay. The Runner checks approval and evidence before allowing reuse.
+The optional `attitude` field supplies up to 240 characters of quoted
+tone guidance. It changes the script revision without changing the
+evidence, grant or number of assistant calls. An empty value keeps the
+neutral prompt. The conversation subscription receives this guidance
+and the Runner may retain it in assistant history.
 
 ## Workspace instructions
 

@@ -4837,6 +4837,8 @@ message RecapConversationRequest {
   // Reuse the caller's scripts if the evidence still matches.
   string known_revision = 2;
   double rate = 3;
+  // Optional tone guidance for the three scripts. Empty keeps neutral wording.
+  string attitude = 4;
 }
 
 message ConversationRecap {

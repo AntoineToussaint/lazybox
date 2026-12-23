@@ -41,11 +41,11 @@ func TestRecapConversation(t *testing.T) {
 		recap *pb.ConversationRecap
 		err   error
 	}
-	run := func(known, want, reply string, revoke bool) outcome {
+	run := func(known, want, reply, attitude string, revoke bool) outcome {
 		t.Helper()
 		result := make(chan outcome, 1)
 		go func() {
-			r, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: known, Rate: 1})
+			r, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: known, Rate: 1, Attitude: attitude})
 			result <- outcome{r, err}
 		}()
 		select {
@@ -59,7 +59,10 @@ func TestRecapConversation(t *testing.T) {
 				t.Fatalf("wrong evidence or assistant: %s", o.Context)
 			}
 			select {
-			case <-assistant.Applied:
+			case op := <-assistant.Applied:
+				if attitude != "" && (!strings.Contains(op.Text, "deadpan") || !strings.Contains(op.Text, "Never invent success") || strings.Contains(o.Context, "deadpan")) {
+					t.Fatalf("style leaked into evidence or displaced the recap rules: %q", op.Text)
+				}
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
@@ -74,7 +77,7 @@ func TestRecapConversation(t *testing.T) {
 		return <-result
 	}
 	const reply = `{"short":"Check failed.","medium":"The repository gate failed.","long":"You asked for verification. The repository gate failed."}`
-	first := run("", "gate failed", reply, false)
+	first := run("", "gate failed", reply, "", false)
 	if first.err != nil || first.recap.Revision == "" || first.recap.Short != "Check failed." || first.recap.Medium == "" || first.recap.Long == "" {
 		t.Fatalf("first: %+v %v", first.recap, first.err)
 	}
@@ -83,13 +86,30 @@ func TestRecapConversation(t *testing.T) {
 	if err != nil || cached.Revision != rev || cached.Short != "" {
 		t.Fatalf("unchanged: %+v %v", cached, err)
 	}
+	const style = "deadpan with a single dry aside"
+	styled := run(rev, "gate failed", reply, style, false)
+	if styled.err != nil || styled.recap.Revision == rev || styled.recap.Short == "" {
+		t.Fatalf("style did not refresh the scripts: %+v", styled)
+	}
+	styledRev := styled.recap.Revision
+	cached, err = s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: styledRev, Rate: 1, Attitude: " " + style + " "})
+	if err != nil || cached.Revision != styledRev || cached.Short != "" {
+		t.Fatalf("unchanged style: %+v %v", cached, err)
+	}
+	neutral := run(styledRev, "gate failed", reply, "", false)
+	if neutral.err != nil || neutral.recap.Revision != rev {
+		t.Fatalf("neutral revision not restored: %+v", neutral)
+	}
+	if _, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: rev, Attitude: strings.Repeat("é", 241)}); err == nil {
+		t.Fatal("accepted oversized attitude")
+	}
 	put(doc, id, "gate passed")
 	for _, bad := range []string{"not JSON", `{"short":"incomplete"}`, strings.Replace(reply, "Check failed.", strings.Repeat("word ", 80), 1)} {
-		if run(rev, "gate passed", bad, false).err == nil {
+		if run(rev, "gate passed", bad, "", false).err == nil {
 			t.Fatal("accepted invalid recap")
 		}
 	}
-	if run(rev, "gate passed", reply, true).err == nil {
+	if run(rev, "gate passed", reply, "", true).err == nil {
 		t.Fatal("played after disabling")
 	}
 }

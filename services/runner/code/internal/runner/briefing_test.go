@@ -226,7 +226,7 @@ func TestDecisionWaitUpdateReachesExistingConversations(t *testing.T) {
 	versions["workspace"] = "8"
 	asIfStartedBefore(t, b, e, e.Saved.Context, versions)
 	update := b.BriefingUpdate(e)
-	if !slices.Equal(update.Sections, []string{"workspace"}) || strings.Count(update.Text, "\n- ") != 12 || !strings.Contains(update.Text, blockerHighlightBriefing) || !strings.Contains(update.Text, "lazybox profile propose") || !strings.Contains(update.Text, "Full Access") || !strings.Contains(update.Text, "interactive_write") ||
+	if !slices.Equal(update.Sections, []string{"workspace"}) || strings.Count(update.Text, "\n- ") != 13 || !strings.Contains(update.Text, readinessBriefing) || !strings.Contains(update.Text, blockerHighlightBriefing) || !strings.Contains(update.Text, "lazybox profile propose") || !strings.Contains(update.Text, "Full Access") || !strings.Contains(update.Text, "interactive_write") ||
 		!strings.Contains(update.Text, "ask once using a blocking question tool") || !strings.Contains(update.Text, "Silence is not authorization") {
 		t.Fatalf("expected decision-wait and terminal input guidance, got %q", update.Text)
 	}
@@ -331,7 +331,7 @@ func TestFileDeliveryReachesNewAndExistingConversations(t *testing.T) {
 	fresh := e.Saved.Context
 	asIfStartedBefore(t, b, e, "or a local folder the person names", versions)
 	update := b.BriefingUpdate(e)
-	if !slices.Equal(update.Sections, []string{"workspace"}) || strings.Count(update.Text, "\n- ") != 6 || !strings.Contains(update.Text, blockerHighlightBriefing) {
+	if !slices.Equal(update.Sections, []string{"workspace"}) || strings.Count(update.Text, "\n- ") != 7 || !strings.Contains(update.Text, readinessBriefing) || !strings.Contains(update.Text, blockerHighlightBriefing) {
 		t.Fatalf("expected file delivery and highlight guidance: %q", update.Text)
 	}
 	for _, text := range []string{fresh, update.Text} {

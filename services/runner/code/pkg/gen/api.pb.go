@@ -47163,6 +47163,118 @@ func (x *LinearConnection) GetProblem() string {
 	return ""
 }
 
+type ReadLinearOriginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cursor        string                 `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadLinearOriginRequest) Reset() {
+	*x = ReadLinearOriginRequest{}
+	mi := &file_api_proto_msgTypes[608]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadLinearOriginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadLinearOriginRequest) ProtoMessage() {}
+
+func (x *ReadLinearOriginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_msgTypes[608]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadLinearOriginRequest.ProtoReflect.Descriptor instead.
+func (*ReadLinearOriginRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_rawDescGZIP(), []int{608}
+}
+
+func (x *ReadLinearOriginRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ReadLinearOriginRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+type LinearOriginPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Context       string                 `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Children      []string               `protobuf:"bytes,2,rep,name=children,proto3" json:"children,omitempty"`
+	Next          string                 `protobuf:"bytes,3,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LinearOriginPage) Reset() {
+	*x = LinearOriginPage{}
+	mi := &file_api_proto_msgTypes[609]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinearOriginPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinearOriginPage) ProtoMessage() {}
+
+func (x *LinearOriginPage) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_msgTypes[609]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinearOriginPage.ProtoReflect.Descriptor instead.
+func (*LinearOriginPage) Descriptor() ([]byte, []int) {
+	return file_api_proto_rawDescGZIP(), []int{609}
+}
+
+func (x *LinearOriginPage) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
+}
+
+func (x *LinearOriginPage) GetChildren() []string {
+	if x != nil {
+		return x.Children
+	}
+	return nil
+}
+
+func (x *LinearOriginPage) GetNext() string {
+	if x != nil {
+		return x.Next
+	}
+	return ""
+}
+
 var File_api_proto protoreflect.FileDescriptor
 
 const file_api_proto_rawDesc = "" +
@@ -51317,12 +51429,20 @@ const file_api_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"J\n" +
 	"\x10LinearConnection\x12\x1c\n" +
 	"\tworkspace\x18\x01 \x01(\tR\tworkspace\x12\x18\n" +
-	"\aproblem\x18\x02 \x01(\tR\aproblem*d\n" +
+	"\aproblem\x18\x02 \x01(\tR\aproblem\"P\n" +
+	"\x17ReadLinearOriginRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
+	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"\\\n" +
+	"\x10LinearOriginPage\x12\x18\n" +
+	"\acontext\x18\x01 \x01(\tR\acontext\x12\x1a\n" +
+	"\bchildren\x18\x02 \x03(\tR\bchildren\x12\x12\n" +
+	"\x04next\x18\x03 \x01(\tR\x04next*d\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +
 	"\x10DECISION_DECLINE\x10\x02\x12\x13\n" +
-	"\x0fDECISION_CANCEL\x10\x032\xed\xdd\x01\n" +
+	"\x0fDECISION_CANCEL\x10\x032\xd0\xde\x01\n" +
 	"\rRunnerService\x12O\n" +
 	"\fListSnippets\x12\x1d.lazybox.bench.v1.InfoRequest\x1a .lazybox.bench.v1.SnippetCatalog\x12j\n" +
 	"\x14GetRepositoryCatalog\x12-.lazybox.bench.v1.GetRepositoryCatalogRequest\x1a#.lazybox.bench.v1.RepositoryCatalog\x12l\n" +
@@ -51619,7 +51739,8 @@ const file_api_proto_rawDesc = "" +
 	"\rSecondOpinion\x12&.lazybox.bench.v1.SecondOpinionRequest\x1a'.lazybox.bench.v1.SecondOpinionResponse0\x01\x12g\n" +
 	"\x13GetLinearConnection\x12,.lazybox.bench.v1.GetLinearConnectionRequest\x1a\".lazybox.bench.v1.LinearConnection\x12[\n" +
 	"\rConnectLinear\x12&.lazybox.bench.v1.ConnectLinearRequest\x1a\".lazybox.bench.v1.LinearConnection\x12d\n" +
-	"\x10DisconnectLinear\x12,.lazybox.bench.v1.GetLinearConnectionRequest\x1a\".lazybox.bench.v1.LinearConnectionBFZDgithub.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen;genb\x06proto3"
+	"\x10DisconnectLinear\x12,.lazybox.bench.v1.GetLinearConnectionRequest\x1a\".lazybox.bench.v1.LinearConnection\x12a\n" +
+	"\x10ReadLinearOrigin\x12).lazybox.bench.v1.ReadLinearOriginRequest\x1a\".lazybox.bench.v1.LinearOriginPageBFZDgithub.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen;genb\x06proto3"
 
 var (
 	file_api_proto_rawDescOnce sync.Once
@@ -51634,7 +51755,7 @@ func file_api_proto_rawDescGZIP() []byte {
 }
 
 var file_api_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_proto_msgTypes = make([]protoimpl.MessageInfo, 619)
+var file_api_proto_msgTypes = make([]protoimpl.MessageInfo, 621)
 var file_api_proto_goTypes = []any{
 	(Decision)(0),                             // 0: lazybox.bench.v1.Decision
 	(*InfoRequest)(nil),                       // 1: lazybox.bench.v1.InfoRequest
@@ -52245,17 +52366,19 @@ var file_api_proto_goTypes = []any{
 	(*GetLinearConnectionRequest)(nil),        // 606: lazybox.bench.v1.GetLinearConnectionRequest
 	(*ConnectLinearRequest)(nil),              // 607: lazybox.bench.v1.ConnectLinearRequest
 	(*LinearConnection)(nil),                  // 608: lazybox.bench.v1.LinearConnection
-	nil,                                       // 609: lazybox.bench.v1.Answer.AnswersEntry
-	nil,                                       // 610: lazybox.bench.v1.PrepareWorkspaceRequest.StartFromEntry
-	nil,                                       // 611: lazybox.bench.v1.UserHook.HeadersEntry
-	nil,                                       // 612: lazybox.bench.v1.StorageSample.SizesEntry
-	nil,                                       // 613: lazybox.bench.v1.PlannedMission.VerifiersEntry
-	nil,                                       // 614: lazybox.bench.v1.PlannedMission.BlockedActionsEntry
-	nil,                                       // 615: lazybox.bench.v1.DecideMissionPlanRequest.ExceptionsEntry
-	nil,                                       // 616: lazybox.bench.v1.MissionReviewSubmission.CriteriaEntry
-	nil,                                       // 617: lazybox.bench.v1.PlannedActionRequest.ExceptionsEntry
-	nil,                                       // 618: lazybox.bench.v1.PlannedAttempt.DependenciesEntry
-	nil,                                       // 619: lazybox.bench.v1.PlannedCandidate.AttemptsEntry
+	(*ReadLinearOriginRequest)(nil),           // 609: lazybox.bench.v1.ReadLinearOriginRequest
+	(*LinearOriginPage)(nil),                  // 610: lazybox.bench.v1.LinearOriginPage
+	nil,                                       // 611: lazybox.bench.v1.Answer.AnswersEntry
+	nil,                                       // 612: lazybox.bench.v1.PrepareWorkspaceRequest.StartFromEntry
+	nil,                                       // 613: lazybox.bench.v1.UserHook.HeadersEntry
+	nil,                                       // 614: lazybox.bench.v1.StorageSample.SizesEntry
+	nil,                                       // 615: lazybox.bench.v1.PlannedMission.VerifiersEntry
+	nil,                                       // 616: lazybox.bench.v1.PlannedMission.BlockedActionsEntry
+	nil,                                       // 617: lazybox.bench.v1.DecideMissionPlanRequest.ExceptionsEntry
+	nil,                                       // 618: lazybox.bench.v1.MissionReviewSubmission.CriteriaEntry
+	nil,                                       // 619: lazybox.bench.v1.PlannedActionRequest.ExceptionsEntry
+	nil,                                       // 620: lazybox.bench.v1.PlannedAttempt.DependenciesEntry
+	nil,                                       // 621: lazybox.bench.v1.PlannedCandidate.AttemptsEntry
 }
 var file_api_proto_depIdxs = []int32{
 	2,   // 0: lazybox.bench.v1.RunnerSettings.prices:type_name -> lazybox.bench.v1.ModelPrice
@@ -52375,7 +52498,7 @@ var file_api_proto_depIdxs = []int32{
 	181, // 114: lazybox.bench.v1.Message.images:type_name -> lazybox.bench.v1.Image
 	184, // 115: lazybox.bench.v1.Message.attachments:type_name -> lazybox.bench.v1.FileAttachment
 	183, // 116: lazybox.bench.v1.Message.source:type_name -> lazybox.bench.v1.PromptSource
-	609, // 117: lazybox.bench.v1.Answer.answers:type_name -> lazybox.bench.v1.Answer.AnswersEntry
+	611, // 117: lazybox.bench.v1.Answer.answers:type_name -> lazybox.bench.v1.Answer.AnswersEntry
 	0,   // 118: lazybox.bench.v1.Approval.decision:type_name -> lazybox.bench.v1.Decision
 	182, // 119: lazybox.bench.v1.ApplyRequest.message:type_name -> lazybox.bench.v1.Message
 	182, // 120: lazybox.bench.v1.ApplyRequest.steer:type_name -> lazybox.bench.v1.Message
@@ -52426,7 +52549,7 @@ var file_api_proto_depIdxs = []int32{
 	294, // 165: lazybox.bench.v1.RepositoryCatalog.entries:type_name -> lazybox.bench.v1.RepositoryCatalogEntry
 	295, // 166: lazybox.bench.v1.RepositoryCatalog.sources:type_name -> lazybox.bench.v1.RepositoryCatalogSource
 	98,  // 167: lazybox.bench.v1.PrepareWorkspaceRequest.item:type_name -> lazybox.bench.v1.ItemRef
-	610, // 168: lazybox.bench.v1.PrepareWorkspaceRequest.start_from:type_name -> lazybox.bench.v1.PrepareWorkspaceRequest.StartFromEntry
+	612, // 168: lazybox.bench.v1.PrepareWorkspaceRequest.start_from:type_name -> lazybox.bench.v1.PrepareWorkspaceRequest.StartFromEntry
 	299, // 169: lazybox.bench.v1.RepositoryBranches.branches:type_name -> lazybox.bench.v1.RepositoryBranch
 	165, // 170: lazybox.bench.v1.WorkspacePreparation.collection:type_name -> lazybox.bench.v1.Collection
 	304, // 171: lazybox.bench.v1.WorkspacePreparation.replaced:type_name -> lazybox.bench.v1.RepositoryReplacement
@@ -52489,7 +52612,7 @@ var file_api_proto_depIdxs = []int32{
 	419, // 228: lazybox.bench.v1.ConfigFile.issues:type_name -> lazybox.bench.v1.UserActionIssue
 	417, // 229: lazybox.bench.v1.UpdateConfigFileRequest.edits:type_name -> lazybox.bench.v1.ConfigEdit
 	421, // 230: lazybox.bench.v1.UserAction.steps:type_name -> lazybox.bench.v1.UserActionStep
-	611, // 231: lazybox.bench.v1.UserHook.headers:type_name -> lazybox.bench.v1.UserHook.HeadersEntry
+	613, // 231: lazybox.bench.v1.UserHook.headers:type_name -> lazybox.bench.v1.UserHook.HeadersEntry
 	425, // 232: lazybox.bench.v1.HookRuns.runs:type_name -> lazybox.bench.v1.HookRun
 	431, // 233: lazybox.bench.v1.WorkspaceRepositories.repositories:type_name -> lazybox.bench.v1.WorkspaceRepository
 	436, // 234: lazybox.bench.v1.WorkspaceRepositories.requests:type_name -> lazybox.bench.v1.RepositoryRequest
@@ -52513,7 +52636,7 @@ var file_api_proto_depIdxs = []int32{
 	466, // 252: lazybox.bench.v1.CloneProfile.interview:type_name -> lazybox.bench.v1.CloneQuestion
 	463, // 253: lazybox.bench.v1.SaveCloneProfileRequest.profile:type_name -> lazybox.bench.v1.CloneProfile
 	7,   // 254: lazybox.bench.v1.SaveCloneProfileRequest.expected_about_you:type_name -> lazybox.bench.v1.AboutYou
-	612, // 255: lazybox.bench.v1.StorageSample.sizes:type_name -> lazybox.bench.v1.StorageSample.SizesEntry
+	614, // 255: lazybox.bench.v1.StorageSample.sizes:type_name -> lazybox.bench.v1.StorageSample.SizesEntry
 	477, // 256: lazybox.bench.v1.DiskStorage.items:type_name -> lazybox.bench.v1.StorageItem
 	478, // 257: lazybox.bench.v1.DiskStorage.history:type_name -> lazybox.bench.v1.StorageSample
 	477, // 258: lazybox.bench.v1.DiskStorage.directories:type_name -> lazybox.bench.v1.StorageItem
@@ -52554,15 +52677,15 @@ var file_api_proto_depIdxs = []int32{
 	580, // 293: lazybox.bench.v1.PlannedMission.attempts:type_name -> lazybox.bench.v1.PlannedAttempt
 	581, // 294: lazybox.bench.v1.PlannedMission.candidate:type_name -> lazybox.bench.v1.PlannedCandidate
 	583, // 295: lazybox.bench.v1.PlannedMission.checks:type_name -> lazybox.bench.v1.PlannedCheckRun
-	613, // 296: lazybox.bench.v1.PlannedMission.verifiers:type_name -> lazybox.bench.v1.PlannedMission.VerifiersEntry
+	615, // 296: lazybox.bench.v1.PlannedMission.verifiers:type_name -> lazybox.bench.v1.PlannedMission.VerifiersEntry
 	584, // 297: lazybox.bench.v1.PlannedMission.last_tick:type_name -> lazybox.bench.v1.PlannedTick
 	555, // 298: lazybox.bench.v1.PlannedMission.pulls:type_name -> lazybox.bench.v1.PlannedPull
 	102, // 299: lazybox.bench.v1.PlannedMission.origin:type_name -> lazybox.bench.v1.Item
 	561, // 300: lazybox.bench.v1.PlannedMission.repairs:type_name -> lazybox.bench.v1.PlannedRepair
 	560, // 301: lazybox.bench.v1.PlannedMission.metrics:type_name -> lazybox.bench.v1.PlannedMissionMetrics
 	562, // 302: lazybox.bench.v1.PlannedMission.audit_sources:type_name -> lazybox.bench.v1.PlannedMember
-	614, // 303: lazybox.bench.v1.PlannedMission.blocked_actions:type_name -> lazybox.bench.v1.PlannedMission.BlockedActionsEntry
-	615, // 304: lazybox.bench.v1.DecideMissionPlanRequest.exceptions:type_name -> lazybox.bench.v1.DecideMissionPlanRequest.ExceptionsEntry
+	616, // 303: lazybox.bench.v1.PlannedMission.blocked_actions:type_name -> lazybox.bench.v1.PlannedMission.BlockedActionsEntry
+	617, // 304: lazybox.bench.v1.DecideMissionPlanRequest.exceptions:type_name -> lazybox.bench.v1.DecideMissionPlanRequest.ExceptionsEntry
 	568, // 305: lazybox.bench.v1.MissionBoardEntry.deliveries:type_name -> lazybox.bench.v1.PlannedBoardReceipt
 	569, // 306: lazybox.bench.v1.MissionBoardEntries.entries:type_name -> lazybox.bench.v1.MissionBoardEntry
 	579, // 307: lazybox.bench.v1.MissionReviewSubject.reports:type_name -> lazybox.bench.v1.PlannedReport
@@ -52572,15 +52695,15 @@ var file_api_proto_depIdxs = []int32{
 	574, // 311: lazybox.bench.v1.MissionReviewSubject.own_findings:type_name -> lazybox.bench.v1.MissionReviewFinding
 	573, // 312: lazybox.bench.v1.MissionReviewSubject.seats:type_name -> lazybox.bench.v1.MissionReviewSeat
 	574, // 313: lazybox.bench.v1.MissionReviewSubmission.findings:type_name -> lazybox.bench.v1.MissionReviewFinding
-	616, // 314: lazybox.bench.v1.MissionReviewSubmission.criteria:type_name -> lazybox.bench.v1.MissionReviewSubmission.CriteriaEntry
-	617, // 315: lazybox.bench.v1.PlannedActionRequest.exceptions:type_name -> lazybox.bench.v1.PlannedActionRequest.ExceptionsEntry
+	618, // 314: lazybox.bench.v1.MissionReviewSubmission.criteria:type_name -> lazybox.bench.v1.MissionReviewSubmission.CriteriaEntry
+	619, // 315: lazybox.bench.v1.PlannedActionRequest.exceptions:type_name -> lazybox.bench.v1.PlannedActionRequest.ExceptionsEntry
 	579, // 316: lazybox.bench.v1.PlannedAttempt.report:type_name -> lazybox.bench.v1.PlannedReport
 	562, // 317: lazybox.bench.v1.PlannedAttempt.inputs:type_name -> lazybox.bench.v1.PlannedMember
 	562, // 318: lazybox.bench.v1.PlannedAttempt.outputs:type_name -> lazybox.bench.v1.PlannedMember
-	618, // 319: lazybox.bench.v1.PlannedAttempt.dependencies:type_name -> lazybox.bench.v1.PlannedAttempt.DependenciesEntry
+	620, // 319: lazybox.bench.v1.PlannedAttempt.dependencies:type_name -> lazybox.bench.v1.PlannedAttempt.DependenciesEntry
 	579, // 320: lazybox.bench.v1.PlannedCandidate.reports:type_name -> lazybox.bench.v1.PlannedReport
 	562, // 321: lazybox.bench.v1.PlannedCandidate.members:type_name -> lazybox.bench.v1.PlannedMember
-	619, // 322: lazybox.bench.v1.PlannedCandidate.attempts:type_name -> lazybox.bench.v1.PlannedCandidate.AttemptsEntry
+	621, // 322: lazybox.bench.v1.PlannedCandidate.attempts:type_name -> lazybox.bench.v1.PlannedCandidate.AttemptsEntry
 	588, // 323: lazybox.bench.v1.LessonProposal.evidence:type_name -> lazybox.bench.v1.LessonEvidence
 	589, // 324: lazybox.bench.v1.LessonInbox.proposals:type_name -> lazybox.bench.v1.LessonProposal
 	590, // 325: lazybox.bench.v1.LessonInbox.reviews:type_name -> lazybox.bench.v1.LessonReviewResult
@@ -52878,297 +53001,299 @@ var file_api_proto_depIdxs = []int32{
 	606, // 617: lazybox.bench.v1.RunnerService.GetLinearConnection:input_type -> lazybox.bench.v1.GetLinearConnectionRequest
 	607, // 618: lazybox.bench.v1.RunnerService.ConnectLinear:input_type -> lazybox.bench.v1.ConnectLinearRequest
 	606, // 619: lazybox.bench.v1.RunnerService.DisconnectLinear:input_type -> lazybox.bench.v1.GetLinearConnectionRequest
-	308, // 620: lazybox.bench.v1.RunnerService.ListSnippets:output_type -> lazybox.bench.v1.SnippetCatalog
-	296, // 621: lazybox.bench.v1.RunnerService.GetRepositoryCatalog:output_type -> lazybox.bench.v1.RepositoryCatalog
-	302, // 622: lazybox.bench.v1.RunnerService.DeleteLocalBranch:output_type -> lazybox.bench.v1.DeleteLocalBranchResponse
-	303, // 623: lazybox.bench.v1.RunnerService.PrepareWorkspace:output_type -> lazybox.bench.v1.WorkspacePreparation
-	300, // 624: lazybox.bench.v1.RunnerService.ListRepositoryBranches:output_type -> lazybox.bench.v1.RepositoryBranches
-	306, // 625: lazybox.bench.v1.RunnerService.RefreshRepositoryIdentity:output_type -> lazybox.bench.v1.RepositoryIdentityRefresh
-	249, // 626: lazybox.bench.v1.RunnerService.Version:output_type -> lazybox.bench.v1.VersionResponse
-	3,   // 627: lazybox.bench.v1.RunnerService.GetRunnerSettings:output_type -> lazybox.bench.v1.RunnerSettings
-	3,   // 628: lazybox.bench.v1.RunnerService.SaveRunnerSettings:output_type -> lazybox.bench.v1.RunnerSettings
-	3,   // 629: lazybox.bench.v1.RunnerService.SetModelPrice:output_type -> lazybox.bench.v1.RunnerSettings
-	9,   // 630: lazybox.bench.v1.RunnerService.GetClaudeAuth:output_type -> lazybox.bench.v1.ClaudeAuth
-	9,   // 631: lazybox.bench.v1.RunnerService.SetClaudeApiKey:output_type -> lazybox.bench.v1.ClaudeAuth
-	15,  // 632: lazybox.bench.v1.RunnerService.ListThemes:output_type -> lazybox.bench.v1.ThemeFolder
-	17,  // 633: lazybox.bench.v1.RunnerService.CreateTheme:output_type -> lazybox.bench.v1.CreateThemeResponse
-	40,  // 634: lazybox.bench.v1.RunnerService.Info:output_type -> lazybox.bench.v1.InfoResponse
-	42,  // 635: lazybox.bench.v1.RunnerService.GetProviderAvailability:output_type -> lazybox.bench.v1.ProviderAvailability
-	42,  // 636: lazybox.bench.v1.RunnerService.SaveAcpAgent:output_type -> lazybox.bench.v1.ProviderAvailability
-	42,  // 637: lazybox.bench.v1.RunnerService.RemoveAcpAgent:output_type -> lazybox.bench.v1.ProviderAvailability
-	51,  // 638: lazybox.bench.v1.RunnerService.GetMcpCatalog:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 639: lazybox.bench.v1.RunnerService.SaveMcpServer:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 640: lazybox.bench.v1.RunnerService.RemoveMcpServer:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 641: lazybox.bench.v1.RunnerService.SetMcpServerEnabled:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 642: lazybox.bench.v1.RunnerService.ImportMcpServer:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 643: lazybox.bench.v1.RunnerService.AddMcpPreset:output_type -> lazybox.bench.v1.McpCatalog
-	56,  // 644: lazybox.bench.v1.RunnerService.StartMcpSignIn:output_type -> lazybox.bench.v1.McpSignIn
-	51,  // 645: lazybox.bench.v1.RunnerService.CompleteMcpSignIn:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 646: lazybox.bench.v1.RunnerService.SignOutMcpServer:output_type -> lazybox.bench.v1.McpCatalog
-	51,  // 647: lazybox.bench.v1.RunnerService.RefreshMcpConnectors:output_type -> lazybox.bench.v1.McpCatalog
-	60,  // 648: lazybox.bench.v1.RunnerService.GetMcpHeaders:output_type -> lazybox.bench.v1.McpHeaders
-	29,  // 649: lazybox.bench.v1.RunnerService.GetTelemetry:output_type -> lazybox.bench.v1.TelemetryReport
-	171, // 650: lazybox.bench.v1.RunnerService.RenameCollection:output_type -> lazybox.bench.v1.CollectionResponse
-	35,  // 651: lazybox.bench.v1.RunnerService.AddSubscription:output_type -> lazybox.bench.v1.SubscriptionEnrollment
-	35,  // 652: lazybox.bench.v1.RunnerService.GetSubscriptionEnrollment:output_type -> lazybox.bench.v1.SubscriptionEnrollment
-	35,  // 653: lazybox.bench.v1.RunnerService.CancelSubscriptionEnrollment:output_type -> lazybox.bench.v1.SubscriptionEnrollment
-	37,  // 654: lazybox.bench.v1.RunnerService.RenameSubscription:output_type -> lazybox.bench.v1.Profile
-	37,  // 655: lazybox.bench.v1.RunnerService.RefreshSubscription:output_type -> lazybox.bench.v1.Profile
-	37,  // 656: lazybox.bench.v1.RunnerService.ClearSubscriptionLimit:output_type -> lazybox.bench.v1.Profile
-	40,  // 657: lazybox.bench.v1.RunnerService.RemoveSubscription:output_type -> lazybox.bench.v1.InfoResponse
-	259, // 658: lazybox.bench.v1.RunnerService.GetGitHubConnection:output_type -> lazybox.bench.v1.GitHubConnection
-	259, // 659: lazybox.bench.v1.RunnerService.ConfigureGitHubApp:output_type -> lazybox.bench.v1.GitHubConnection
-	259, // 660: lazybox.bench.v1.RunnerService.ConnectGitHubPersonalToken:output_type -> lazybox.bench.v1.GitHubConnection
-	256, // 661: lazybox.bench.v1.RunnerService.ListRepositoryDiscovery:output_type -> lazybox.bench.v1.RepositoryDiscovery
-	256, // 662: lazybox.bench.v1.RunnerService.ScanRepositoryRoot:output_type -> lazybox.bench.v1.RepositoryDiscovery
-	262, // 663: lazybox.bench.v1.RunnerService.BeginGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
-	262, // 664: lazybox.bench.v1.RunnerService.GetGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
-	262, // 665: lazybox.bench.v1.RunnerService.CancelGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
-	259, // 666: lazybox.bench.v1.RunnerService.DisconnectGitHub:output_type -> lazybox.bench.v1.GitHubConnection
-	265, // 667: lazybox.bench.v1.RunnerService.ListGitHubInstallations:output_type -> lazybox.bench.v1.ListGitHubInstallationsResponse
-	268, // 668: lazybox.bench.v1.RunnerService.ListGitHubRepositories:output_type -> lazybox.bench.v1.ListGitHubRepositoriesResponse
-	270, // 669: lazybox.bench.v1.RunnerService.ImportGitHubRepository:output_type -> lazybox.bench.v1.ImportGitHubRepositoryResponse
-	273, // 670: lazybox.bench.v1.RunnerService.ListGitHubItems:output_type -> lazybox.bench.v1.ListGitHubItemsResponse
-	502, // 671: lazybox.bench.v1.RunnerService.ListMailbox:output_type -> lazybox.bench.v1.ListMailboxResponse
-	519, // 672: lazybox.bench.v1.RunnerService.ListReleaseWatch:output_type -> lazybox.bench.v1.ListReleaseWatchResponse
-	504, // 673: lazybox.bench.v1.RunnerService.OpenWisprStream:output_type -> lazybox.bench.v1.OpenWisprStreamResponse
-	506, // 674: lazybox.bench.v1.RunnerService.SynthesizeReply:output_type -> lazybox.bench.v1.SynthesizeReplyResponse
-	514, // 675: lazybox.bench.v1.RunnerService.WisprStatus:output_type -> lazybox.bench.v1.WisprStatusResponse
-	508, // 676: lazybox.bench.v1.RunnerService.StreamSilent:output_type -> lazybox.bench.v1.SilentUpdate
-	510, // 677: lazybox.bench.v1.RunnerService.PushSilent:output_type -> lazybox.bench.v1.PushSilentResponse
-	512, // 678: lazybox.bench.v1.RunnerService.RecognizeSilent:output_type -> lazybox.bench.v1.RecognizeSilentResponse
-	516, // 679: lazybox.bench.v1.RunnerService.TranscribeWispr:output_type -> lazybox.bench.v1.TranscribeWisprResponse
-	104, // 680: lazybox.bench.v1.RunnerService.SearchItems:output_type -> lazybox.bench.v1.ItemPage
-	107, // 681: lazybox.bench.v1.RunnerService.GetItem:output_type -> lazybox.bench.v1.ItemDetail
-	98,  // 682: lazybox.bench.v1.RunnerService.ResolveItemUrl:output_type -> lazybox.bench.v1.ItemRef
-	109, // 683: lazybox.bench.v1.RunnerService.FindItemWorkspaces:output_type -> lazybox.bench.v1.ItemWorkspaces
-	159, // 684: lazybox.bench.v1.RunnerService.AddLocalRepository:output_type -> lazybox.bench.v1.AddLocalRepositoryResponse
-	161, // 685: lazybox.bench.v1.RunnerService.ListRepositories:output_type -> lazybox.bench.v1.ListRepositoriesResponse
-	256, // 686: lazybox.bench.v1.RunnerService.RemoveRepository:output_type -> lazybox.bench.v1.RepositoryDiscovery
-	154, // 687: lazybox.bench.v1.RunnerService.ListRepositoryHomes:output_type -> lazybox.bench.v1.RepositoryHomes
-	150, // 688: lazybox.bench.v1.RunnerService.SetRepositoryHome:output_type -> lazybox.bench.v1.RepositoryHome
-	157, // 689: lazybox.bench.v1.RunnerService.OpenRepositoryHome:output_type -> lazybox.bench.v1.OpenRepositoryHomeResponse
-	152, // 690: lazybox.bench.v1.RunnerService.UpdateRepositoryHome:output_type -> lazybox.bench.v1.RepositoryHomeUpdate
-	171, // 691: lazybox.bench.v1.RunnerService.CreateCollection:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 692: lazybox.bench.v1.RunnerService.AddCollectionRepositories:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 693: lazybox.bench.v1.RunnerService.RemoveCollectionRepository:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 694: lazybox.bench.v1.RunnerService.GetCollection:output_type -> lazybox.bench.v1.CollectionResponse
-	173, // 695: lazybox.bench.v1.RunnerService.ListCollections:output_type -> lazybox.bench.v1.ListCollectionsResponse
-	173, // 696: lazybox.bench.v1.RunnerService.ArrangeWorkspaces:output_type -> lazybox.bench.v1.ListCollectionsResponse
-	171, // 697: lazybox.bench.v1.RunnerService.ArrangeConversations:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 698: lazybox.bench.v1.RunnerService.ArchiveCollection:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 699: lazybox.bench.v1.RunnerService.ReconcileCollection:output_type -> lazybox.bench.v1.CollectionResponse
-	178, // 700: lazybox.bench.v1.RunnerService.GetOwnership:output_type -> lazybox.bench.v1.Ownership
-	178, // 701: lazybox.bench.v1.RunnerService.ResolveOwnership:output_type -> lazybox.bench.v1.Ownership
-	180, // 702: lazybox.bench.v1.RunnerService.OpenSession:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 703: lazybox.bench.v1.RunnerService.OpenAssistant:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 704: lazybox.bench.v1.RunnerService.RenameConversation:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 705: lazybox.bench.v1.RunnerService.PinConversation:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 706: lazybox.bench.v1.RunnerService.ArchiveConversation:output_type -> lazybox.bench.v1.SessionResponse
-	86,  // 707: lazybox.bench.v1.RunnerService.ListWorkspaceChanges:output_type -> lazybox.bench.v1.WorkspaceChanges
-	126, // 708: lazybox.bench.v1.RunnerService.ReadWorkspaceDiff:output_type -> lazybox.bench.v1.WorkspaceDiff
-	282, // 709: lazybox.bench.v1.RunnerService.ReadWorkspaceFile:output_type -> lazybox.bench.v1.WorkspaceFile
-	282, // 710: lazybox.bench.v1.RunnerService.SaveWorkspaceFile:output_type -> lazybox.bench.v1.WorkspaceFile
-	286, // 711: lazybox.bench.v1.RunnerService.SearchWorkspaceFiles:output_type -> lazybox.bench.v1.WorkspaceFileSearch
-	289, // 712: lazybox.bench.v1.RunnerService.ResolveWorkspacePath:output_type -> lazybox.bench.v1.WorkspacePathResolution
-	127, // 713: lazybox.bench.v1.RunnerService.ListHistory:output_type -> lazybox.bench.v1.ListHistoryResponse
-	180, // 714: lazybox.bench.v1.RunnerService.ResumeSession:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 715: lazybox.bench.v1.RunnerService.RestartWithPermission:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 716: lazybox.bench.v1.RunnerService.RestartWithModel:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 717: lazybox.bench.v1.RunnerService.RewindSession:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 718: lazybox.bench.v1.RunnerService.GiveBrowser:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 719: lazybox.bench.v1.RunnerService.SwitchSubscription:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 720: lazybox.bench.v1.RunnerService.SetSessionRotation:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 721: lazybox.bench.v1.RunnerService.SetFollowThrough:output_type -> lazybox.bench.v1.SessionResponse
-	171, // 722: lazybox.bench.v1.RunnerService.SetWorkspaceSupervision:output_type -> lazybox.bench.v1.CollectionResponse
-	180, // 723: lazybox.bench.v1.RunnerService.GetSession:output_type -> lazybox.bench.v1.SessionResponse
-	203, // 724: lazybox.bench.v1.RunnerService.Apply:output_type -> lazybox.bench.v1.Receipt
-	186, // 725: lazybox.bench.v1.RunnerService.ReadAttachment:output_type -> lazybox.bench.v1.AttachmentContent
-	188, // 726: lazybox.bench.v1.RunnerService.PreviewLink:output_type -> lazybox.bench.v1.LinkPreview
-	147, // 727: lazybox.bench.v1.RunnerService.ReportHomeRun:output_type -> lazybox.bench.v1.HomeRunReport
-	180, // 728: lazybox.bench.v1.RunnerService.CloseSession:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 729: lazybox.bench.v1.RunnerService.StopSessionResources:output_type -> lazybox.bench.v1.SessionResponse
-	291, // 730: lazybox.bench.v1.RunnerService.DeleteConversation:output_type -> lazybox.bench.v1.DeleteConversationResponse
-	521, // 731: lazybox.bench.v1.RunnerService.ScheduleDeletion:output_type -> lazybox.bench.v1.PendingDeletion
-	523, // 732: lazybox.bench.v1.RunnerService.ListPendingDeletions:output_type -> lazybox.bench.v1.ListPendingDeletionsResponse
-	523, // 733: lazybox.bench.v1.RunnerService.UndoDeletion:output_type -> lazybox.bench.v1.ListPendingDeletionsResponse
-	274, // 734: lazybox.bench.v1.RunnerService.PreviewWorkspaceDeletion:output_type -> lazybox.bench.v1.WorkspaceDeletionPreview
-	171, // 735: lazybox.bench.v1.RunnerService.DeleteWorkspace:output_type -> lazybox.bench.v1.CollectionResponse
-	171, // 736: lazybox.bench.v1.RunnerService.RepairWorkspaceMember:output_type -> lazybox.bench.v1.CollectionResponse
-	276, // 737: lazybox.bench.v1.RunnerService.ReviveWorkspaceRepository:output_type -> lazybox.bench.v1.RepositoryRevival
-	180, // 738: lazybox.bench.v1.RunnerService.ContinueSession:output_type -> lazybox.bench.v1.SessionResponse
-	180, // 739: lazybox.bench.v1.RunnerService.ContinueElsewhere:output_type -> lazybox.bench.v1.SessionResponse
-	205, // 740: lazybox.bench.v1.RunnerService.WatchEvents:output_type -> lazybox.bench.v1.JournalEvent
-	207, // 741: lazybox.bench.v1.RunnerService.ReadSessionTail:output_type -> lazybox.bench.v1.ReadSessionTailResponse
-	231, // 742: lazybox.bench.v1.RunnerService.StartCommand:output_type -> lazybox.bench.v1.CommandStatus
-	231, // 743: lazybox.bench.v1.RunnerService.RegisterPipe:output_type -> lazybox.bench.v1.CommandStatus
-	231, // 744: lazybox.bench.v1.RunnerService.Publish:output_type -> lazybox.bench.v1.CommandStatus
-	231, // 745: lazybox.bench.v1.RunnerService.FinishPipe:output_type -> lazybox.bench.v1.CommandStatus
-	225, // 746: lazybox.bench.v1.RunnerService.BindDelivery:output_type -> lazybox.bench.v1.DeliveryBinding
-	224, // 747: lazybox.bench.v1.RunnerService.GetDeliveryOutcome:output_type -> lazybox.bench.v1.DeliveryOutcome
-	397, // 748: lazybox.bench.v1.RunnerService.PublishDeliveryOutcome:output_type -> lazybox.bench.v1.Artifact
-	218, // 749: lazybox.bench.v1.RunnerService.RecordReviewCriterion:output_type -> lazybox.bench.v1.RecordReviewCriterionResponse
-	234, // 750: lazybox.bench.v1.RunnerService.ListCommands:output_type -> lazybox.bench.v1.ListCommandsResponse
-	233, // 751: lazybox.bench.v1.RunnerService.ClaimCommandShare:output_type -> lazybox.bench.v1.ClaimCommandShareResponse
-	236, // 752: lazybox.bench.v1.RunnerService.ReadCommand:output_type -> lazybox.bench.v1.ReadCommandResponse
-	231, // 753: lazybox.bench.v1.RunnerService.WaitCommand:output_type -> lazybox.bench.v1.CommandStatus
-	231, // 754: lazybox.bench.v1.RunnerService.CancelCommand:output_type -> lazybox.bench.v1.CommandStatus
-	231, // 755: lazybox.bench.v1.RunnerService.BackgroundCommand:output_type -> lazybox.bench.v1.CommandStatus
-	229, // 756: lazybox.bench.v1.RunnerService.FollowPipe:output_type -> lazybox.bench.v1.FollowPipeResponse
-	238, // 757: lazybox.bench.v1.RunnerService.WatchOutput:output_type -> lazybox.bench.v1.OutputEvent
-	241, // 758: lazybox.bench.v1.RunnerService.OpenTerminal:output_type -> lazybox.bench.v1.TerminalStatus
-	243, // 759: lazybox.bench.v1.RunnerService.ListTerminals:output_type -> lazybox.bench.v1.ListTerminalsResponse
-	245, // 760: lazybox.bench.v1.RunnerService.WatchTerminal:output_type -> lazybox.bench.v1.TerminalEvent
-	241, // 761: lazybox.bench.v1.RunnerService.WriteTerminal:output_type -> lazybox.bench.v1.TerminalStatus
-	241, // 762: lazybox.bench.v1.RunnerService.SetTerminalControl:output_type -> lazybox.bench.v1.TerminalStatus
-	241, // 763: lazybox.bench.v1.RunnerService.ResizeTerminal:output_type -> lazybox.bench.v1.TerminalStatus
-	241, // 764: lazybox.bench.v1.RunnerService.CloseTerminal:output_type -> lazybox.bench.v1.TerminalStatus
-	69,  // 765: lazybox.bench.v1.RunnerService.RestartRunner:output_type -> lazybox.bench.v1.RestartRunnerResponse
-	88,  // 766: lazybox.bench.v1.RunnerService.CommitWorkspaceChanges:output_type -> lazybox.bench.v1.CommitWorkspaceChangesResponse
-	90,  // 767: lazybox.bench.v1.RunnerService.PushWorkspaceBranch:output_type -> lazybox.bench.v1.PushWorkspaceBranchResponse
-	96,  // 768: lazybox.bench.v1.RunnerService.CreatePullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
-	538, // 769: lazybox.bench.v1.RunnerService.ReadPullDiscussion:output_type -> lazybox.bench.v1.PullDiscussionPage
-	540, // 770: lazybox.bench.v1.RunnerService.MarkPullComment:output_type -> lazybox.bench.v1.PullCommentMark
-	542, // 771: lazybox.bench.v1.RunnerService.ReplyToPull:output_type -> lazybox.bench.v1.PullReply
-	110, // 772: lazybox.bench.v1.RunnerService.SetPullTrigger:output_type -> lazybox.bench.v1.ItemLink
-	535, // 773: lazybox.bench.v1.RunnerService.SetPullRequestPilot:output_type -> lazybox.bench.v1.PullRequestPilot
-	96,  // 774: lazybox.bench.v1.RunnerService.GetPullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
-	96,  // 775: lazybox.bench.v1.RunnerService.MergePullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
-	96,  // 776: lazybox.bench.v1.RunnerService.UpdatePullRequestBranch:output_type -> lazybox.bench.v1.PullRequestStatus
-	117, // 777: lazybox.bench.v1.RunnerService.ListWorkspaceGitSummaries:output_type -> lazybox.bench.v1.WorkspaceGitSummaries
-	119, // 778: lazybox.bench.v1.RunnerService.ListLinks:output_type -> lazybox.bench.v1.Links
-	119, // 779: lazybox.bench.v1.RunnerService.LinkItem:output_type -> lazybox.bench.v1.Links
-	119, // 780: lazybox.bench.v1.RunnerService.UnlinkItem:output_type -> lazybox.bench.v1.Links
-	124, // 781: lazybox.bench.v1.RunnerService.SendPullRequestFailures:output_type -> lazybox.bench.v1.PullRequestReaction
-	124, // 782: lazybox.bench.v1.RunnerService.ImportPullRequestReview:output_type -> lazybox.bench.v1.PullRequestReaction
-	322, // 783: lazybox.bench.v1.RunnerService.ListReviewComments:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 784: lazybox.bench.v1.RunnerService.AddReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 785: lazybox.bench.v1.RunnerService.EditReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 786: lazybox.bench.v1.RunnerService.DeleteReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 787: lazybox.bench.v1.RunnerService.SetReviewDisposition:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 788: lazybox.bench.v1.RunnerService.SetReviewAutoResolve:output_type -> lazybox.bench.v1.WorkspaceReview
-	324, // 789: lazybox.bench.v1.RunnerService.StartReview:output_type -> lazybox.bench.v1.StartReviewResponse
-	326, // 790: lazybox.bench.v1.RunnerService.AddReviewFinding:output_type -> lazybox.bench.v1.ReviewFinding
-	334, // 791: lazybox.bench.v1.RunnerService.ListReviewFindings:output_type -> lazybox.bench.v1.ReviewFindings
-	527, // 792: lazybox.bench.v1.RunnerService.RunReviewVerification:output_type -> lazybox.bench.v1.ReviewVerificationCheck
-	326, // 793: lazybox.bench.v1.RunnerService.SetReviewFindingState:output_type -> lazybox.bench.v1.ReviewFinding
-	322, // 794: lazybox.bench.v1.RunnerService.UpdateReviewRun:output_type -> lazybox.bench.v1.WorkspaceReview
-	322, // 795: lazybox.bench.v1.RunnerService.CancelReview:output_type -> lazybox.bench.v1.WorkspaceReview
-	333, // 796: lazybox.bench.v1.RunnerService.AskAgent:output_type -> lazybox.bench.v1.AgentAsk
-	333, // 797: lazybox.bench.v1.RunnerService.WaitAgentAsk:output_type -> lazybox.bench.v1.AgentAsk
-	316, // 798: lazybox.bench.v1.RunnerService.ListProcesses:output_type -> lazybox.bench.v1.ProcessInventory
-	316, // 799: lazybox.bench.v1.RunnerService.StopProcess:output_type -> lazybox.bench.v1.ProcessInventory
-	317, // 800: lazybox.bench.v1.RunnerService.CleanUpOrphanProcesses:output_type -> lazybox.bench.v1.CleanUpOrphanProcessesResponse
-	345, // 801: lazybox.bench.v1.RunnerService.ListTurnCheckpoints:output_type -> lazybox.bench.v1.TurnCheckpoints
-	349, // 802: lazybox.bench.v1.RunnerService.ListTurnChanges:output_type -> lazybox.bench.v1.TurnChanges
-	126, // 803: lazybox.bench.v1.RunnerService.ReadTurnDiff:output_type -> lazybox.bench.v1.WorkspaceDiff
-	353, // 804: lazybox.bench.v1.RunnerService.PreviewRevertCode:output_type -> lazybox.bench.v1.RevertCodePreview
-	344, // 805: lazybox.bench.v1.RunnerService.RevertCode:output_type -> lazybox.bench.v1.CodeRevert
-	344, // 806: lazybox.bench.v1.RunnerService.UndoRevertCode:output_type -> lazybox.bench.v1.CodeRevert
-	361, // 807: lazybox.bench.v1.RunnerService.GetWorkspaceRuntime:output_type -> lazybox.bench.v1.WorkspaceRuntime
-	361, // 808: lazybox.bench.v1.RunnerService.ApproveWorkspaceScripts:output_type -> lazybox.bench.v1.WorkspaceRuntime
-	365, // 809: lazybox.bench.v1.RunnerService.StartWorkspaceAction:output_type -> lazybox.bench.v1.WorkspaceActionResult
-	365, // 810: lazybox.bench.v1.RunnerService.StopWorkspaceAction:output_type -> lazybox.bench.v1.WorkspaceActionResult
-	361, // 811: lazybox.bench.v1.RunnerService.RunWorkspaceSetup:output_type -> lazybox.bench.v1.WorkspaceRuntime
-	368, // 812: lazybox.bench.v1.RunnerService.GetWorkspaceRuntimeSettings:output_type -> lazybox.bench.v1.WorkspaceRuntimeSettings
-	368, // 813: lazybox.bench.v1.RunnerService.SaveWorkspaceRuntimeSettings:output_type -> lazybox.bench.v1.WorkspaceRuntimeSettings
-	371, // 814: lazybox.bench.v1.RunnerService.GetRemoteAccess:output_type -> lazybox.bench.v1.RemoteAccess
-	371, // 815: lazybox.bench.v1.RunnerService.SetRemoteAccess:output_type -> lazybox.bench.v1.RemoteAccess
-	375, // 816: lazybox.bench.v1.RunnerService.BeginDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
-	375, // 817: lazybox.bench.v1.RunnerService.GetDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
-	375, // 818: lazybox.bench.v1.RunnerService.CancelDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
-	378, // 819: lazybox.bench.v1.RunnerService.ListDevices:output_type -> lazybox.bench.v1.ListDevicesResponse
-	378, // 820: lazybox.bench.v1.RunnerService.RevokeDevice:output_type -> lazybox.bench.v1.ListDevicesResponse
-	383, // 821: lazybox.bench.v1.RunnerService.GetPushSettings:output_type -> lazybox.bench.v1.PushSettings
-	383, // 822: lazybox.bench.v1.RunnerService.SetPushSettings:output_type -> lazybox.bench.v1.PushSettings
-	386, // 823: lazybox.bench.v1.RunnerService.SendTestPush:output_type -> lazybox.bench.v1.SendTestPushResponse
-	586, // 824: lazybox.bench.v1.RunnerService.MissionMaintenance:output_type -> lazybox.bench.v1.MissionMaintenanceStatus
-	559, // 825: lazybox.bench.v1.RunnerService.ActOnPlannedMission:output_type -> lazybox.bench.v1.PlannedMission
-	583, // 826: lazybox.bench.v1.RunnerService.MissionCheck:output_type -> lazybox.bench.v1.PlannedCheckRun
-	547, // 827: lazybox.bench.v1.RunnerService.GetFactoryDraft:output_type -> lazybox.bench.v1.FactoryDraft
-	547, // 828: lazybox.bench.v1.RunnerService.SaveFactoryDraft:output_type -> lazybox.bench.v1.FactoryDraft
-	559, // 829: lazybox.bench.v1.RunnerService.ConfirmFactoryDraft:output_type -> lazybox.bench.v1.PlannedMission
-	549, // 830: lazybox.bench.v1.RunnerService.ReadMissionSource:output_type -> lazybox.bench.v1.MissionSourceContent
-	559, // 831: lazybox.bench.v1.RunnerService.CreatePlannedMission:output_type -> lazybox.bench.v1.PlannedMission
-	559, // 832: lazybox.bench.v1.RunnerService.GetPlannedMission:output_type -> lazybox.bench.v1.PlannedMission
-	558, // 833: lazybox.bench.v1.RunnerService.ListPlannedMissions:output_type -> lazybox.bench.v1.ListPlannedMissionsResponse
-	559, // 834: lazybox.bench.v1.RunnerService.AttachMissionPlan:output_type -> lazybox.bench.v1.PlannedMission
-	559, // 835: lazybox.bench.v1.RunnerService.DecideMissionPlan:output_type -> lazybox.bench.v1.PlannedMission
-	572, // 836: lazybox.bench.v1.RunnerService.MissionReviewView:output_type -> lazybox.bench.v1.MissionReviewSubject
-	576, // 837: lazybox.bench.v1.RunnerService.MissionReviewSubmit:output_type -> lazybox.bench.v1.MissionReviewReceipt
-	559, // 838: lazybox.bench.v1.RunnerService.RespondMissionFinding:output_type -> lazybox.bench.v1.PlannedMission
-	570, // 839: lazybox.bench.v1.RunnerService.MissionBoardRead:output_type -> lazybox.bench.v1.MissionBoardEntries
-	570, // 840: lazybox.bench.v1.RunnerService.MissionBoardPost:output_type -> lazybox.bench.v1.MissionBoardEntries
-	553, // 841: lazybox.bench.v1.RunnerService.ListMissionPolicies:output_type -> lazybox.bench.v1.MissionPolicyFolder
-	171, // 842: lazybox.bench.v1.RunnerService.SetWorkflowReviewSchedule:output_type -> lazybox.bench.v1.CollectionResponse
-	389, // 843: lazybox.bench.v1.RunnerService.ReviewWorkflow:output_type -> lazybox.bench.v1.ReviewWorkflowResult
-	392, // 844: lazybox.bench.v1.RunnerService.ListPromptHistory:output_type -> lazybox.bench.v1.PromptHistory
-	400, // 845: lazybox.bench.v1.RunnerService.ListArtifacts:output_type -> lazybox.bench.v1.ListArtifactsResponse
-	397, // 846: lazybox.bench.v1.RunnerService.GetArtifact:output_type -> lazybox.bench.v1.Artifact
-	397, // 847: lazybox.bench.v1.RunnerService.PutArtifact:output_type -> lazybox.bench.v1.Artifact
-	397, // 848: lazybox.bench.v1.RunnerService.TrackArtifactFile:output_type -> lazybox.bench.v1.Artifact
-	397, // 849: lazybox.bench.v1.RunnerService.UpdateArtifact:output_type -> lazybox.bench.v1.Artifact
-	406, // 850: lazybox.bench.v1.RunnerService.DeleteArtifact:output_type -> lazybox.bench.v1.DeleteArtifactResponse
-	397, // 851: lazybox.bench.v1.RunnerService.RetireArtifact:output_type -> lazybox.bench.v1.Artifact
-	409, // 852: lazybox.bench.v1.RunnerService.SaveArtifactToRepository:output_type -> lazybox.bench.v1.SaveArtifactToRepositoryResponse
-	411, // 853: lazybox.bench.v1.RunnerService.CreateArtifactIssue:output_type -> lazybox.bench.v1.CreateArtifactIssueResponse
-	413, // 854: lazybox.bench.v1.RunnerService.GetUserActions:output_type -> lazybox.bench.v1.UserActions
-	413, // 855: lazybox.bench.v1.RunnerService.InitUserActions:output_type -> lazybox.bench.v1.UserActions
-	424, // 856: lazybox.bench.v1.RunnerService.ListHookRuns:output_type -> lazybox.bench.v1.HookRuns
-	425, // 857: lazybox.bench.v1.RunnerService.TestHook:output_type -> lazybox.bench.v1.HookRun
-	427, // 858: lazybox.bench.v1.RunnerService.PostUiRequest:output_type -> lazybox.bench.v1.UiRequest
-	427, // 859: lazybox.bench.v1.RunnerService.WaitUiRequest:output_type -> lazybox.bench.v1.UiRequest
-	427, // 860: lazybox.bench.v1.RunnerService.WatchUiRequests:output_type -> lazybox.bench.v1.UiRequest
-	427, // 861: lazybox.bench.v1.RunnerService.CompleteUiRequest:output_type -> lazybox.bench.v1.UiRequest
-	415, // 862: lazybox.bench.v1.RunnerService.GetConfigFiles:output_type -> lazybox.bench.v1.ConfigFiles
-	415, // 863: lazybox.bench.v1.RunnerService.UpdateConfigFile:output_type -> lazybox.bench.v1.ConfigFiles
-	180, // 864: lazybox.bench.v1.RunnerService.StartLessonReview:output_type -> lazybox.bench.v1.SessionResponse
-	475, // 865: lazybox.bench.v1.RunnerService.RecapConversation:output_type -> lazybox.bench.v1.ConversationRecap
-	591, // 866: lazybox.bench.v1.RunnerService.ListLessons:output_type -> lazybox.bench.v1.LessonInbox
-	589, // 867: lazybox.bench.v1.RunnerService.DecideLesson:output_type -> lazybox.bench.v1.LessonProposal
-	594, // 868: lazybox.bench.v1.RunnerService.ApplyLessons:output_type -> lazybox.bench.v1.LessonApplication
-	589, // 869: lazybox.bench.v1.RunnerService.AddLessonToKnowMe:output_type -> lazybox.bench.v1.LessonProposal
-	596, // 870: lazybox.bench.v1.RunnerService.DecideRememberChip:output_type -> lazybox.bench.v1.RememberChip
-	463, // 871: lazybox.bench.v1.RunnerService.GetCloneProfile:output_type -> lazybox.bench.v1.CloneProfile
-	463, // 872: lazybox.bench.v1.RunnerService.SaveCloneProfile:output_type -> lazybox.bench.v1.CloneProfile
-	468, // 873: lazybox.bench.v1.RunnerService.ProposeAboutYou:output_type -> lazybox.bench.v1.AboutSuggestion
-	3,   // 874: lazybox.bench.v1.RunnerService.DismissAboutSuggestions:output_type -> lazybox.bench.v1.RunnerSettings
-	3,   // 875: lazybox.bench.v1.RunnerService.AcceptAboutSuggestions:output_type -> lazybox.bench.v1.RunnerSettings
-	479, // 876: lazybox.bench.v1.RunnerService.ManageDiskStorage:output_type -> lazybox.bench.v1.DiskStorage
-	481, // 877: lazybox.bench.v1.RunnerService.ListExtensions:output_type -> lazybox.bench.v1.Extensions
-	481, // 878: lazybox.bench.v1.RunnerService.ApproveExtension:output_type -> lazybox.bench.v1.Extensions
-	481, // 879: lazybox.bench.v1.RunnerService.SetExtensionEnabled:output_type -> lazybox.bench.v1.Extensions
-	481, // 880: lazybox.bench.v1.RunnerService.RemoveExtension:output_type -> lazybox.bench.v1.Extensions
-	481, // 881: lazybox.bench.v1.RunnerService.InstallExampleExtension:output_type -> lazybox.bench.v1.Extensions
-	485, // 882: lazybox.bench.v1.RunnerService.DiffShippedExtension:output_type -> lazybox.bench.v1.ShippedExtensionDiff
-	498, // 883: lazybox.bench.v1.RunnerService.OpenExtensionPanel:output_type -> lazybox.bench.v1.ExtensionPanelSession
-	433, // 884: lazybox.bench.v1.RunnerService.ListWorkspaceRepositories:output_type -> lazybox.bench.v1.WorkspaceRepositories
-	436, // 885: lazybox.bench.v1.RunnerService.RequestRepository:output_type -> lazybox.bench.v1.RepositoryRequest
-	436, // 886: lazybox.bench.v1.RunnerService.WaitRepositoryRequest:output_type -> lazybox.bench.v1.RepositoryRequest
-	436, // 887: lazybox.bench.v1.RunnerService.DeclineRepositoryRequest:output_type -> lazybox.bench.v1.RepositoryRequest
-	440, // 888: lazybox.bench.v1.RunnerService.ListConversationPeers:output_type -> lazybox.bench.v1.ListConversationPeersResponse
-	443, // 889: lazybox.bench.v1.RunnerService.RequestConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
-	443, // 890: lazybox.bench.v1.RunnerService.WaitConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
-	443, // 891: lazybox.bench.v1.RunnerService.AnswerConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
-	451, // 892: lazybox.bench.v1.RunnerService.WatchBrowser:output_type -> lazybox.bench.v1.BrowserEvent
-	446, // 893: lazybox.bench.v1.RunnerService.ControlBrowser:output_type -> lazybox.bench.v1.BrowserState
-	446, // 894: lazybox.bench.v1.RunnerService.SendBrowserInput:output_type -> lazybox.bench.v1.BrowserState
-	446, // 895: lazybox.bench.v1.RunnerService.DecideBrowserRequest:output_type -> lazybox.bench.v1.BrowserState
-	457, // 896: lazybox.bench.v1.RunnerService.GetBrowserSettings:output_type -> lazybox.bench.v1.BrowserSettings
-	457, // 897: lazybox.bench.v1.RunnerService.SaveBrowserSettings:output_type -> lazybox.bench.v1.BrowserSettings
-	457, // 898: lazybox.bench.v1.RunnerService.ClearBrowserData:output_type -> lazybox.bench.v1.BrowserSettings
-	231, // 899: lazybox.bench.v1.RunnerService.InstallBrowser:output_type -> lazybox.bench.v1.CommandStatus
-	15,  // 900: lazybox.bench.v1.RunnerService.DeleteTheme:output_type -> lazybox.bench.v1.ThemeFolder
-	241, // 901: lazybox.bench.v1.RunnerService.DecideTerminalHandoff:output_type -> lazybox.bench.v1.TerminalStatus
-	307, // 902: lazybox.bench.v1.RunnerService.SaveSnippet:output_type -> lazybox.bench.v1.Snippet
-	533, // 903: lazybox.bench.v1.RunnerService.GetPullRequestEvidence:output_type -> lazybox.bench.v1.PullRequestEvidence
-	601, // 904: lazybox.bench.v1.RunnerService.ListSubagentActivity:output_type -> lazybox.bench.v1.ListSubagentActivityResponse
-	604, // 905: lazybox.bench.v1.RunnerService.SecondOpinion:output_type -> lazybox.bench.v1.SecondOpinionResponse
-	608, // 906: lazybox.bench.v1.RunnerService.GetLinearConnection:output_type -> lazybox.bench.v1.LinearConnection
-	608, // 907: lazybox.bench.v1.RunnerService.ConnectLinear:output_type -> lazybox.bench.v1.LinearConnection
-	608, // 908: lazybox.bench.v1.RunnerService.DisconnectLinear:output_type -> lazybox.bench.v1.LinearConnection
-	620, // [620:909] is the sub-list for method output_type
-	331, // [331:620] is the sub-list for method input_type
+	609, // 620: lazybox.bench.v1.RunnerService.ReadLinearOrigin:input_type -> lazybox.bench.v1.ReadLinearOriginRequest
+	308, // 621: lazybox.bench.v1.RunnerService.ListSnippets:output_type -> lazybox.bench.v1.SnippetCatalog
+	296, // 622: lazybox.bench.v1.RunnerService.GetRepositoryCatalog:output_type -> lazybox.bench.v1.RepositoryCatalog
+	302, // 623: lazybox.bench.v1.RunnerService.DeleteLocalBranch:output_type -> lazybox.bench.v1.DeleteLocalBranchResponse
+	303, // 624: lazybox.bench.v1.RunnerService.PrepareWorkspace:output_type -> lazybox.bench.v1.WorkspacePreparation
+	300, // 625: lazybox.bench.v1.RunnerService.ListRepositoryBranches:output_type -> lazybox.bench.v1.RepositoryBranches
+	306, // 626: lazybox.bench.v1.RunnerService.RefreshRepositoryIdentity:output_type -> lazybox.bench.v1.RepositoryIdentityRefresh
+	249, // 627: lazybox.bench.v1.RunnerService.Version:output_type -> lazybox.bench.v1.VersionResponse
+	3,   // 628: lazybox.bench.v1.RunnerService.GetRunnerSettings:output_type -> lazybox.bench.v1.RunnerSettings
+	3,   // 629: lazybox.bench.v1.RunnerService.SaveRunnerSettings:output_type -> lazybox.bench.v1.RunnerSettings
+	3,   // 630: lazybox.bench.v1.RunnerService.SetModelPrice:output_type -> lazybox.bench.v1.RunnerSettings
+	9,   // 631: lazybox.bench.v1.RunnerService.GetClaudeAuth:output_type -> lazybox.bench.v1.ClaudeAuth
+	9,   // 632: lazybox.bench.v1.RunnerService.SetClaudeApiKey:output_type -> lazybox.bench.v1.ClaudeAuth
+	15,  // 633: lazybox.bench.v1.RunnerService.ListThemes:output_type -> lazybox.bench.v1.ThemeFolder
+	17,  // 634: lazybox.bench.v1.RunnerService.CreateTheme:output_type -> lazybox.bench.v1.CreateThemeResponse
+	40,  // 635: lazybox.bench.v1.RunnerService.Info:output_type -> lazybox.bench.v1.InfoResponse
+	42,  // 636: lazybox.bench.v1.RunnerService.GetProviderAvailability:output_type -> lazybox.bench.v1.ProviderAvailability
+	42,  // 637: lazybox.bench.v1.RunnerService.SaveAcpAgent:output_type -> lazybox.bench.v1.ProviderAvailability
+	42,  // 638: lazybox.bench.v1.RunnerService.RemoveAcpAgent:output_type -> lazybox.bench.v1.ProviderAvailability
+	51,  // 639: lazybox.bench.v1.RunnerService.GetMcpCatalog:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 640: lazybox.bench.v1.RunnerService.SaveMcpServer:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 641: lazybox.bench.v1.RunnerService.RemoveMcpServer:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 642: lazybox.bench.v1.RunnerService.SetMcpServerEnabled:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 643: lazybox.bench.v1.RunnerService.ImportMcpServer:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 644: lazybox.bench.v1.RunnerService.AddMcpPreset:output_type -> lazybox.bench.v1.McpCatalog
+	56,  // 645: lazybox.bench.v1.RunnerService.StartMcpSignIn:output_type -> lazybox.bench.v1.McpSignIn
+	51,  // 646: lazybox.bench.v1.RunnerService.CompleteMcpSignIn:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 647: lazybox.bench.v1.RunnerService.SignOutMcpServer:output_type -> lazybox.bench.v1.McpCatalog
+	51,  // 648: lazybox.bench.v1.RunnerService.RefreshMcpConnectors:output_type -> lazybox.bench.v1.McpCatalog
+	60,  // 649: lazybox.bench.v1.RunnerService.GetMcpHeaders:output_type -> lazybox.bench.v1.McpHeaders
+	29,  // 650: lazybox.bench.v1.RunnerService.GetTelemetry:output_type -> lazybox.bench.v1.TelemetryReport
+	171, // 651: lazybox.bench.v1.RunnerService.RenameCollection:output_type -> lazybox.bench.v1.CollectionResponse
+	35,  // 652: lazybox.bench.v1.RunnerService.AddSubscription:output_type -> lazybox.bench.v1.SubscriptionEnrollment
+	35,  // 653: lazybox.bench.v1.RunnerService.GetSubscriptionEnrollment:output_type -> lazybox.bench.v1.SubscriptionEnrollment
+	35,  // 654: lazybox.bench.v1.RunnerService.CancelSubscriptionEnrollment:output_type -> lazybox.bench.v1.SubscriptionEnrollment
+	37,  // 655: lazybox.bench.v1.RunnerService.RenameSubscription:output_type -> lazybox.bench.v1.Profile
+	37,  // 656: lazybox.bench.v1.RunnerService.RefreshSubscription:output_type -> lazybox.bench.v1.Profile
+	37,  // 657: lazybox.bench.v1.RunnerService.ClearSubscriptionLimit:output_type -> lazybox.bench.v1.Profile
+	40,  // 658: lazybox.bench.v1.RunnerService.RemoveSubscription:output_type -> lazybox.bench.v1.InfoResponse
+	259, // 659: lazybox.bench.v1.RunnerService.GetGitHubConnection:output_type -> lazybox.bench.v1.GitHubConnection
+	259, // 660: lazybox.bench.v1.RunnerService.ConfigureGitHubApp:output_type -> lazybox.bench.v1.GitHubConnection
+	259, // 661: lazybox.bench.v1.RunnerService.ConnectGitHubPersonalToken:output_type -> lazybox.bench.v1.GitHubConnection
+	256, // 662: lazybox.bench.v1.RunnerService.ListRepositoryDiscovery:output_type -> lazybox.bench.v1.RepositoryDiscovery
+	256, // 663: lazybox.bench.v1.RunnerService.ScanRepositoryRoot:output_type -> lazybox.bench.v1.RepositoryDiscovery
+	262, // 664: lazybox.bench.v1.RunnerService.BeginGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
+	262, // 665: lazybox.bench.v1.RunnerService.GetGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
+	262, // 666: lazybox.bench.v1.RunnerService.CancelGitHubSignIn:output_type -> lazybox.bench.v1.GitHubSignIn
+	259, // 667: lazybox.bench.v1.RunnerService.DisconnectGitHub:output_type -> lazybox.bench.v1.GitHubConnection
+	265, // 668: lazybox.bench.v1.RunnerService.ListGitHubInstallations:output_type -> lazybox.bench.v1.ListGitHubInstallationsResponse
+	268, // 669: lazybox.bench.v1.RunnerService.ListGitHubRepositories:output_type -> lazybox.bench.v1.ListGitHubRepositoriesResponse
+	270, // 670: lazybox.bench.v1.RunnerService.ImportGitHubRepository:output_type -> lazybox.bench.v1.ImportGitHubRepositoryResponse
+	273, // 671: lazybox.bench.v1.RunnerService.ListGitHubItems:output_type -> lazybox.bench.v1.ListGitHubItemsResponse
+	502, // 672: lazybox.bench.v1.RunnerService.ListMailbox:output_type -> lazybox.bench.v1.ListMailboxResponse
+	519, // 673: lazybox.bench.v1.RunnerService.ListReleaseWatch:output_type -> lazybox.bench.v1.ListReleaseWatchResponse
+	504, // 674: lazybox.bench.v1.RunnerService.OpenWisprStream:output_type -> lazybox.bench.v1.OpenWisprStreamResponse
+	506, // 675: lazybox.bench.v1.RunnerService.SynthesizeReply:output_type -> lazybox.bench.v1.SynthesizeReplyResponse
+	514, // 676: lazybox.bench.v1.RunnerService.WisprStatus:output_type -> lazybox.bench.v1.WisprStatusResponse
+	508, // 677: lazybox.bench.v1.RunnerService.StreamSilent:output_type -> lazybox.bench.v1.SilentUpdate
+	510, // 678: lazybox.bench.v1.RunnerService.PushSilent:output_type -> lazybox.bench.v1.PushSilentResponse
+	512, // 679: lazybox.bench.v1.RunnerService.RecognizeSilent:output_type -> lazybox.bench.v1.RecognizeSilentResponse
+	516, // 680: lazybox.bench.v1.RunnerService.TranscribeWispr:output_type -> lazybox.bench.v1.TranscribeWisprResponse
+	104, // 681: lazybox.bench.v1.RunnerService.SearchItems:output_type -> lazybox.bench.v1.ItemPage
+	107, // 682: lazybox.bench.v1.RunnerService.GetItem:output_type -> lazybox.bench.v1.ItemDetail
+	98,  // 683: lazybox.bench.v1.RunnerService.ResolveItemUrl:output_type -> lazybox.bench.v1.ItemRef
+	109, // 684: lazybox.bench.v1.RunnerService.FindItemWorkspaces:output_type -> lazybox.bench.v1.ItemWorkspaces
+	159, // 685: lazybox.bench.v1.RunnerService.AddLocalRepository:output_type -> lazybox.bench.v1.AddLocalRepositoryResponse
+	161, // 686: lazybox.bench.v1.RunnerService.ListRepositories:output_type -> lazybox.bench.v1.ListRepositoriesResponse
+	256, // 687: lazybox.bench.v1.RunnerService.RemoveRepository:output_type -> lazybox.bench.v1.RepositoryDiscovery
+	154, // 688: lazybox.bench.v1.RunnerService.ListRepositoryHomes:output_type -> lazybox.bench.v1.RepositoryHomes
+	150, // 689: lazybox.bench.v1.RunnerService.SetRepositoryHome:output_type -> lazybox.bench.v1.RepositoryHome
+	157, // 690: lazybox.bench.v1.RunnerService.OpenRepositoryHome:output_type -> lazybox.bench.v1.OpenRepositoryHomeResponse
+	152, // 691: lazybox.bench.v1.RunnerService.UpdateRepositoryHome:output_type -> lazybox.bench.v1.RepositoryHomeUpdate
+	171, // 692: lazybox.bench.v1.RunnerService.CreateCollection:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 693: lazybox.bench.v1.RunnerService.AddCollectionRepositories:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 694: lazybox.bench.v1.RunnerService.RemoveCollectionRepository:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 695: lazybox.bench.v1.RunnerService.GetCollection:output_type -> lazybox.bench.v1.CollectionResponse
+	173, // 696: lazybox.bench.v1.RunnerService.ListCollections:output_type -> lazybox.bench.v1.ListCollectionsResponse
+	173, // 697: lazybox.bench.v1.RunnerService.ArrangeWorkspaces:output_type -> lazybox.bench.v1.ListCollectionsResponse
+	171, // 698: lazybox.bench.v1.RunnerService.ArrangeConversations:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 699: lazybox.bench.v1.RunnerService.ArchiveCollection:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 700: lazybox.bench.v1.RunnerService.ReconcileCollection:output_type -> lazybox.bench.v1.CollectionResponse
+	178, // 701: lazybox.bench.v1.RunnerService.GetOwnership:output_type -> lazybox.bench.v1.Ownership
+	178, // 702: lazybox.bench.v1.RunnerService.ResolveOwnership:output_type -> lazybox.bench.v1.Ownership
+	180, // 703: lazybox.bench.v1.RunnerService.OpenSession:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 704: lazybox.bench.v1.RunnerService.OpenAssistant:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 705: lazybox.bench.v1.RunnerService.RenameConversation:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 706: lazybox.bench.v1.RunnerService.PinConversation:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 707: lazybox.bench.v1.RunnerService.ArchiveConversation:output_type -> lazybox.bench.v1.SessionResponse
+	86,  // 708: lazybox.bench.v1.RunnerService.ListWorkspaceChanges:output_type -> lazybox.bench.v1.WorkspaceChanges
+	126, // 709: lazybox.bench.v1.RunnerService.ReadWorkspaceDiff:output_type -> lazybox.bench.v1.WorkspaceDiff
+	282, // 710: lazybox.bench.v1.RunnerService.ReadWorkspaceFile:output_type -> lazybox.bench.v1.WorkspaceFile
+	282, // 711: lazybox.bench.v1.RunnerService.SaveWorkspaceFile:output_type -> lazybox.bench.v1.WorkspaceFile
+	286, // 712: lazybox.bench.v1.RunnerService.SearchWorkspaceFiles:output_type -> lazybox.bench.v1.WorkspaceFileSearch
+	289, // 713: lazybox.bench.v1.RunnerService.ResolveWorkspacePath:output_type -> lazybox.bench.v1.WorkspacePathResolution
+	127, // 714: lazybox.bench.v1.RunnerService.ListHistory:output_type -> lazybox.bench.v1.ListHistoryResponse
+	180, // 715: lazybox.bench.v1.RunnerService.ResumeSession:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 716: lazybox.bench.v1.RunnerService.RestartWithPermission:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 717: lazybox.bench.v1.RunnerService.RestartWithModel:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 718: lazybox.bench.v1.RunnerService.RewindSession:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 719: lazybox.bench.v1.RunnerService.GiveBrowser:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 720: lazybox.bench.v1.RunnerService.SwitchSubscription:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 721: lazybox.bench.v1.RunnerService.SetSessionRotation:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 722: lazybox.bench.v1.RunnerService.SetFollowThrough:output_type -> lazybox.bench.v1.SessionResponse
+	171, // 723: lazybox.bench.v1.RunnerService.SetWorkspaceSupervision:output_type -> lazybox.bench.v1.CollectionResponse
+	180, // 724: lazybox.bench.v1.RunnerService.GetSession:output_type -> lazybox.bench.v1.SessionResponse
+	203, // 725: lazybox.bench.v1.RunnerService.Apply:output_type -> lazybox.bench.v1.Receipt
+	186, // 726: lazybox.bench.v1.RunnerService.ReadAttachment:output_type -> lazybox.bench.v1.AttachmentContent
+	188, // 727: lazybox.bench.v1.RunnerService.PreviewLink:output_type -> lazybox.bench.v1.LinkPreview
+	147, // 728: lazybox.bench.v1.RunnerService.ReportHomeRun:output_type -> lazybox.bench.v1.HomeRunReport
+	180, // 729: lazybox.bench.v1.RunnerService.CloseSession:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 730: lazybox.bench.v1.RunnerService.StopSessionResources:output_type -> lazybox.bench.v1.SessionResponse
+	291, // 731: lazybox.bench.v1.RunnerService.DeleteConversation:output_type -> lazybox.bench.v1.DeleteConversationResponse
+	521, // 732: lazybox.bench.v1.RunnerService.ScheduleDeletion:output_type -> lazybox.bench.v1.PendingDeletion
+	523, // 733: lazybox.bench.v1.RunnerService.ListPendingDeletions:output_type -> lazybox.bench.v1.ListPendingDeletionsResponse
+	523, // 734: lazybox.bench.v1.RunnerService.UndoDeletion:output_type -> lazybox.bench.v1.ListPendingDeletionsResponse
+	274, // 735: lazybox.bench.v1.RunnerService.PreviewWorkspaceDeletion:output_type -> lazybox.bench.v1.WorkspaceDeletionPreview
+	171, // 736: lazybox.bench.v1.RunnerService.DeleteWorkspace:output_type -> lazybox.bench.v1.CollectionResponse
+	171, // 737: lazybox.bench.v1.RunnerService.RepairWorkspaceMember:output_type -> lazybox.bench.v1.CollectionResponse
+	276, // 738: lazybox.bench.v1.RunnerService.ReviveWorkspaceRepository:output_type -> lazybox.bench.v1.RepositoryRevival
+	180, // 739: lazybox.bench.v1.RunnerService.ContinueSession:output_type -> lazybox.bench.v1.SessionResponse
+	180, // 740: lazybox.bench.v1.RunnerService.ContinueElsewhere:output_type -> lazybox.bench.v1.SessionResponse
+	205, // 741: lazybox.bench.v1.RunnerService.WatchEvents:output_type -> lazybox.bench.v1.JournalEvent
+	207, // 742: lazybox.bench.v1.RunnerService.ReadSessionTail:output_type -> lazybox.bench.v1.ReadSessionTailResponse
+	231, // 743: lazybox.bench.v1.RunnerService.StartCommand:output_type -> lazybox.bench.v1.CommandStatus
+	231, // 744: lazybox.bench.v1.RunnerService.RegisterPipe:output_type -> lazybox.bench.v1.CommandStatus
+	231, // 745: lazybox.bench.v1.RunnerService.Publish:output_type -> lazybox.bench.v1.CommandStatus
+	231, // 746: lazybox.bench.v1.RunnerService.FinishPipe:output_type -> lazybox.bench.v1.CommandStatus
+	225, // 747: lazybox.bench.v1.RunnerService.BindDelivery:output_type -> lazybox.bench.v1.DeliveryBinding
+	224, // 748: lazybox.bench.v1.RunnerService.GetDeliveryOutcome:output_type -> lazybox.bench.v1.DeliveryOutcome
+	397, // 749: lazybox.bench.v1.RunnerService.PublishDeliveryOutcome:output_type -> lazybox.bench.v1.Artifact
+	218, // 750: lazybox.bench.v1.RunnerService.RecordReviewCriterion:output_type -> lazybox.bench.v1.RecordReviewCriterionResponse
+	234, // 751: lazybox.bench.v1.RunnerService.ListCommands:output_type -> lazybox.bench.v1.ListCommandsResponse
+	233, // 752: lazybox.bench.v1.RunnerService.ClaimCommandShare:output_type -> lazybox.bench.v1.ClaimCommandShareResponse
+	236, // 753: lazybox.bench.v1.RunnerService.ReadCommand:output_type -> lazybox.bench.v1.ReadCommandResponse
+	231, // 754: lazybox.bench.v1.RunnerService.WaitCommand:output_type -> lazybox.bench.v1.CommandStatus
+	231, // 755: lazybox.bench.v1.RunnerService.CancelCommand:output_type -> lazybox.bench.v1.CommandStatus
+	231, // 756: lazybox.bench.v1.RunnerService.BackgroundCommand:output_type -> lazybox.bench.v1.CommandStatus
+	229, // 757: lazybox.bench.v1.RunnerService.FollowPipe:output_type -> lazybox.bench.v1.FollowPipeResponse
+	238, // 758: lazybox.bench.v1.RunnerService.WatchOutput:output_type -> lazybox.bench.v1.OutputEvent
+	241, // 759: lazybox.bench.v1.RunnerService.OpenTerminal:output_type -> lazybox.bench.v1.TerminalStatus
+	243, // 760: lazybox.bench.v1.RunnerService.ListTerminals:output_type -> lazybox.bench.v1.ListTerminalsResponse
+	245, // 761: lazybox.bench.v1.RunnerService.WatchTerminal:output_type -> lazybox.bench.v1.TerminalEvent
+	241, // 762: lazybox.bench.v1.RunnerService.WriteTerminal:output_type -> lazybox.bench.v1.TerminalStatus
+	241, // 763: lazybox.bench.v1.RunnerService.SetTerminalControl:output_type -> lazybox.bench.v1.TerminalStatus
+	241, // 764: lazybox.bench.v1.RunnerService.ResizeTerminal:output_type -> lazybox.bench.v1.TerminalStatus
+	241, // 765: lazybox.bench.v1.RunnerService.CloseTerminal:output_type -> lazybox.bench.v1.TerminalStatus
+	69,  // 766: lazybox.bench.v1.RunnerService.RestartRunner:output_type -> lazybox.bench.v1.RestartRunnerResponse
+	88,  // 767: lazybox.bench.v1.RunnerService.CommitWorkspaceChanges:output_type -> lazybox.bench.v1.CommitWorkspaceChangesResponse
+	90,  // 768: lazybox.bench.v1.RunnerService.PushWorkspaceBranch:output_type -> lazybox.bench.v1.PushWorkspaceBranchResponse
+	96,  // 769: lazybox.bench.v1.RunnerService.CreatePullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
+	538, // 770: lazybox.bench.v1.RunnerService.ReadPullDiscussion:output_type -> lazybox.bench.v1.PullDiscussionPage
+	540, // 771: lazybox.bench.v1.RunnerService.MarkPullComment:output_type -> lazybox.bench.v1.PullCommentMark
+	542, // 772: lazybox.bench.v1.RunnerService.ReplyToPull:output_type -> lazybox.bench.v1.PullReply
+	110, // 773: lazybox.bench.v1.RunnerService.SetPullTrigger:output_type -> lazybox.bench.v1.ItemLink
+	535, // 774: lazybox.bench.v1.RunnerService.SetPullRequestPilot:output_type -> lazybox.bench.v1.PullRequestPilot
+	96,  // 775: lazybox.bench.v1.RunnerService.GetPullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
+	96,  // 776: lazybox.bench.v1.RunnerService.MergePullRequest:output_type -> lazybox.bench.v1.PullRequestStatus
+	96,  // 777: lazybox.bench.v1.RunnerService.UpdatePullRequestBranch:output_type -> lazybox.bench.v1.PullRequestStatus
+	117, // 778: lazybox.bench.v1.RunnerService.ListWorkspaceGitSummaries:output_type -> lazybox.bench.v1.WorkspaceGitSummaries
+	119, // 779: lazybox.bench.v1.RunnerService.ListLinks:output_type -> lazybox.bench.v1.Links
+	119, // 780: lazybox.bench.v1.RunnerService.LinkItem:output_type -> lazybox.bench.v1.Links
+	119, // 781: lazybox.bench.v1.RunnerService.UnlinkItem:output_type -> lazybox.bench.v1.Links
+	124, // 782: lazybox.bench.v1.RunnerService.SendPullRequestFailures:output_type -> lazybox.bench.v1.PullRequestReaction
+	124, // 783: lazybox.bench.v1.RunnerService.ImportPullRequestReview:output_type -> lazybox.bench.v1.PullRequestReaction
+	322, // 784: lazybox.bench.v1.RunnerService.ListReviewComments:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 785: lazybox.bench.v1.RunnerService.AddReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 786: lazybox.bench.v1.RunnerService.EditReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 787: lazybox.bench.v1.RunnerService.DeleteReviewComment:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 788: lazybox.bench.v1.RunnerService.SetReviewDisposition:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 789: lazybox.bench.v1.RunnerService.SetReviewAutoResolve:output_type -> lazybox.bench.v1.WorkspaceReview
+	324, // 790: lazybox.bench.v1.RunnerService.StartReview:output_type -> lazybox.bench.v1.StartReviewResponse
+	326, // 791: lazybox.bench.v1.RunnerService.AddReviewFinding:output_type -> lazybox.bench.v1.ReviewFinding
+	334, // 792: lazybox.bench.v1.RunnerService.ListReviewFindings:output_type -> lazybox.bench.v1.ReviewFindings
+	527, // 793: lazybox.bench.v1.RunnerService.RunReviewVerification:output_type -> lazybox.bench.v1.ReviewVerificationCheck
+	326, // 794: lazybox.bench.v1.RunnerService.SetReviewFindingState:output_type -> lazybox.bench.v1.ReviewFinding
+	322, // 795: lazybox.bench.v1.RunnerService.UpdateReviewRun:output_type -> lazybox.bench.v1.WorkspaceReview
+	322, // 796: lazybox.bench.v1.RunnerService.CancelReview:output_type -> lazybox.bench.v1.WorkspaceReview
+	333, // 797: lazybox.bench.v1.RunnerService.AskAgent:output_type -> lazybox.bench.v1.AgentAsk
+	333, // 798: lazybox.bench.v1.RunnerService.WaitAgentAsk:output_type -> lazybox.bench.v1.AgentAsk
+	316, // 799: lazybox.bench.v1.RunnerService.ListProcesses:output_type -> lazybox.bench.v1.ProcessInventory
+	316, // 800: lazybox.bench.v1.RunnerService.StopProcess:output_type -> lazybox.bench.v1.ProcessInventory
+	317, // 801: lazybox.bench.v1.RunnerService.CleanUpOrphanProcesses:output_type -> lazybox.bench.v1.CleanUpOrphanProcessesResponse
+	345, // 802: lazybox.bench.v1.RunnerService.ListTurnCheckpoints:output_type -> lazybox.bench.v1.TurnCheckpoints
+	349, // 803: lazybox.bench.v1.RunnerService.ListTurnChanges:output_type -> lazybox.bench.v1.TurnChanges
+	126, // 804: lazybox.bench.v1.RunnerService.ReadTurnDiff:output_type -> lazybox.bench.v1.WorkspaceDiff
+	353, // 805: lazybox.bench.v1.RunnerService.PreviewRevertCode:output_type -> lazybox.bench.v1.RevertCodePreview
+	344, // 806: lazybox.bench.v1.RunnerService.RevertCode:output_type -> lazybox.bench.v1.CodeRevert
+	344, // 807: lazybox.bench.v1.RunnerService.UndoRevertCode:output_type -> lazybox.bench.v1.CodeRevert
+	361, // 808: lazybox.bench.v1.RunnerService.GetWorkspaceRuntime:output_type -> lazybox.bench.v1.WorkspaceRuntime
+	361, // 809: lazybox.bench.v1.RunnerService.ApproveWorkspaceScripts:output_type -> lazybox.bench.v1.WorkspaceRuntime
+	365, // 810: lazybox.bench.v1.RunnerService.StartWorkspaceAction:output_type -> lazybox.bench.v1.WorkspaceActionResult
+	365, // 811: lazybox.bench.v1.RunnerService.StopWorkspaceAction:output_type -> lazybox.bench.v1.WorkspaceActionResult
+	361, // 812: lazybox.bench.v1.RunnerService.RunWorkspaceSetup:output_type -> lazybox.bench.v1.WorkspaceRuntime
+	368, // 813: lazybox.bench.v1.RunnerService.GetWorkspaceRuntimeSettings:output_type -> lazybox.bench.v1.WorkspaceRuntimeSettings
+	368, // 814: lazybox.bench.v1.RunnerService.SaveWorkspaceRuntimeSettings:output_type -> lazybox.bench.v1.WorkspaceRuntimeSettings
+	371, // 815: lazybox.bench.v1.RunnerService.GetRemoteAccess:output_type -> lazybox.bench.v1.RemoteAccess
+	371, // 816: lazybox.bench.v1.RunnerService.SetRemoteAccess:output_type -> lazybox.bench.v1.RemoteAccess
+	375, // 817: lazybox.bench.v1.RunnerService.BeginDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
+	375, // 818: lazybox.bench.v1.RunnerService.GetDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
+	375, // 819: lazybox.bench.v1.RunnerService.CancelDevicePairing:output_type -> lazybox.bench.v1.DevicePairing
+	378, // 820: lazybox.bench.v1.RunnerService.ListDevices:output_type -> lazybox.bench.v1.ListDevicesResponse
+	378, // 821: lazybox.bench.v1.RunnerService.RevokeDevice:output_type -> lazybox.bench.v1.ListDevicesResponse
+	383, // 822: lazybox.bench.v1.RunnerService.GetPushSettings:output_type -> lazybox.bench.v1.PushSettings
+	383, // 823: lazybox.bench.v1.RunnerService.SetPushSettings:output_type -> lazybox.bench.v1.PushSettings
+	386, // 824: lazybox.bench.v1.RunnerService.SendTestPush:output_type -> lazybox.bench.v1.SendTestPushResponse
+	586, // 825: lazybox.bench.v1.RunnerService.MissionMaintenance:output_type -> lazybox.bench.v1.MissionMaintenanceStatus
+	559, // 826: lazybox.bench.v1.RunnerService.ActOnPlannedMission:output_type -> lazybox.bench.v1.PlannedMission
+	583, // 827: lazybox.bench.v1.RunnerService.MissionCheck:output_type -> lazybox.bench.v1.PlannedCheckRun
+	547, // 828: lazybox.bench.v1.RunnerService.GetFactoryDraft:output_type -> lazybox.bench.v1.FactoryDraft
+	547, // 829: lazybox.bench.v1.RunnerService.SaveFactoryDraft:output_type -> lazybox.bench.v1.FactoryDraft
+	559, // 830: lazybox.bench.v1.RunnerService.ConfirmFactoryDraft:output_type -> lazybox.bench.v1.PlannedMission
+	549, // 831: lazybox.bench.v1.RunnerService.ReadMissionSource:output_type -> lazybox.bench.v1.MissionSourceContent
+	559, // 832: lazybox.bench.v1.RunnerService.CreatePlannedMission:output_type -> lazybox.bench.v1.PlannedMission
+	559, // 833: lazybox.bench.v1.RunnerService.GetPlannedMission:output_type -> lazybox.bench.v1.PlannedMission
+	558, // 834: lazybox.bench.v1.RunnerService.ListPlannedMissions:output_type -> lazybox.bench.v1.ListPlannedMissionsResponse
+	559, // 835: lazybox.bench.v1.RunnerService.AttachMissionPlan:output_type -> lazybox.bench.v1.PlannedMission
+	559, // 836: lazybox.bench.v1.RunnerService.DecideMissionPlan:output_type -> lazybox.bench.v1.PlannedMission
+	572, // 837: lazybox.bench.v1.RunnerService.MissionReviewView:output_type -> lazybox.bench.v1.MissionReviewSubject
+	576, // 838: lazybox.bench.v1.RunnerService.MissionReviewSubmit:output_type -> lazybox.bench.v1.MissionReviewReceipt
+	559, // 839: lazybox.bench.v1.RunnerService.RespondMissionFinding:output_type -> lazybox.bench.v1.PlannedMission
+	570, // 840: lazybox.bench.v1.RunnerService.MissionBoardRead:output_type -> lazybox.bench.v1.MissionBoardEntries
+	570, // 841: lazybox.bench.v1.RunnerService.MissionBoardPost:output_type -> lazybox.bench.v1.MissionBoardEntries
+	553, // 842: lazybox.bench.v1.RunnerService.ListMissionPolicies:output_type -> lazybox.bench.v1.MissionPolicyFolder
+	171, // 843: lazybox.bench.v1.RunnerService.SetWorkflowReviewSchedule:output_type -> lazybox.bench.v1.CollectionResponse
+	389, // 844: lazybox.bench.v1.RunnerService.ReviewWorkflow:output_type -> lazybox.bench.v1.ReviewWorkflowResult
+	392, // 845: lazybox.bench.v1.RunnerService.ListPromptHistory:output_type -> lazybox.bench.v1.PromptHistory
+	400, // 846: lazybox.bench.v1.RunnerService.ListArtifacts:output_type -> lazybox.bench.v1.ListArtifactsResponse
+	397, // 847: lazybox.bench.v1.RunnerService.GetArtifact:output_type -> lazybox.bench.v1.Artifact
+	397, // 848: lazybox.bench.v1.RunnerService.PutArtifact:output_type -> lazybox.bench.v1.Artifact
+	397, // 849: lazybox.bench.v1.RunnerService.TrackArtifactFile:output_type -> lazybox.bench.v1.Artifact
+	397, // 850: lazybox.bench.v1.RunnerService.UpdateArtifact:output_type -> lazybox.bench.v1.Artifact
+	406, // 851: lazybox.bench.v1.RunnerService.DeleteArtifact:output_type -> lazybox.bench.v1.DeleteArtifactResponse
+	397, // 852: lazybox.bench.v1.RunnerService.RetireArtifact:output_type -> lazybox.bench.v1.Artifact
+	409, // 853: lazybox.bench.v1.RunnerService.SaveArtifactToRepository:output_type -> lazybox.bench.v1.SaveArtifactToRepositoryResponse
+	411, // 854: lazybox.bench.v1.RunnerService.CreateArtifactIssue:output_type -> lazybox.bench.v1.CreateArtifactIssueResponse
+	413, // 855: lazybox.bench.v1.RunnerService.GetUserActions:output_type -> lazybox.bench.v1.UserActions
+	413, // 856: lazybox.bench.v1.RunnerService.InitUserActions:output_type -> lazybox.bench.v1.UserActions
+	424, // 857: lazybox.bench.v1.RunnerService.ListHookRuns:output_type -> lazybox.bench.v1.HookRuns
+	425, // 858: lazybox.bench.v1.RunnerService.TestHook:output_type -> lazybox.bench.v1.HookRun
+	427, // 859: lazybox.bench.v1.RunnerService.PostUiRequest:output_type -> lazybox.bench.v1.UiRequest
+	427, // 860: lazybox.bench.v1.RunnerService.WaitUiRequest:output_type -> lazybox.bench.v1.UiRequest
+	427, // 861: lazybox.bench.v1.RunnerService.WatchUiRequests:output_type -> lazybox.bench.v1.UiRequest
+	427, // 862: lazybox.bench.v1.RunnerService.CompleteUiRequest:output_type -> lazybox.bench.v1.UiRequest
+	415, // 863: lazybox.bench.v1.RunnerService.GetConfigFiles:output_type -> lazybox.bench.v1.ConfigFiles
+	415, // 864: lazybox.bench.v1.RunnerService.UpdateConfigFile:output_type -> lazybox.bench.v1.ConfigFiles
+	180, // 865: lazybox.bench.v1.RunnerService.StartLessonReview:output_type -> lazybox.bench.v1.SessionResponse
+	475, // 866: lazybox.bench.v1.RunnerService.RecapConversation:output_type -> lazybox.bench.v1.ConversationRecap
+	591, // 867: lazybox.bench.v1.RunnerService.ListLessons:output_type -> lazybox.bench.v1.LessonInbox
+	589, // 868: lazybox.bench.v1.RunnerService.DecideLesson:output_type -> lazybox.bench.v1.LessonProposal
+	594, // 869: lazybox.bench.v1.RunnerService.ApplyLessons:output_type -> lazybox.bench.v1.LessonApplication
+	589, // 870: lazybox.bench.v1.RunnerService.AddLessonToKnowMe:output_type -> lazybox.bench.v1.LessonProposal
+	596, // 871: lazybox.bench.v1.RunnerService.DecideRememberChip:output_type -> lazybox.bench.v1.RememberChip
+	463, // 872: lazybox.bench.v1.RunnerService.GetCloneProfile:output_type -> lazybox.bench.v1.CloneProfile
+	463, // 873: lazybox.bench.v1.RunnerService.SaveCloneProfile:output_type -> lazybox.bench.v1.CloneProfile
+	468, // 874: lazybox.bench.v1.RunnerService.ProposeAboutYou:output_type -> lazybox.bench.v1.AboutSuggestion
+	3,   // 875: lazybox.bench.v1.RunnerService.DismissAboutSuggestions:output_type -> lazybox.bench.v1.RunnerSettings
+	3,   // 876: lazybox.bench.v1.RunnerService.AcceptAboutSuggestions:output_type -> lazybox.bench.v1.RunnerSettings
+	479, // 877: lazybox.bench.v1.RunnerService.ManageDiskStorage:output_type -> lazybox.bench.v1.DiskStorage
+	481, // 878: lazybox.bench.v1.RunnerService.ListExtensions:output_type -> lazybox.bench.v1.Extensions
+	481, // 879: lazybox.bench.v1.RunnerService.ApproveExtension:output_type -> lazybox.bench.v1.Extensions
+	481, // 880: lazybox.bench.v1.RunnerService.SetExtensionEnabled:output_type -> lazybox.bench.v1.Extensions
+	481, // 881: lazybox.bench.v1.RunnerService.RemoveExtension:output_type -> lazybox.bench.v1.Extensions
+	481, // 882: lazybox.bench.v1.RunnerService.InstallExampleExtension:output_type -> lazybox.bench.v1.Extensions
+	485, // 883: lazybox.bench.v1.RunnerService.DiffShippedExtension:output_type -> lazybox.bench.v1.ShippedExtensionDiff
+	498, // 884: lazybox.bench.v1.RunnerService.OpenExtensionPanel:output_type -> lazybox.bench.v1.ExtensionPanelSession
+	433, // 885: lazybox.bench.v1.RunnerService.ListWorkspaceRepositories:output_type -> lazybox.bench.v1.WorkspaceRepositories
+	436, // 886: lazybox.bench.v1.RunnerService.RequestRepository:output_type -> lazybox.bench.v1.RepositoryRequest
+	436, // 887: lazybox.bench.v1.RunnerService.WaitRepositoryRequest:output_type -> lazybox.bench.v1.RepositoryRequest
+	436, // 888: lazybox.bench.v1.RunnerService.DeclineRepositoryRequest:output_type -> lazybox.bench.v1.RepositoryRequest
+	440, // 889: lazybox.bench.v1.RunnerService.ListConversationPeers:output_type -> lazybox.bench.v1.ListConversationPeersResponse
+	443, // 890: lazybox.bench.v1.RunnerService.RequestConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
+	443, // 891: lazybox.bench.v1.RunnerService.WaitConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
+	443, // 892: lazybox.bench.v1.RunnerService.AnswerConversationStart:output_type -> lazybox.bench.v1.ConversationStartRequest
+	451, // 893: lazybox.bench.v1.RunnerService.WatchBrowser:output_type -> lazybox.bench.v1.BrowserEvent
+	446, // 894: lazybox.bench.v1.RunnerService.ControlBrowser:output_type -> lazybox.bench.v1.BrowserState
+	446, // 895: lazybox.bench.v1.RunnerService.SendBrowserInput:output_type -> lazybox.bench.v1.BrowserState
+	446, // 896: lazybox.bench.v1.RunnerService.DecideBrowserRequest:output_type -> lazybox.bench.v1.BrowserState
+	457, // 897: lazybox.bench.v1.RunnerService.GetBrowserSettings:output_type -> lazybox.bench.v1.BrowserSettings
+	457, // 898: lazybox.bench.v1.RunnerService.SaveBrowserSettings:output_type -> lazybox.bench.v1.BrowserSettings
+	457, // 899: lazybox.bench.v1.RunnerService.ClearBrowserData:output_type -> lazybox.bench.v1.BrowserSettings
+	231, // 900: lazybox.bench.v1.RunnerService.InstallBrowser:output_type -> lazybox.bench.v1.CommandStatus
+	15,  // 901: lazybox.bench.v1.RunnerService.DeleteTheme:output_type -> lazybox.bench.v1.ThemeFolder
+	241, // 902: lazybox.bench.v1.RunnerService.DecideTerminalHandoff:output_type -> lazybox.bench.v1.TerminalStatus
+	307, // 903: lazybox.bench.v1.RunnerService.SaveSnippet:output_type -> lazybox.bench.v1.Snippet
+	533, // 904: lazybox.bench.v1.RunnerService.GetPullRequestEvidence:output_type -> lazybox.bench.v1.PullRequestEvidence
+	601, // 905: lazybox.bench.v1.RunnerService.ListSubagentActivity:output_type -> lazybox.bench.v1.ListSubagentActivityResponse
+	604, // 906: lazybox.bench.v1.RunnerService.SecondOpinion:output_type -> lazybox.bench.v1.SecondOpinionResponse
+	608, // 907: lazybox.bench.v1.RunnerService.GetLinearConnection:output_type -> lazybox.bench.v1.LinearConnection
+	608, // 908: lazybox.bench.v1.RunnerService.ConnectLinear:output_type -> lazybox.bench.v1.LinearConnection
+	608, // 909: lazybox.bench.v1.RunnerService.DisconnectLinear:output_type -> lazybox.bench.v1.LinearConnection
+	610, // 910: lazybox.bench.v1.RunnerService.ReadLinearOrigin:output_type -> lazybox.bench.v1.LinearOriginPage
+	621, // [621:911] is the sub-list for method output_type
+	331, // [331:621] is the sub-list for method input_type
 	331, // [331:331] is the sub-list for extension type_name
 	331, // [331:331] is the sub-list for extension extendee
 	0,   // [0:331] is the sub-list for field type_name
@@ -53231,7 +53356,7 @@ func file_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_rawDesc), len(file_api_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   619,
+			NumMessages:   621,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

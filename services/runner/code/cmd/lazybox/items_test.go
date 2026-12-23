@@ -25,6 +25,12 @@ func TestAgentLinksAndListsItsPullRequests(t *testing.T) {
 		t.Fatalf("agent environment: %v", env)
 	}
 
+	if result := r.cli(env, "", "items", "linear"); result.code == 0 || !strings.Contains(result.err.Error(), "no linked Linear issue") {
+		t.Fatalf("unlinked Linear access: %+v", result)
+	}
+	if result := r.cli(env, "", "items", "linear", "OTHER-1"); result.code == 0 {
+		t.Fatal("arbitrary issue accepted")
+	}
 	// The workspace's repository comes from acme/platform: an agent
 	// delivers only a pull request of a repository its members come from.
 	source := r.bench.Collections.Repositories()[0].Path

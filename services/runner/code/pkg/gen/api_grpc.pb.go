@@ -309,6 +309,7 @@ const (
 	RunnerService_GetLinearConnection_FullMethodName          = "/lazybox.bench.v1.RunnerService/GetLinearConnection"
 	RunnerService_ConnectLinear_FullMethodName                = "/lazybox.bench.v1.RunnerService/ConnectLinear"
 	RunnerService_DisconnectLinear_FullMethodName             = "/lazybox.bench.v1.RunnerService/DisconnectLinear"
+	RunnerService_ReadLinearOrigin_FullMethodName             = "/lazybox.bench.v1.RunnerService/ReadLinearOrigin"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -1005,6 +1006,8 @@ type RunnerServiceClient interface {
 	GetLinearConnection(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
 	ConnectLinear(ctx context.Context, in *ConnectLinearRequest, opts ...grpc.CallOption) (*LinearConnection, error)
 	DisconnectLinear(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(ctx context.Context, in *ReadLinearOriginRequest, opts ...grpc.CallOption) (*LinearOriginPage, error)
 }
 
 type runnerServiceClient struct {
@@ -3977,6 +3980,16 @@ func (c *runnerServiceClient) DisconnectLinear(ctx context.Context, in *GetLinea
 	return out, nil
 }
 
+func (c *runnerServiceClient) ReadLinearOrigin(ctx context.Context, in *ReadLinearOriginRequest, opts ...grpc.CallOption) (*LinearOriginPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearOriginPage)
+	err := c.cc.Invoke(ctx, RunnerService_ReadLinearOrigin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -4671,6 +4684,8 @@ type RunnerServiceServer interface {
 	GetLinearConnection(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
 	ConnectLinear(context.Context, *ConnectLinearRequest) (*LinearConnection, error)
 	DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *ReadLinearOriginRequest) (*LinearOriginPage, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -5547,6 +5562,9 @@ func (UnimplementedRunnerServiceServer) ConnectLinear(context.Context, *ConnectL
 }
 func (UnimplementedRunnerServiceServer) DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error) {
 	return nil, status.Error(codes.Unimplemented, "method DisconnectLinear not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadLinearOrigin(context.Context, *ReadLinearOriginRequest) (*LinearOriginPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadLinearOrigin not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -10715,6 +10733,24 @@ func _RunnerService_DisconnectLinear_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ReadLinearOrigin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadLinearOriginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadLinearOrigin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadLinearOrigin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadLinearOrigin(ctx, req.(*ReadLinearOriginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -11845,6 +11881,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DisconnectLinear",
 			Handler:    _RunnerService_DisconnectLinear_Handler,
+		},
+		{
+			MethodName: "ReadLinearOrigin",
+			Handler:    _RunnerService_ReadLinearOrigin_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

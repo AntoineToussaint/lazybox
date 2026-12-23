@@ -29,6 +29,8 @@
 .new-task-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .new-task-chip.is-empty{border-style:dashed;background:transparent;color:var(--text-subtle)}
 .new-task-chip button{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text-subtle)}
+.new-task-sheet .new-task-chip button.new-task-remove{width:24px;height:22px;padding:0;cursor:pointer;color:var(--text);background:var(--surface-hover)}
+.new-task-chip .new-task-remove svg{flex:none;width:14px;height:14px}
 .new-task-chip button:hover{background:var(--surface-strong);color:var(--text)}
 
 .new-task-repo-list{position:absolute;z-index:40;top:calc(100% + 4px);left:124px;right:0;box-sizing:border-box;height:min(224px,33dvh);overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;margin:0;padding:4px;list-style:none;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-hover);box-shadow:0 12px 32px color-mix(in srgb,var(--shadow) calc(47% * var(--shadow-strength)),transparent)}

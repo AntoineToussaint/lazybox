@@ -125,6 +125,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   ListHistory: ['bench', 'read'],
   ListHookRuns: ['power', 'read'],
   ListLessons: ['lessons', 'read'],
+  ReadLinearOrigin: ['linear', 'read'],
   ListLinks: ['items', 'read'],
   ListMailbox: ['mailbox', 'read'],
   ListMissionPolicies: ['planned_policies', 'read'],

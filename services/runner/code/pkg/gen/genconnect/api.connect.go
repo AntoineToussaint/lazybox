@@ -892,6 +892,9 @@ const (
 	// RunnerServiceDisconnectLinearProcedure is the fully-qualified name of the RunnerService's
 	// DisconnectLinear RPC.
 	RunnerServiceDisconnectLinearProcedure = "/lazybox.bench.v1.RunnerService/DisconnectLinear"
+	// RunnerServiceReadLinearOriginProcedure is the fully-qualified name of the RunnerService's
+	// ReadLinearOrigin RPC.
+	RunnerServiceReadLinearOriginProcedure = "/lazybox.bench.v1.RunnerService/ReadLinearOrigin"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -1586,6 +1589,8 @@ type RunnerServiceClient interface {
 	GetLinearConnection(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
 	ConnectLinear(context.Context, *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error)
 	DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -3333,6 +3338,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("DisconnectLinear")),
 			connect.WithClientOptions(opts...),
 		),
+		readLinearOrigin: connect.NewClient[gen.ReadLinearOriginRequest, gen.LinearOriginPage](
+			httpClient,
+			baseURL+RunnerServiceReadLinearOriginProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReadLinearOrigin")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3627,6 +3638,7 @@ type runnerServiceClient struct {
 	getLinearConnection          *connect.Client[gen.GetLinearConnectionRequest, gen.LinearConnection]
 	connectLinear                *connect.Client[gen.ConnectLinearRequest, gen.LinearConnection]
 	disconnectLinear             *connect.Client[gen.GetLinearConnectionRequest, gen.LinearConnection]
+	readLinearOrigin             *connect.Client[gen.ReadLinearOriginRequest, gen.LinearOriginPage]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -5074,6 +5086,11 @@ func (c *runnerServiceClient) DisconnectLinear(ctx context.Context, req *connect
 	return c.disconnectLinear.CallUnary(ctx, req)
 }
 
+// ReadLinearOrigin calls lazybox.bench.v1.RunnerService.ReadLinearOrigin.
+func (c *runnerServiceClient) ReadLinearOrigin(ctx context.Context, req *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error) {
+	return c.readLinearOrigin.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	ListSnippets(context.Context, *connect.Request[gen.InfoRequest]) (*connect.Response[gen.SnippetCatalog], error)
@@ -5766,6 +5783,8 @@ type RunnerServiceHandler interface {
 	GetLinearConnection(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
 	ConnectLinear(context.Context, *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error)
 	DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7509,6 +7528,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("DisconnectLinear")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceReadLinearOriginHandler := connect.NewUnaryHandler(
+		RunnerServiceReadLinearOriginProcedure,
+		svc.ReadLinearOrigin,
+		connect.WithSchema(runnerServiceMethods.ByName("ReadLinearOrigin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceListSnippetsProcedure:
@@ -8089,6 +8114,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceConnectLinearHandler.ServeHTTP(w, r)
 		case RunnerServiceDisconnectLinearProcedure:
 			runnerServiceDisconnectLinearHandler.ServeHTTP(w, r)
+		case RunnerServiceReadLinearOriginProcedure:
+			runnerServiceReadLinearOriginHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -9252,4 +9279,8 @@ func (UnimplementedRunnerServiceHandler) ConnectLinear(context.Context, *connect
 
 func (UnimplementedRunnerServiceHandler) DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DisconnectLinear is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadLinearOrigin is not implemented"))
 }

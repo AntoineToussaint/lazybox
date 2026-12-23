@@ -237,7 +237,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 		return d, err
 	}
 	// Only accept aliases that Linear attributes to this issue in the verified organization.
-	if !strings.EqualFold(i.Identifier, id) && (i.ID == "" || !slices.ContainsFunc(i.PreviousIdentifiers, func(previous string) bool { return strings.EqualFold(previous, id) })) {
+	if !i.matches(id) {
 		return d, errors.New("unexpected Linear issue")
 	}
 	d.Item = item

@@ -35,6 +35,13 @@ the pull request back.
    starting. You can exclude the comments. The workspace keeps the origin
    as `acme/PAY-42` so keys in different workspaces stay distinct.
 
+An agent in a workspace started from Linear can run `lazybox items linear`
+to read the current issue and its direct children through your Runner.
+No website login or MCP plugin is needed. Each page includes up to ten
+child descriptions and a command for the next page. The command cannot
+read comments or unrelated issues, and never receives the API key.
+Access to private code repositories is separate.
+
 If an issue moves teams, an old link still works when Linear confirms the
 previous key. New tasks use the current key. Existing origins keep their
 original reference and show the current key when the issue loads.

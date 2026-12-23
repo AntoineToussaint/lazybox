@@ -172,6 +172,9 @@ func TestBriefingAndResolve(t *testing.T) {
 	if got := Briefing("github", "acme/api#13", "pull_request", ""); got != "This work started from acme/api#13 (GitHub pull request)." {
 		t.Fatal(got)
 	}
+	if !strings.Contains(Briefing("linear", "acme/ENG-1", "issue", ""), "lazybox items linear") {
+		t.Fatal("missing native Linear guidance")
+	}
 	if Briefing("github", "", "", "") != "" {
 		t.Fatal("briefing without an item")
 	}

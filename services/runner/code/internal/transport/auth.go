@@ -161,6 +161,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.SetPullTriggerRequest)
 		return ok && r.SessionId == who.session && inOwnWorkspace(agents, who.session, r.CollectionId) && !r.Cancel && r.Method == "" && (r.Action == "checks" || r.Action == "merged")
 	},
+	pb.RunnerService_ReadLinearOrigin_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ReadLinearOriginRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_ListLinks_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListLinksRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session && r.CollectionId == "" && !r.All

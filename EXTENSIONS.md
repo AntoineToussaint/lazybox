@@ -852,6 +852,8 @@ The existing dev-cleaner command can stay installed.
 - **Autopilot** is off by default. Choose a free-space threshold and individual
   caches, then confirm. The daily scan checks space and clears approved,
   measured caches largest first until the threshold is met or the list runs out.
+  A scheduled scan waits for any manual storage task to finish. The threshold
+  can raise a low-space warning, but it never suppresses a volume warning.
   Active builds may fail. Manual scans are always read-only. Disable Autopilot
   to keep scanning or turn off Disk Cleanup to cancel work and forget its policy
   and chart history. No action guarantees a minimum amount of free space.

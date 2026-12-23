@@ -78,6 +78,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 18, since: "Use **Lesson learned**", note: lessonHighlightBriefing},
 		{version: 19, since: "Use **Blocker**", note: blockerHighlightBriefing},
 		{version: 20, since: "agentRead", note: interactiveBriefing},
+		{version: 21, since: "Full Access adds a clear repository match", note: repositoryAccessBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},

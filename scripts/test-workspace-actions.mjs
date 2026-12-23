@@ -97,6 +97,12 @@ try{
  const undoNotice=page.getByText('Workspace moved to Recently deleted',{exact:true});
  await expect(undoNotice).toBeVisible();
   await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
+ // The editor owns Undo even while a deletion notification is visible.
+ const draft=page.getByRole('textbox',{name:'Message',exact:true});
+ await draft.focus();
+ await page.keyboard.press('Meta+z');
+ assert.equal(fixture.mutations.filter(m=>m.method==='UndoDeletion').length,0);
+ await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(4_000);
  await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(1_001);
@@ -118,6 +124,43 @@ try{
  await expect(page.getByRole('navigation',{name:'Workspaces',exact:true})).toContainText('Beta release');
  await expect(trash).toHaveCount(0);
  assert.equal(fixture.mutations.filter(m=>m.method==='UndoDeletion').length,1);
+ // Mission workspaces are absent from the sidebar but available in their own window.
+ const mission=await browser.newPage();
+ await collectPageErrors(mission,errors);
+ await mission.route('**/ListCollections',async route=>{
+   const response=await route.fetch(), data=await response.json();
+   data.collections.find(c=>c.id==='beta').missionId='mission-1';
+   await route.fulfill({response,json:data});
+ });
+ await mission.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&workspaceWindow=1&collection=beta&session=beta-session#token=${fixture.token}`);
+ await expect(mission.locator('.workspace-link').filter({hasText:'Alpha feature'})).toBeVisible();
+ await expect(mission.locator('.workspace-link').filter({hasText:'Beta release'})).toHaveCount(0);
+ await expect(mission.locator('.embedded-chat[data-session-id="beta-session"]')).toBeVisible();
+ await mission.close();
+ const fixed=await browser.newPage();
+ await collectPageErrors(fixed,errors);
+ await fixed.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&workspaceWindow=1&collection=beta&session=beta-session#token=${fixture.token}`);
+ const fixedChat=fixed.locator('.embedded-chat[data-session-id="beta-session"]');
+ await expect(fixedChat).toBeVisible();
+ await expect(fixed.locator('.workspace-link').filter({hasText:'Beta release'})).toBeVisible();
+ await page.bringToFront();
+ // Delete the workspace in front. Its chat must leave with it.
+ await page.locator('.workspace-link').filter({hasText:'Beta release'}).click();
+ await expect(page.locator('.embedded-chat[data-session-id^="beta"]:visible')).toHaveCount(1);
+ await actions.click();
+ await deleteAction.click();
+ await checkAll.click();
+ await confirmDelete.click();
+ await expect(undoNotice).toBeVisible();
+ await expect(page.locator('.embedded-chat[data-session-id^="beta"]')).toHaveCount(0);
+ await expect(page.locator('.toast')).toContainText('⌘Z');
+ await undoNotice.hover();
+ await expect(fixedChat).toHaveCount(0);
+ await page.keyboard.press('Meta+z');
+ await expect(fixedChat).toBeVisible();
+ await fixed.close();
+ await expect(page.getByRole('navigation',{name:'Workspaces',exact:true})).toContainText('Beta release');
+ await page.locator('.workspace-link').filter({hasText:'Alpha feature'}).click();
  // Discard and artifact deletion can be selected together.
  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,activeSessionIds:[],dirtyRepositories:['api'],discardReasons:['api: Git-ignored files.'],filesOutsideRepositories:false,blocked:''}}));
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
@@ -134,7 +177,7 @@ try{
  await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);
  // A clean, idle workspace needs only the confirmation button, with no typing.
  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:''}}));
- await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,1);
+ await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,2);
 // Right-click, keyboard dismissal, outside click, and narrow viewport placement.
 const alpha=rows.first();
 // A right-click opens the row's actions (the ⋯ menu's list) at the pointer, as a Lazybox menu.

@@ -26,10 +26,9 @@ import (
 // Agents ask for a repository instead of reaching outside their workspace
 // (WORKSPACES.md, "When an agent needs another repository"). The agent names
 // what it needs and why (`lazybox workspace request-repo`); the Runner matches
-// that against the repository catalog and records a request on the asking
-// conversation, where the person adds the repository with one click, picks
-// another, or declines. A request never adds anything: adding is the owner's
-// PrepareWorkspace. The agent learns the outcome from its wait, or, when it is
+// that against the repository catalog. Full Access can add a clear match
+// directly. Otherwise the person chooses or declines on the conversation.
+// The agent learns the outcome from its wait, or, when it is
 // no longer waiting, from a short note sent into its conversation.
 
 // Repository request states.
@@ -407,7 +406,7 @@ func (b *Bench) matchRepository(ctx context.Context, query string) ([]Repository
 			if canonical, err := filepath.EvalSymlinks(path); err == nil {
 				out = append(out, RepositoryCandidate{Name: filepath.Base(canonical), Source: "folder", LocalPath: canonical, Score: 100, PlainFolder: true})
 			}
-		} else if root := gitRoot(path); root != "" {
+		} else if root := gitRoot(path); root != "" && !personalFolder(root) {
 			out = append(out, RepositoryCandidate{Name: filepath.Base(root), Source: "folder", LocalPath: root, Score: 100})
 		}
 	}
@@ -420,10 +419,60 @@ func (b *Bench) matchRepository(ctx context.Context, query string) ([]Repository
 	return out, nil
 }
 
-// RequestRepository records an agent's request to add a repository to its
-// execution's workspace. It adds nothing. When the best match is already in
-// the workspace it says so and records nothing; a request for the same
-// repository that is still waiting is returned rather than repeated.
+// directRepository excludes guesses and ties before any existing members
+// are filtered out. A plain folder requires consent to initialize Git.
+func directRepository(candidates []RepositoryCandidate) bool {
+	return len(candidates) > 0 && !candidates[0].PlainFolder &&
+		candidates[0].Score >= repositorycatalog.NameMatch &&
+		(len(candidates) == 1 || candidates[1].Score < candidates[0].Score)
+}
+
+// addDirectRepository uses the same provisioning and setup as the picker.
+// Never publish a pending card or send a second answer into the conversation.
+func (b *Bench) addDirectRepository(ctx context.Context, r RepositoryRequest) (RepositoryRequest, error) {
+	top := r.Candidates[0]
+	if top.Identity == "" {
+		repo, err := b.Collections.AddLocalRepository(ctx, top.LocalPath, "")
+		if err != nil {
+			return RepositoryRequest{}, err
+		}
+		top.Identity = b.Collections.RepositoryIdentity(repo.ID)
+	}
+	workspace, err := b.PrepareWorkspace(ctx, "repo-"+commands.ID(), r.Workspace, "", "", []string{top.Identity}, func(string, string) error { return nil })
+	if err != nil {
+		return RepositoryRequest{}, err
+	}
+	member, ok := b.memberFor(workspace, top)
+	if !ok {
+		return RepositoryRequest{}, fmt.Errorf("repository %q has no verified checkout in workspace %q", top.Name, workspace.Name)
+	}
+	r.State, r.Added, r.ResolvedAt, r.Told = RequestAdded, []WorkspaceRepository{member}, b.repositoryRequests.now(), true
+	return r, nil
+}
+
+// A live switch to Full Access also covers requests from this execution
+// that are already waiting. Leave failures on the card for a manual retry.
+func (b *Bench) allowWaitingRepositories(ctx context.Context, e *Execution) {
+	if e.CollectionID == "" || b.MissionPermissionCeiling(e.ID) != "" {
+		return
+	}
+	for _, r := range b.PendingRepositoryRequests(e) {
+		if r.Session != e.ID || r.Workspace != e.CollectionID || !directRepository(r.Candidates) {
+			continue
+		}
+		// Recheck against the whole catalog. Cards omit some existing members.
+		fresh, err := b.matchRepository(ctx, r.Query)
+		if err != nil || !directRepository(fresh) || !sameRepository(r, RepositoryRequest{Candidates: fresh}) || !fullAccess(e) {
+			continue
+		}
+		if current, err := b.repositoryRequests.get(r.ID); err == nil && current.State == RequestPending {
+			_, _ = b.addDirectRepository(ctx, r)
+		}
+	}
+}
+
+// RequestRepository returns a verified worktree when one is already present
+// or can be added directly. Other requests wait on the asking conversation.
 func (b *Bench) RequestRepository(ctx context.Context, session, query, reason string) (RepositoryRequest, error) {
 	e, err := b.Get(session)
 	if err != nil {
@@ -449,6 +498,12 @@ func (b *Bench) RequestRepository(ctx context.Context, session, query, reason st
 		return RepositoryRequest{}, fmt.Errorf("%w: this workspace is %s", ErrInvalidRepositoryRequest, workspace.State)
 	}
 	candidates, err := b.matchRepository(ctx, query)
+	// A qualified GitHub name can be newer than the cached discovery.
+	if err == nil && len(candidates) == 0 && fullAccess(e) && localQueryPath(query) == "" && strings.Count(repositorycatalog.NormalizeName(query), "/") == 1 {
+		if _, _, err = b.RepositoryCatalogSnapshot(ctx, true); err == nil {
+			candidates, err = b.matchRepository(ctx, query)
+		}
+	}
 	if err != nil {
 		return RepositoryRequest{}, err
 	}
@@ -459,6 +514,9 @@ func (b *Bench) RequestRepository(ctx context.Context, session, query, reason st
 			r.State, r.Already, r.Added, r.ResolvedAt, r.Told = RequestAdded, true, []WorkspaceRepository{member}, now, true
 			return r, nil
 		}
+	}
+	if directRepository(candidates) && e.ID == session && fullAccess(e) && b.MissionPermissionCeiling(e.ID) == "" {
+		return b.addDirectRepository(ctx, r)
 	}
 	// Other matches already in the workspace are not offered.
 	kept := r.Candidates[:0]

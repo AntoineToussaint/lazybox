@@ -19,6 +19,9 @@ type Candidate struct {
 	Source string
 }
 
+// NameMatch is an exact bare name. Lower scores are suggestions.
+const NameMatch = 90
+
 // MinScore is the weakest match worth offering.
 const MinScore = 40
 
@@ -170,7 +173,7 @@ func nameScore(query, name string) int {
 		return 0
 	}
 	if query == name {
-		return 90
+		return NameMatch
 	}
 	q, n := squash(query), squash(name)
 	if q == "" || n == "" {

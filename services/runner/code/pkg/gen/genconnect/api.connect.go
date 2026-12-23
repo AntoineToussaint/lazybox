@@ -1518,12 +1518,11 @@ type RunnerServiceClient interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(context.Context, *connect.Request[gen.ListWorkspaceRepositoriesRequest]) (*connect.Response[gen.WorkspaceRepositories], error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(context.Context, *connect.Request[gen.RequestRepositoryRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
@@ -5684,12 +5683,11 @@ type RunnerServiceHandler interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(context.Context, *connect.Request[gen.ListWorkspaceRepositoriesRequest]) (*connect.Response[gen.WorkspaceRepositories], error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(context.Context, *connect.Request[gen.RequestRepositoryRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)

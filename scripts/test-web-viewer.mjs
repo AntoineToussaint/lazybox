@@ -280,6 +280,29 @@ try {
   });
   const hidden = () => host.evaluate(() => Object.values(window.nativeWebViews).every(view => !view.shown));
   await expect.poll(placed).toBe('placed');
+  // Force the page area across the window center, then select conversations.
+  const splitter = await host.getByRole('separator', { name: /Resize Agent chat, Command output and/ }).boundingBox();
+  await host.mouse.move(splitter.x + splitter.width / 2, splitter.y + splitter.height / 2);
+  await host.mouse.down();
+  await host.mouse.move(splitter.x - 300, splitter.y + splitter.height / 2, { steps: 6 });
+  await host.mouse.up();
+  await expect.poll(placed).toBe('placed');
+  await host.locator('.workspace-link').filter({hasText:'Beta release'}).click({modifiers:['Shift']});
+  const selection = host.getByRole('group', {name:'Selected conversations'});
+  await expect(selection).toContainText('2 selected');
+  const surface = await nativeViewer.locator('.web-surface').boundingBox();
+  const bar = await selection.boundingBox();
+  assert.ok(surface.x < (host.viewportSize().width + bar.width) / 2, 'centered bar would cover the native page');
+  await expect.poll(async () => (await selection.boundingBox()).y).toBeLessThan(surface.y - bar.height);
+  await expect.poll(placed).toBe('placed');
+  const moved = await host.getByRole('separator', { name: /Resize Agent chat, Command output and/ }).boundingBox();
+  await host.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2);
+  await host.mouse.down();
+  await host.mouse.move(splitter.x + splitter.width / 2, splitter.y + splitter.height / 2, { steps: 6 });
+  await host.mouse.up();
+  await expect.poll(async () => (await selection.boundingBox()).y + bar.height / 2).toBeCloseTo(host.viewportSize().height / 2, 0);
+  await expect.poll(placed).toBe('placed');
+  await selection.getByRole('button', {name:'Clear selection'}).click();
   // The sidebar made wider: the panel moves and narrows, the view with it.
   const sidebar = await host.getByRole('separator', { name: 'Resize Workspaces sidebar' }).boundingBox();
   await host.mouse.move(sidebar.x + sidebar.width / 2, sidebar.y + sidebar.height / 2); await host.mouse.down();

@@ -195,7 +195,7 @@ func (c *cli) requestRepo(args []string) error {
 	}
 	session := c.getenv("LAZYBOX_V2_SESSION_ID")
 	if session == "" {
-		return fail(exitUsage, "request-repo is for agents: run it from a Lazybox conversation (it asks the person on that conversation). To add a repository yourself, use Workspace → Add repositories")
+		return fail(exitUsage, "request-repo is for agents: run it from a Lazybox conversation (it uses that conversation’s permissions). To add a repository yourself, use Workspace → Add repositories")
 	}
 	query, err := c.repositoryQuery(positional[0])
 	if err != nil {
@@ -273,6 +273,8 @@ func (c *cli) requestOutcome(r *pb.RepositoryRequest) error {
 		if !c.json {
 			if r.Already {
 				c.out("%s is already in this workspace:\n", requestedName(r))
+			} else if r.Id == "" {
+				c.out("Added to this workspace in Full Access:\n")
 			} else {
 				c.out("The person added it to this workspace:\n")
 			}

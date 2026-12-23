@@ -24,7 +24,7 @@ A task can start from a GitHub issue (`WorkItems.tsx`, pure model in `item-conte
 
 ## Context usage
 
-The Codex meter shows reported window usage. **Transcript size** groups observed text by tool outputs, assistant replies and user messages since the last observed compaction. Expand a group to inspect its five largest items. **Latest request details** shows the provider’s token types.
+The Codex meter shows the latest request’s reported token types and free space. **Tools used** and **Messages** group the loaded transcript since the last observed compaction by tool name and speaker. Sizes include the observed UTF-8 input and output text, which can be truncated. Expand a group to inspect previews, 20 at a time. The latest `/mcp` inventory stays separate from usage.
 
 ## Context menus
 

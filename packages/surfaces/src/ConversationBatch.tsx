@@ -31,6 +31,11 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
   const [ids, setIds] = useState<string[]>([]);
   const [dialog, setDialog] = useState<{ action: Action; recipients: Recipient[] }>();
   const anchor = useRef('');
+  const bar = useRef<HTMLDivElement>(null);
+  // Stay above the dock without making the conversation rows inert.
+  useLayoutEffect(() => {
+    if (bar.current && !bar.current.matches(':popover-open')) bar.current.showPopover();
+  }, [ids.length]);
   const rows = () => [...panel.current?.querySelectorAll<HTMLButtonElement>(selector) ?? []]
     .filter(row => !row.disabled && row.getClientRects().length);
   const reset = () => { setIds([]); anchor.current = ''; };
@@ -78,7 +83,12 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
     if (dialog || event.altKey || event.button !== 0 || !(event.target instanceof Element)) return;
     const row = event.target.closest<HTMLButtonElement>(selector);
     if (!row) {
-      if (event.target.closest('.workspace-link, .conversation-link')) reset();
+      if (!event.target.closest('.workspace-link, .conversation-link')) return;
+      // Shift on a heading must not switch workspaces and restore its saved tab.
+      if (event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+      } else reset();
       return;
     }
     if (!event.shiftKey && !ids.length) {
@@ -116,7 +126,7 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
       if (event.shiftKey && event.button === 0 && event.target instanceof Element && event.target.closest(selector)) event.preventDefault();
     },
     archiveEnded: (ended: Session[]) => open('archive-ended', ended.map(row => row.id)),
-    bar: !!ids.length && <div className="batch-bar" role="group" aria-label="Selected conversations">
+    bar: !!ids.length && <div ref={bar} popover="manual" data-avoid-web-view="" className="batch-bar" role="group" aria-label="Selected conversations">
       <strong aria-live="polite">{ids.length} selected</strong>
       <button className="icon-button" aria-label="Clear selection" title="Clear selection (Esc)" onClick={reset}><Icon name="close" size={14}/></button>
       <div className="batch-actions">

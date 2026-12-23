@@ -7,16 +7,11 @@ function createAgentNetwork(selectAgent, motion) {
   const viewport = document.querySelector('.network-viewport');
   const nodes = new Map();
   let previous = new Map(), pending = [], connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
-  const make = (tag, attributes = {}, parent = svg) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    parent.append(node);
-    return node;
-  };
+  const make = (tag, attributes, parent = svg) => sceneSVG(parent, tag, attributes);
   const edges = make('g', { class: 'network-edges', 'aria-hidden': 'true' });
   const sprites = make('g');
   const signals = make('g', { class: 'network-signals', 'aria-hidden': 'true' });
-  const canAnimate = () => connected && !motion.still() && panel.open;
+  const canAnimate = () => connected && !motion.still() && panel.open && !$('#sky').hidden;
   const clearSignals = () => { signals.replaceChildren(); pending = []; };
   const updateMotion = () => {
     clearSignals();
@@ -60,16 +55,16 @@ function createAgentNetwork(selectAgent, motion) {
     previous = next;
   }
   function point(index, count) {
+    if (count <= 6) {
+      const angle = (index / count + .5 / count) * Math.PI * 2;
+      return { x: 450 + Math.cos(angle) * 285, y: 123 + Math.sin(angle) * 86 };
+    }
     // Stable, deterministic orbits; no force simulation that rearranges tasks.
     const rings = Math.ceil(count / 20), ring = Math.floor(index / 20);
     const size = Math.min(20, count - ring * 20);
     const angle = index % 20 / size * Math.PI * 2 - Math.PI / 2 + ring * .19;
     const radius = (ring + 1) / rings;
     return { x: 450 + Math.cos(angle) * (170 + radius * 235), y: 123 + Math.sin(angle) * (35 + radius * 66) };
-  }
-  function curve(from, to) {
-    const dx = to.x - from.x, dy = to.y - from.y;
-    return `M ${from.x} ${from.y} Q ${(from.x + to.x) / 2 - dy * .16} ${(from.y + to.y) / 2 + dx * .07} ${to.x} ${to.y}`;
   }
   function robot(id) {
     const decoration = make('g', { class: 'network-actor' }, sprites);
@@ -78,8 +73,7 @@ function createAgentNetwork(selectAgent, motion) {
     make('circle', { r: 19, class: 'node-halo' }, group);
     const pulse = make('circle', { r: 17, class: 'node-pulse', 'aria-hidden': 'true' }, decoration);
     decoration.insertBefore(pulse, group);
-    make('rect', { x: -12, y: -10, width: 24, height: 20, rx: 7, class: 'node-face' }, group);
-    make('path', { d: 'M 0 -10 v -5 M -5 -2 v 3 M 5 -2 v 3', class: 'node-eyes' }, group);
+    drawRobot(group);
     if (id !== 'root') {
       group.setAttribute('role', 'button'); group.setAttribute('tabindex', '0');
       group.addEventListener('click', () => selectAgent(id));
@@ -201,5 +195,10 @@ function createAgentNetwork(selectAgent, motion) {
     if (selectedNetworkId !== selectedId) { selectedNetworkId = selectedId; centerSelected(); }
     document.querySelector('#center-network').disabled = !selectedId;
   }
-  return { observe, render, disconnect() { connected = false; updateMotion(); eventLabel.textContent = 'Disconnected — activity animation stopped.'; } };
+  return { observe, render, updateMotion,
+    anchor(id) {
+      const face = nodes.get(id)?.group.querySelector('.node-face');
+      return face && visiblePoint(viewport, face.getBoundingClientRect());
+    },
+    disconnect() { connected = false; updateMotion(); eventLabel.textContent = 'Disconnected — activity animation stopped.'; } };
 }

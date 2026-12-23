@@ -1,15 +1,9 @@
 // Provider requests belong to agents. A workspace snapshot may also reflect
 // work by a person or another conversation. Never infer an actor from timing.
-function createOperations(selectAgent, agentName, motion) {
-  const panel = $('#operations'), list = $('#ops-list'), warning = $('#ops-warn');
-  const stations = {
-    git: ['Git', 'M6 3v12m0 0a3 3 0 1 0 .01 0M6 14c0-5 12 0 12-8m0 0a3 3 0 1 0-.01 0'],
-    run: ['Execution', 'M3 5l7 7-7 7m9-1h9'],
-    local: ['Local', 'M2 4h20v13H2zM8 21h8m-4-4v4'],
-    delivery: ['Delivery', 'M12 16V3m-6 6 6-6 6 6M3 14v7h18v-7'],
-    devbox: ['Devbox', 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10'],
-  };
+function createOperations(selectAgent, agentName, motion, network, footsteps) {
+  const panel = $('#network'), list = $('#ops-list'), warning = $('#ops-warn');
   const notes = {
+    files: 'File requests may be declined or fail. Open Footsteps to see the folders.',
     git: 'Local Git snapshot across the workspace. Ahead and behind use the last known upstream.',
     run: 'Managed runs and agent requests can show the same work. Titles may include command text.',
     local: 'Workspace services and setup. Preview and logs open in Lazybox.',
@@ -17,29 +11,33 @@ function createOperations(selectAgent, agentName, motion) {
     devbox: 'Inspections are snapshots from Devbox status or check with JSON output. A deployment request alone cannot confirm readiness.',
   };
   const tiles = new Map();
-  let granted = false, selected = '', session = '', workspace = '', operations = [], cache = {}, signature;
+  const scene = createScene(motion, network, footsteps, tiles);
+  let filesAllowed = false, granted = false, focus, lastTouch = -1, selected = '', session = '', workspace = '', operations = [], cache = {}, signature;
   const clock = at => at ? new Date(at).toLocaleTimeString() : '';
   function element(tag, value) {
     const node = document.createElement(tag);
     if (value) node.textContent = value;
     return node;
   }
-  for (const [key, [name, path]] of Object.entries(stations)) {
+  for (const [key, [name]] of Object.entries(destinations)) {
     const tile = element('button'), badge = element('span');
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const icon = document.createElementNS(svg.namespaceURI, 'path');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('d', path);
-    svg.append(icon);
-    tile.append(svg, element('strong', name), badge);
-    tile.addEventListener('click', () => choose(selected === key ? '' : key));
+    drawStation(tile, key);
+    tile.append(element('strong', name), badge);
+    tile.addEventListener('click', () => {
+      if (key === 'files') scene.view(true);
+      choose(selected === key ? '' : key);
+    });
     tile.addEventListener('animationend', () => tile.classList.remove('arrival'));
     $('.ops-stations').append(tile);
     tiles.set(key, { tile, badge });
   }
-  function stop() { for (const { tile } of tiles.values()) tile.classList.remove('arrival'); }
-  motion.onChange(stop);
+  $('#atlas-clear').addEventListener('click', () => {
+    operations = operations.filter(op => op.station !== 'files');
+    if (focus?.station === 'files') focus = operations[0];
+    scene.reset();
+    scene.show(focus, []);
+    render();
+  });
   function choose(key) {
     selected = key;
     list.scrollTop = 0;
@@ -56,7 +54,7 @@ function createOperations(selectAgent, agentName, motion) {
   // Keep setup approvals visible. Only the selected detail requests other data. Release Watch may query
   // GitHub. Keep each response with the conversation that requested it.
   function refresh() {
-    if (!session || !panel.open || document.hidden) return;
+    if (!granted || !session || !panel.open || document.hidden) return;
     function read(key, seconds, load) {
       const previous = cache[key];
       if (previous?.pending || previous?.next > Date.now()) return;
@@ -130,7 +128,7 @@ function createOperations(selectAgent, agentName, motion) {
       }
     });
     if (selected === 'local') source('local', 'Workspace runtime', ({ services, setups }) => {
-      if (!services.length && !setups.length) row('No workspace services configured', 'Other commands appear under Execution.');
+      if (!services.length && !setups.length) row('No workspace services configured', 'Other commands appear under Tests & runs.');
       const open = (kind, id) => () => lazybox.runtime.show(workspace, kind, id);
       for (const s of setups.toSorted((a, b) => Number(b.pendingApproval) - Number(a.pendingApproval))) row(s.member + ' setup', s.pendingApproval ? 'Needs approval' : s.state,
         s.pendingApproval ? 'warn' : s.state === 'failed' ? 'bad' : '', [['Setup', open('setup', s.member)]]);
@@ -174,16 +172,25 @@ function createOperations(selectAgent, agentName, motion) {
       if (alerts?.value === null || alerts?.value?.truncated) return ['Check coverage', 'warn'];
       if (!alerts && last?.state !== 'failed') return ['Check alerts', ''];
     }
-    if (last?.state === 'failed') return ['Failed', 'bad'];
-    if (last?.observation) {
-      const counts = last.observation.match(/(\d+) of (\d+) workloads ready/);
-      if (counts) return [counts[1] + '/' + counts[2] + ' ready', counts[1] === counts[2] ? '' : 'warn'];
-      return [last.observation.split(' · ').at(-1), last.observation.includes('passed') ? '' : 'warn'];
-    }
-    return [last?.label || 'Details', last?.state === 'requested' ? 'active' : ''];
+    if (!last) return [key === 'files' ? 'Open map' : 'Details', ''];
+    if (last.state === 'failed' || last.observation) return resultOf(last);
+    return [actionName(last), resultOf(last)[1]];
+  }
+  const actor = op => agentName(op.agentId) || (op.agentId === 'root' ? 'Main agent' : 'Agent ' + op.agentId.slice(-8));
+  function headline() {
+    const bar = $('#headline');
+    bar.hidden = !focus;
+    if (!focus) return;
+    const [result, tone] = resultOf(focus);
+    bar.dataset.tone = tone;
+    text(bar.querySelector('strong'), actor(focus) + ' · ' + actionName(focus));
+    text(bar.querySelector('span'), result);
+    text(bar.querySelector('time'), 'Asked ' + clock(focus.at));
+    bar.title = [focus.path || focus.label, focus.observation].filter(Boolean).join(' · ');
   }
   function render() {
     if (!session) return;
+    headline();
     const rows = operations.filter(op => !selected || selected === op.station).map(op => ({ ...op, agent: agentName(op.agentId) }));
     for (const [key, { tile, badge }] of tiles) {
       const last = operations.find(op => op.station === key);
@@ -191,51 +198,63 @@ function createOperations(selectAgent, agentName, motion) {
       const [summaryText, tone] = summary(key, last);
       tile.dataset.tone = tone;
       text(badge, summaryText);
-      tile.title = [summaryText, last && last.label + ' · ' + last.state, last && clock(last.at), notes[key]].filter(Boolean).join(' — ');
+      tile.title = [summaryText, last && actor(last) + ' · ' + actionName(last) + ' · ' + resultOf(last)[0], last && clock(last.at), notes[key]].filter(Boolean).join(' — ');
     }
     const next = JSON.stringify([selected, rows, Object.values(cache).map(entry => entry.value)]);
     if (signature === next) return;
     signature = next;
     $('#ops-all').hidden = !selected;
-    text($('#ops-title'), selected ? stations[selected][0] : 'Recent agent requests');
-    text($('#ops-note'), notes[selected] || 'Select a category for details. Results apply to the entire shell call.');
+    text($('#ops-title'), selected ? destinations[selected][0] : 'Recent requests');
+    text($('#ops-note'), notes[selected] || 'Newest requests first. Results cover the whole command. File requests may be declined.');
     list.replaceChildren();
     details();
-    if (selected && selected !== 'devbox') heading('Agent requests · whole shell result');
-    if (!rows.length) row('No recent agent requests' + (selected ? ' here' : ''), 'Only reported shell calls appear here.');
+    if (selected && !['devbox', 'files'].includes(selected)) heading('Agent requests · whole shell result');
+    if (!rows.length) row('No recent agent requests' + (selected ? ' here' : ''), 'Only reported requests appear here.');
     for (const op of rows) {
-      const actor = op.agent || (op.agentId === 'root' ? 'Main agent' : 'Agent ' + op.agentId.slice(-8));
-      row(actor + ' · ' + op.label, [clock(op.at), 'Shell ' + op.state, op.observation].filter(Boolean).join(' · '),
-        op.state === 'failed' ? 'bad' : op.state === 'requested' ? 'active' : '', op.agent ? [['Inspect agent', () => selectAgent(op.agentId)]] : []);
+      const [result, tone] = resultOf(op);
+      row(actor(op) + ' · ' + actionName(op) + ' · ' + result,
+        [clock(op.at), op.path || op.label, op.observation].filter(Boolean).join(' · '),
+        tone, op.agent ? [['Inspect agent', () => selectAgent(op.agentId)]] : []);
     }
   }
   function disconnect() {
     session = workspace = selected = '';
     operations = []; cache = {}; signature = undefined;
-    stop(); list.replaceChildren(); warning.hidden = true;
+    lastTouch = -1; focus = null;
+    scene.reset(); headline(); $('.ops-stations').hidden = true;
+    list.replaceChildren(); warning.hidden = true;
     $('#ops-body').hidden = true;
   }
   return {
     access(grants) {
       granted = grants.includes('read:operations');
+      filesAllowed = grants.includes('read:subagent-files');
+      for (const [key, { tile }] of tiles) tile.hidden = key === 'files' ? !filesAllowed : !granted;
       $('#ops-lock').hidden = granted;
     },
-    observe(next) {
-      if (!granted) return;
+    observe(next, touches, quiet) {
       if (next.sessionId !== session || next.workspaceId !== workspace) disconnect();
       if (!next.sessionId) return;
-      const recent = [...(next.operations || [])].reverse();
-      if (session && panel.open && !motion.still()) {
-        for (const op of recent) {
-          const old = operations.find(item => item.sequence === op.sequence);
-          if (!old || old.state !== op.state) tiles.get(op.station)?.tile.classList.add('arrival');
-        }
-      }
+      const calls = granted ? next.operations || [] : [];
+      const files = touches.slice(-64).map(t => ({ ...t, station: 'files' }));
+      const recent = [...files, ...calls].reverse().sort((a, b) => b.at - a.at);
+      // File and operation sequence numbers are unrelated. Only a shell
+      // request can change state, even after newer calls have started.
+      const fresh = session && !quiet ? recent.filter(op => {
+        if (op.station === 'files') return op.sequence > lastTouch;
+        const prior = operations.find(old => old.station !== 'files' && old.sequence === op.sequence);
+        return !prior || prior.state !== op.state;
+      }) : [];
+      lastTouch = Math.max(lastTouch, files.at(-1)?.sequence ?? -1);
+      const previous = focus;
+      focus = fresh.find(op => op.state === 'failed') || fresh[0] ||
+        (!quiet && previous && recent.find(op => op.station === previous.station && op.sequence === previous.sequence)) || recent[0];
       session = next.sessionId; workspace = next.workspaceId;
       operations = recent;
-      $('#ops-body').hidden = false;
+      $('.ops-stations').hidden = $('#ops-body').hidden = !granted && !filesAllowed;
       refresh();
       render();
+      scene.show(focus, fresh);
     },
     disconnect,
   };

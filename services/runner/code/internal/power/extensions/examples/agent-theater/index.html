@@ -11,6 +11,7 @@
 <script src="network.js" defer></script>
 <script src="timeline.js" defer></script>
 <script src="footsteps.js" defer></script>
+<script src="scene.js" defer></script>
 <script src="operations.js" defer></script>
 <script src="theater.js" defer></script>
 </head>
@@ -26,45 +27,62 @@
   <p id="partial" class="notice" hidden>Partial snapshot. Older agents may be missing. Open the conversation to inspect its recorded history.</p>
   <p id="access" class="notice" hidden></p>
   <section id="stage" aria-label="Subagent activity" hidden>
-    <details id="operations" class="network" open>
-      <summary>Operations <span>Agent requests and workspace status</span></summary>
-      <div id="ops-lock" class="atlas-locked" hidden>
-        <p>See agent operations, repository state, service runs and deployment alerts. Review the additional permissions first.</p>
-        <button id="ops-review" type="button" class="primary">Review access…</button>
-        <p id="ops-elsewhere" hidden>Use the shield in this panel’s toolbar to review access.</p>
-      </div>
-      <div id="ops-body" hidden>
-        <div class="ops-stations" role="group" aria-label="Operation details"></div>
-        <div class="ops-caption"><h2 id="ops-title">Recent activity</h2><button id="ops-all" hidden>All activity</button></div>
-        <p id="ops-note" class="missing"></p>
-        <ol id="ops-list" aria-label="Operations"></ol>
-        <p id="ops-warn" class="missing" role="status" hidden></p>
-      </div>
-    </details>
     <details id="network" class="network" open>
-      <summary>Activity constellation <span>Who delegates to whom</span></summary>
-      <div class="network-controls"><p>Comets reveal delegation links; ripples mark progress and report changes. This is activity, not a message trace.</p><div class="network-actions"><button id="activity-labels" aria-pressed="true" title="Short labels prioritize the selected and working agents where space allows">Activity labels</button><button id="center-network">Center selected</button><button id="motion" aria-pressed="false">Pause motion</button></div></div>
-      <div class="network-legend" aria-label="Agent state legend"><span data-tone="active">Working</span><span data-tone="warn">Needs attention</span><span data-tone="bad">Failed</span><span data-tone="good">Finished</span><span data-tone="quiet">Other states</span></div>
-      <div class="network-viewport"><svg id="network-map" viewBox="0 0 900 250" aria-label="Agent delegation network"></svg></div>
-      <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
-      <p id="labels-hint" class="missing">Short labels favor selected and working agents where space allows. Hover or select any agent for more.</p>
-      <p id="network-limit" class="missing" hidden></p>
-    </details>
-    <details id="atlas" class="network atlas" open>
-      <summary>Footsteps <span>Files the agents are reading and editing</span></summary>
-      <div id="atlas-locked" class="atlas-locked" hidden>
-        <p><strong>See where in the code the agents are working.</strong> Each file an agent reads or edits lights up on a map of your folders. This needs permission to see file paths, never file contents.</p>
-        <button type="button" id="atlas-allow" class="primary">Allow file paths…</button>
-        <p id="atlas-elsewhere" role="status" hidden>Lazybox keeps that sheet closed here. Open it from the shield button at the top of this panel.</p>
-      </div>
-      <div id="atlas-body">
-        <div class="atlas-bar">
-          <div class="network-legend atlas-legend" aria-label="Map legend"><span data-kind="read">Read</span><span data-kind="edit">Edited</span><span data-kind="agent">An agent is here now</span><span data-kind="tree">Lines join folders under the one they share</span></div>
-          <button id="atlas-clear" title="Forget the lit files and start from an empty map">Clear map</button>
+      <summary>Live activity <span>Agent requests and results</span></summary>
+      <div class="scene-controls">
+        <div class="views" role="group" aria-label="Activity map">
+          <button id="show-agents" aria-pressed="true">Activity constellation</button>
+          <button id="show-files" aria-pressed="false">Footsteps</button>
         </div>
-        <div class="network-viewport atlas-viewport"><canvas id="atlas-map" role="img" aria-label="No file activity yet."></canvas><p id="atlas-empty" class="atlas-empty">No file activity yet. When an agent reads or edits a file, it lights up here.</p></div>
-        <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">Watching for file activity.</p></div>
-        <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
+        <button id="motion" aria-pressed="false">Pause motion</button>
+      </div>
+      <div id="operations">
+        <div id="headline" hidden role="status"><strong></strong><span></span><time></time></div>
+        <div id="world">
+          <div id="sky">
+            <div class="network-controls">
+              <div class="network-legend" aria-label="Agent state legend"><span data-tone="active">Working</span><span data-tone="warn">Needs attention</span><span data-tone="bad">Failed</span><span data-tone="good">Finished</span><span data-tone="quiet">Other states</span></div>
+              <div class="network-actions"><button id="activity-labels" aria-pressed="true">Activity labels</button><button id="center-network">Center selected</button></div>
+            </div>
+            <div class="network-viewport"><svg id="network-map" viewBox="0 0 900 250" aria-label="Agent delegation network"></svg></div>
+          </div>
+          <div id="atlas" class="atlas" hidden>
+            <div id="atlas-locked" class="atlas-locked" hidden>
+              <p><strong>See where in the code the agents are working.</strong> Each file an agent reads or edits lights up on a map of your folders. This needs permission to see file paths, never file contents.</p>
+              <button type="button" id="atlas-allow" class="primary">Allow file paths…</button>
+              <p id="atlas-elsewhere" role="status" hidden>Lazybox keeps that sheet closed here. Open it from the shield button at the top of this panel.</p>
+            </div>
+            <div id="atlas-body">
+              <div class="atlas-bar">
+                <div class="network-legend atlas-legend" aria-label="Map legend"><span data-kind="read">Read request</span><span data-kind="edit">Edit request</span><span data-kind="agent">Recent agent location</span><span data-kind="tree">Lines join folders under the one they share</span></div>
+                <button id="atlas-clear" title="Forget the lit files and start from an empty map">Clear map</button>
+              </div>
+              <div class="network-viewport atlas-viewport"><canvas id="atlas-map" role="img" aria-label="No file activity yet."></canvas><p id="atlas-empty" class="atlas-empty">No file activity yet. When an agent asks to read or edit a file, it lights up here.</p></div>
+            </div>
+          </div>
+          <div class="ops-stations" role="group" aria-label="Operation details"></div>
+          <svg id="flights" aria-hidden="true"></svg>
+        </div>
+        <div id="sky-info">
+          <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
+          <p id="labels-hint" class="missing">Lines join agents to their helpers. Comets show new delegations. Ripples mark updates.</p>
+          <p id="network-limit" class="missing" hidden></p>
+        </div>
+        <div id="file-info" class="atlas" hidden>
+          <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">Watching for file activity.</p></div>
+          <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
+        </div>
+        <div id="ops-lock" class="atlas-locked" hidden>
+          <p>See agent operations, repository state, service runs and deployment alerts. Review the additional permissions first.</p>
+          <button id="ops-review" type="button" class="primary">Review access…</button>
+          <p id="ops-elsewhere" hidden>Use the shield in this panel’s toolbar to review access.</p>
+        </div>
+        <div id="ops-body" hidden>
+          <div class="ops-caption"><h2 id="ops-title">Recent activity</h2><button id="ops-all" hidden>All activity</button></div>
+          <p id="ops-note" class="missing"></p>
+          <ol id="ops-list" aria-label="Operations"></ol>
+          <p id="ops-warn" class="missing" role="status" hidden></p>
+        </div>
       </div>
     </details>
     <nav class="filters" aria-label="Filter agents">

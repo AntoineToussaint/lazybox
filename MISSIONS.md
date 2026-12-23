@@ -23,11 +23,11 @@ criterion hold further dispatch until the owner intervenes.
 ## From goal to delivery
 
 1. Describe the goal. **Continue** saves a Runner draft and suggests catalog matches without a paid turn. Select repositories directly or choose **Help me choose in chat** to send the goal and bounded catalog metadata to a separate read-only planning assistant on the displayed subscription, outside the project cap. Recommendations are checked against the current catalog and require an explicit selection. Choose **Start planning** to confirm. The coordinator opens in chat. **Advanced settings** lets you select a source workspace, delivery type, permission ceiling, coordinator profile and spend cap. Repository starts use New workspace's chooser: catalog identities, each with the branch of origin it starts from; the Runner adds or clones a repository it does not have yet, as `PrepareWorkspace` does. For a report-only mission choose **Attested report** and give the coordinator the research goal. The creation request pins each member’s starting commit and reserves one coordinator identity.
-2. The coordinator publishes a structured plan with `lazybox mission plan put`. Use `lazybox artifact template mission-plan` for the format. The plan names stable task and criterion IDs, dependencies, writers, recipes, working members, verifier inputs and who signs off. An optional task field `milestone` groups related outcomes (trimmed, at most 128 UTF-8 bytes). Tasks that write the same member need an explicit dependency chain.
+2. The coordinator publishes a structured plan with `lazybox mission plan put`. The coordinator receives the starter for the selected delivery. Use `lazybox artifact template mission-report-plan` for reports and `lazybox artifact template mission-plan` for code. Adapt the example checks to the goal. The report starter checks that `delivery.txt` contains data and leaves content review to the signer. The plan names stable task and criterion IDs, dependencies, writers, recipes, working members, verifier inputs and who signs off. An optional task field `milestone` groups related outcomes (trimmed, at most 128 UTF-8 bytes). Tasks that write the same member need an explicit dependency chain.
 3. If a consultant was selected, it reviews the pinned snapshot with its read-only provider tools. Each finding names a location in the plan or snapshot. The head responds, and the owner records an exception for each unresolved blocker or missing required review. A cycle allows two rounds. Revising the plan gives the person another approval decision. When the pinned policy names a [consultant roster](#mission-policies), every role reviews in the same round, as its own read-only session on its own snapshot. A consultant never sees another role's findings, in that round or later rounds. The round closes when every role has submitted, or when the round times out. A role that did not submit is recorded as missing. Each finding carries its role. The head answers a finding by its role, and the owner's decision rows are prefixed with the role, such as `security/f1` or `design/missing-review`. For a criterion signed off by `reviewer`, every role must pass it.
-4. Start eligible tasks from the Tasks view. Each attempt receives its input commits and quoted board messages. A code worker commits its output before reporting. A research worker submits the ID and exact version of its report artifact. The Runner retains output commits by mission, attempt and member. Retrying an upstream task invalidates descendants that consumed its old output.
+4. Start eligible tasks from the Tasks view. Each attempt receives its input commits and a snapshot of relevant board messages, including an explicit indication when empty. Use `lazybox factory board` for a refresh. If an agent sandbox blocks the connection, the CLI suggests requesting local Runner access for that command. A code worker commits its output before reporting. A research worker submits the ID and exact version of its report artifact. The Runner retains output commits by mission, attempt and member. Retrying an upstream task invalidates descendants that consumed its old output.
 5. Assemble the candidate. Its manifest takes the last current output of each writer chain and the baseline for untouched members. The Runner builds the candidate without merging branches. Run each approved check against that candidate. Checks materialize the full manifest in a fresh checkout and use the approved command, environment and timeout. Report checks receive copies of the pinned reports with the final one available as `delivery.txt`.
-6. Review changed verifier inputs, failed checks, sign-offs and any delivery council findings. Approving changed verifier material requires a fresh run. A failed candidate check creates a repair task. For pull requests, publish the reviewed heads and let CI finish. Acceptance verifies the candidate identity, current remote heads, required evidence and the owner’s decisions.
+6. Review changed verifier inputs, failed checks, sign-offs and any delivery council findings. Approving changed verifier material requires a fresh run. A failed candidate check creates a repair task. Its worker receives the exit result, up to 512 characters of the approved expectation and the first eight verifier input patterns (up to 256 characters each). The check console stays with the coordinator. For pull requests, publish the reviewed heads and let CI finish. Acceptance verifies the candidate identity, current remote heads, required evidence and the owner’s decisions.
 
 Delivery decisions are tied to the candidate ID, manifest and approved
 plan. Each delivery review exception has its own `delivery/` key. A missing
@@ -38,6 +38,11 @@ stored review cannot be tied to the candidate, request a fresh review cycle.
 An intermediate audit report promoted to final delivery needs fresh evidence.
 
 The **Board** shows recipients and delivery receipts. Consultant findings and the head’s private responses belong to the review view. Extensions require a separate `read:mission-board` grant. Paired clients require the `mission-decisions` grant to review a plan or accept delivery. See [remote access](REMOTE.md) and [extension grants](docs/reference/extensions.md).
+
+On macOS, isolated checks can read Homebrew's OpenSSL configuration file
+so Homebrew Node can start. This read permission covers only `openssl.cnf`
+in the OpenSSL configuration directory. It excludes adjacent private keys
+and certificate stores.
 
 ## Scheduling and cost
 
@@ -104,5 +109,42 @@ The first mission design is retired. It covered the task board with Assign, Repo
 - **Extensions.** `lazybox.missions.list()` (grant `read:missions`) returns planned missions in the shape extensions read before: `id`, `title`, `canceled`, `accepted`, `unreadable`, `awaitingReview` and `tasks` (with `id`, `title`, `status`, `blockedBy` and the current `owner`). The tasks come from the pinned plan; a task's status is its latest attempt's.
 
 ## Verification
+
+Run `make factory-trial` for a disposable end-to-end exercise. It builds
+the standalone Runner, CLI and worker, creates a private home and Git
+repository, and drives a signed-addition goal through the CLI. It needs
+Node on the verifier's system path and the platform verification sandbox.
+
+The trial scripts the owner and provider responses. The first worker
+commits an incorrect implementation. The real check must reject it for
+the expected reason and open a repair. A second worker must receive the
+failed expectation in its assignment and fix the inherited commit.
+Acceptance requires a different delivery manifest, the same verifier
+and a passing check. The trial verifies the original checkout is clean,
+stops its Runner and removes the temporary files. It uses no subscription
+and makes no changes to Dev or Working.
+
+### Live Factory trial
+
+`make factory-trial-live` uses the installed Codex CLI and the signed-in
+profile selected by `CODEX_HOME`. It sends the sample task to the provider
+and consumes subscription usage. The Runner has a temporary home and
+repository. Codex keeps its normal profile state. The six-minute exercise
+uses manual dispatch with a $2 admission cap. An admitted turn can cost
+more. The deterministic trial above remains the default offline exercise.
+
+The operator script checks the proposed task scope, signoffs and exact
+verification command before approving this disposable plan. A real worker
+must repair the seeded bug and commit feedback in `FRICTION.md`. The
+operator checks the changed paths, verifier and manifest before acceptance.
+The transcript includes the feedback and observed requests. The sample
+repository and Runner state are deleted on exit.
+
+Agents run with Ask permissions. The trial prints its temporary endpoint
+path and session IDs. An operator can inspect a waiting session with
+`bin/lazybox debug SESSION --json --endpoint ENDPOINT` and review each
+pending command before using `bin/lazybox approve SESSION --endpoint ENDPOINT`
+or `bin/lazybox deny SESSION --endpoint ENDPOINT`. Keep the endpoint file
+private. Use the trial endpoint for every operator command.
 
 The [planned browser gate](scripts/test-planned-mission-flow.mjs) drives the desktop creation, plan approval, worker, candidate, check and acceptance path against the Runner. The [transport scenarios](services/runner/code/internal/transport/planned_delivery_test.go) cover grounded council review, changed verifier approval, report immutability, remote CI and downgrade using a release-0 binary when supplied through `LAZYBOX_TEST_R0_RUNNER`. The [store tests](services/runner/code/internal/missionv2/store_test.go) exercise dependency topology, historical outcomes, torn tails and stale descendants. The [roster scenario](services/runner/code/internal/transport/planned_roster_test.go) covers blind review by several roles, per-role findings, a round that stays open until every role reports, and a policy pinned by digest while its file is edited.

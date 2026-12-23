@@ -14,7 +14,7 @@ import (
 //go:embed templates/*.json
 var templates embed.FS
 
-var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "mission-plan", "delivery-spec", "requirements", "lessons"}
+var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "mission-plan", "mission-report-plan", "delivery-spec", "requirements", "lessons"}
 
 // Template returns an editable artifact example by kind or named starter.
 func Template(kind string) (string, error) {

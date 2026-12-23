@@ -39,7 +39,7 @@ type verb struct {
 var verbs []verb
 
 func missionVerb(name string) verb {
-	return verb{Name: name, Args: "[pilot|review|status|task|check|post|report|signoff|findings|respond|plan put|preflight|quiesce] …", Summary: "planned missions: create, plan, review, deliver and accept", Subs: []string{"pilot", "review", "status", "task", "check", "post", "report", "signoff", "findings", "respond", "plan", "preflight", "quiesce"}, Flags: []string{"--json"}, run: (*cli).mission}
+	return verb{Name: name, Args: "[pilot|review|status|board|tree|file|task|check|post|report|signoff|findings|respond|plan put|preflight|quiesce] …", Summary: "Factory projects (missions) · create, plan, review, deliver and accept", Subs: []string{"pilot", "review", "status", "board", "tree", "file", "task", "check", "post", "report", "signoff", "findings", "respond", "plan", "preflight", "quiesce"}, Flags: []string{"--json"}, run: (*cli).mission}
 }
 
 func init() {
@@ -56,6 +56,7 @@ func init() {
 		{Name: "review", Args: "add --file F --line N[-M] --severity S --title T [--body B] | list | resolve ID | reopen ID | cancel [ID]", Summary: "a reviewer agent files its findings in the person's Review tray, and settles them in later rounds; you cancel a review under way", Subs: []string{"add", "list", "resolve", "reopen", "cancel"}, Flags: []string{"--json", "--file", "--line", "--severity=blocker|major|minor|nit", "--title", "--body", "--key", "--note", "--workspace"}, run: (*cli).review},
 		{Name: "ask", Args: "author|reviewer \"question\" [--timeout 90s] [--no-wait]", Summary: "the author and the reviewer of a review ask each other; the reply comes back", Flags: []string{"--json", "--timeout", "--no-wait"}, run: (*cli).askAgent},
 		{Name: "conversation", Args: "new --title T (--brief B|-|--brief-artifact ID) [--workspace same|new [--start-from B]] [--provider P] [--model M]", Summary: "start a conversation, list peers or ask an original peer for follow-up work", Subs: []string{"new", "peers", "ask"}, Flags: []string{"--json", "--session", "--title", "--brief", "--brief-artifact", "--workspace=same|new", "--start-from", "--provider", "--profile", "--model", "--reason", "--timeout", "--no-wait"}, run: (*cli).conversation},
+		missionVerb("factory"),
 		missionVerb("mission"),
 		{Name: "new", Args: "<workspace-name> --repo R [--repo R…] [--branch B] [--start-from B] | --from <url|owner/name#N> [MESSAGE]", Summary: "create a workspace from catalog repositories, or start one from an issue", Flags: []string{"--json", "--repo", "--branch", "--start-from", "--from", "--name", "--profile", "--permission=ask|read-only|yolo", "--another", "--no-comments"}, run: (*cli).newWorkspace},
 		{Name: "approve", Args: "<request|conversation>", Summary: "allow a pending approval", Flags: []string{"--json"}, Complete: "conversations", legacy: legacyUnless("--request", "--decision", "--session", "--id"), run: func(c *cli, args []string) error { return c.decide(args, true) }},

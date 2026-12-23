@@ -226,16 +226,21 @@ Open **Extensions**, install **Catch Me Up**, then choose **Allow and turn on**.
 In a desktop chat, choose **10s** for the goal and current result, **30s** for
 recent progress and anything waiting for you, or **1 min** for decisions,
 verification and next steps. Lengths are approximate. **Stop** cancels
-preparation or playback. The text stays available until you dismiss it.
+preparation or playback. Dismiss the text with the close button. Changing
+the narrator or tone also clears the previous text.
 
 Each new summary uses your conversation’s subscription. Lazybox sends
 excerpts of the conversation and related artifacts to a separate read-only
 assistant and keeps that context in Runner history. It prepares all three
 lengths together, without sending a message to your working agent. Replay
-in the same open chat reuses them while the evidence and pace are unchanged.
+in the same open chat reuses them while the evidence, pace and attitude
+are unchanged. Changing the attitude generates a fresh set the next time
+you choose a length.
 
-Choose a **Recap voice** beside the length buttons. **Preview** plays a short
-sample without summarizing the conversation. Your choice applies only to
+Choose a **Recap voice** beside the length buttons. In a narrow chat, the
+voice name and durations stay visible while the Voice label and play icons
+make room for **Preview** and **Stop**. **Preview** reads the voice name
+without summarizing the conversation. Your choice applies only to
 recaps in this workspace. The menu has at most six choices. **Workspace**
 shows and follows your usual voice. Local packs appear first, followed by
 recommended system voices. If all three packs are installed, one of the two
@@ -247,7 +252,19 @@ menu also lists all supported OpenAI voices.
 With no voice chosen, Catch Me Up prefers an installed Premium voice in
 your device language. On a Mac, download one in **System Settings →
 Accessibility → Read & Speak → System voice**. Choosing an OpenAI voice
-sends the sample or spoken recap to OpenAI and uses the configured API account.
+sends the voice name or spoken recap to OpenAI and uses the configured API account.
+
+Turn on **In character** and choose a length. The assistant writes the
+entire recap in the narrator’s voice using the current conversation and
+its related artifacts. The personality shapes the wording from the
+first sentence. Each narrator reacts to a specific detail in the recap.
+Use the pencil to edit it for this voice in this workspace.
+Choose **Reset** and then **Save** to restore the default. Switching off
+**In character** keeps your edits.
+
+The recap assistant receives your prompt through the conversation
+subscription and the Runner may retain it in history. Keep secrets out.
+The prompt affects recap wording only. It does not change agent behavior.
 
 ### Local English voices on Apple Silicon
 

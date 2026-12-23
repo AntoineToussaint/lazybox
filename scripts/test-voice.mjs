@@ -282,13 +282,87 @@ try {
     await expect(picker).toHaveValue('');
   }
   await expect(otherWorkspace.picker.locator('option')).toHaveCount(6);
-  for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader'], ['local:hal', 'HAL 9000']]) {
+  const betaRecap = otherWorkspace.tab.getByRole('region', { name: 'Catch Me Up' });
+  const character = betaRecap.getByRole('checkbox', { name: 'In character' });
+  const edit = betaRecap.getByRole('button', { name: 'Edit attitude' });
+  const prompt = betaRecap.getByRole('textbox', { name: 'Attitude' });
+  // The chat pane can be much narrower than the window when a sidebar is open.
+  async function checkRecapRow(width, state) {
+    await betaRecap.evaluate((bar, w) => { bar.style.width = w + 'px'; }, width);
+    await reviewShot(betaRecap, { path: `.cache/recap-${width}-${state}.jpg`, quality: 90 });
+    const layout = await betaRecap.locator('.recap-actions').evaluate(row => {
+      const centers = Array.from(row.children, child => child.offsetTop + child.offsetHeight / 2);
+      return { spread: Math.max(...centers) - Math.min(...centers), overflow: row.scrollWidth - row.clientWidth };
+    });
+    assert.ok(layout.spread <= 1 && layout.overflow <= 1, `${state} at ${width}px: ${JSON.stringify(layout)}`);
+  }
+  const custom = 'One dry aside. Keep the blocker explicit.';
+  const narrators = [
+    ['local:glados', 'GLaDOS', /test subject/i],
+    ['local:vader', 'Darth Vader', /subordinate/i],
+    ['local:hal', 'HAL 9000', /mission/i],
+  ];
+  for (const [id, name, perspective] of narrators) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
+    await expect(character).not.toBeChecked();
+    await character.check();
+    await edit.click();
+    const suggested = await prompt.inputValue();
+    assert.ok(suggested.includes(name));
+    assert.match(suggested, perspective);
+    assert.ok(suggested.length <= 240);
+    await expect(prompt).toHaveAttribute('maxlength', '240');
+    if (id === 'local:glados') await prompt.fill(custom);
+    await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+    if (id === 'local:glados') {
+      await checkRecapRow(740, 'ready');
+      await checkRecapRow(640, 'ready');
+    }
     await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
     await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
+    assert.equal(await otherWorkspace.tab.evaluate(() => window.__spoken.at(-1).text), name);
+    if (id === 'local:glados') await checkRecapRow(640, 'preview');
     await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
   }
+  assert.equal(recapCalls().length, 0);
+  await otherWorkspace.picker.selectOption('local:glados');
+  await expect(character).toBeChecked();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Cancel' }).click();
   await expect(recapVoice).toHaveValue('voice-fr');
+  const twin = await openRecapWindow('beta');
+  const twinCharacter = twin.tab.getByRole('checkbox', { name: 'In character' });
+  await expect(twinCharacter).toBeChecked();
+  // Disabling the style in a second window stops the superseded reading.
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(true);
+  assert.equal(recapCalls().at(-1).body.attitude, custom);
+  const transcript = betaRecap.getByText(f.runner.recap.short, { exact: true });
+  await expect(transcript).toBeVisible();
+  await checkRecapRow(640, 'reading');
+  await twinCharacter.uncheck();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(false);
+  await expect(character).not.toBeChecked();
+  await expect(transcript).toHaveCount(0);
+  await twin.tab.close();
+  await character.check();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Reset' }).click();
+  await expect(prompt).toHaveValue(/GLaDOS/);
+  const preset = await prompt.inputValue();
+  assert.match(preset, /sarcastic/);
+  await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+  const neutralRecap = f.runner.recap;
+  const styledShort = neutralRecap.medium;
+  f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort, medium: neutralRecap.short };
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(styledShort);
+  await expect(betaRecap.getByText(styledShort, { exact: true })).toBeVisible();
+  assert.equal(recapCalls().at(-1).body.attitude, preset);
+  await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  f.runner.recap = neutralRecap;
   await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
@@ -299,12 +373,13 @@ try {
   await expect(recap).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
   await expect(recapVoice).toHaveValue('voice-en');
-  assert.equal(recapCalls().length, 0);
+  assert.equal(recapCalls().length, 2);
   for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
     await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
     assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-en');
     assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
+    assert.ok(!recapCalls().at(-1).body.attitude);
     assert.equal(recapCalls().at(-1).body.knownRevision || '', field === 'short' ? '' : 'r1');
     if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });
     if (field === 'short') await page.evaluate(() => window.__finishSpeaking());

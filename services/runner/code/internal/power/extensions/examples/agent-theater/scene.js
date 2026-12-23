@@ -63,7 +63,8 @@ function resultOf(op) {
   if (op.observation) {
     const counts = op.observation.match(/(\d+) of (\d+) workloads ready/);
     if (counts) return [counts[1] + '/' + counts[2] + ' ready', counts[1] === counts[2] ? 'good' : 'warn'];
-    return [op.observation.split(' · ').at(-1), op.observation.includes('passed') ? 'good' : 'warn'];
+    if (op.observation.startsWith('HTTPS')) return [op.observation.split(' · ')[0], op.observation.includes('passed') ? 'good' : 'bad'];
+    return [op.observation.split(' · ').at(-1), 'warn'];
   }
   return ['Command finished', 'good'];
 }
@@ -97,7 +98,11 @@ function createScene(motion, network, footsteps, tiles) {
   function route(op, live) {
     const target = tiles.get(op.station)?.tile;
     if (!target || target.hidden || !panel.open) return;
-    if (live) target.classList.add('arrival');
+    if (live) {
+      target.classList.remove('arrival');
+      void target.offsetWidth; // consecutive snapshots can arrive mid-animation
+      target.classList.add('arrival');
+    }
     const point = files ? footsteps.anchor(op) : network.anchor(op.agentId);
     if (!point) return;
     const box = flights.getBoundingClientRect(), icon = target.querySelector('svg').getBoundingClientRect();
@@ -117,8 +122,13 @@ function createScene(motion, network, footsteps, tiles) {
   }
   motion.onChange(redraw);
   panel.addEventListener('toggle', redraw);
-  new ResizeObserver(redraw).observe($('#world'));
-  for (const viewport of document.querySelectorAll('.network-viewport')) viewport.addEventListener('scroll', redraw);
+  // A badge can wrap below its station without moving the route's endpoints.
+  // Only a map resize or pan changes the coordinates used for travel.
+  const bounds = new ResizeObserver(redraw);
+  for (const viewport of document.querySelectorAll('.network-viewport')) {
+    bounds.observe(viewport);
+    viewport.addEventListener('scroll', redraw);
+  }
   return {
     view,
     reset() { focus = null; stop(); },
@@ -129,7 +139,7 @@ function createScene(motion, network, footsteps, tiles) {
         flights.querySelector('.route')?.remove();
         if (focus) route(focus, false);
         if (motion.still() || !panel.open) return;
-        for (const event of fresh.slice(0, 6)) {
+        for (const event of fresh) {
           if (flights.childElementCount >= 13) break;
           route(event, true);
         }

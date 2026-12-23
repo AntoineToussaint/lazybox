@@ -37,7 +37,7 @@
         <button id="motion" aria-pressed="false">Pause motion</button>
       </div>
       <div id="operations">
-        <div id="headline" hidden role="status"><strong></strong><span></span><time></time></div>
+        <div id="headline" hidden role="status"><small>Latest event</small><strong></strong><span></span><time></time></div>
         <div id="world">
           <div id="sky">
             <div class="network-controls">
@@ -48,7 +48,7 @@
           </div>
           <div id="atlas" class="atlas" hidden>
             <div id="atlas-locked" class="atlas-locked" hidden>
-              <p><strong>See where in the code the agents are working.</strong> Each file an agent reads or edits lights up on a map of your folders. This needs permission to see file paths, never file contents.</p>
+              <p><strong>See where in the code the agents are working.</strong> Read and edit requests light up on a map of your folders. This needs permission to see file paths, never file contents.</p>
               <button type="button" id="atlas-allow" class="primary">Allow file paths…</button>
               <p id="atlas-elsewhere" role="status" hidden>Lazybox keeps that sheet closed here. Open it from the shield button at the top of this panel.</p>
             </div>
@@ -65,11 +65,12 @@
         </div>
         <div id="sky-info">
           <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
-          <p id="labels-hint" class="missing">Lines join agents to their helpers. Comets show new delegations. Ripples mark updates.</p>
+          <p id="labels-hint" class="missing">Dotted trails lead to the latest request. Solid lines join agents to their helpers. Ripples mark updates.</p>
           <p id="network-limit" class="missing" hidden></p>
         </div>
         <div id="file-info" class="atlas" hidden>
           <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">Watching for file activity.</p></div>
+          <p class="missing" id="file-hint">A dotted trail starts at the agent’s recent location. The command may concern other files.</p>
           <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
         </div>
         <div id="ops-lock" class="atlas-locked" hidden>

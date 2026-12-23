@@ -6,7 +6,7 @@ function createAgentNetwork(selectAgent, motion) {
   const eventLabel = document.querySelector('#network-event');
   const viewport = document.querySelector('.network-viewport');
   const nodes = new Map();
-  let previous = new Map(), pending = [], connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
+  let width = 900, previous = new Map(), pending = [], connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
   const make = (tag, attributes, parent = svg) => sceneSVG(parent, tag, attributes);
   const edges = make('g', { class: 'network-edges', 'aria-hidden': 'true' });
   const sprites = make('g');
@@ -57,7 +57,7 @@ function createAgentNetwork(selectAgent, motion) {
   function point(index, count) {
     if (count <= 6) {
       const angle = (index / count + .5 / count) * Math.PI * 2;
-      return { x: 450 + Math.cos(angle) * 285, y: 123 + Math.sin(angle) * 86 };
+      return { x: 450 + Math.cos(angle) * width * .32, y: 123 + Math.sin(angle) * 86 };
     }
     // Stable, deterministic orbits; no force simulation that rearranges tasks.
     const rings = Math.ceil(count / 20), ring = Math.floor(index / 20);
@@ -98,7 +98,7 @@ function createAgentNetwork(selectAgent, motion) {
     for (const node of nodes.values()) node.caption.setAttribute('display', 'none');
     if (!labelsEnabled) return;
     const bounds = svg.getBoundingClientRect();
-    const scale = Math.max(.1, Math.min(bounds.width / 900, bounds.height / 250));
+    const scale = Math.max(.1, Math.min(bounds.width / width, bounds.height / 250));
     const fontSize = 11 / scale, lineHeight = 14 / scale;
     const occupied = [...positions.values()].map(p => ({ x: p.x - 21, y: p.y - 21, w: 42, h: 42 }));
     // Keep the main-agent caption clear too. All measurements are SVG view units.
@@ -108,7 +108,7 @@ function createAgentNetwork(selectAgent, motion) {
     for (const agent of priority) {
       if (count >= 12 || (!agent.matches && agent.id !== selectedId)) continue;
       const p = positions.get(agent.id), node = nodes.get(agent.id);
-      const task = short(markName(agent.label));
+      const task = short(markName(agent.label), width > 650 && agents.length <= 6 ? 32 : 22);
       const activity = short(agent.activity);
       node.caption.style.fontSize = fontSize + 'px';
       node.caption.setAttribute('display', 'inline');
@@ -121,7 +121,7 @@ function createAgentNetwork(selectAgent, motion) {
         { x: p.x - w / 2, y: p.y + 24 }, { x: p.x - w / 2, y: p.y - h - 24 },
       ];
       const boxes = candidates.map(candidate => ({ ...candidate, w, h }));
-      const box = boxes[firstFit(boxes, { left: 4, top: 4, right: 896, bottom: 246 }, occupied)];
+      const box = boxes[firstFit(boxes, { left: 454 - width / 2, top: 4, right: 446 + width / 2, bottom: 246 }, occupied)];
       if (!box) continue;
       occupied.push(box); count++;
       node.caption.setAttribute('display', 'inline');
@@ -133,6 +133,9 @@ function createAgentNetwork(selectAgent, motion) {
     lastRender = [agents, selectedId, main];
     // Bound SVG work even when the Runner returns a large or partial snapshot.
     const shown = agents.slice(0, 60);
+    width = shown.length <= 6 ? Math.min(900, Math.max(380, viewport.clientWidth)) : 900;
+    svg.setAttribute('viewBox', `${450 - width / 2} 0 ${width} 250`);
+    svg.classList.toggle('small-cast', shown.length <= 6);
     const selected = agents.find(agent => agent.id === selectedId);
     if (selected && !shown.includes(selected)) shown[shown.length - 1] = selected;
     const positions = new Map([['root', { x: 450, y: 123 }]]);
@@ -160,7 +163,7 @@ function createAgentNetwork(selectAgent, motion) {
       if (!parent || agent.parentId === agent.id) continue;
       make('path', { d: curve(parent, positions.get(agent.id)), class: agent.id === selectedId || agent.parentId === selectedId ? 'connected' : '' }, edges);
     }
-    document.querySelector('#network-selection').textContent = selected ? `${selected.label} · ${selected.state}` : 'Agents appear here when work is delegated.';
+    document.querySelector('#network-selection').textContent = selected ? `Selected agent · ${selected.label} · ${selected.state}` : 'Agents appear here when work is delegated.';
     const limit = document.querySelector('#network-limit');
     limit.hidden = agents.length <= 60;
     limit.textContent = `Showing ${shown.length} of ${agents.length} agents in the constellation. All agents remain in the task list; selecting one brings it here.`;

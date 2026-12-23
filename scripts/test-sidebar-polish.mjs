@@ -27,6 +27,16 @@ const bar=page.getByRole('group',{name:'Selected conversations'});
 await alpha.click();
 await conversations.last().click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');
+const assertCentered = async () => {
+  const {x,y,width,height}=await bar.boundingBox();
+  const viewport=page.viewportSize();
+  assert.ok(Math.abs(x+width/2-viewport.width/2)<1 && Math.abs(y+height/2-viewport.height/2)<1,
+    'selection controls center in the window');
+};
+await assertCentered();
+await page.setViewportSize({width:1100,height:700});
+await assertCentered();
+await page.setViewportSize({width:1440,height:900});
 await expect(alpha).toHaveAttribute('aria-current','page');
 await alpha.click();
 await expect(bar).toContainText('2 selected');

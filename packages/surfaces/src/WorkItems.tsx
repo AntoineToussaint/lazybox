@@ -158,7 +158,7 @@ export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onCl
     <div className="item-picker-search">
       <Icon name="search" size={13}/>
       <input ref={input} role="combobox" aria-expanded="true" aria-controls={`${id}-items`} aria-activedescendant={items.length ? `${id}-item-${active}` : undefined} aria-label="Search issues" autoComplete="off" spellCheck={false}
-        placeholder={linear ? "Search titles, enter PAY-42 or paste a link" : "Search GitHub or enter a Linear key or link…"} value={query} onChange={event => { setQuery(event.target.value); setPages([]); }} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
+        placeholder={linear ? "Search titles, enter PAY-42 or paste a link" : "Search GitHub or paste an issue link…"} value={query} onChange={event => { setQuery(event.target.value); setPages([]); }} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
     </div>
     {linear ? <div className="item-picker-scopes">
       {exact ? 'Linear issue' : (['mine', 'all'] as const).map(value =>

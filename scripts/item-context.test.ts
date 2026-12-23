@@ -5,7 +5,7 @@ import { itemBranch, itemMessage, itemNoun, itemReference, itemRepository, itemS
 const item = { ref: { provider: 'github', key: 'acme/api#812' }, kind: 'issue', title: 'Fix: refund rounding — in the Résumé ledger!', url: 'https://github.com/acme/api/issues/812' };
 
 test('a pasted issue link or owner/name#N is an item; anything else is the message', () => {
-  assert.equal(itemReference('PAY-142'), 'PAY-142');
+  for (const token of ['utf-8', 'gpt-4', 'x86-64', 'sha-256', 'covid-19', 'node-20', 'python-3', 'PAY-142']) assert.equal(itemReference(token), undefined, token);
   const linear = 'https://linear.app/acme/issue/PAY-142/refund';
   assert.equal(itemReference(linear), linear);
   assert.equal(itemReference('https://github.com/acme/api/issues/812'), 'acme/api#812');

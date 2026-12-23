@@ -20,11 +20,11 @@ const GITHUB_URL = /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za
 const GITHUB_KEY = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/;
 
 export const linearReference = (value: string) =>
-  /^(?:https:\/\/linear\.app\/[a-z0-9_-]+\/issue\/[a-z][a-z0-9_]{0,31}-[1-9]\d{0,14}(?:[/?#]\S*)?|[a-z][a-z0-9_]{0,31}-[1-9]\d{0,14})$/i.test(value.trim());
+  /^https:\/\/linear\.app\/[a-z0-9_-]+\/issue\/[a-z][a-z0-9_]{0,31}-[1-9]\d{0,14}(?:[/?#]\S*)?$/i.test(value.trim());
 
 /**
  * The item a pasted text names: a GitHub issue or pull request link, or
- * owner/name#123, a Linear issue link or TEAM-123, alone on the clipboard (surrounding words are the person's
+ * owner/name#123, or a Linear issue link alone on the clipboard (surrounding words are the person's
  * message, not a reference). Undefined otherwise.
  */
 export function itemReference(text: string): string | undefined {

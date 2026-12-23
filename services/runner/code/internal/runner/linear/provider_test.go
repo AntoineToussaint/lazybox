@@ -162,3 +162,43 @@ func TestLinearSearch(t *testing.T) {
 		t.Fatal("foreign result accepted")
 	}
 }
+
+func TestLinearKeyShapedTitle(t *testing.T) {
+	for _, body := range []string{`{"data":{` + viewer + `,"issue":null}}`, `{"errors":[{"message":"Entity not found: Issue","path":["issue"]}]}`, `{"errors":[{"message":"unauthorized"}]}`} {
+		p, err := Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.current = credential{"key", "acme", "org-id"}
+		p.client.Transport = roundTrip(func(r *http.Request) *http.Response {
+			var req struct {
+				Query     string
+				Variables struct {
+					Filter struct {
+						Title struct{ ContainsIgnoreCase string }
+					}
+				}
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Fatal(err)
+			}
+			if req.Query == issueQuery {
+				return response(200, body)
+			}
+			if req.Query != searchQuery || req.Variables.Filter.Title.ContainsIgnoreCase != "node-20" {
+				t.Fatal(req)
+			}
+			return response(200, `{"data":{`+viewer+`,"issues":{"nodes":[`+issueNode+`]}}}`)
+		})
+		page, err := p.Search(context.Background(), "node-20", "all", "")
+		if strings.Contains(body, "unauthorized") {
+			if err == nil {
+				t.Fatal("masked provider error")
+			}
+			continue
+		}
+		if err != nil || len(page.Items) != 1 {
+			t.Fatal(page, err)
+		}
+	}
+}

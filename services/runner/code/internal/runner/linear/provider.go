@@ -103,6 +103,8 @@ func (p *Provider) Disconnect() error {
 	return p.save(credential{})
 }
 
+var errIssueMissing = errors.New("Linear could not find this issue")
+
 // Only fixed queries leave the Runner. Never return remote error text or headers.
 func (p *Provider) query(ctx context.Context, token, query string, variables map[string]any, out any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
@@ -128,7 +130,7 @@ func (p *Provider) query(ctx context.Context, token, query string, variables map
 		return errors.New("Linear refused access. Check the personal API key and team permissions")
 	case 429:
 		return errors.New("Linear rate limit reached. Try again later")
-	case 200:
+	case 200, 400:
 	default:
 		return errors.New("Linear request failed. Check the connection and try again")
 	}
@@ -136,12 +138,22 @@ func (p *Provider) query(ctx context.Context, token, query string, variables map
 	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	var response struct {
 		Data   json.RawMessage
-		Errors []json.RawMessage
+		Errors []struct {
+			Message    string
+			Path       []any
+			Extensions struct{ Code string }
+		}
 	}
 	if err != nil || len(raw) > limit || json.Unmarshal(raw, &response) != nil {
 		return errors.New("invalid or oversized Linear response")
 	}
-	if len(response.Errors) > 0 {
+	if query == issueQuery && len(response.Errors) == 1 {
+		failure := response.Errors[0]
+		if len(failure.Path) == 1 && failure.Path[0] == "issue" && (failure.Message == "Entity not found: Issue" || failure.Extensions.Code == "NOT_FOUND") {
+			return errIssueMissing
+		}
+	}
+	if res.StatusCode != 200 || len(response.Errors) > 0 {
 		return errors.New("Linear could not complete the query. Check the key and issue access")
 	}
 	if json.Unmarshal(response.Data, out) != nil {
@@ -195,7 +207,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	}
 	var data struct {
 		Viewer struct{ Organization organization }
-		Issue  issueData
+		Issue  *issueData
 	}
 	count := min(max(comments, 0), workitems.DefaultComments)
 	if err := p.query(ctx, c.Token, issueQuery, map[string]any{"id": id, "count": max(1, count)}, &data); err != nil {
@@ -207,7 +219,10 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	if c != p.current || data.Viewer.Organization != (organization{c.Organization, c.Workspace}) {
 		return d, errors.New("Linear connection changed. Reopen the issue")
 	}
-	item, err := p.item(c, i)
+	if i == nil {
+		return d, errIssueMissing
+	}
+	item, err := p.item(c, *i)
 	if err != nil {
 		return d, err
 	}
@@ -291,10 +306,13 @@ func (p *Provider) Search(ctx context.Context, query, scope, cursor string) (*pb
 	query = strings.TrimSpace(query)
 	if key, ok := resolve(query, c.Workspace); ok {
 		d, err := p.Get(ctx, key, 0)
-		if err != nil {
+		if err == nil {
+			return &pb.ItemPage{Items: []*pb.Item{d.Item}}, nil
+		}
+		// A bare key may be a title like node-20. Never reinterpret a URL or a failed connection.
+		if !issueKey.MatchString(query) || !errors.Is(err, errIssueMissing) {
 			return nil, err
 		}
-		return &pb.ItemPage{Items: []*pb.Item{d.Item}}, nil
 	}
 	if strings.Contains(query, "://") {
 		return nil, errors.New("enter a Linear issue link from the connected workspace")

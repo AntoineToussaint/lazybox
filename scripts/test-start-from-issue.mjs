@@ -57,6 +57,8 @@ try {
   await expect(linear).toContainText('Refund in Linear');
   await linear.getByRole('button', { name: 'Remove acme/PAY-42' }).click();
   await sheet.getByRole('button', { name: 'From an issue…' }).click();
+  await sheet.getByRole('combobox', { name: 'Search issues' }).fill('node-20');
+  await expect(sheet.getByText('No open issue matches “node-20”')).toBeVisible();
   await sheet.getByRole('button', { name: 'Linear', exact: true }).click();
   const linearSearch = sheet.getByRole('combobox', { name: 'Search issues' });
   const mine = sheet.getByRole('button', { name: 'Assigned to me', exact: true });

@@ -22,9 +22,9 @@ the pull request back.
    specific teams. See [Linear’s key settings](https://linear.app/docs/api-and-webhooks).
 2. In Lazybox, go to **Settings → Repositories → Connections & folders → Linear**.
    Paste the key and choose **Connect Linear**. Check the workspace shown.
-3. Open **New task** and paste `PAY-42` or a link like
+3. Open **New task** and paste a Linear link like
    `https://linear.app/acme/issue/PAY-42/refund`. You can also choose
-   **From an issue… → Linear** to browse open issues assigned to you.
+   **From an issue… → Linear** to enter a key such as `PAY-42` or browse open issues assigned to you. Bare keys pasted in the message stay as text.
    Type part of a title to search all open issues you can read. Choose
    **Assigned to me** to narrow the results or **All Linear** to browse
    across teams. Use **Next page** and **Previous page** for longer lists.

@@ -107,6 +107,12 @@ textarea.is-dictating{caret-color:var(--accent)}
 .recap-actions label{display:flex;align-items:center;gap:5px;min-width:0}
 .recap-actions select{min-width:0;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line-subtle);border-radius:7px;max-width:min(19em,100%);min-height:27px;padding:2px 5px;text-overflow:ellipsis}
 .recap-actions button[data-active=true]{color:var(--accent);border-color:currentColor;opacity:1}
+.recap-character{cursor:pointer;white-space:nowrap}
+.recap-character input{margin:0;accent-color:var(--accent)}
+.recap-attitude{order:1;flex:1 0 100%;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-block:4px}
+.recap-attitude label{flex:1 0 100%;color:var(--text)}
+.recap-attitude textarea{flex:1;min-width:0;resize:vertical;font:inherit;line-height:1.5;background:var(--surface);color:var(--text);border:1px solid var(--line-subtle);border-radius:7px;padding:6px 8px}
+.recap-attitude span{flex:1 1 24em}
 .recap-actions .icon-button{margin-left:auto;padding:3px}
 .voice-recap p{margin:6px 0 2px;max-height:5.8em;overflow:auto;overflow-wrap:anywhere;line-height:1.45;user-select:text}
 .voice-recap [role=alert]{color:var(--danger)}

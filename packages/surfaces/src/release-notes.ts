@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-23.3',
+    date: '2026-12-23',
+    title: 'Recaps in character',
+    items: [
+      { title: 'Catch Me Up', body: 'Turn on In character for a dry GLaDOS update, a measured briefing from HAL 9000 or a command from Darth Vader. Edit the tone for each voice and switch back to a neutral recap at any time.' },
+    ],
+  },
+  {
     id: '2026-12-23.2',
     date: '2026-12-23',
     title: 'Follow an agent at work',

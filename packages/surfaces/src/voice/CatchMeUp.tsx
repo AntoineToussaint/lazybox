@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import { readPreference, writePreference } from '../view-state';
+import { RecapAttitude, useRecapAttitude } from './RecapAttitude';
 import { useInstalledVoices, VoiceOptions } from './VoiceOptions';
 import type { ConversationRecap } from '@lazybox/protocol';
 import { useRunner } from '../RunnerContext';
@@ -25,6 +26,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const { preferred, options, cloud } = recapVoices(voices, navigator.language, choice ?? '');
   const selected = choice ?? (inherited ? '' : preferred);
   const narrator = selected || inherited;
+  const style = useRecapAttitude(store, speaker.id, narrator);
   const workspaceName = inherited.startsWith('openai:') ? 'OpenAI · ' + inherited.slice(7)
     : inherited ? voices.find(v => v.id === inherited)?.name || 'Voice unavailable' : 'System default';
   const cache = useRef<ConversationRecap | undefined>(undefined);
@@ -33,7 +35,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const [script, setScript] = useState('');
   const [error, setError] = useState('');
 
-  useLayoutEffect(() => () => current.current?.abort(), [narrator]);
+  useLayoutEffect(() => () => current.current?.abort(), [narrator, style.attitude]);
   function stop() {
     current.current?.abort();
     current.current = undefined;
@@ -50,14 +52,14 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
     try {
       if (length === 'sample') {
         if (!canSpeak) return setError('No speech voice is available on this device.');
-        const sample = voices.find(v => v.id === narrator)?.language.startsWith('fr')
+        const sample = style.sample ?? (voices.find(v => v.id === narrator)?.language.startsWith('fr')
           ? 'Bon retour. Les tests sont terminés. Une décision vous attend.'
-          : 'Welcome back. The tests passed, and there’s one decision left for you.';
+          : 'Welcome back. The tests passed, and there’s one decision left for you.');
         await readAloud(sample, narrator, api, undefined, control.signal);
         return;
       }
       const previous = cache.current;
-      const next = await api.recapConversation({ sessionId, knownRevision: previous?.revision, rate: defaults.rate },
+      const next = await api.recapConversation({ sessionId, knownRevision: previous?.revision, rate: defaults.rate, attitude: style.attitude },
         { signal: control.signal, timeoutMs: 95_000 });
       if (control.signal.aborted) return;
       const recap = previous && previous.revision === next.revision ? previous : next;
@@ -90,6 +92,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
           <VoiceOptions voices={options} selected={selected} cloud={cloud}/>
         </select>
       </label>
+      <RecapAttitude key={JSON.stringify([style.key, style.attitude])} style={style} busy={!!active}/>
       {narrator.startsWith('openai:') && <span>OpenAI · sends text · billed</span>}
       {!active && <button type="button" aria-label="Preview recap voice" onClick={() => void play('sample')}>Preview</button>}
       {active && <><span role="status">{active === 'sample' ? 'Previewing…' : script ? 'Reading…' : 'Preparing…'}</span>

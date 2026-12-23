@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-23.3] - 2026-12-23 · Recaps in character
+
+- **Catch Me Up** Turn on In character for a dry GLaDOS update, a measured briefing from HAL 9000 or a command from Darth Vader. Edit the tone for each voice and switch back to a neutral recap at any time.
+
 ## [2026-12-23.2] - 2026-12-23 · Follow an agent at work
 
 - **Agent Theater** Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.

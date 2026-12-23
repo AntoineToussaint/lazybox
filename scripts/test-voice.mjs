@@ -282,13 +282,48 @@ try {
     await expect(picker).toHaveValue('');
   }
   await expect(otherWorkspace.picker.locator('option')).toHaveCount(6);
+  const betaRecap = otherWorkspace.tab.getByRole('region', { name: 'Catch Me Up' });
+  const character = betaRecap.getByRole('checkbox', { name: 'In character' });
+  const edit = betaRecap.getByRole('button', { name: 'Edit attitude' });
+  const prompt = betaRecap.getByRole('textbox', { name: 'Attitude' });
+  const custom = 'One dry aside. Keep the blocker explicit.';
   for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader'], ['local:hal', 'HAL 9000']]) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
+    await expect(character).not.toBeChecked();
+    await character.check();
+    await edit.click();
+    assert.ok((await prompt.inputValue()).includes(name));
+    await expect(prompt).toHaveAttribute('maxlength', '240');
+    if (id === 'local:glados') await prompt.fill(custom);
+    await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
     await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
     await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
     await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
   }
+  assert.equal(recapCalls().length, 0);
+  await otherWorkspace.picker.selectOption('local:glados');
+  await expect(character).toBeChecked();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Cancel' }).click();
   await expect(recapVoice).toHaveValue('voice-fr');
+  const twin = await openRecapWindow('beta');
+  const twinCharacter = twin.tab.getByRole('checkbox', { name: 'In character' });
+  await expect(twinCharacter).toBeChecked();
+  // Disabling the style in a second window stops the superseded reading.
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(true);
+  assert.equal(recapCalls().at(-1).body.attitude, custom);
+  await twinCharacter.uncheck();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(false);
+  await expect(character).not.toBeChecked();
+  await twin.tab.close();
+  await character.check();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Reset' }).click();
+  await expect(prompt).toHaveValue(/GLaDOS/);
+  await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
   await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
@@ -299,12 +334,13 @@ try {
   await expect(recap).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
   await expect(recapVoice).toHaveValue('voice-en');
-  assert.equal(recapCalls().length, 0);
+  assert.equal(recapCalls().length, 1);
   for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
     await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
     assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-en');
     assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
+    assert.ok(!recapCalls().at(-1).body.attitude);
     assert.equal(recapCalls().at(-1).body.knownRevision || '', field === 'short' ? '' : 'r1');
     if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });
     if (field === 'short') await page.evaluate(() => window.__finishSpeaking());

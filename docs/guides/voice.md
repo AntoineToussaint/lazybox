@@ -249,6 +249,18 @@ your device language. On a Mac, download one in **System Settings →
 Accessibility → Read & Speak → System voice**. Choosing an OpenAI voice
 sends the sample or spoken recap to OpenAI and uses the configured API account.
 
+Turn on **In character** for a recap with personality. GLaDOS delivers a
+dry test report, HAL 9000 stays politely understated and Darth Vader
+gives orders. Other voices start with a wry, encouraging tone. Use the
+pencil to edit the attitude, then choose **Save**. **Reset** restores the
+suggested wording in the editor. Save to keep it. Switching the option off
+keeps your edits for that voice in this workspace.
+
+**Preview** plays a fixed sample. Choose a length to hear your own prompt
+applied. The recap assistant receives your prompt through the conversation
+subscription and the Runner may retain it in history. Keep secrets out.
+The prompt affects recap wording only. It does not change agent behavior.
+
 ### Local English voices on Apple Silicon
 
 If you have the packs installed, choose **HAL 9000 · Local**, **Darth Vader · Local** or **GLaDOS · Local**

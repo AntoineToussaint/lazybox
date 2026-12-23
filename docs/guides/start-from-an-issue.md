@@ -29,7 +29,9 @@ the pull request back.
    **Assigned to me** to narrow the results or **All Linear** to browse
    across teams. Use **Next page** and **Previous page** for longer lists.
    A key or link opens that issue regardless of the selected filter.
-4. Choose the repository for the work. Review **What the agent gets** before
+4. Choose the repository for the work. If the selected branch no longer
+   exists, open **from** and choose **Use default branch**, or remove the
+   repository with **×**. Adding it again starts from the default branch. Review **What the agent gets** before
    starting. You can exclude the comments. The workspace keeps the origin
    as `acme/PAY-42` so keys in different workspaces stay distinct.
 

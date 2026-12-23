@@ -76,6 +76,9 @@ func (b *Bench) PrepareWorkspaceFromItem(ctx context.Context, key, name, branch 
 	item := &pb.Item{Ref: &pb.ItemRef{Provider: provider.ID(), Key: ref.Key}}
 	if detail, err := provider.Get(ctx, ref.Key, 0); err == nil && detail.Item != nil {
 		item = detail.Item
+		if current := item.Ref; current != nil && current.Provider == origin.Provider && current.Key != "" {
+			origin.Key = current.Key
+		}
 		origin.Kind, origin.Title, origin.URL, origin.ClosingReference = item.Kind, item.Title, item.Url, item.ClosingReference
 	} else if err = progress("", fmt.Sprintf("Could not read %s from %s; starting from its reference alone", ref.Key, provider.Name())); err != nil {
 		return collections.Collection{}, err

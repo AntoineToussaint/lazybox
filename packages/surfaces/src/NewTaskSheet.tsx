@@ -265,8 +265,11 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   // The issue the task starts from: its text for the agent, and the workspaces already started from it.
   const [pickerOpen, setPickerOpen] = useState(false);
   const [another, setAnother] = useState(false);
-  const itemRef = draft.item;
-  const itemState = useItemDetail(api, itemRef);
+  const itemState = useItemDetail(api, draft.item);
+  // A moved Linear issue can resolve to a new team key.
+  const currentRef = itemState.detail?.item?.ref;
+  const itemRef = draft.item?.provider === 'linear' && currentRef
+    ? { ...draft.item, key: currentRef.key } : draft.item;
   const startedFrom = useStartedFrom(api, itemRef);
   const item: ItemLike | undefined = itemState.detail?.item || (itemRef ? { ref: itemRef, kind: draft.item?.kind || '', title: '' } : undefined);
   const itemRepositoryIdentity = itemState.detail?.item?.repository || '';

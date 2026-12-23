@@ -197,7 +197,7 @@ func (p *Provider) Resolve(value string) (string, bool) { return resolve(value, 
 const issueQuery = `query Issue($id: String!, $count: Int!) {
  viewer { organization { id urlKey } }
  issue(id: $id) {
- identifier title url description updatedAt state { name type }
+ id previousIdentifiers identifier title url description updatedAt state { name type }
  creator { name } assignee { name }
  comments(first: $count) { nodes { body createdAt user { name } } }
  }
@@ -236,7 +236,8 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	if err != nil {
 		return d, err
 	}
-	if !strings.EqualFold(i.Identifier, id) {
+	// Only accept aliases that Linear attributes to this issue in the verified organization.
+	if !strings.EqualFold(i.Identifier, id) && (i.ID == "" || !slices.ContainsFunc(i.PreviousIdentifiers, func(previous string) bool { return strings.EqualFold(previous, id) })) {
 		return d, errors.New("unexpected Linear issue")
 	}
 	d.Item = item
@@ -254,6 +255,8 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 }
 
 type issueData struct {
+	ID                                  string
+	PreviousIdentifiers                 []string
 	Identifier, Title, URL, Description string
 	UpdatedAt                           time.Time
 	State                               struct{ Name, Type string }

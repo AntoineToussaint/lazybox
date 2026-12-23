@@ -96,7 +96,7 @@ export function createItemsFake({ collections, github }) {
           return { value: { items: hits.sort((a, b) => Number(b.updated) - Number(a.updated)).map(wireItem), next: '' } };
         }
         case 'GetItem': {
-          if (body.ref?.key === linear.ref.key) return { value: { item: linear } };
+          if (body.ref?.key === 'acme/OLD-1' || body.ref?.key === linear.ref.key) return { value: { item: linear } };
           if (!connected()) return notConnected;
           const issue = find(body.ref?.key);
           if (!issue) return { error: { code: 'failed_precondition', message: 'GitHub could not find this issue with the current connection' } };
@@ -104,6 +104,7 @@ export function createItemsFake({ collections, github }) {
             context: quote(issue, true), contextWithoutComments: quote(issue, false) } };
         }
         case 'ResolveItemUrl': {
+          if (body.url === 'https://linear.app/acme/issue/OLD-1') return { value: { provider: 'linear', key: 'acme/OLD-1' } };
           if (body.url === linear.url) return { value: linear.ref };
           const key = resolve(body.url);
           return key ? { value: { provider: 'github', key } } : { error: { code: 'invalid_argument', message: 'not a link Lazybox can start from' } };

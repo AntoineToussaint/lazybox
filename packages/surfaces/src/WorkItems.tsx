@@ -242,14 +242,15 @@ export function QuotedItemChip({ item }: { item: QuotedItem }) {
 export function ItemOriginChip({ workspace, snapshot }: { workspace?: Collection; snapshot?: Item }) {
   const { api } = useRunner();
   const origin = snapshot?.ref ?? workspace?.origin;
-  const [liveItem, setItem] = useState<Item>();
-  const item = snapshot ?? (liveItem?.ref && origin && refKey(liveItem.ref) === refKey(origin) ? liveItem : undefined);
+  const [live, setLive] = useState<{ requested: string; item?: Item }>();
   const key = origin ? refKey(origin) : '';
+  // Match the request, since Linear can return the current key for a previous one.
+  const item = snapshot ?? (live?.requested === key ? live.item : undefined);
   useEffect(() => {
-    setItem(undefined);
+    setLive(undefined);
     if (!origin?.key || snapshot) return;
     let alive = true;
-    readDetail(api, origin).then(detail => { if (alive) setItem(detail.item); }, () => { /* the key alone */ });
+    readDetail(api, origin).then(detail => { if (alive) setLive({ requested: key, item: detail.item }); }, () => { /* the key alone */ });
     return () => { alive = false; };
   }, [api, key, !!snapshot]);
   if (!origin?.key) return null;
@@ -257,7 +258,7 @@ export function ItemOriginChip({ workspace, snapshot }: { workspace?: Collection
   const tip = [`Started from ${origin.key}`, item?.title, item?.state?.label].filter(Boolean).join(' · ');
   const body = <>
     <Icon name="issue" size={12}/>
-    <span className="item-origin-key">{origin.key}</span>
+    <span className="item-origin-key">{item?.ref?.key || origin.key}</span>
     {item && <span className="item-origin-title">{item.title}</span>}
     {item?.state && <StateDot category={item.state.category} label={item.state.label}/>}
   </>;

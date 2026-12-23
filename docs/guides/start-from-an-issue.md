@@ -33,6 +33,14 @@ the pull request back.
    starting. You can exclude the comments. The workspace keeps the origin
    as `acme/PAY-42` so keys in different workspaces stay distinct.
 
+If an issue moves teams, an old link still works when Linear confirms the
+previous key. New tasks use the current key. Existing origins keep their
+original reference and show the current key when the issue loads.
+
+If the saved connection cannot be read securely, the Runner starts with
+Linear disconnected. Open the same settings to reconnect with a new key
+and revoke the previous key in Linear.
+
 The Runner keeps one Linear connection. It reads the issue and up to ten
 recent comments. It does not change Linear or track status
 in the background. The connection is separate from the Linear MCP server.

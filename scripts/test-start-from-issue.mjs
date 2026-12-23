@@ -52,7 +52,7 @@ try {
   const prompt = sheet.getByRole('textbox', { name: 'First message' });
   await expect(prompt).toBeFocused();
   await expect(sheet.getByRole('button', { name: 'From an issue…' })).toBeVisible();
-  await paste(prompt, 'https://linear.app/acme/issue/PAY-42/refund');
+  await paste(prompt, 'https://linear.app/acme/issue/OLD-1');
   const linear = sheet.getByRole('group', { name: 'From acme/PAY-42' });
   await expect(linear).toContainText('Refund in Linear');
   await linear.getByRole('button', { name: 'Remove acme/PAY-42' }).click();

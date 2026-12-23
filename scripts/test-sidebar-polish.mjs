@@ -264,5 +264,23 @@ await page.keyboard.press('Escape');
 historyFails = false;
 await warning.getByRole('button', { name: 'Retry history refresh' }).click();
 await expect(warning).toHaveCount(0);
-await page.setViewportSize({width:900,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await reviewShot(page, {path:'/tmp/lazybox-sidebar-compact.png'});Object.assign(f.github,{state:'connected',authMethod:'github_app',login:'fixture-user',clientId:'fixture-client'});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Repositories',exact:true}).click();await page.getByRole('button',{name:'Connections & folders',exact:true}).first().click();await expect(page.getByText('GitHub App access: only repositories allowed by its installations.',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Use personal token…'}).click();await expect(page.getByRole('button',{name:'Disconnect this Runner',exact:true})).toBeVisible();await page.getByRole('button',{name:'Keep connected',exact:true}).click();assert.deepEqual(f.mutations.slice(batchEnd).map(call=>call.method),['ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion']);await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS plain arrow navigation, draft protection, Backspace confirmation, sidebar repository identity, compact row/menu geometry, conversation deletion and Undo, narrow layout.');
+// Native reviews are nested under the author and excluded from bulk selection.
+await beta.click();
+f.sessions.push({ ...f.sessions[0], id:'alpha-review', conversationId:'alpha-review', purpose:'reviewer',
+  lineage:{role:'reviewer',parentConversationId:f.sessions[0].conversationId || f.sessions[0].id}, title:'Review · Changes' });
+await page.getByRole('button',{name:'Refresh workspaces',exact:true}).click();
+const review = page.locator('.conversation-reviews .conversation-link').filter({hasText:'Review · Changes'});
+await review.click();
+await expect(review).toHaveAttribute('aria-current','page');
+await expect(review).toBeFocused();
+await page.keyboard.press('Backspace');
+await expect(deletion).toContainText('Review · Changes');
+await deletion.getByRole('button',{name:'Delete',exact:true}).click();
+await expect(page.locator('.toast').getByRole('button',{name:'Undo',exact:true})).toBeVisible();
+await expect(review).toHaveCount(0);
+await expect(conversations.filter({hasText:'what is this repo?'}).or(row.locator('.workspace-agent-label').filter({hasText:'what is this repo?'}))).toBeVisible();
+assert.equal(f.mutations.filter(call=>call.method==='ScheduleDeletion').at(-1).body.conversation.sessionId,'alpha-review');
+await page.locator('.toast').getByRole('button',{name:'Undo',exact:true}).click();
+await expect(review).toBeVisible();
+await page.setViewportSize({width:900,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await reviewShot(page, {path:'/tmp/lazybox-sidebar-compact.png'});Object.assign(f.github,{state:'connected',authMethod:'github_app',login:'fixture-user',clientId:'fixture-client'});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Repositories',exact:true}).click();await page.getByRole('button',{name:'Connections & folders',exact:true}).first().click();await expect(page.getByText('GitHub App access: only repositories allowed by its installations.',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Use personal token…'}).click();await expect(page.getByRole('button',{name:'Disconnect this Runner',exact:true})).toBeVisible();await page.getByRole('button',{name:'Keep connected',exact:true}).click();assert.deepEqual(f.mutations.slice(batchEnd).map(call=>call.method),['ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion']);await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS plain arrow navigation, draft protection, Backspace confirmation, sidebar repository identity, compact row/menu geometry, conversation deletion and Undo, narrow layout.');
 }finally{await browser?.close();await server.close();await f.close();}

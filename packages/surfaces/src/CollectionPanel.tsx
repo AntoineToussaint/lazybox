@@ -309,9 +309,9 @@ function WorkspaceList({
         // Keyboard focus may have moved without selecting a conversation.
         if (current !== selected || !target.sessionId || event.repeat) return;
         // A folded workspace can feature a different conversation than the open tab.
-        if (current.matches(".workspace-link") && current.dataset.sessionId !== target.sessionId) return;
+        if (current.dataset.sessionId !== target.sessionId) return;
         const session = index.sessions.find(item => item.id === target.sessionId && item.collectionId === target.collectionId);
-        if (!session || !isListed(session)) return;
+        if (!session) return;
         setConfirmDelete(session);
         return;
       }
@@ -414,10 +414,10 @@ function WorkspaceList({
         focusWhenShown(link, { preventScroll: true });
         // Switching workspaces can rebuild the dock and drop focus onto the body.
         // Only restore the same selected conversation if nothing else took focus.
-        const id = link.dataset.batchId;
+        const id = link.dataset.sessionId;
         if (id) queueMicrotask(() => {
           if (document.activeElement !== document.body) return;
-          const row = document.querySelector<HTMLElement>(`.collection-panel [data-batch-id="${CSS.escape(id)}"][aria-current="page"]`);
+          const row = document.querySelector<HTMLElement>(`.collection-panel :is(.workspace-link, .conversation-link)[data-session-id="${CSS.escape(id)}"][aria-current="page"]`);
           focusWhenShown(row, { preventScroll: true });
         });
       }}>

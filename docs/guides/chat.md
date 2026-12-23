@@ -217,7 +217,9 @@ at the ends of the list. Use **Page Up** and **Page Down** to scroll the
 transcript. When the sidebar is hidden, the arrows also scroll the transcript.
 The message box keeps its usual editing keys.
 
-**Backspace** asks to delete the selected conversation. Check its name,
+**Backspace** asks to delete the selected conversation. Selecting a review
+under **Reviews** targets only that review and leaves its author’s conversation
+in place. Check the name,
 then choose **Delete** or press **Esc** to cancel. Confirmed rows disappear
 immediately while the Runner schedules deletion. You can keep working.
 If scheduling fails, the row returns and a notification explains why.

@@ -20,7 +20,7 @@ the pull request back.
 1. In Linear, open **Settings → Account → Security & Access**. Create a
    personal API key with **Read** permission only. You can limit it to
    specific teams. See [Linear’s key settings](https://linear.app/docs/api-and-webhooks).
-2. In Lazybox, go to **Settings → Repositories → Connections & folders → Linear**.
+2. In Lazybox, go to **Settings → Integrations → Linear**.
    Paste the key and choose **Connect Linear**. Check the workspace shown.
 3. Open **New task** and paste a Linear link like
    `https://linear.app/acme/issue/PAY-42/refund`. You can also choose
@@ -29,9 +29,18 @@ the pull request back.
    **Assigned to me** to narrow the results or **All Linear** to browse
    across teams. Use **Next page** and **Previous page** for longer lists.
    A key or link opens that issue regardless of the selected filter.
-4. Choose the repository for the work. Review **What the agent gets** before
+4. Choose the repository for the work. If the selected branch no longer
+   exists, open **from** and choose **Use default branch**, or remove the
+   repository with **×**. Adding it again starts from the default branch. Review **What the agent gets** before
    starting. You can exclude the comments. The workspace keeps the origin
    as `acme/PAY-42` so keys in different workspaces stay distinct.
+
+An agent in a workspace started from Linear can run `lazybox items linear`
+to read the current issue and its direct children through your Runner.
+No website login or MCP plugin is needed. Each page includes up to ten
+child descriptions and a command for the next page. The command cannot
+read comments or unrelated issues, and never receives the API key.
+Access to private code repositories is separate.
 
 If an issue moves teams, an old link still works when Linear confirms the
 previous key. New tasks use the current key. Existing origins keep their

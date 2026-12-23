@@ -97,6 +97,26 @@ try {
       const branchSearch = picker.getByRole('combobox', { name: 'Branch of fixture-team/api to start from' });
       await expect(branchSearch).toBeFocused();
       await expect(picker).toContainText('listed once the repository is on this Runner');
+      // Failed base selection must be recoverable without discarding the draft.
+      await page.keyboard.type('platform');
+      await page.keyboard.press('Enter');
+      await prompt.focus(); await page.keyboard.press('Enter');
+      await expect(sheet.getByRole('alert')).toContainText('has no branch platform on origin');
+      const removeApi = sheet.getByRole('button', { name: 'Remove fixture-team/api', exact: true });
+      await expect(removeApi.locator('svg')).toBeVisible();
+      await apiStart.click();
+      await expect(picker.getByRole('button', { name: 'Use default branch' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await reviewShot(sheet, { path: '.cache/new-task-missing-base.png' });
+      await removeApi.click();
+      await expect(apiStart).toHaveCount(0);
+      await expect(sheet.getByRole('alert')).toHaveCount(0);
+      await expect(prompt).toHaveValue(PROMPT);
+      await sheet.getByRole('button', { name: 'Remove fixture-team/web' }).click();
+      await search.fill('fixture-team/api'); await page.keyboard.press('Enter');
+      await search.fill('fixture-team/web'); await page.keyboard.press('Enter');
+      await expect(apiStart).toHaveText(/from\s*default branch/);
+      await apiStart.click();
       await page.keyboard.type('feat/v2-command-output');
       await expect(picker.getByRole('option', { name: /Start from feat\/v2-command-output/ })).toBeVisible();
       await page.keyboard.press('Enter');

@@ -94,7 +94,7 @@ var ErrLinkRate = fmt.Errorf("this conversation linked %d items in the last minu
 // ErrNotDelivered is a pull request this workspace does not deliver.
 var ErrNotDelivered = errors.New("this workspace does not deliver that pull request")
 
-const connectForTracking = "Connect GitHub in Settings → Repositories to track pull requests"
+const connectForTracking = "Connect GitHub in Settings → Integrations to track pull requests"
 
 func (b *Bench) openItems() error {
 	store, err := workitems.Open(filepath.Join(b.Config.State, "items", "items.json"))

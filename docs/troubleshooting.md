@@ -172,7 +172,7 @@ machine itself is overloaded.
 ## Pull requests are unavailable
 
 Commit and push work with any remote; pull requests need GitHub. Connect it in
-Settings → Repositories → *Connections & folders* → **Connect with a personal
+Settings → Integrations → GitHub → **Connect with a personal
 token**. A token that expired or was revoked is reported when GitHub rejects
 a request: paste a new one. For organizations with SSO, authorize the token for
 each organization on GitHub.

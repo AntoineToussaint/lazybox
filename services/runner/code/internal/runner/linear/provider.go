@@ -209,7 +209,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	c := p.current
 	p.mu.RUnlock()
 	if c.Token == "" {
-		return d, errors.New("connect Linear in Settings → Repositories → Connections & folders")
+		return d, errors.New("connect Linear in Settings → Integrations")
 	}
 	id := strings.TrimPrefix(key, c.Workspace+"/")
 	if id == key || !issueKey.MatchString(id) {
@@ -237,7 +237,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 		return d, err
 	}
 	// Only accept aliases that Linear attributes to this issue in the verified organization.
-	if !strings.EqualFold(i.Identifier, id) && (i.ID == "" || !slices.ContainsFunc(i.PreviousIdentifiers, func(previous string) bool { return strings.EqualFold(previous, id) })) {
+	if !i.matches(id) {
 		return d, errors.New("unexpected Linear issue")
 	}
 	d.Item = item
@@ -314,7 +314,7 @@ func (p *Provider) Search(ctx context.Context, query, scope, cursor string) (*pb
 	c := p.current
 	p.mu.RUnlock()
 	if c.Token == "" {
-		return nil, errors.New("connect Linear in Settings → Repositories → Connections & folders")
+		return nil, errors.New("connect Linear in Settings → Integrations")
 	}
 	query = strings.TrimSpace(query)
 	if key, ok := resolve(query, c.Workspace); ok {

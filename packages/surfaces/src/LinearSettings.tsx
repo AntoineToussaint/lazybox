@@ -38,7 +38,7 @@ export function LinearSettings() {
   if (workspace === undefined && !error) return null;
   return <section className="github-settings" aria-label="Linear connection">
     <div className="subscriptions-heading">
-      <div><h2>Linear</h2><p>Start a task from a Linear issue key or link. Lazybox only reads issues.</p></div>
+      <div><h2>Linear</h2><p>Start tasks from Linear issues. Agents can read the linked issue and its direct children through Lazybox.</p></div>
       {workspace && <span className="github-connected">Connected to {workspace}</span>}
     </div>
     {error && <p className="settings-error" role="alert">{error}</p>}

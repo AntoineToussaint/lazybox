@@ -2,7 +2,7 @@ import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Su
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { SubscriptionOptions } from './SubscriptionGroups';
-import type { RunnerClient } from '@lazybox/client-core';
+import { ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse, RepositoryReplacement } from '@lazybox/protocol';
 import { ReplaceRepositoryCopy } from './RepositoryReplacement';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -362,7 +362,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       if (background.current) showToast({ id: `task:${run.requestKey}`, tone: 'review', title: `Started “${value.name}”`, body: value.message.trim() ? `${value.agent} has your message.` : `${value.agent} is ready.`, action: { label: 'Open', run: () => onStarted({ ...target, commandId: '' }) }, button: { label: 'Open', run: () => onStarted({ ...target, commandId: '' }) } });
       else { onClose(); onStarted({ ...target, commandId: '' }); }
     } catch (failure) {
-      const message = String(failure).replace(/^(Connect)?Error: /, '');
+      const message = ConnectError.from(failure).rawMessage;
       // The conversation exists but did not take the message: it waits in its message box.
       if (run.sessionId && !run.sent && value.prompt.trim()) composeInConversation({ sessionId: run.sessionId, text: value.prompt });
       if (background.current) showToast({ id: `task:${run.requestKey}`, tone: 'failed', title: `Could not start “${value.name}”`, body: message, action: { label: 'Show', run: () => onFailed(message) }, button: { label: 'Show', run: () => onFailed(message) } });
@@ -382,8 +382,14 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   const submit = (event?: FormEvent) => { event?.preventDefault(); void start(false); };
   // A pick closes the list (typing or ↓ opens it again for another), so the sheet stays readable.
   const pick = (identity: string) => { change({ identities: [...draft.identities, identity], empty: false }); setQuery(''); setActive(0); setListOpen(false); setProblem(undefined); };
-  const remove = (identity: string) => change({ identities: draft.identities.filter(value => value !== identity) });
-  const noRepository = () => { change({ identities: [], empty: true }); setQuery(''); setListOpen(false); setProblem(undefined); prompt.current?.focus(); };
+  const remove = (identity: string) => {
+    const starts = { ...draft.starts };
+    delete starts[identity];
+    change({ identities: draft.identities.filter(value => value !== identity), starts });
+    setError(''); setReplaced(undefined); setProblem(undefined); setStartPicker(undefined);
+    search.current?.focus();
+  };
+  const noRepository = () => { change({ identities: [], empty: true, starts: {} }); setError(''); setReplaced(undefined); setQuery(''); setListOpen(false); setProblem(undefined); prompt.current?.focus(); };
   const rows = options.length + 1; // Keep the first search match active. ArrowUp from it selects the no-repository option above.
 
   const searchKeys = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -456,7 +462,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
             <span className="new-task-chip-name">{label(identity)}</span>
             <StartFromChip identity={identity} repository={label(identity)} branch={startOf(identity)} info={starts[identity]} disabled={busy} expanded={startPicker === identity}
               onOpen={() => startPicker === identity ? closeStart(identity) : openStart(identity)}/>
-            <button type="button" aria-label={`Remove ${label(identity)}`} disabled={busy} onClick={() => remove(identity)}><Icon name="close" size={12}/></button>
+            <button type="button" className="new-task-remove" title={`Remove ${label(identity)}`} aria-label={`Remove ${label(identity)}`} disabled={busy} onClick={() => remove(identity)}><Icon name="close" size={12}/></button>
           </span>)}
           {draft.empty && <span className="new-task-chip is-empty"><span>No repository</span><button type="button" aria-label="Choose repositories instead" disabled={busy} onClick={() => { change({ empty: false }); setListOpen(true); setActive(0); search.current?.focus(); }}><Icon name="close" size={11}/></button></span>}
           <input ref={search} id={`${id}-search`} role="combobox" aria-expanded={listOpen} aria-controls={`${id}-repos`} aria-autocomplete="list" autoComplete="off" spellCheck={false} disabled={busy}
@@ -477,7 +483,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
         <div className="new-task-repo-more"><button type="button" disabled={busy} onClick={() => { onClose(); runAction('settings.open', 'repositories'); }}><Icon name="plus" size={12}/>Add repositories…</button></div>
         {startPicker && draft.identities.includes(startPicker) && !busy && <StartFromPicker api={api} identity={startPicker} repository={label(startPicker)} info={starts[startPicker]} current={startOf(startPicker)}
           onInfo={info => setStartInfo(startPicker, info)} onClose={() => closeStart(startPicker)}
-          onPick={picked => { change({ starts: { ...draft.starts, [startPicker]: picked } }); closeStart(startPicker); }}/>}
+          onPick={picked => { setError(''); change({ starts: { ...draft.starts, [startPicker]: picked } }); closeStart(startPicker); }}/>}
         {repositoryMissing && <p className="new-task-missing" role="status">
           <span><strong>{itemRepositoryIdentity.replace(/^github:/, '')}</strong>, the issue’s repository, is not on this Runner.</span>
           <button type="button" className="link-button" disabled={busy || catalogRefreshing} onClick={() => void reloadCatalog(true)}>{catalogRefreshing ? 'Looking on GitHub…' : 'Find it on GitHub'}</button>

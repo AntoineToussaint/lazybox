@@ -61,7 +61,7 @@ export function createItemsFake({ collections, github }) {
     return /^[\w.-]+\/[\w.-]+#\d+$/.test(value) ? value : '';
   };
   const connected = () => github.state === 'connected';
-  const notConnected = { error: { code: 'failed_precondition', message: 'connect GitHub in Settings → Repositories to start from an issue' } };
+  const notConnected = { error: { code: 'failed_precondition', message: 'connect GitHub in Settings → Integrations to start from an issue' } };
   return {
     issues, searches, linearProblem: '',
     handle(method, body) {

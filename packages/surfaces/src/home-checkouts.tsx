@@ -159,7 +159,9 @@ function HomeRow({ home, label = home.name, workspaceId, chooseFolder, onChanged
       {home.path
         ? <span className="home-checkout-where"><code title={home.path}>{shortPath(home.path)}</code>
           <small className={home.error ? 'is-missing' : home.dirty ? 'is-dirty' : ''}><Icon name="branch" size={11}/>{homeState(home)}{home.kind === 'source' && ' · the folder it was added from'}</small></span>
-        : <small>No home checkout. Logins and dev servers you run by hand need one.</small>}
+        : home.suggestedPath
+          ? <small className="home-checkout-destination">Suggested <code title={home.suggestedPath}><span>{shortPath(home.suggestedPath)}</span></code></small>
+          : <small>Choose an existing checkout</small>}
       {typing && <form className="home-checkout-path" onSubmit={event => { event.preventDefault(); if (path.trim()) void act('adopt', path.trim()); }}>
         <input autoFocus aria-label={`Existing checkout of ${home.name}`} placeholder="~/src/api" value={path} onChange={event => setPath(event.target.value)}
           onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setTyping(false); } }}/>
@@ -179,9 +181,9 @@ function HomeRow({ home, label = home.name, workspaceId, chooseFolder, onChanged
         <button type="button" aria-label={`More for ${short} home`} aria-haspopup="menu" title="Finder, editor, path, another folder"
           onClick={event => menu(event.currentTarget, event.detail === 0)}><Icon name="more" size={13}/></button>
       </> : <>
-        <button type="button" className="primary" disabled={!!busy || !home.suggestedPath} title={home.suggestedPath ? `A regular clone at ${home.suggestedPath}` : 'No default folder: use an existing one'}
-          onClick={() => void act('create')}>{busy === 'create' ? 'Cloning…' : <>Create at <code className="home-checkout-path-tail"><span>{shortPath(home.suggestedPath)}</span></code></>}</button>
-        <button type="button" disabled={!!busy} onClick={() => void adopt()}>{busy === 'adopt' ? 'Checking…' : 'Use an existing folder…'}</button>
+        <button type="button" className="home-checkout-create" disabled={!!busy || !home.suggestedPath} title={home.suggestedPath ? `A regular clone at ${home.suggestedPath}` : 'No default folder: use an existing one'}
+          onClick={() => void act('create')}>{busy === 'create' ? 'Cloning…' : 'Create clone'}</button>
+        <button type="button" disabled={!!busy} onClick={() => void adopt()}>{busy === 'adopt' ? 'Checking…' : 'Use existing folder…'}</button>
       </>}
     </div>
   </li>;
@@ -216,7 +218,7 @@ export function RepositoryHomesSettings({ chooseFolder, workspaceId = '' }: { ch
   const { homes, root, error, replace } = useHomes();
   const [editor, setEditor] = useState(homeEditor);
   return <SettingsGroup title="Home checkouts" className="home-checkouts-settings"
-    description={<>Your own clone of each repository, outside every workspace: where you run logins, long-lived dev servers and try a module by hand. Workspaces stay separate worktrees; Lazybox never changes or deletes a home, and agents only read it. New homes go in <code>{root ? shortPath(root) : '~/lazybox/repos'}</code>.</>}>
+    description={<>Use a separate clone for logins, dev servers and manual testing. Agents have read-only access. New clones go in <code>{root ? shortPath(root) : '~/lazybox/repos'}</code>.</>}>
     {error && <p className="error" role="alert">{error}</p>}
     {!homes ? <p role="status">Reading home checkouts…</p>
       : !homes.length ? <p className="module-empty">No repositories yet. Add one to a workspace, then give it a home here.</p>

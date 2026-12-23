@@ -221,7 +221,7 @@ try {
   // A first load from a cold dev server can outlast expect's 5 s: these waits have the page's timeout.
   await expect(message).toBeEnabled({ timeout: 15000 });
 
-  // The opt-in recap never sends a message. One generation feeds all lengths.
+  // The opt-in recap never sends a message. Each length has its own revision.
   const recap = page.getByRole('region', { name: 'Catch Me Up' });
   await expect(recap).toHaveCount(0);
   await f.extensions.handle('InstallExampleExtension', { example: 'catch-me-up' });
@@ -296,11 +296,11 @@ try {
     });
     assert.ok(layout.spread <= 1 && layout.overflow <= 1, `${state} at ${width}px: ${JSON.stringify(layout)}`);
   }
-  const custom = 'One dry aside. Keep the blocker explicit.';
+  let custom;
   const narrators = [
-    ['local:glados', 'GLaDOS', /test subject/i],
-    ['local:vader', 'Darth Vader', /subordinate/i],
-    ['local:hal', 'HAL 9000', /mission/i],
+    ['local:glados', 'GLaDOS', /test subject.*Aperture/i],
+    ['local:vader', 'Darth Vader', /subordinate.*Force.*Empire/i],
+    ['local:hal', 'HAL 9000', /mission.*Discovery/i],
   ];
   for (const [id, name, perspective] of narrators) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
@@ -308,11 +308,24 @@ try {
     await character.check();
     await edit.click();
     const suggested = await prompt.inputValue();
-    assert.ok(suggested.includes(name));
+    assert.ok(suggested.includes(name) && suggested.length <= 240, 'preset must also fit an older Runner');
+    const addition = ' Keep the blocker explicit and mention the most relevant verification result.';
+    await prompt.evaluate(el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+    await otherWorkspace.tab.keyboard.insertText(addition);
+    await expect(prompt).toHaveValue(suggested + addition);
     assert.match(suggested, perspective);
-    assert.ok(suggested.length <= 240);
-    await expect(prompt).toHaveAttribute('maxlength', '240');
-    if (id === 'local:glados') await prompt.fill(custom);
+    if (id === 'local:glados') {
+      const save = betaRecap.getByRole('button', { name: 'Save', exact: true });
+      custom = (suggested + addition).padEnd(1199, 'x') + '🚀';
+      await prompt.fill(custom + '!');
+      await expect(save).toBeDisabled();
+      await expect(betaRecap.getByText('1 over limit')).toBeVisible();
+      await prompt.fill(custom);
+      await expect(betaRecap.getByText(/^0 of 1,?200 characters left$/)).toBeVisible();
+      await expect(save).toBeEnabled();
+    } else {
+      await prompt.fill(suggested);
+    }
     await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
     if (id === 'local:glados') {
       await checkRecapRow(740, 'ready');
@@ -355,6 +368,8 @@ try {
   assert.match(preset, /sarcastic/);
   await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
   const neutralRecap = f.runner.recap;
+  // An older Runner ignores durationSeconds and supplies one shared revision.
+  f.runner.legacyRecaps = true;
   const styledShort = neutralRecap.medium;
   f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort, medium: neutralRecap.short };
   await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
@@ -362,6 +377,11 @@ try {
   await expect(betaRecap.getByText(styledShort, { exact: true })).toBeVisible();
   assert.equal(recapCalls().at(-1).body.attitude, preset);
   await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  await betaRecap.getByRole('button', { name: 'Play 30s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(neutralRecap.short);
+  assert.equal(recapCalls().at(-1).body.knownRevision, 'r2');
+  await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  f.runner.legacyRecaps = false;
   f.runner.recap = neutralRecap;
   await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
@@ -373,14 +393,18 @@ try {
   await expect(recap).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
   await expect(recapVoice).toHaveValue('voice-en');
-  assert.equal(recapCalls().length, 2);
-  for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
+  assert.equal(recapCalls().length, 3);
+  for (const [label, field, seconds, known] of [
+    ['10s', 'short', 10, ''], ['30s', 'medium', 30, ''], ['10s', 'short', 10, 'r1-10'],
+    ['30s', 'medium', 30, 'r1-30'], ['1 min', 'long', 60, ''],
+  ]) {
     await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
     assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-en');
     assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
     assert.ok(!recapCalls().at(-1).body.attitude);
-    assert.equal(recapCalls().at(-1).body.knownRevision || '', field === 'short' ? '' : 'r1');
+    assert.equal(recapCalls().at(-1).body.durationSeconds, seconds);
+    assert.equal(recapCalls().at(-1).body.knownRevision || '', known);
     if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });
     if (field === 'short') await page.evaluate(() => window.__finishSpeaking());
     else if (field === 'medium') await recap.getByRole('button', { name: 'Stop recap' }).click();

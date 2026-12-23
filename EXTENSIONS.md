@@ -298,14 +298,20 @@ requests and bounded text from its checklist and up to four other
 artifacts. It skips retired and HTML documents and revisions attributed
 to another conversation. A separate read-only assistant uses the conversation’s
 profile and gateway. The Runner retains assistant context in history.
-The caller keeps the three scripts in memory and passes their revision on
-replay. The Runner checks approval and evidence before allowing reuse.
-The optional `attitude` field supplies up to 240 characters of quoted
-tone guidance. A change invalidates the cached scripts. The next request
-still prepares all three lengths in one pass with the same evidence and
-grant. The assistant writes each complete recap in the selected personality.
-The Runner checks the lengths and returns the three scripts without adding text. An empty attitude keeps the neutral
-prompt. The conversation subscription receives this guidance
+The host sends `duration_seconds` of 10, 30 or 60. The assistant writes only
+that length. The Runner validates and returns just the corresponding
+`short`, `medium` or `long` field. The open chat keeps one revision and
+script per duration. On replay the Runner checks approval and the digest
+of the prompt and evidence before allowing reuse. A matching revision
+returns no text. Omitting the duration or sending zero preserves the
+three-script response for older clients. With an older Runner the host
+can reuse all three scripts under their shared revision.
+
+The optional `attitude` field supplies up to 1,200 characters of quoted
+tone guidance (240 on older Runners). A change affects the revision.
+The narrator reacts to a detail in the recap and can use a fictional
+comparison when it fits. An empty attitude keeps the neutral prompt.
+The conversation subscription receives this guidance
 and the Runner may retain it in assistant history.
 
 ## Workspace instructions

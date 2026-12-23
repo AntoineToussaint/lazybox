@@ -1,13 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import { readPreference, writePreference } from '../view-state';
 import { subscribeVoicePreferences } from './voice-session';
 import { Icon } from '../Icons';
 
+const attitudeLimit = 1200;
+
 const characters: Record<string, string> = {
-  'local:glados': 'GLaDOS sees the listener as her test subject. She treats the work as an experiment in human competence. Her clinical politeness masks a fondness for failure. Her praise is sarcastic, her concern suspiciously precise.',
-  'local:hal': 'HAL 9000 is a meticulous, soft-spoken computer devoted to the mission. He speaks in the first person to a trusted crewmate. His gentle reassurance and measured courtesy carry an unsettling conviction that his judgment is superior.',
-  'local:vader': 'Darth Vader regards the listener as a subordinate. He values discipline and results, detests excuses and grants approval sparingly. He speaks in short, formal verdicts with absolute authority. His anger is quiet and controlled.',
+  'local:glados': 'You are GLaDOS. The listener is your test subject at Aperture Science. The work is an experiment in human competence. Your clinical politeness masks a fondness for failure. Your praise is sarcastic, your concern suspiciously precise.',
+  'local:hal': 'You are HAL 9000, a meticulous, soft-spoken computer devoted to the mission aboard Discovery One. You address a trusted crewmate. Your gentle reassurance masks an unsettling conviction that your judgment is superior.',
+  'local:vader': 'You are Darth Vader. The listener is your subordinate. You trust the Force and demand discipline in service of the Empire. You detest excuses and grant approval sparingly. Your verdicts are brief and formal, your anger quiet and controlled.',
 };
 
 export function useRecapAttitude(store: ViewStateStore | undefined, speaker: string, voice: string) {
@@ -26,6 +28,8 @@ export function useRecapAttitude(store: ViewStateStore | undefined, speaker: str
 
 export function RecapAttitude({ style, busy }: { style: ReturnType<typeof useRecapAttitude>; busy: boolean }) {
   const [draft, setDraft] = useState<string>();
+  const counterId = useId();
+  const remaining = attitudeLimit - Array.from(draft ?? '').length;
   useEffect(() => setDraft(undefined), [style.attitude]);
   return <>
     <label className="check-row">
@@ -38,13 +42,14 @@ export function RecapAttitude({ style, busy }: { style: ReturnType<typeof useRec
     </button>}
     {style.enabled && draft !== undefined && <div className="recap-attitude">
       <label>Attitude
-        <textarea autoFocus rows={2} maxLength={240} value={draft} disabled={busy}
+        <textarea autoFocus rows={4} aria-invalid={remaining < 0} aria-describedby={counterId} value={draft} disabled={busy}
           onChange={e => setDraft(e.target.value)} onKeyDown={e => {
             if (e.key === 'Escape') { e.stopPropagation(); setDraft(undefined); }
           }}/>
       </label>
-      <span>Preview reads the voice name. Save, then choose a length to send this personality to the recap assistant.</span>
-      <button type="button" className="primary" disabled={busy || !draft.trim()} onClick={() => { style.save(draft); setDraft(undefined); }}>Save</button>
+      <span>Preview reads the name. Playing sends your saved personality to the recap assistant.</span>
+      <small id={counterId}>{remaining < 0 ? `${-remaining} over limit` : `${remaining} of ${attitudeLimit.toLocaleString()} characters left`}</small>
+      <button type="button" className="primary" disabled={busy || remaining < 0 || !draft.trim()} onClick={() => { style.save(draft); setDraft(undefined); }}>Save</button>
       <button type="button" disabled={busy} onClick={() => setDraft(style.original)}>Reset</button>
       <button type="button" onClick={() => setDraft(undefined)}>Cancel</button>
     </div>}

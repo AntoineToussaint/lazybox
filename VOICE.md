@@ -235,16 +235,24 @@ a model repository’s code or unpack a bundled interpreter into this folder.
 - **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
   pair as `ryan.onnx` and `ryan.onnx.json`,
   [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
-  as `contentvec.safetensors` and an MLX-converted
-  [Vader VI](https://huggingface.co/Homiebear/DarthVaderVI_450e_12150s)
-  RVC v2 model at 32 kHz as `vader.safetensors` and `vader.json`.
-  Playback uses speaker ID 0. The desktop accepts no raw PyTorch checkpoints. Review model and voice
-  rights before use. Ryan’s dataset lists CC BY-NC-SA 4.0.
+  as `contentvec.safetensors` and a matching MLX RVC v2 pair as
+  `vader.safetensors` and `vader.json`. Use the 48 kHz
+  [Darth Vader Ultimate](https://voice-models.com/model/1qeSfpqSVYe)
+  for the film version. The 32 kHz [Vader Immortal](https://voice-models.com/model/1L0qqsPjg3i)
+  pack also works. Both use speaker ID 0. The catalog reads only one pair
+  at a time. Move both old files aside together before switching models.
+  Convert weights separately using restricted loading. The desktop
+  accepts no raw PyTorch checkpoints. Review model and voice rights before
+  use. Ryan’s dataset lists CC BY-NC-SA 4.0.
 
 The existing desktop speech commands start the embedded `local_speech.py`
 in the isolated interpreter. The text arrives on stdin. Piper generates
 speech in memory. For Vader, repeat each 50 Hz feature frame to match the
-100 Hz pitch sequence before conversion. The audio lock covers startup and
+100 Hz pitch sequence before conversion. Lower and narrow Ryan’s pitch
+range while keeping unvoiced sounds at zero Hz and using
+[embedding 1 for those frames](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/81eed5e8f68b6bed1789f682fe78cdd324495afc/infer/vc/pipeline.py#L132-L139).
+Vader speaks more slowly with a short pause between sentences. Both
+timings scale with playback speed. The audio lock covers startup and
 playback. Stop, replacement and exit terminate the child. A missing or failed
 pack never triggers paid synthesis. Move its files out and refocus the
 window to remove a voice. Keep the runtime while any pack is installed.

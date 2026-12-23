@@ -66,3 +66,21 @@ except OSError as error:
     assert str(error) == "device disconnected"
 else:
     raise AssertionError("device failure reported as successful playback")
+
+# Use scalar stand-ins to check the contour and the unvoiced embedding
+# without requiring MLX or model files on CI.
+engine = {"__name__": "test"}
+exec(script, engine)
+sys.modules["mlx_rvc.f0.processing"] = SimpleNamespace(f0_to_coarse=round)
+sys.modules["numpy"].maximum = max
+pitch = engine["vader_pitch"]
+assert pitch(0) == (0, 1)
+assert pitch(135) == (90, 90)
+assert 90 < pitch(270)[0] < 140
+
+events.clear()
+sys.modules["numpy"].pad = lambda samples, padding: (samples, padding)
+engine["vader_converter"] = lambda: lambda samples, hz: (samples, 48000)
+chunks = list(engine["render"]("local:vader", 2, "one two"))
+assert models[-1] == "ryan.onnx"
+assert chunks == [("one", 48000), (("two", (4320, 0)), 48000)], chunks

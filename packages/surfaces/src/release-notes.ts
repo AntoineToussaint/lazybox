@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Local recap voices',
     items: [
       { title: 'HAL 9000', body: 'Install the optional pack on an Apple Silicon Mac to hear HAL alongside GLaDOS and Darth Vader. Catch Me Up keeps all three packs visible and the menu at six choices or fewer.' },
+      { title: 'Darth Vader', body: 'Recaps use a lower, steadier pitch and leave a short pause between sentences. Both the original game voice and the optional film voice work with the same menu choice.' },
     ],
   },
   {

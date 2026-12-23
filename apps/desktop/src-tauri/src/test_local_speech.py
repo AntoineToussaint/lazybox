@@ -7,9 +7,11 @@ from types import SimpleNamespace
 script = sys.argv[1]
 sys.argv = ["-c", "local:glados", "1"]
 events = []
+length_scales = []
 
 
 def synthesize(text, config):
+    length_scales.append(config.length_scale)
     for word in text.split():
         events.append(("render", word))
         yield SimpleNamespace(audio_float_array=word, sample_rate=22050)
@@ -57,6 +59,7 @@ assert events == [
 sys.argv[1] = "local:hal"
 sys.stdin = io.StringIO("hello")
 exec(script, {"__name__": "__main__"})
+assert length_scales == [1, 1]
 assert models == ["glados.onnx", "hal.onnx"] and events[-1] == ("finish", "hello")
 
 sys.stdin = io.StringIO("fail")
@@ -83,4 +86,5 @@ sys.modules["numpy"].pad = lambda samples, padding: (samples, padding)
 engine["vader_converter"] = lambda: lambda samples, hz: (samples, 48000)
 chunks = list(engine["render"]("local:vader", 2, "one two"))
 assert models[-1] == "ryan.onnx"
+assert length_scales[-1] == 1.25 / 2
 assert chunks == [("one", 48000), (("two", (4320, 0)), 48000)], chunks

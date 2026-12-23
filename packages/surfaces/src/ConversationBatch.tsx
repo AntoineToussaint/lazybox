@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { Collection, Session, Snippet } from '@lazybox/protocol';
 import { isListed } from './attention';
 import { ConfirmDialog } from './ConfirmDialog';
-import { batchOperation, batchPlan, selectionRange } from './conversation-batch';
+import { batchOperation, batchPlan, forConversations, selectionRange } from './conversation-batch';
 import { conversationName } from './conversation-model';
 import { focusWhenShown } from './focus';
 import { humanError } from './human-error';
@@ -111,6 +111,10 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
   };
   return {
     ids, capture, key, reset,
+    mouseDown(event: MouseEvent<HTMLElement>) {
+      // Only Shift selection should supersede the browser's text range.
+      if (event.shiftKey && event.button === 0 && event.target instanceof Element && event.target.closest(selector)) event.preventDefault();
+    },
     archiveEnded: (ended: Session[]) => open('archive-ended', ended.map(row => row.id)),
     bar: !!ids.length && <div className="batch-bar" role="group" aria-label="Selected conversations">
       <strong aria-live="polite">{ids.length} selected</strong>
@@ -161,7 +165,7 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
     }
     if (archiving) {
       close(true);
-      const results = await Promise.all(chosen.map(async ({ session }) => {
+      const results = await forConversations(chosen, async ({ session }) => {
         try {
           const { session: current } = await api.getSession({sessionId: session.id}, {timeoutMs: 15000});
           if (!current || current.id !== session.id || current.collectionId !== session.collectionId ||
@@ -172,7 +176,7 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
         } catch (error) {
           return conversationName(session) + ' — ' + humanError(error);
         }
-      }));
+      });
       refresh();
       const failures = results.filter(Boolean);
       const archived = chosen.length - failures.length;
@@ -189,9 +193,12 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
         const {session: current} = await api.getSession({sessionId: id}, {timeoutMs: 15000});
         if (!current || current.id !== id || current.collectionId !== session.collectionId || current.conversationId !== session.conversationId || current.archivedAtUnixMillis || !isListed(current)) throw new Error('Conversation no longer available.');
         if (current.recoveryRequired) throw new Error('Settle unconfirmed processes in this conversation first.');
+        if (plan.kind === 'stop' && !current.busy) {
+          next.set(id, '');
+          return;
+        }
         if (current.closed || current.historical || current.continuedInSessionId || current.successorExecutionId || current.provider !== session.provider) throw new Error('Open this conversation to resume or check the agent.');
         if (plan.kind === 'compact' && current.busy) throw new Error('Wait for this turn to finish.');
-        if (plan.kind === 'stop' && !current.busy) throw new Error('Already idle.');
         const receipt = await api.apply({sessionId: id, operationId, operation: batchOperation(plan, current)}, {timeoutMs: 30000});
         if (receipt.delivery === 'canceled_before_delivery') throw new Error('Delivery canceled.');
         if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Delivery failed.');
@@ -199,10 +206,11 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
       } catch (error) { next.set(id, humanError(error) || 'Could not confirm delivery.'); }
       setResults(new Map(next));
     };
-    await Promise.all(pending.map(send));
+    await forConversations(pending, send);
+    setResults(next);
     refresh();
     if ([...next.values()].every(value => !value)) {
-      showToast({tone:'info', title: (stopping ? 'Stop requested for ' : 'Sent to ') + chosen.length + (chosen.length === 1 ? ' conversation' : ' conversations')});
+      showToast({tone:'info', title: (stopping ? 'Stopped or already idle in ' : 'Sent to ') + chosen.length + (chosen.length === 1 ? ' conversation' : ' conversations')});
       close(true);
     }
   };
@@ -216,7 +224,7 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
         const result = results?.get(session.id);
         return <li key={session.id}>
           <div><strong>{conversationName(session)}</strong><small>{[workspace, session.provider].filter(Boolean).join(' · ')}{session.busy ? ' · Running' : session.closed ? ' · Saved' : ''}{archiving && !canArchive(session) && ' · Cannot archive'}</small>
-            {result !== undefined && <small className={result ? 'error' : 'batch-ok'}>{result || (stopping ? 'Stop requested' : 'Sent')}</small>}
+            {result !== undefined && <small className={result ? 'error' : 'batch-ok'}>{result || (stopping ? 'Stop requested or already idle' : 'Sent')}</small>}
           </div>
           {!busy && !results && chosen.length > 1 && <button className="icon-button" aria-label={`Remove ${conversationName(session)}`} onClick={() => setChosen(chosen.filter(item => item.session.id !== session.id))}><Icon name="close" size={15}/></button>}
         </li>;

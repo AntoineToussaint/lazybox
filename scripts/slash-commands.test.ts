@@ -494,7 +494,7 @@ test('usage breaks close matches across groups but cannot override exact names, 
  assert.equal(near.items[near.best]?.command.name,'permissions');
 });
 
-import { batchOperation, batchPlan, selectionRange } from '../packages/surfaces/src/conversation-batch';
+import { batchOperation, batchPlan, selectionRange, forConversations, canCloseFrom, closeOthersLine } from '../packages/surfaces/src/conversation-batch';
 
 test('sidebar ranges follow visible order and cannot include a hidden anchor', () => {
   const rows = ['one','two','three'];
@@ -518,4 +518,30 @@ test('batch commands respect provider operations and never execute a snippet as 
   assert.deepEqual(plan('/snippet:pause'),{kind:'snippet',text:'/stop'});
   assert.deepEqual(plan('/agent:review-pr 42'),{kind:'provider',text:'/review-pr 42'});
   assert.deepEqual(plan('/tmp/path'),{kind:'message',text:'/tmp/path'});
+});
+
+test('close others only from a live coding chat and an explicit line outside examples', () => {
+  const chat = create(SessionSchema, {id:'self',collectionId:'workspace',purpose:'coding'});
+  assert.ok(canCloseFrom(chat));
+  for (const changes of [{closed:true},{archivedAtUnixMillis:1n},{purpose:'reviewer'},{historical:true},{recoveryRequired:true}]) {
+    assert.equal(canCloseFrom({...chat,...changes}), false);
+  }
+  const line = 'Review closing other conversations';
+  assert.ok(closeOthersLine('Next\n' + line));
+  assert.ok(!closeOthersLine('> ' + line));
+  assert.ok(!closeOthersLine('~~~text\n' + line + '\n~~~'));
+  assert.ok(!closeOthersLine('````\n```\n' + line));
+});
+
+test('large groups process every chat in order without starting all requests together', async () => {
+  const ids = Array.from({length: 60}, (_, i) => i);
+  let active = 0, peak = 0;
+  const result = await forConversations(ids, async id => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    return id;
+  });
+  assert.deepEqual(result, ids);
+  assert.ok(peak > 1 && peak <= 6);
 });

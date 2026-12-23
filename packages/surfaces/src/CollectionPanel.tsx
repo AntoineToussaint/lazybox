@@ -255,7 +255,7 @@ function WorkspaceList({
     if (filter === 'due' || filter === 'unblocked') return view[filter];
     return !view.unblocked && view.note.mark === filter;
   };
-  const deletion = useDeleteConversation();
+  const deletion = useDeleteConversation(target.sessionId);
   // Each workspace lists every conversation under it; a fold keeps one quiet.
   const [folded, setFolded] = useState<string[]>(() => { try { const value: unknown = JSON.parse(readPreference(viewState, "workspaces.folded") || "[]"); return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 256) : []; } catch { return []; } });
   const toggleFold = (id: string) => {
@@ -403,7 +403,7 @@ function WorkspaceList({
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (
-    <section ref={panel} onClickCapture={batch.capture} onKeyDownCapture={batch.key} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
+    <section ref={panel} onMouseDownCapture={batch.mouseDown} onClickCapture={batch.capture} onKeyDownCapture={batch.key} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
       onClick={event => {
         // WebKit leaves button clicks on the page body. Give just the clicked
         // row keyboard focus after its open handler has run.
@@ -496,7 +496,7 @@ function WorkspaceList({
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.
-          const ended = index.complete ? rows.filter(endedConversation) : [];
+          const ended = index.complete ? rows.flatMap(row => [row, ...reviewsOf(row)]).filter(endedConversation) : [];
           const single =
             index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (

@@ -49,7 +49,7 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
   const unread = useUnread();
-  const actions = useConversationActions({ onOpen: onTarget, onDeleted: gone => {
+  const actions = useConversationActions({ activeId: target.sessionId, onOpen: onTarget, onDeleted: gone => {
     if (target.sessionId === gone.id) onTarget({ ...target, sessionId: '', commandId: '' });
   } });
   useEffect(() => {

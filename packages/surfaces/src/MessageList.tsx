@@ -1,3 +1,4 @@
+import { closeOthersLine } from './conversation-batch';
 import { CloseOthersOffer } from './CloseOthers';
 import { imeKey } from './keyboard';
 import { canEditPrompt, canRestartPrompt } from './transcript-model';
@@ -68,7 +69,7 @@ function PersonText({ text, quoted, onOpenFile }: { text: string; quoted: boolea
 }
 
 type MessageMenu = (context: ContextMenuContext<MessageMenuDetail>) => MenuItem[];
-const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile, nameFor = ownName, sessionId = '', menu, turn, turnControl, editor, alwaysShowTime }: { message: TranscriptMessage; /** Stands in for the message's text while the person edits it. */ editor?: ReactNode; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; nameFor?(id: string): string; sessionId?: string; menu?: MessageMenu; turnControl?: ReactNode; alwaysShowTime?: boolean; /** Quiet: every tool call of the turn this run of calls opens. */ turn?: ToolEntry[] }) {
+const MessageRow = memo(function MessageRow({ latestReply, message: m, agentName, onOpenFile, nameFor = ownName, sessionId = '', menu, turn, turnControl, editor, alwaysShowTime }: { latestReply: boolean; message: TranscriptMessage; /** Stands in for the message's text while the person edits it. */ editor?: ReactNode; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; nameFor?(id: string): string; sessionId?: string; menu?: MessageMenu; turnControl?: ReactNode; alwaysShowTime?: boolean; /** Quiet: every tool call of the turn this run of calls opens. */ turn?: ToolEntry[] }) {
   if (m.type === 'switched' && m.switched) return <div className="subscription-switched" role="note"><span>{switchedLine(m.switched, nameFor)}</span></div>;
   if (m.type === 'subagent' && m.agentId) return <div className="subagent-anchor" data-message-id={m.id}><SubagentCard id={m.agentId}/></div>;
   if (m.type === 'tools') return m.tools ? <ToolLines entries={m.tools} turn={turn}/> : null;
@@ -116,7 +117,7 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
     {m.files?.length ? <SentAttachments files={m.files}/> : null}
     {/* What the provider said, for whoever reports it: never the line itself. */}
     {m.type === 'failure' && m.detail ? <details className="failure-detail"><summary>Details</summary><pre>{m.detail}</pre></details> : null}
-    {reply && /^Review closing other conversations[.]?$/m.test(m.text) && <CloseOthersOffer/>}
+    {latestReply && reply && closeOthersLine(m.text) && <CloseOthersOffer/>}
     <MessageArtifactActions message={m}/>
   </article>;
 });
@@ -230,6 +231,7 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
   const quiet = detail === 'quiet' || hasQuietResponse;
   const turns = useMemo(() => quiet ? turnActivity(messages, turnCache.current, hidden) : undefined, [messages, quiet, hidden]);
   const days = useMemo(() => messageDays(messages, hidden, end), [messages, hidden, end]);
+  const latestMessage = messages.findLast(m => m.type === 'operation_accepted' || m.type === 'message_delta');
   const row = (m: TranscriptMessage) => {
     const mode = responseModes.get(m.id);
     const control = m.type === 'operation_accepted' && !m.steered && !m.command && !m.origin && <select aria-label="Response detail for this prompt" value={overrides.read(m.operationId || m.id)} onChange={e => {
@@ -244,7 +246,7 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     // Editing happens where the message is; a restart starts a conversation of its own from it.
     const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title="Edit this message and continue the conversation from here" onClick={() => setEditing(m.id)}><Icon name="pencil" size={11}/>Edit</button>;
     const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor text={m.text} onCancel={() => setEditing('')} onSubmit={async text => { await onEdit(m, text); setEditing(''); }}/> : undefined;
-    const content = <MessageRow editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
+    const content = <MessageRow latestReply={m === latestMessage} editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
     // Under the person's own message: "Remember?" when it states a lasting rule.
     const chip = m.type === 'operation_accepted' && !m.origin && !m.command && editing !== m.id && <RememberChipSlot operationId={m.operationId}/>;
     return <Fragment key={m.id}>{mode && m.type === 'tools'

@@ -1,3 +1,4 @@
+import { isListed } from './attention';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { Session, Snippet } from '@lazybox/protocol';
 import { COMMAND_NAME, everyLazyboxCommand, findCommand, parseSlash, snippetCommands } from './slash-commands';
@@ -36,4 +37,37 @@ export function batchOperation(plan: Exclude<Plan, { kind: 'invalid' }>, session
   if (plan.kind === 'stop') return { case: 'interrupt', value: {} } as const;
   if (plan.kind === 'compact' && session.provider === 'codex') return { case: 'compactContext', value: {} } as const;
   return { case: 'message' as const, value: { text: 'text' in plan ? plan.text : '/compact', attachments: [] } };
+}
+
+// Leave room for interactive Runner requests while processing a large selection.
+export async function forConversations<T, R>(rows: readonly T[], run: (row: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(rows.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < rows.length) {
+      const index = cursor++;
+      results[index] = await run(rows[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, rows.length) }, worker));
+  return results;
+}
+
+export function canCloseFrom(session: Session): boolean {
+  return !!session.collectionId && !session.closed && !session.historical && !session.archivedAtUnixMillis &&
+    !session.recoveryRequired && !session.lineage?.missionId && (!session.purpose || session.purpose === 'coding') &&
+    !session.continuedInSessionId && !session.successorExecutionId && isListed(session);
+}
+
+export function closeOthersLine(text: string) {
+  if (!text.includes('Review closing other conversations')) return false;
+  let fence = '';
+  for (const line of text.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
+    } else if (marker) fence = marker;
+    else if (/^Review closing other conversations\.? *$/.test(line)) return true;
+  }
+  return false;
 }

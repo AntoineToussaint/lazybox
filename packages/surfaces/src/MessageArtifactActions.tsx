@@ -15,7 +15,7 @@ import type { TranscriptMessage } from './transcript-model';
 import './artifacts.css';
 
 /** The conversation a message list shows, for its message actions. */
-export type MessageScope = { collectionId: string; sessionId: string; conversationId: string };
+export type MessageScope = { canCloseOthers?: boolean; collectionId: string; sessionId: string; conversationId: string };
 const MessageScopeContext = createContext<MessageScope | undefined>(undefined);
 /** The workspace's artifacts by the message each version was tracked from, for the cards under those messages. */
 type TrackedFrom = Map<string, { artifact: Artifact; version: number }[]>;

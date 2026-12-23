@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@lazybox/protocol';
+import { canCloseFrom, forConversations } from './conversation-batch';
 import { isListed } from './attention';
 import { ConfirmDialog } from './ConfirmDialog';
 import { conversationName, mergeConversations } from './conversation-model';
@@ -13,7 +14,7 @@ import './conversation-batch.css';
 export function CloseOthersOffer() {
   const scope = useMessageScope();
   const [open, setOpen] = useState('');
-  if (!scope?.sessionId || !scope.collectionId) return null;
+  if (!scope?.canCloseOthers || !scope.sessionId || !scope.collectionId) return null;
   return <>
     <button onClick={() => setOpen(scope.sessionId)}>Close other conversations…</button>
     {open === scope.sessionId && <CloseOthersDialog scope={scope} close={() => setOpen('')}/>}
@@ -53,10 +54,10 @@ function CloseOthersDialog({ scope, close }: {scope: MessageScope; close(): void
   const stop = selected.some(s => !s.closed);
   const confirm = async () => {
     const source = (await api.getSession({sessionId})).session;
-    if (!source || source.id !== sessionId || source.collectionId !== collectionId ||
+    if (!source || !canCloseFrom(source) || source.id !== sessionId || source.collectionId !== collectionId ||
         (source.conversationId || source.id) !== (conversationId || sessionId)) throw new Error('Reopen the current conversation first.');
     close();
-    const failures = await Promise.all(selected.map(async row => {
+    const failures = await forConversations(selected, async row => {
       try {
         const target = { sessionId: row.id };
         const current = (await api.getSession(target, {timeoutMs: 15000})).session;
@@ -70,7 +71,7 @@ function CloseOthersDialog({ scope, close }: {scope: MessageScope; close(): void
         await api.archiveConversation({...target, archived: true}, {timeoutMs: 15000});
         return '';
       } catch (e) { return conversationName(row) + ' — ' + humanError(e); }
-    }));
+    });
     refresh();
     const failed = failures.filter(Boolean);
     showToast(failed.length

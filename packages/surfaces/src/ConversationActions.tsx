@@ -30,10 +30,10 @@ import type { ViewTarget } from './workspace-model';
  *   Compound Engineering Session (while Compound Engineering is on)
  *   Archive… · Delete
  */
-export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: ViewTarget): void; onDeleted?(session: Session): void } = {}) {
+export function useConversationActions({ activeId, onOpen, onDeleted }: { activeId?: string; onOpen?(target: ViewTarget): void; onDeleted?(session: Session): void } = {}) {
   const { api, info, refresh } = useRunner();
   const { seen, mark } = useSeen();
-  const deletion = useDeleteConversation();
+  const deletion = useDeleteConversation(activeId);
   const [archiving, setArchiving] = useState<Session>();
   // In a window showing several Runners, a conversation names its own: opening it shows that Runner's page.
   const { id: runner, multi } = useRunnerIdentity();

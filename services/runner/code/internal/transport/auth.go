@@ -447,7 +447,7 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 // not a paragraph in every refusal.
 func agentDenial(method string) string {
 	if method == pb.RunnerService_CloseSession_FullMethodName || method == pb.RunnerService_StopSessionResources_FullMethodName {
-		return "refused: only the person can end chats. To offer closing others here, write Review closing other conversations alone on a line in your reply."
+		return "refused: ask the person to end a single chat. Only for ALL other chats here, write Review closing other conversations alone on a line in your reply."
 	}
 	name := method[strings.LastIndex(method, "/")+1:]
 	if agentRPCs[method] != nil {

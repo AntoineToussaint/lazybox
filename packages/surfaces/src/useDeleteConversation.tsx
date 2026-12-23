@@ -1,5 +1,6 @@
 import type { RunnerClient } from '@lazybox/client-core';
-import { useState } from 'react';
+import { forConversations } from './conversation-batch';
+import { useRef, useState } from 'react';
 import type { PendingDeletion, Session } from '@lazybox/protocol';
 import { conversationName } from './conversation-model';
 import { conversationOpeners } from './conversation-requests';
@@ -11,17 +12,19 @@ import { conversationDeletions } from './conversation-deletions';
 import { showToast } from './toasts';
 import { forgetConversation } from './transcript-cache';
 
-// Called synchronously from confirmation. Only the initial gesture may
-// navigate away. A late Runner reply must never change the new selection.
+// Hide confirmed rows together. For a single chat, check ownership before
+// leaving the selected chat and never navigate away from a later selection.
 export function deleteConversations(api: RunnerClient, refresh: () => void, sessions: Session[],
   deleted: (id: string) => void, recover?: (session: Session) => void) {
   const store = conversationDeletions(api);
   const targets = sessions.filter(session => !store.read().has(session.id));
   if (!targets.length) return;
+  for (const session of targets) {
+    store.update(session.id, null);
+    if (!recover) deleted(session.id);
+  }
   const schedule = async (session: Session) => {
     const sessionId = session.id;
-    store.update(sessionId, null);
-    deleted(sessionId);
     try {
       const { session: current } = await api.getSession({ sessionId }, { timeoutMs: 15000 });
       if (!current || current.id !== sessionId || current.collectionId !== session.collectionId ||
@@ -32,6 +35,7 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
         recover(current);
         return;
       }
+      if (recover) deleted(sessionId);
       const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId, stopSessions: true } } }, { timeoutMs: 120000 });
       store.update(sessionId, entry);
       forgetConversation(api, sessionId);
@@ -42,7 +46,7 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
       return { name: conversationName(session), error: humanError(error) };
     }
   };
-  void Promise.all(targets.map(schedule)).then(results => {
+  void forConversations(targets, schedule).then(results => {
     refresh();
     const entries: PendingDeletion[] = [];
     const failures: string[] = [];
@@ -61,21 +65,26 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
     if (entries.length === 1) announceDeletion(entries[0], async () => { await undo(entries[0]); });
     else if (entries.length) showToast({ tone: 'info', title: `${entries.length} moved to Recently deleted`, timeout: 5000,
       button: { label: 'Undo', run: async () => {
-        const restored = await Promise.allSettled(entries.map(undo));
-        if (restored.some(result => result.status === 'rejected')) showToast({ tone: 'failed', title: 'Some conversations could not be restored', body: 'Check Recently deleted.' });
+        const restored = await forConversations(entries, entry => undo(entry).then(() => true, () => false));
+        if (restored.includes(false)) showToast({ tone: 'failed', title: 'Some conversations could not be restored', body: 'Check Recently deleted.' });
       } },
     });
   });
 }
 
-export function useDeleteConversation() {
+export function useDeleteConversation(activeId?: string) {
+  const active = useRef(activeId);
+  active.current = activeId;
   const { api, refresh } = useRunner();
-  const [recovery, setRecovery] = useState<Session>();
+  const [recovery, setRecovery] = useState<{session: Session; leave(): void}>();
   const remove = (session: Session, onDeleted: () => void) => {
-    deleteConversations(api, refresh, [session], onDeleted, setRecovery);
+    const leave = () => { if (active.current === session.id) onDeleted(); };
+    const settle = (current: Session) => setRecovery({session: current, leave});
+    if (session.recoveryRequired) settle(session);
+    else deleteConversations(api, refresh, [session], leave, settle);
   };
-  const ownership = recovery && <OwnershipDialog target={{sessionId: recovery.id}} title="Unconfirmed conversation processes"
-    subject={conversationName(recovery)} what="Deleting this conversation waits" onClose={() => setRecovery(undefined)}
-    onSettled={() => { setRecovery(undefined); deleteConversations(api, refresh, [recovery], () => {}); }}/>;
+  const ownership = recovery && <OwnershipDialog target={{sessionId: recovery.session.id}} title="Unconfirmed conversation processes"
+    subject={conversationName(recovery.session)} what="Deleting this conversation waits" onClose={() => setRecovery(undefined)}
+    onSettled={() => { setRecovery(undefined); deleteConversations(api, refresh, [recovery.session], recovery.leave); }}/>;
   return { remove, ownership };
 }

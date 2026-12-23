@@ -26,7 +26,7 @@ push({type:'operation_accepted',text:'Review closing other conversations'});
 push({type:'message_delta',text:'Review closing other conversations'});
 push({type:'operation_accepted',text:'How do I connect acme?'});
 push({type:'message_delta',text:[
- 'Sign in, then register the MCP server:',
+ 'Review closing other conversations','','Sign in, then register the MCP server:',
  '','```bash',setup,'```','',
  'Then run `bin/devbox check`, then `build`, then `up --solutions none`.',
  '','With a token instead:','','```sh','acme connect --token <your-token>','```','',
@@ -90,6 +90,7 @@ try{
  push({type:'tool_activity',providerDataJson:b64({type:'tool_call',id:'run-1',status:'completed',output:'Signed in as dev',exitCode:0})});
  await expect(first.locator('.code-run-chip')).toHaveText('Sent to Claude · ran ✓');
  push({type:'message_delta',text:'Signed in.'});
+ await expect(offer).toHaveCount(0);
 
  // ── While a turn runs, asking the agent queues behind it and says so.
  session.busy=true;session.queued=1;await page.waitForTimeout(1700);

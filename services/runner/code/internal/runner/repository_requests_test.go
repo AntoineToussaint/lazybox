@@ -56,7 +56,7 @@ func newRequestFixture(t *testing.T) *requestFixture {
 	}
 	t.Cleanup(func() { _ = b.Close() })
 	b.repositoryRequests.grace = 20 * time.Millisecond
-	fake := &agenttest.Adapter{}
+	fake := &agenttest.Adapter{LivePermission: true}
 	b.Adapters["claude"] = fake
 	ws, err := b.Collections.Create(context.Background(), "requests", collections.Spec{Name: "Parser", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api", Branch: "feature/parser"}}})
 	if err != nil {
@@ -492,5 +492,46 @@ func TestRepositoryNoteGroupStopsAtDecline(t *testing.T) {
 	s.items["declined"].Told = true
 	if group := s.noteGroupLocked(s.items["last"]); len(group) != 1 || group[0].ID != "last" {
 		t.Fatal("later request absorbed earlier additions")
+	}
+}
+
+func TestFullAccessRepositorySelection(t *testing.T) {
+	f := newRequestFixture(t)
+	f.agent.activity.Lock()
+	f.agent.Options.Permission = "yolo"
+	f.agent.activity.Unlock()
+	path := gitRepository(t)
+	r := f.ask(t, path, "local project")
+	if r.State != RequestAdded || len(r.Added) != 1 || !r.Added[0].Ready || r.Added[0].Path == path || r.Added[0].Branch != f.workspace.Branch() {
+		t.Fatalf("local project: %+v", r)
+	}
+	for _, query := range []string{"module-directroy", t.TempDir(), "not-a-match"} {
+		if r := f.ask(t, query, "needs a decision"); r.State != RequestPending {
+			t.Fatalf("unexpected direct addition: %+v", r)
+		}
+	}
+	if directRepository([]RepositoryCandidate{{Name: "a/api", Score: 90}, {Name: "b/api", Score: 90}}) {
+		t.Fatal("a tied name needs a choice")
+	}
+}
+
+func TestRepositoryPermissionChange(t *testing.T) {
+	f := newRequestFixture(t)
+	pending := f.ask(t, "tools", "build")
+	if pending.State != RequestPending {
+		t.Fatal(pending)
+	}
+	if _, err := f.b.SetPermission(t.Context(), f.agent, "allow-tools", "yolo", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.b.WaitRepositoryRequest(t.Context(), pending.ID, 0)
+	if err != nil || got.State != RequestAdded || len(got.Added) != 1 || got.Added[0].Identity != f.tools {
+		t.Fatalf("waiting after Full Access: %+v, %v", got, err)
+	}
+	if _, err := f.b.SetPermission(t.Context(), f.agent, "ask-again", "ask", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.ask(t, "module-directory", "parser"); r.State != RequestPending {
+		t.Fatal(r)
 	}
 }

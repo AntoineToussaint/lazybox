@@ -768,7 +768,10 @@ actions:
       case 'RecapConversation': {
         mutations.push({ method, body });
         if (!runner.recap) return error('failed_precondition', 'No conversation messages to recap yet');
-        return json(body.knownRevision === runner.recap.revision ? { revision: body.knownRevision } : runner.recap);
+        const field = !runner.legacyRecaps && { 10: 'short', 30: 'medium', 60: 'long' }[body.durationSeconds];
+        const revision = field ? runner.recap.revision + '-' + body.durationSeconds : runner.recap.revision;
+        if (body.knownRevision === revision) return json({ revision });
+        return json(field ? { revision, [field]: runner.recap[field] } : runner.recap);
       }
       case 'GetTelemetry': return json(telemetry(body));
       case 'ArchiveCollection': {

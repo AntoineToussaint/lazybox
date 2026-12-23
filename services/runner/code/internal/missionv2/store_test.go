@@ -427,7 +427,7 @@ func TestWorkerBriefRoutesBlockersAndReportsExactOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, phrase := range []string{"lazybox mission board", "lazybox mission post --to coordinator", "--reply SEQUENCE", "lazybox mission report --subject " + a.ID, "evidence for each"} {
+		for _, phrase := range []string{"No board messages at assignment", "lazybox mission board", "lazybox mission post --to coordinator", "--reply SEQUENCE", "lazybox mission report --subject " + a.ID, "evidence for each"} {
 			if !strings.Contains(a.Brief, phrase) {
 				t.Fatalf("missing %q in %s", phrase, a.Brief)
 			}

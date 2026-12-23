@@ -202,7 +202,11 @@ func (b *Bench) preparePlanned(ctx context.Context, id string) error {
 		return err
 	}
 	if st.Status == "preparing" {
-		brief := policy.CoordinatorPrompt + "\n" + fmt.Sprintf("Coordinate mission %s. Goal:\n%s\nGuide the person in chat. Inspect the selected scope and ask only about decisions that materially affect the outcome. Propose a plan with milestones, worker tasks, dependencies, repository ownership and concrete acceptance checks. Group related tasks with the optional milestone string on each task. Use dependsOn for order and person signoff for necessary checkpoints. Use lazybox artifact template mission-plan for the schema. Publish and attach the mission-plan.v1 revision with lazybox mission plan put FILE. Summarize it in chat and direct the person to Plan for approval before starting work.", id, st.Goal)
+		starter := "mission-plan"
+		if st.Deliverable == "report" {
+			starter = "mission-report-plan"
+		}
+		brief := policy.CoordinatorPrompt + "\n" + fmt.Sprintf("Coordinate mission %s. Goal:\n%s\nGuide the person in chat. Inspect the selected scope and ask only about decisions that materially affect the outcome. Propose a plan with milestones, worker tasks, dependencies, repository ownership and concrete acceptance checks. Group related tasks with the optional milestone string on each task. Use dependsOn for order and person signoff for necessary checkpoints. Adapt lazybox artifact template %s to the goal and selected scope. Replace example checks with checks specific to the requested outcome. Publish and attach the mission-plan.v1 revision with lazybox mission plan put FILE. Summarize it in chat and direct the person to Plan for approval before starting work.", id, st.Goal, starter)
 		if len(st.RequireMerged) > 0 {
 			gates, err := json.Marshal(st.RequireMerged)
 			if err != nil {

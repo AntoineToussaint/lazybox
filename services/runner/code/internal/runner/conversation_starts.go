@@ -35,9 +35,11 @@ To start another conversation (e.g. the person asks you to), run ` + "`lazybox c
 - To hand work to another agent, including one of a different provider (e.g. Codex), use ` + "`lazybox conversation new --provider codex …`" + ` (` + "`--provider`" + ` takes claude, codex or an ACP agent; ` + "`--model`" + ` and ` + "`--profile`" + ` choose its model and subscription). Your own sub-agent tool only starts copies of yourself.
 - Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.` + "\n- " + peerBriefing
 
-const peerBriefing = "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews. " + followUpBriefing
+const peerBriefing = "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. " + followUpBriefing + "\n- " + reviewPeerBriefing
 
-const followUpBriefing = "Use lazybox conversation peers to find the start ID of a peer you started. For follow-up work in that original conversation run lazybox conversation ask START_ID MESSAGE. The person approves the message and the reply returns here."
+const reviewPeerBriefing = "For a review peer here use --title \"Review · <topic>\" to group it under Reviews. Peer permissions still apply. Use the chat header’s Review for native findings. lazybox ask reviewer needs an existing review."
+
+const followUpBriefing = "Find the start ID with lazybox conversation peers. Follow up with lazybox conversation ask START_ID MESSAGE. The person approves it and the reply returns here."
 
 // Conversation start request states.
 const (
@@ -143,10 +145,21 @@ type ConversationStart struct {
 
 // conversationStarts keeps every request, persisted so a request (and an
 // agent waiting on it) outlives a Runner restart.
+// A successful start permanently binds one peer to its original starter.
+// Session views need this small index even while a receipt is being written.
+type peerLocation struct{ workspace, conversation string }
+
+func (s *conversationStarts) indexPeer(r *ConversationStart) {
+	if r.Conversation != "" && r.StartedConversation != r.Conversation && r.StartedWorkspace != "" && r.peerOf(r.Conversation, r.StartedWorkspace) {
+		s.parents.Store(peerLocation{r.StartedWorkspace, r.StartedConversation}, r.Conversation)
+	}
+}
+
 type conversationStarts struct {
-	mu    sync.Mutex
-	path  string
-	items map[string]*ConversationStart
+	parents sync.Map // peerLocation -> starter conversation ID
+	mu      sync.Mutex
+	path    string
+	items   map[string]*ConversationStart
 	// changed is closed and replaced whenever a request changes.
 	changed chan struct{}
 	// waiting counts the agents in WaitConversationStart, per request.
@@ -172,6 +185,7 @@ func openConversationStarts(path string) (*conversationStarts, error) {
 	}
 	for _, r := range saved {
 		s.items[r.ID] = r
+		s.indexPeer(r)
 	}
 	return s, nil
 }
@@ -469,6 +483,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	r.Told, r.ResolvedAt = true, s.now()
 	saved := r
 	s.items[r.ID] = &saved
+	s.indexPeer(&saved)
 	err = s.saveLocked()
 	s.broadcastLocked()
 	s.mu.Unlock()
@@ -840,6 +855,7 @@ func (b *Bench) resolveConversationStart(id string, answer func(*ConversationSta
 		s.mu.Unlock()
 		return before, err
 	}
+	s.indexPeer(r)
 	s.broadcastLocked()
 	out := *r
 	s.mu.Unlock()

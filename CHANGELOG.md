@@ -23,6 +23,16 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-23.4] - 2026-12-23 · Recaps on demand
+
+- **Catch Me Up** Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.
+- **In character** Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.
+
+## [2026-12-23.3] - 2026-12-23 · Recaps in character
+
+- **Compact controls** The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.
+- **Catch Me Up** Turn on In character to hear the whole recap from the perspective of GLaDOS, HAL 9000 or Darth Vader. Each voice has an editable personality. Preview reads the voice name.
+
 ## [2026-12-23.2] - 2026-12-23 · Follow an agent at work
 
 - **Agent Theater** Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.

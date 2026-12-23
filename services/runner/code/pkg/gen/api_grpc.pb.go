@@ -877,8 +877,8 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
-	// Owner only. Catch Me Up uses the selected conversation's account once
-	// for all three lengths. No transcript or playback access for panels.
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
 	RecapConversation(ctx context.Context, in *RecapConversationRequest, opts ...grpc.CallOption) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
@@ -4531,8 +4531,8 @@ type RunnerServiceServer interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
-	// Owner only. Catch Me Up uses the selected conversation's account once
-	// for all three lengths. No transcript or playback access for panels.
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
 	RecapConversation(context.Context, *RecapConversationRequest) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted

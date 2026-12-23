@@ -9,6 +9,24 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-23.4',
+    date: '2026-12-23',
+    title: 'Recaps on demand',
+    items: [
+      { title: 'Catch Me Up', body: 'Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.' },
+      { title: 'In character', body: 'Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.' },
+    ],
+  },
+  {
+    id: '2026-12-23.3',
+    date: '2026-12-23',
+    title: 'Recaps in character',
+    items: [
+      { title: 'Compact controls', body: 'The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.' },
+      { title: 'Catch Me Up', body: 'Turn on In character to hear the whole recap from the perspective of GLaDOS, HAL 9000 or Darth Vader. Each voice has an editable personality. Preview reads the voice name.' },
+    ],
+  },
+  {
     id: '2026-12-23.2',
     date: '2026-12-23',
     title: 'Follow an agent at work',

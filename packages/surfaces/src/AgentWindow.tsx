@@ -244,7 +244,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   // A failed refresh of the session is current state, not an event: the next
   // successful refresh clears it (a Runner restart must not leave a stale alarm).
   const [refreshError, setRefreshError] = useState('');
-  const deletion = useDeleteConversation();
+  const deletion = useDeleteConversation(sessionID);
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
   // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
   const [continuingElsewhere, setContinuingElsewhere] = useState(false);

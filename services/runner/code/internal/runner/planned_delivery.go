@@ -337,7 +337,18 @@ func (b *Bench) finishPlannedCheck(id string, r missionv2.CheckRun, status, deta
 				deps = append(deps, task)
 			}
 			slices.Sort(deps)
-			e.Repair = &missionv2.Repair{ID: "repair-" + strings.ToLower(rand.Text()), Run: r.ID, Criterion: r.Criterion, Member: criterion.Check.Member, DependsOn: deps, Brief: fmt.Sprintf("Candidate %s failed criterion %s on %s (managed run %s). Correct the output and rerun the approved delivery checks.", c.Digest, r.Criterion, criterion.Check.Member, r.ID)}
+			// Workers cannot read the candidate's console. Give them the
+			// relevant approved expectation without forwarding arbitrary logs.
+			inputs := criterion.Check.Inputs
+			result := fmt.Sprintf("exit code %d", r.Exit)
+			if r.Signalled {
+				result = "terminated by signal"
+			}
+			brief := fmt.Sprintf("Candidate %s failed criterion %s on %s (managed run %s, %s). "+
+				"Expected (quoted, up to 512 characters): %.512q. Verifier inputs (first 8 of %d): %.256q. "+
+				"Correct the output and report it for a fresh delivery check.",
+				c.Digest, r.Criterion, criterion.Check.Member, r.ID, result, criterion.Text, len(inputs), inputs[:min(len(inputs), 8)])
+			e.Repair = &missionv2.Repair{ID: "repair-" + strings.ToLower(rand.Text()), Run: r.ID, Criterion: r.Criterion, Member: criterion.Check.Member, DependsOn: deps, Brief: brief}
 		}
 		return e, nil
 	})

@@ -47,7 +47,7 @@ func listExtensions(extensions *power.Extensions, known string) *pb.Extensions {
 }
 
 func (s *Service) RecapConversation(ctx context.Context, r *pb.RecapConversationRequest) (*pb.ConversationRecap, error) {
-	recap, err := s.Bench.RecapConversation(ctx, r.SessionId, r.KnownRevision, r.Rate)
+	recap, err := s.Bench.RecapConversation(ctx, r.SessionId, r.KnownRevision, r.Rate, r.Attitude, r.DurationSeconds)
 	if err != nil {
 		return nil, rpcError(err)
 	}

@@ -35,7 +35,11 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
   const [script, setScript] = useState('');
   const [error, setError] = useState('');
 
-  useLayoutEffect(() => () => current.current?.abort(), [narrator, style.attitude]);
+  useLayoutEffect(() => {
+    setScript('');
+    setError('');
+    return () => current.current?.abort();
+  }, [narrator, style.attitude]);
   function stop() {
     current.current?.abort();
     current.current = undefined;
@@ -87,7 +91,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
         onClick={() => void play(length)}><Icon name="play" size={11}/>{lengths[length]}</button>)}
       <label>Voice
         <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
-          onChange={e => { writePreference(store, preference, e.target.value); setError(''); }}>
+          onChange={e => writePreference(store, preference, e.target.value)}>
           <option value="">Workspace · {workspaceName}</option>
           <VoiceOptions voices={options} selected={selected} cloud={cloud}/>
         </select>

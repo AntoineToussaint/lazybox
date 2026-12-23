@@ -314,9 +314,12 @@ try {
   await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
   await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(true);
   assert.equal(recapCalls().at(-1).body.attitude, custom);
+  const transcript = betaRecap.getByText(f.runner.recap.short, { exact: true });
+  await expect(transcript).toBeVisible();
   await twinCharacter.uncheck();
   await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(false);
   await expect(character).not.toBeChecked();
+  await expect(transcript).toHaveCount(0);
   await twin.tab.close();
   await character.check();
   await edit.click();

@@ -1,3 +1,4 @@
+import { CloseOthersOffer } from './CloseOthers';
 import { imeKey } from './keyboard';
 import { canEditPrompt, canRestartPrompt } from './transcript-model';
 import { ActivityTime, exactTime, localDay, validActivityTime } from './ActivityTime';
@@ -115,6 +116,7 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
     {m.files?.length ? <SentAttachments files={m.files}/> : null}
     {/* What the provider said, for whoever reports it: never the line itself. */}
     {m.type === 'failure' && m.detail ? <details className="failure-detail"><summary>Details</summary><pre>{m.detail}</pre></details> : null}
+    {reply && /^Review closing other conversations[.]?$/m.test(m.text) && <CloseOthersOffer/>}
     <MessageArtifactActions message={m}/>
   </article>;
 });

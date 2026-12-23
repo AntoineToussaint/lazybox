@@ -446,6 +446,9 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 // do at all is agentRPCs (above), `lazybox --help` and RESOURCE_OWNERSHIP.md,
 // not a paragraph in every refusal.
 func agentDenial(method string) string {
+	if method == pb.RunnerService_CloseSession_FullMethodName || method == pb.RunnerService_StopSessionResources_FullMethodName {
+		return "refused: only the person can end chats. To offer closing others here, write Review closing other conversations alone on a line in your reply."
+	}
 	name := method[strings.LastIndex(method, "/")+1:]
 	if agentRPCs[method] != nil {
 		return "refused: an agent's " + name + " reaches only its own conversation, commands and workspace"

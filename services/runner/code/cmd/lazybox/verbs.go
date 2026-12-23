@@ -669,6 +669,11 @@ func (c *cli) stop(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *end && c.agentSession(cl) != "" {
+		// An agent cannot load the owner catalog. Explain how to offer
+		// the scoped preview before that lookup obscures the next step.
+		return fail(exitDenied, "refused: only the person can end chats. To offer closing others here, write Review closing other conversations alone on a line in your reply.")
+	}
 	if session := c.agentSession(cl); session != "" && *agentID == "" && !*end {
 		// An agent stops its own commands (`lazybox ls` lists them).
 		return c.agentStop(cl, positional[0])

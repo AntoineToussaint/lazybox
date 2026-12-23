@@ -248,6 +248,15 @@ Review the names, remove any you want to keep visible, then confirm. The list
 includes ended chats inside a folded workspace. Lazybox checks again before
 archiving and skips chats that have resumed.
 
+**Close the other conversations** by asking the agent in the chat you want
+to keep. Its reply can offer **Close other conversations…**. Open the preview
+and use **Keep open** to exclude additional chats. Closing ends selected
+agents and stops their background commands, then archives the chats in
+History. Saved chats only need archiving. The current conversation, other
+workspaces, managed sessions and chats needing process recovery stay out
+of the list. Only you can confirm this action. Cancel to leave everything
+as it was.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.

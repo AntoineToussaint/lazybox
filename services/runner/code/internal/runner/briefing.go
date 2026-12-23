@@ -53,6 +53,8 @@ const supervisionUpdate = "Continue independent, authorized work without routine
 
 const delegationBriefing = "Give sub-agents a short task title and purpose. Ask them to report progress and blockers. Summarize each result and next step in the parent chat."
 
+const closeOthersBriefing = "When asked to close the other conversations here, write “Review closing other conversations” alone on a line without quotes or punctuation. Lazybox offers a preview for the person to end and archive the selected chats while keeping this one. Only the person can confirm. Never claim they closed from the offer alone."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -115,6 +117,9 @@ var builtinBriefings = []builtinBriefing{
 	}},
 	{id: "delegation", text: "## Delegating to sub-agents\n" + delegationBriefing, changes: []briefingChange{
 		{version: 1, since: "Give sub-agents a short task title", note: delegationBriefing},
+	}},
+	{id: "close-others", text: "## Closing other conversations\n" + closeOthersBriefing, changes: []briefingChange{
+		{version: 1, since: "Review closing other conversations", note: closeOthersBriefing},
 	}},
 }
 

@@ -209,7 +209,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	c := p.current
 	p.mu.RUnlock()
 	if c.Token == "" {
-		return d, errors.New("connect Linear in Settings → Repositories → Connections & folders")
+		return d, errors.New("connect Linear in Settings → Integrations")
 	}
 	id := strings.TrimPrefix(key, c.Workspace+"/")
 	if id == key || !issueKey.MatchString(id) {
@@ -314,7 +314,7 @@ func (p *Provider) Search(ctx context.Context, query, scope, cursor string) (*pb
 	c := p.current
 	p.mu.RUnlock()
 	if c.Token == "" {
-		return nil, errors.New("connect Linear in Settings → Repositories → Connections & folders")
+		return nil, errors.New("connect Linear in Settings → Integrations")
 	}
 	query = strings.TrimSpace(query)
 	if key, ok := resolve(query, c.Workspace); ok {

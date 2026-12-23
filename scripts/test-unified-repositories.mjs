@@ -179,10 +179,9 @@ try {
     0,
     "UI must not orchestrate individual imports",
   );
-  await page
-    .getByRole("button", { name: "Connections & folders", exact: true })
-    .first()
-    .click();
+  await expect(page.getByRole("button", { name: "Local folders" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Linear connection" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Integrations", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "GitHub connection" }),
   ).toBeVisible();
@@ -196,6 +195,7 @@ try {
   await apiKey.fill("fixture-key");
   await linear.getByRole("button", { name: "Connect Linear" }).click();
   await expect(linear).toContainText("Connected to acme");
+  await reviewShot(page, { path: "/tmp/lazybox-integrations.png" });
   await linear.getByRole("button", { name: "Disconnect Linear" }).click();
   await expect(apiKey).toHaveValue("");
   await page.setViewportSize({ width: 800, height: 700 });

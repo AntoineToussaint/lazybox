@@ -386,7 +386,7 @@ func (g Git) push(ctx context.Context, root, token, expectedBranch, expectedHead
 	in := invocation{root: root, timeout: 5 * time.Minute, args: []string{"push", "--porcelain", "--set-upstream", "origin", ref + ":refs/heads/" + destination}}
 	if origin.HTTPS {
 		if token == "" {
-			return Pushed{}, errors.New("connect GitHub in Settings → Repositories to push to " + origin.GitHub)
+			return Pushed{}, errors.New("connect GitHub in Settings → Integrations to push to " + origin.GitHub)
 		}
 		header := "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
 		// The person's global and system config are left out so a credential

@@ -45,7 +45,7 @@ Each one takes a few minutes. Tick what worked; tell us about what did not.
    (`]] d`), where you can send them to the agent that did the work.
    [Review an agent's work →](guides/review-agent-work.md#let-another-agent-review-it)
 6. **Commit, push and follow the pull request.** Connect GitHub first
-   (Settings → Repositories → *Connections & folders* → **Connect with a
+   (Settings → Integrations → GitHub → **Connect with a
    personal token**; `gh auth token` works). In Changes: **Commit…**,
    **Push**, **Create PR…**, then watch the card's checks, failing first.
    Ask an agent to open one with `gh pr create` and Lazybox tracks it too.

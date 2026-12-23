@@ -79,7 +79,7 @@ export function GitHubSettings({ openSignIn, copySignInCode, onConnectionChange 
   });
   if (unsupported) return <p className="settings-empty">This Runner needs an update to support GitHub connections. Your running sessions are unchanged.</p>;
   return <section className="github-settings" aria-label="GitHub connection">
-    <div className="subscriptions-heading"><div><h2>GitHub</h2><p>Manage the connection used to discover and prepare repositories.</p></div>{connection?.state === 'connected' && <span className="github-connected">Connected as {connection.login}</span>}</div>
+    <div className="subscriptions-heading"><div><h2>GitHub</h2>{connection?.state !== 'connected' && <p>Discover and prepare repositories.</p>}</div>{connection?.state === 'connected' && <span className="github-connected">Connected as {connection.login}</span>}</div>
     {connection?.state === 'connected' && <p>{personal ? 'Connected with a personal token.' : 'GitHub App access: only repositories allowed by its installations. This can be less than your personal GitHub access.'}</p>}
     {connection?.state==='connected'&&!personal&&!disconnecting&&<button disabled={!!busy} onClick={()=>setDisconnecting(true)}>Use personal token…</button>}
     {error && <p role="alert" className="settings-error">{error}<button onClick={() => { setError(''); void run('Refreshing', async signal => { await readConnection(signal); }); }}>Retry</button></p>}

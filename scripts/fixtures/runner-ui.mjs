@@ -857,7 +857,7 @@ actions:
         if (method === 'AddLessonToKnowMe') { const p = find(body.key); Object.assign(p, { status: 'applied', appliedTo: 'know-me' }); return json(p); }
         const chosen = (body.keys || []).map(find);
         if (!chosen.length || chosen.some(p => !p || p.scope !== 'repository' || !['pending', 'accepted'].includes(p.status))) return error('invalid_argument', 'invalid lesson decision: these lessons cannot be applied');
-        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit"); }
+        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Integrations to apply lessons as a pull request, or copy the edit"); }
         const number = lessons.nextPull++, branch = `lessons/2026-12-07${number > 1 ? '-' + number : ''}`, url = `https://github.com/team/api/pull/${number}`;
         for (const p of chosen) Object.assign(p, { status: 'applied', appliedTo: 'pull-request', pullRequestUrl: url, pullRequestNumber: String(number), repository: 'team/api', branch, appliedCollectionId: 'lessons-workspace' });
         return json({ collectionId: 'lessons-workspace', member: 'api', branch, repository: 'team/api', pullRequestUrl: url, pullRequestNumber: String(number), commit: 'abc123', proposals: chosen });

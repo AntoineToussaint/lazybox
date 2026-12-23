@@ -57,7 +57,7 @@ const (
 const DefaultComments = 10
 
 // ErrNotConnected says a provider needs a connection first.
-var ErrNotConnected = errors.New("connect GitHub in Settings → Repositories to start from an issue")
+var ErrNotConnected = errors.New("connect GitHub in Settings → Integrations to start from an issue")
 
 // Wire is Detail as the protocol carries it, with the context quoted for the agent.
 func (d Detail) Wire() *pb.ItemDetail {

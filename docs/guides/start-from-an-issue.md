@@ -20,7 +20,7 @@ the pull request back.
 1. In Linear, open **Settings → Account → Security & Access**. Create a
    personal API key with **Read** permission only. You can limit it to
    specific teams. See [Linear’s key settings](https://linear.app/docs/api-and-webhooks).
-2. In Lazybox, go to **Settings → Repositories → Connections & folders → Linear**.
+2. In Lazybox, go to **Settings → Integrations → Linear**.
    Paste the key and choose **Connect Linear**. Check the workspace shown.
 3. Open **New task** and paste a Linear link like
    `https://linear.app/acme/issue/PAY-42/refund`. You can also choose

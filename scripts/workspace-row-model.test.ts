@@ -34,6 +34,7 @@ test('PR review chats need one tracked author and keep their own session identit
     item: { kind: 'pull_request', ref: { key: 'org/repo#397' } } });
   const group = workspaceConversations('w', [chat, author], [link]);
   assert.deepEqual(group.rows, [author]);
+  assert.deepEqual(group.listed, [author]);
   assert.equal(group.reviewsOf(author)[0], chat);
   assert.equal(chat.lineage, undefined);
   const other = create(ItemLinkSchema, { ...link, item: { kind: 'pull_request', ref: { key: 'org/other#397' } } });

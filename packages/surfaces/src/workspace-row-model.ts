@@ -51,7 +51,11 @@ export function workspaceConversations(id: string, sessions: readonly Session[],
   for (const [child, parent] of placements) {
     if (!parents.has(child) && !children.has(child)) attach(parent, child);
   }
-  return { listed: authors, rows: authors.filter(s => !nested.has(s)), reviewsOf: (author: Session) => children.get(author) ?? [] };
+  // An independently started peer can need its own approval even when
+  // folded. Native and PR review rows remain part of their author's count.
+  const rows = authors.filter(s => !nested.has(s));
+  const listed = authors.filter(s => !nested.has(s) || s.lineage?.role === 'review-peer');
+  return { listed, rows, reviewsOf: (author: Session) => children.get(author) ?? [] };
 }
 
 /**

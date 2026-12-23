@@ -101,7 +101,8 @@ lazybox conversation new --title "Review · All modules" --brief "What to do, do
 For an independent review chat in the same workspace, start the title with
 `Review · ` followed by the topic. Lazybox groups it in **Reviews** under the
 conversation that started it. You can also rename an existing peer this way.
-The workspace count includes nested peers. A folded workspace can feature a
+The workspace count includes nested peers. Native reviews and linked PR
+reviews count with their author. A folded workspace can feature a
 peer that needs your input. A peer with its own native reviews stays at the
 top level so its reviewers remain visible.
 A model name alone does not identify a review. The peer keeps its normal

@@ -16,13 +16,13 @@ func TestDiskScanOnlyPreviewsAndEscapesCandidates(t *testing.T) {
 	t.Setenv("PATH", dir)
 	script := `#!/bin/sh
 [ "$#" = 3 ] && [ "$1" = --dry-run ] && [ "$2" = --sizes ] && [ "$3" = --json ] || exit 1
-echo '{"dry_run":true,"disk":{"free_bytes":1,"total_bytes":2},"targets":[{"label":"memory item","frees":"memory"},{"label":"small","frees":"disk"},{"label":"<big>","bytes":1234,"frees":"disk"}]}'
+echo '{"dry_run":true,"disk":{"free_bytes":1,"total_bytes":2},"targets":[{"label":"memory item","frees":"memory"},{"label":"small","frees":"disk"},{"label":"<big>","note":"<note>","issue":"<issue>","bytes":1234,"frees":"disk"}]}'
 `
 	if err := os.WriteFile(filepath.Join(dir, "dev-cleaner"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	page := runDiskScan(context.Background()).page()
-	if !strings.Contains(page, `aria-label="Free disk space"`) || !strings.Contains(page, "&lt;big&gt;") || strings.Index(page, "small") < strings.Index(page, "&lt;big&gt;") || strings.Contains(page, "memory item") {
+	if !strings.Contains(page, `aria-label="Free disk space"`) || !strings.Contains(page, "&lt;big&gt;") || strings.Index(page, "small") < strings.Index(page, "&lt;big&gt;") || strings.Contains(page, "memory item") || !strings.Contains(page, "&lt;note&gt;") || !strings.Contains(page, "&lt;issue&gt;") {
 		t.Fatal(page)
 	}
 }
@@ -35,9 +35,10 @@ func TestDiskReportPreview(t *testing.T) {
 	images, builds := int64(10<<30), int64(620<<20)
 	scan.Targets = []diskCandidate{
 		{Label: "Unused container images", Path: "~/Library/Containers", Bytes: &images},
-		{Label: "Build cache", Path: "~/Library/Caches/build", Bytes: &builds},
-		{Label: "Temporary downloads", Path: "~/Downloads/tmp"},
+		{Label: "Build cache", Path: "~/Library/Caches/build", Bytes: &builds, Note: "Packages recompile on the next build."},
+		{Label: "Temporary downloads", Path: "~/Downloads/tmp", Issue: "Measurement timed out"},
 	}
+	scan.Warnings = []string{"Temporary downloads could not be measured."}
 	report := diskResult{At: time.Date(2026, 6, 12, 10, 30, 0, 0, time.UTC), Scan: scan}
 	free := int64(28 << 30)
 	html := report.pageWithAvailable(&free)

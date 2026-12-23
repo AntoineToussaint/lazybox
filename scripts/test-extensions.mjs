@@ -1,3 +1,4 @@
+import { checkDiskStorage } from './fixtures/disk-storage.mjs';
 import { theaterAgents, theaterOperations } from './fixtures/agent-theater.mjs';
 import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
@@ -585,6 +586,7 @@ async function diskCleanup(browser) {
   await page.getByRole('button', { name: 'Reload the extension' }).click();
   await expect(cleanup.getByText('28.0 GiB available now')).toBeVisible();
   const targets = cleanup.getByRole('listitem');
+  await reviewShot(page, { path: '.cache/extensions-disk.png' });
   await cleanup.getByLabel('At least 1 GiB').check();
   await expect(targets).toHaveCount(1);
   await expect(targets.first()).toContainText('Unused container images');
@@ -592,6 +594,17 @@ async function diskCleanup(browser) {
   await expect(cleanup.getByText('0 of 3 targets shown')).toBeVisible();
   await cleanup.getByLabel('At least 1 GiB').uncheck();
   await expect(targets.first()).toContainText('Build cache');
+  await expect(cleanup.getByText('620.0 MiB measured')).toBeVisible();
+  await expect(targets.first()).toContainText('Packages recompile on the next build.');
+  await cleanup.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(cleanup.getByText('10.6 GiB measured · 1 unknown')).toBeVisible();
+  await cleanup.getByLabel('Unknown size').check();
+  await expect(targets).toHaveCount(1);
+  await expect(targets.first()).toContainText('Measurement timed out');
+  await cleanup.getByText('Scan warnings · 1').click();
+  await expect(cleanup.getByText('Temporary downloads could not be measured.')).toBeVisible();
+  await cleanup.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(targets).toHaveCount(3);
   // Clean Go caches asks in a dialog that names what goes; cancelling starts nothing.
   const started = () => [...f.terminals.values()].filter(t => t.run).at(-1);
   const clean = page.getByRole('button', { name: 'Clean Go caches…' }), review = page.getByRole('button', { name: 'Review all targets…' });
@@ -730,6 +743,7 @@ async function diskCleanup(browser) {
   await expect(reviewing.getByTestId('terminal')).toContainText('finished with 0');
   await expect(tabs).toHaveCount(1);
   await other.context().close();
+  await checkDiskStorage(page);
   f.runnerSettings.notices = [];
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors in Disk Cleanup');

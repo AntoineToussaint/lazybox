@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Disk Cleanup</title>
+  <link rel="stylesheet" href="lazybox.css">
+  <script src="lazybox.js" defer></script>
+  <script src="disk-report.js" defer></script>
+</head>
+<body class="workflow disk-report">
+<header>
+  <h1>Runner storage</h1>
+  <p>Home volume</p>
+  <a href="disk-report.html" title="Reread free space without starting a scan">Refresh space</a>
+</header>
+<div class="disk-stats">
+{{if .Available}}
+  <section aria-label="Current disk space">
+    <span class="disk-kicker">Live space</span>
+    <h2>{{size .Available}} available now</h2>
+{{if .Change}}<p>{{.Change}}</p>{{end}}
+  </section>
+{{end}}
+{{if not .Message}}
+  <section aria-label="Disk space" data-pressure="{{.Scan.Pressure}}">
+    <span class="disk-kicker">Last scan</span>
+{{if eq .Scan.Pressure "critical"}}<strong class="pressure">Critically low space</strong>{{else if eq .Scan.Pressure "tight"}}<strong class="pressure">Low disk space</strong>{{end}}
+    <h2>{{size .Scan.Disk.Free}} free of {{size .Scan.Disk.Total}}</h2>
+    <meter aria-label="Free disk space" value="{{.Scan.Disk.Free}}" min="0" max="{{.Scan.Disk.Total}}"></meter>
+    <p class="muted">Scanned <time datetime="{{.At}}">{{.Scanned}}</time></p>
+  </section>
+{{end}}
+</div>
+{{if .Message}}
+<p role="status">{{.Message}}</p>
+{{else}}
+{{if .Scan.Warnings}}
+<details class="disk-warnings">
+  <summary>Scan warnings · {{len .Scan.Warnings}}</summary>
+{{range .Scan.Warnings}}<p>{{.}}</p>{{end}}
+</details>
+{{end}}
+<h2>Cleanup candidates{{if .Scan.Targets}} · {{len .Scan.Targets}}{{end}}</h2>
+{{if .Scan.Targets}}
+<p class="muted">Sizes are estimates from the last scan. Review scans again before you choose what to remove.</p>
+<div id="target-filters" hidden>
+  <input type="search" id="target-query" aria-label="Find a cache or path" placeholder="Find a cache or path…">
+  <label><input type="checkbox" id="large-only"> At least 1 GiB</label>
+  <label><input type="checkbox" id="unknown-only"> Unknown size</label>
+  <button id="reset" type="button" hidden>Clear filters</button>
+  <div class="disk-results" role="status"><span id="match-count"></span><strong id="estimate"></strong></div>
+</div>
+<ul id="targets">
+{{range .Scan.Targets}}
+  <li data-bytes="{{if .Bytes}}{{.Bytes}}{{end}}">
+    <strong>{{.Label}}</strong>
+    <small><code>{{.Path}}</code></small>
+    <output>{{if .Bytes}}{{size .Bytes}}{{else}}Size unknown{{end}}</output>
+{{if .Bytes}}<progress hidden aria-label="Size relative to largest candidate"></progress>{{end}}
+{{if .Issue}}<small class="disk-issue">{{.Issue}}</small>{{end}}
+{{if .Note}}<small class="disk-note">{{.Note}}</small>{{end}}
+  </li>
+{{end}}
+</ul>
+{{else}}<p>No disk cleanup candidates.</p>{{end}}
+{{end}}
+</body>
+</html>

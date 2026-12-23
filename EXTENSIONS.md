@@ -64,7 +64,7 @@ person read.
 | `show:github` | open a GitHub item or deployment in the browser | Client navigation |
 | `show:runtime` | open an Actions or Preview panel | Client navigation for the current workspace |
 | `manage:reminders` | create, list and cancel the extension’s follow-ups on this device | Client storage scoped by Runner and extension. The client discards reminders when it observes that their extension was removed, disabled or lost this grant. |
-| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | runs the first `dev-cleaner` on the Runner PATH with `--dry-run --sizes --json` and serves the report to approved sessions |
+| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | runs the installed cleaner with `--dry-run --sizes --json` and serves the report to approved sessions |
 | `draft:artifact` | open a draft for the person to review and save | Client-side confirmation |
 | `read:missions` | planned missions and the tasks of their pinned plans | `ListPlannedMissions` |
 | `read:usage` | tokens and cost by workspace, conversation and model, and hour by hour | `GetTelemetry` (with `series` for the hours) |
@@ -835,12 +835,41 @@ fake); the frozen-window recovery (unit-level only).
 ## Disk Cleanup
 
 For an existing Disk Cleanup installation, approve `scan:disk`.
+With **dev-cleaner-ts** on the Runner PATH, the approved **disk-cleanup** main panel
+opens a host-owned dashboard. Install the [TypeScript cleaner](https://github.com/AntoineToussaint/dev-clean)
+with its Lazybox installer option and make Node 24.2 or newer available to the Runner.
+The existing dev-cleaner command can stay installed.
+
+- **Caches** ranks measured targets by size. Check the rebuild notes and paths,
+  select rows and confirm **Review…**. A review expires after 30 minutes or
+  another scan. Changing a cache root invalidates the selection. Scan again to retry.
+- **Explore** reads sizes under Home on demand. Click a folder to descend.
+  Only the largest 200 immediate subdirectories are shown. The home scan can
+  take several minutes. Inaccessible data can make totals incomplete.
+  These rows cannot be selected for deletion.
+- **Growth** compares up to 30 measurements saved in private Runner state.
+  Missing values stay unknown. Scans after cleanup also count.
+- **Autopilot** is off by default. Choose a free-space threshold and individual
+  caches, then confirm. The daily scan checks space and clears approved,
+  measured caches largest first until the threshold is met or the list runs out.
+  A scheduled scan waits for any manual storage task to finish. The threshold
+  can raise a low-space warning, but it never suppresses a volume warning.
+  Active builds may fail. Manual scans are always read-only. Disable Autopilot
+  to keep scanning or turn off Disk Cleanup to cancel work and forget its policy
+  and chart history. No action guarantees a minimum amount of free space.
+
+The owner-only ManageDiskStorage RPC validates the grant and selection. No
+extension frame receives a new command, path deletion capability or credential.
+If the Runner lacks the TypeScript companion, the original panel remains available.
+
+### Original panel
+
 Disk Cleanup's native adapter (`internal/extensions/diskcleanup` in the Runner module) owns the cleaner invocation and report decoding. It currently uses the installed `dev-cleaner` executable on the Runner PATH.
 While any enabled extension holds this grant, the Runner runs
-`dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. It uses the cleaner's configured roots. Closing the panel
+`dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. The installed cleaner determines which caches it scans. Closing the panel
 leaves scans running. Turning off the last approved extension cancels scanning.
 Open Disk Cleanup to see free space and
-candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
+candidate paths ordered by size. The live reading and the last scan are separate. Filter by text, large targets or unknown sizes to see the measured subtotal for matching rows. Unknown sizes are counted separately. Expand scan warnings to see coverage gaps. Each row shows its size relative to the largest measured candidate and any rebuild notes or measurement errors the cleaner reported. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
 **Clean Go caches…** asks in a dialog, then removes the Go build,
 golangci-lint, gopls, goimports and staticcheck caches; downloaded modules stay. The dialog says that builds,
 tests and linters running now can fail. **Review all targets…** opens

@@ -1,3 +1,4 @@
+import { DiskPanel } from './DiskPanel';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, createRunnerClient, type RunnerClient } from '@lazybox/client-core';
@@ -117,7 +118,11 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
     {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
+  const legacy = <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
+  if (extension.id === 'disk-cleanup' && panel.id === 'main' && ['enabled', 'review'].includes(extension.state) && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk')) {
+    return <DiskPanel legacy={legacy} onManage={() => setChoice({ id: extension.id, panel: '' })}/>;
+  }
+  return legacy;
 }
 
 /** One running panel: its session, its frame and its bridge. */

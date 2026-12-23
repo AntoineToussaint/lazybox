@@ -1,0 +1,73 @@
+.disk-studio {
+  --ds-free: var(--chart-3, #37b59b);
+  --ds-cache: var(--chart-5, #9974eb);
+  container-type: inline-size;
+  display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+  background: var(--surface); color: var(--text); font-size: calc(13px * var(--text-scale));
+  font-variant-numeric: tabular-nums;
+}
+.disk-studio :is(h1,h2,h3,p) { margin: 0; }
+.disk-studio :is(h1,h2,h3,strong,b) { color: var(--text-strong); font-weight: 600; }
+.disk-studio h1 { font-size: 1.34em; letter-spacing: -.04em; }
+.disk-studio h2 { font-size: clamp(19px, 6cqw, 28px); letter-spacing: -.045em; }
+.disk-studio h3 { font-size: 1.08em; }
+.disk-studio :is(p,small,summary,code) { color: var(--text-secondary); overflow-wrap: anywhere; line-height: 1.48; }
+.disk-studio :is(p,small) { font-size: .94em; }
+.disk-studio :is(header,footer), .disk-studio .ds-line, .disk-studio .ds-busy {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px;
+}
+.disk-studio :is(header,footer) { padding: 14px clamp(10px,4cqw,24px); border-bottom: 1px solid var(--line-subtle); }
+.disk-studio :is(header,footer) > div { margin-right: auto; display: grid; gap: 3px; }
+.disk-studio footer { border-top: 1px solid var(--line); background: var(--surface-raised); }
+.disk-studio .ds-body { overflow: auto; min-height: 0; flex: 1; padding: clamp(10px,4cqw,24px); }
+.disk-studio .ds-body > * { max-width: 800px; margin-inline: auto; }
+.disk-studio .ds-body > * + *, .disk-studio .ds-growth > * + * { margin-top: 12px; }
+.disk-studio .ds-eyebrow { font-size: .78em; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.disk-studio .ds-volume {
+  background: linear-gradient(130deg, var(--accent-bg), var(--surface-raised) 82%);
+  display: grid; grid-template-columns: minmax(76px, 30%) 1fr; gap: 5%; padding: clamp(12px,4cqw,24px);
+  align-items: center; border-radius: 16px; border: 1px solid var(--line);
+}
+.disk-studio .ds-volume svg { width: 100%; max-width: 165px; margin: auto; }
+.ds-volume text { fill: var(--text-strong); font-size: 21px; font-weight: 650; letter-spacing: -.04em; }
+.ds-volume .ds-caption { fill: var(--text-secondary); font-size: 12px; font-weight: 450; }
+.disk-studio .ds-volume button { width: 100%; padding: 2px 0; font-size: .92em; height: auto; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.ds-volume i { width: 8px; height: 8px; background: var(--ds-cache); border-radius: 50%; }
+.ds-volume button + button i { background: var(--text-muted); }
+.ds-volume b { margin-left: auto; }
+.disk-studio .ds-volume strong { display: block; margin-top: 8px; color: var(--accent); }
+.disk-studio nav { display: flex; flex-wrap: wrap; gap: 2px; background: var(--surface-sunken); padding: 4px; border-radius: 10px; }
+.disk-studio nav button { flex: 1; border: none; background: transparent; padding-inline: 6px; font-size: .92em; color: var(--text-secondary); }
+.disk-studio nav button[aria-pressed=true] { background: var(--surface-raised); color: var(--accent); box-shadow: 0 1px 4px #0002; }
+.disk-studio input[type=search], .disk-studio select { display: block; width: 100%; min-width: 0; }
+.disk-studio .ds-row { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); padding: 12px; }
+.disk-studio .ds-row[data-selected=true] { background: var(--accent-bg); border-color: var(--accent); }
+.ds-row label, .disk-studio .ds-folder { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.disk-studio input[type=checkbox] { accent-color: var(--accent-solid); width: 16px; height: 16px; margin: 0; }
+.disk-studio progress { appearance: none; display: block; width: 100%; height: 6px; margin: 10px 0; }
+.disk-studio progress::-webkit-progress-bar { background: var(--line-subtle); border-radius: 6px; }
+.disk-studio progress::-webkit-progress-value { background: var(--ds-cache); border-radius: 6px; }
+.disk-studio summary { cursor: pointer; color: var(--accent); font-size: .9em; margin-top: 5px; }
+.disk-studio .ds-folder { grid-template-columns: minmax(0,1fr) auto; text-align: left; width: 100%; padding: 10px; white-space: normal; height: auto; }
+.disk-studio .ds-folder progress { grid-column: 1 / -1; margin: 0; }
+.disk-studio .ds-path, .disk-studio .ds-limit, .disk-studio .ds-allow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.disk-studio .ds-path button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.disk-studio .ds-limit input { width: 6em; }
+.disk-studio .ds-allow { padding: 10px 12px; background: var(--surface-raised); border-radius: 8px; cursor: pointer; }
+.disk-studio .ds-warning { padding: 10px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; }
+.disk-studio .ds-busy { color: var(--accent); }
+.disk-studio .ds-chart { display: flex; gap: 3px; height: 135px; border-bottom: 1px solid var(--line); }
+.ds-chart div { display: flex; align-items: end; flex: 1; max-width: 54px; }
+.ds-chart i { width: 100%; min-height: 1px; background: linear-gradient(var(--ds-cache),var(--accent-bg)); border-radius: 5px 5px 0 0; }
+.ds-chart div:hover i { background: var(--ds-free); }
+.disk-studio .ds-growth button { width: 100%; }
+@container (max-width: 330px) {
+  .disk-studio .ds-volume { grid-template-columns: 1fr; gap: 8px; }
+  .disk-studio .ds-volume svg { max-width: 90px; }
+}
+
+.disk-studio .ds-tip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: space-between;
+  width: 100%; height: auto; padding: 10px 12px; color: var(--accent); background: var(--accent-bg); white-space: normal; text-align: left;
+}
+.disk-studio .ds-tip span { font-size: .9em; }

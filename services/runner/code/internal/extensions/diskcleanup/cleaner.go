@@ -10,8 +10,8 @@ import (
 )
 
 type Candidate struct {
-	Label, Path, Frees, Note, Issue string
-	Bytes                           *int64
+	Label, Path, Frees, Note, Issue, Key, Revision string
+	Bytes                                          *int64
 }
 type Scan struct {
 	Pressure string `json:"disk_pressure"`
@@ -31,16 +31,20 @@ type Result struct {
 }
 
 func RunScan(ctx context.Context) Result {
+	return scanProgram(ctx, "dev-cleaner")
+}
+
+func scanProgram(ctx context.Context, program string) Result {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Result{Error: "Could not resolve the Runner home directory."}
 	}
-	cmd := exec.CommandContext(ctx, "dev-cleaner", "--dry-run", "--sizes", "--json")
+	cmd := exec.CommandContext(ctx, program, "--dry-run", "--sizes", "--json")
 	cmd.Dir = home
 	cmd.WaitDelay = 5 * time.Second
 	data, err := cmd.Output()
 	if err != nil {
-		return Result{Error: "Scan failed. Check that dev-cleaner is installed and runs on the Runner PATH."}
+		return Result{Error: "Scan failed. Check that " + program + " is installed and runs on the Runner PATH."}
 	}
 	var s Scan
 	if json.Unmarshal(data, &s) != nil || !s.DryRun || s.Disk.Total <= 0 {

@@ -276,6 +276,7 @@ const (
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
 	RunnerService_DismissAboutSuggestions_FullMethodName      = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
 	RunnerService_AcceptAboutSuggestions_FullMethodName       = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
+	RunnerService_ManageDiskStorage_FullMethodName            = "/lazybox.bench.v1.RunnerService/ManageDiskStorage"
 	RunnerService_ListExtensions_FullMethodName               = "/lazybox.bench.v1.RunnerService/ListExtensions"
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
@@ -914,6 +915,8 @@ type RunnerServiceClient interface {
 	DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(ctx context.Context, in *DiskStorageRequest, opts ...grpc.CallOption) (*DiskStorage, error)
 	ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -3626,6 +3629,16 @@ func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, in *Ac
 	return out, nil
 }
 
+func (c *runnerServiceClient) ManageDiskStorage(ctx context.Context, in *DiskStorageRequest, opts ...grpc.CallOption) (*DiskStorage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DiskStorage)
+	err := c.cc.Invoke(ctx, RunnerService_ManageDiskStorage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
@@ -4568,6 +4581,8 @@ type RunnerServiceServer interface {
 	DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *DiskStorageRequest) (*DiskStorage, error)
 	ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -5433,6 +5448,9 @@ func (UnimplementedRunnerServiceServer) DismissAboutSuggestions(context.Context,
 }
 func (UnimplementedRunnerServiceServer) AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error) {
 	return nil, status.Error(codes.Unimplemented, "method AcceptAboutSuggestions not implemented")
+}
+func (UnimplementedRunnerServiceServer) ManageDiskStorage(context.Context, *DiskStorageRequest) (*DiskStorage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageDiskStorage not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExtensions not implemented")
@@ -10117,6 +10135,24 @@ func _RunnerService_AcceptAboutSuggestions_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ManageDiskStorage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiskStorageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ManageDiskStorage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ManageDiskStorage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ManageDiskStorage(ctx, req.(*DiskStorageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListExtensions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExtensionsRequest)
 	if err := dec(in); err != nil {
@@ -11685,6 +11721,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AcceptAboutSuggestions",
 			Handler:    _RunnerService_AcceptAboutSuggestions_Handler,
+		},
+		{
+			MethodName: "ManageDiskStorage",
+			Handler:    _RunnerService_ManageDiskStorage_Handler,
 		},
 		{
 			MethodName: "ListExtensions",

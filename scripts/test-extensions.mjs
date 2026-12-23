@@ -1,3 +1,4 @@
+import { checkDiskStorage } from './fixtures/disk-storage.mjs';
 import { theaterAgents, theaterOperations } from './fixtures/agent-theater.mjs';
 import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
@@ -742,6 +743,7 @@ async function diskCleanup(browser) {
   await expect(reviewing.getByTestId('terminal')).toContainText('finished with 0');
   await expect(tabs).toHaveCount(1);
   await other.context().close();
+  await checkDiskStorage(page);
   f.runnerSettings.notices = [];
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors in Disk Cleanup');

@@ -118,6 +118,7 @@ export const runnerReplay: Readonly<Record<string, readonly [owner: string, poli
   ListCommands: ['bench', 'read'],
   ListDevices: ['devices', 'read'],
   ListExtensions: ['extensions', 'read'],
+  ManageDiskStorage: ['disk_storage', 'once'],
   ListGitHubInstallations: ['github', 'read'],
   ListGitHubItems: ['github', 'read'],
   ListGitHubRepositories: ['github', 'read'],

@@ -95,9 +95,9 @@ func (r diskResult) pageWithAvailable(available *int64) string {
 	return body.String()
 }
 
-// WatchDiskScans runs one read-only scan per day while a disk scan grant is active.
+// WatchDiskScans runs daily while approved. Only a separate owner policy enables cleanup.
 func (e *Extensions) WatchDiskScans(ctx context.Context) {
-	e.watchDiskScans(ctx, time.Second, 24*time.Hour, 5*time.Minute, runDiskScan)
+	e.watchDiskScans(ctx, time.Second, 24*time.Hour, 5*time.Minute, e.scheduledStorage)
 }
 
 func (e *Extensions) watchDiskScans(ctx context.Context, poll, interval, startupDelay time.Duration, scan func(context.Context) diskResult) {

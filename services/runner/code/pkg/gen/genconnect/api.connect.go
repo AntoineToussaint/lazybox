@@ -793,6 +793,9 @@ const (
 	// RunnerServiceAcceptAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
 	// AcceptAboutSuggestions RPC.
 	RunnerServiceAcceptAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
+	// RunnerServiceManageDiskStorageProcedure is the fully-qualified name of the RunnerService's
+	// ManageDiskStorage RPC.
+	RunnerServiceManageDiskStorageProcedure = "/lazybox.bench.v1.RunnerService/ManageDiskStorage"
 	// RunnerServiceListExtensionsProcedure is the fully-qualified name of the RunnerService's
 	// ListExtensions RPC.
 	RunnerServiceListExtensionsProcedure = "/lazybox.bench.v1.RunnerService/ListExtensions"
@@ -1493,6 +1496,8 @@ type RunnerServiceClient interface {
 	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -3130,6 +3135,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
 			connect.WithClientOptions(opts...),
 		),
+		manageDiskStorage: connect.NewClient[gen.DiskStorageRequest, gen.DiskStorage](
+			httpClient,
+			baseURL+RunnerServiceManageDiskStorageProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ManageDiskStorage")),
+			connect.WithClientOptions(opts...),
+		),
 		listExtensions: connect.NewClient[gen.ListExtensionsRequest, gen.Extensions](
 			httpClient,
 			baseURL+RunnerServiceListExtensionsProcedure,
@@ -3583,6 +3594,7 @@ type runnerServiceClient struct {
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
 	dismissAboutSuggestions      *connect.Client[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings]
 	acceptAboutSuggestions       *connect.Client[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings]
+	manageDiskStorage            *connect.Client[gen.DiskStorageRequest, gen.DiskStorage]
 	listExtensions               *connect.Client[gen.ListExtensionsRequest, gen.Extensions]
 	approveExtension             *connect.Client[gen.ApproveExtensionRequest, gen.Extensions]
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
@@ -4897,6 +4909,11 @@ func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, req *c
 	return c.acceptAboutSuggestions.CallUnary(ctx, req)
 }
 
+// ManageDiskStorage calls lazybox.bench.v1.RunnerService.ManageDiskStorage.
+func (c *runnerServiceClient) ManageDiskStorage(ctx context.Context, req *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error) {
+	return c.manageDiskStorage.CallUnary(ctx, req)
+}
+
 // ListExtensions calls lazybox.bench.v1.RunnerService.ListExtensions.
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, req *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {
 	return c.listExtensions.CallUnary(ctx, req)
@@ -5659,6 +5676,8 @@ type RunnerServiceHandler interface {
 	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -7292,6 +7311,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceManageDiskStorageHandler := connect.NewUnaryHandler(
+		RunnerServiceManageDiskStorageProcedure,
+		svc.ManageDiskStorage,
+		connect.WithSchema(runnerServiceMethods.ByName("ManageDiskStorage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListExtensionsHandler := connect.NewUnaryHandler(
 		RunnerServiceListExtensionsProcedure,
 		svc.ListExtensions,
@@ -7998,6 +8023,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDismissAboutSuggestionsHandler.ServeHTTP(w, r)
 		case RunnerServiceAcceptAboutSuggestionsProcedure:
 			runnerServiceAcceptAboutSuggestionsHandler.ServeHTTP(w, r)
+		case RunnerServiceManageDiskStorageProcedure:
+			runnerServiceManageDiskStorageHandler.ServeHTTP(w, r)
 		case RunnerServiceListExtensionsProcedure:
 			runnerServiceListExtensionsHandler.ServeHTTP(w, r)
 		case RunnerServiceApproveExtensionProcedure:
@@ -9093,6 +9120,10 @@ func (UnimplementedRunnerServiceHandler) DismissAboutSuggestions(context.Context
 
 func (UnimplementedRunnerServiceHandler) AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AcceptAboutSuggestions is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ManageDiskStorage is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {

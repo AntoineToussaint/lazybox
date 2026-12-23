@@ -43,6 +43,7 @@ function fakeSpeech({ recognition = true } = {}) {
     getVoices: () => [
       ...(window.__packs ? [
         { voiceURI: 'local:glados', name: 'GLaDOS', lang: 'en-US' },
+        { voiceURI: 'local:hal', name: 'HAL 9000', lang: 'en-US' },
         { voiceURI: 'local:vader', name: 'Darth Vader', lang: 'en-US' },
       ] : []),
       { voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' },
@@ -281,18 +282,18 @@ try {
     await expect(picker).toHaveValue('');
   }
   await expect(otherWorkspace.picker.locator('option')).toHaveCount(6);
-  for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader']]) {
+  for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader'], ['local:hal', 'HAL 9000']]) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
     await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
     await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
-    await otherWorkspace.tab.getByRole('button', { name: 'Stop recap' }).click();
+    await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
   }
   await expect(recapVoice).toHaveValue('voice-fr');
   await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
   await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-fr');
-  await recap.getByRole('button', { name: 'Stop recap' }).click();
+  await recap.getByRole('button', { name: 'Stop preview' }).click();
   await recapVoice.selectOption('voice-en');
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });
   await expect(recap).toHaveCount(0);

@@ -29,6 +29,7 @@ const PACKS: &[(&str, &str, &[&str])] = &[
             "contentvec.safetensors",
         ],
     ),
+    ("local:hal", "HAL 9000", &["hal.onnx", "hal.onnx.json"]),
 ];
 
 pub fn directory(app: &AppHandle) -> Option<PathBuf> {
@@ -178,6 +179,13 @@ mod tests {
             std::fs::write(root.join(name), "data").unwrap();
         }
         assert_eq!(available(root).count(), 2);
+        std::fs::write(root.join("hal.onnx"), "data").unwrap();
+        assert_eq!(available(root).count(), 2);
+        std::fs::write(root.join("hal.onnx.json"), "{}").unwrap();
+        assert_eq!(
+            available(root).map(|v| v.id).collect::<Vec<_>>(),
+            ["local:glados", "local:vader", "local:hal"]
+        );
         assert!(
             start(
                 root,

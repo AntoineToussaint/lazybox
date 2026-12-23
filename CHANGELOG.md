@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-23.1] - 2026-12-23 · Local recap voices
+
+- **HAL 9000** Install the optional pack on an Apple Silicon Mac to hear HAL alongside GLaDOS and Darth Vader. Catch Me Up keeps all three packs visible and the menu at six choices or fewer.
+- **Darth Vader** Recaps use a lower, steadier pitch and leave a short pause between sentences. Both the original game voice and the optional film voice work with the same menu choice.
+
 ## [2026-12-22.2] - 2026-12-22 · Spoken conversation recaps
 
 - **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.

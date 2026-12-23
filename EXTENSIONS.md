@@ -837,10 +837,10 @@ fake); the frozen-window recovery (unit-level only).
 For an existing Disk Cleanup installation, approve `scan:disk`.
 Disk Cleanup's native adapter (`internal/extensions/diskcleanup` in the Runner module) owns the cleaner invocation and report decoding. It currently uses the installed `dev-cleaner` executable on the Runner PATH.
 While any enabled extension holds this grant, the Runner runs
-`dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. It uses the cleaner's configured roots. Closing the panel
+`dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. The installed cleaner determines which caches it scans. Closing the panel
 leaves scans running. Turning off the last approved extension cancels scanning.
 Open Disk Cleanup to see free space and
-candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
+candidate paths ordered by size. The live reading and the last scan are separate. Filter by text, large targets or unknown sizes to see the measured subtotal for matching rows. Unknown sizes are counted separately. Expand scan warnings to see coverage gaps. Each row shows its size relative to the largest measured candidate and any rebuild notes or measurement errors the cleaner reported. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
 **Clean Go caches…** asks in a dialog, then removes the Go build,
 golangci-lint, gopls, goimports and staticcheck caches; downloaded modules stay. The dialog says that builds,
 tests and linters running now can fail. **Review all targets…** opens

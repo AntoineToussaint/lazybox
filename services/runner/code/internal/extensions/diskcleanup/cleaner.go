@@ -10,8 +10,8 @@ import (
 )
 
 type Candidate struct {
-	Label, Path, Frees string
-	Bytes              *int64
+	Label, Path, Frees, Note, Issue string
+	Bytes                           *int64
 }
 type Scan struct {
 	Pressure string `json:"disk_pressure"`
@@ -20,7 +20,8 @@ type Scan struct {
 		Free  int64 `json:"free_bytes"`
 		Total int64 `json:"total_bytes"`
 	}
-	Targets []Candidate
+	Targets  []Candidate
+	Warnings []string
 }
 
 type Result struct {

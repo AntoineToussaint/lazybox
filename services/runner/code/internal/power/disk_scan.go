@@ -3,6 +3,7 @@ package power
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensions/diskcleanup"
@@ -35,20 +36,10 @@ func diskSize(bytes int64) string {
 	return fmt.Sprintf("%d B", bytes)
 }
 
-var diskPage = template.Must(template.New("disk").Funcs(template.FuncMap{"size": diskSize}).Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Disk Cleanup</title>
-<link rel="stylesheet" href="lazybox.css"><script src="lazybox.js" defer></script><script src="disk-report.js" defer></script></head>
-<body class="workflow disk-report"><header><h1>Runner storage</h1><p>Home volume</p><a href="disk-report.html">Refresh space</a></header>
-{{if .Available}}<section aria-label="Current disk space"><h2>{{size .Available}} available now</h2>{{if .Change}}<p>{{.Change}}</p>{{end}}</section>{{end}}
-{{if .Message}}<p role="status">{{.Message}}</p>{{else}}
-<section aria-label="Disk space" data-pressure="{{.Scan.Pressure}}"><p>At the last scan</p>{{if eq .Scan.Pressure "critical"}}<strong class="pressure">Critically low space</strong>{{else if eq .Scan.Pressure "tight"}}<strong class="pressure">Low disk space</strong>{{end}}<h2>{{size .Scan.Disk.Free}} free of {{size .Scan.Disk.Total}}</h2>
-<meter aria-label="Free disk space" value="{{.Scan.Disk.Free}}" min="0" max="{{.Scan.Disk.Total}}"></meter>
-<p class="muted">Scanned <time datetime="{{.At}}">{{.Scanned}}</time></p></section>
-<h2>Cleanup candidates{{if .Scan.Targets}} · {{len .Scan.Targets}}{{end}}</h2>{{if .Scan.Targets}}
-<div id="target-filters" hidden><input type="search" id="target-query" aria-label="Find a cache or path" placeholder="Find a cache or path…">
-<label><input type="checkbox" id="large-only"> At least 1 GiB</label><p role="status" id="match-count"></p></div>
-<ul id="targets">{{range .Scan.Targets}}<li data-bytes="{{if .Bytes}}{{.Bytes}}{{end}}"><strong>{{.Label}}</strong><small><code>{{.Path}}</code></small><output>{{if .Bytes}}{{size .Bytes}}{{else}}Size unknown{{end}}</output></li>{{end}}</ul>{{else}}<p>No disk cleanup candidates.</p>{{end}}{{end}}
-</body></html>`))
+//go:embed disk-report.html
+var diskTemplate string
+
+var diskPage = template.Must(template.New("disk").Funcs(template.FuncMap{"size": diskSize}).Parse(diskTemplate))
 
 type diskResult struct {
 	At    time.Time

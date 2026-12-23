@@ -466,9 +466,9 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
     </div>
     {runs && cleans &&
       <div className="disk-cleanup-actions">
-        <div><strong>Clean Runner storage</strong><p>It runs here, beside your work. Builds and tests running now can fail if their caches are removed.</p></div>
-        <button type="button" className="primary" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
-        <button type="button" className="quiet" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
+        <button type="button" className="primary" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
+        <button type="button" className="quiet" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
+        <p>Removing caches can interrupt active builds and tests.</p>
       </div>}
     {run && (runs && cleans || runActive(run)) && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>

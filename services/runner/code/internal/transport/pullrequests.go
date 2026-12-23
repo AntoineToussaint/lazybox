@@ -152,6 +152,17 @@ func (s *Service) readPullRequest(ctx context.Context, out *pb.PullRequestStatus
 }
 
 func (s *Service) GetPullRequest(ctx context.Context, r *pb.GetPullRequestRequest) (*pb.PullRequestStatus, error) {
+	if r.ReadinessFor != nil {
+		repo, status, rows, err := s.Bench.PullReadiness(ctx, r.CollectionId, refOf(r.ReadinessFor))
+		if err != nil {
+			return nil, reactionError(err)
+		}
+		out := wirePullRequest(&pb.PullRequestStatus{GithubRepository: repo, Branch: status.Head}, status)
+		for _, row := range rows {
+			out.Readiness = append(out.Readiness, &pb.PullReadinessCheck{Name: row.Name, Passed: row.Passed, Detail: row.Detail, Url: row.URL})
+		}
+		return out, nil
+	}
 	_, _, out, err := s.pullRequestTarget(ctx, r.CollectionId, r.Member)
 	if err != nil {
 		return nil, rpcError(err)

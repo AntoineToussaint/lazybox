@@ -75,7 +75,14 @@ export function createItemsFake({ collections, github }) {
           workspace = '';
           return { value: { workspace } };
         case 'SearchItems': {
-          if (body.provider === 'linear') return { value: { items: body.query === 'PAY-42' ? [linear] : [] } };
+          if (body.provider === 'linear') {
+            const other = { ...linear, ref: { provider: 'linear', key: 'acme/PAY-43' }, title: 'Refund policy' };
+            if (body.query === 'PAY-42') return { value: { items: [linear] } };
+            const matches = (body.scope === 'mine' ? [linear] : [linear, other])
+              .filter(item => item.title.toLowerCase().includes((body.query || '').toLowerCase()));
+            const offset = body.cursor === 'second' ? 1 : 0;
+            return { value: { items: matches.slice(offset, offset + 1), next: matches.length > offset + 1 ? 'second' : '' } };
+          }
           if (!connected()) return notConnected;
           searches.push({ query: body.query || '', scope: body.scope || 'mine' });
           const direct = resolve(body.query);

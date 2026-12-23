@@ -24,13 +24,17 @@ the pull request back.
    Paste the key and choose **Connect Linear**. Check the workspace shown.
 3. Open **New task** and paste `PAY-42` or a link like
    `https://linear.app/acme/issue/PAY-42/refund`. You can also choose
-   **From an issue… → Linear** and enter the exact key or link.
+   **From an issue… → Linear** to browse open issues assigned to you.
+   Type part of a title to search all open issues you can read. Choose
+   **Assigned to me** to narrow the results or **All Linear** to browse
+   across teams. Use **Next page** and **Previous page** for longer lists.
+   A key or link opens that issue regardless of the selected filter.
 4. Choose the repository for the work. Review **What the agent gets** before
    starting. You can exclude the comments. The workspace keeps the origin
    as `acme/PAY-42` so keys in different workspaces stay distinct.
 
 The Runner keeps one Linear connection. It reads the issue and up to ten
-recent comments. It does not change Linear, search by title or track status
+recent comments. It does not change Linear or track status
 in the background. The connection is separate from the Linear MCP server.
 **Disconnect Linear** forgets the saved key. Revoke it in Linear to invalidate
 it. Existing conversation text and workspace origins remain.

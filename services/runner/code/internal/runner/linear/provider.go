@@ -195,19 +195,7 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	}
 	var data struct {
 		Viewer struct{ Organization organization }
-		Issue  struct {
-			Identifier, Title, URL, Description string
-			UpdatedAt                           time.Time
-			State                               struct{ Name, Type string }
-			Creator, Assignee                   struct{ Name string }
-			Comments                            struct {
-				Nodes []struct {
-					Body      string
-					CreatedAt time.Time
-					User      struct{ Name string }
-				}
-			}
-		}
+		Issue  issueData
 	}
 	count := min(max(comments, 0), workitems.DefaultComments)
 	if err := p.query(ctx, c.Token, issueQuery, map[string]any{"id": id, "count": max(1, count)}, &data); err != nil {
@@ -216,32 +204,17 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	i := data.Issue
-	canonical, ok := resolve(i.URL, c.Workspace)
 	if c != p.current || data.Viewer.Organization != (organization{c.Organization, c.Workspace}) {
 		return d, errors.New("Linear connection changed. Reopen the issue")
 	}
-	if !ok || !strings.HasPrefix(i.URL, "https://linear.app/") ||
-		!strings.EqualFold(i.Identifier, id) || canonical != c.Workspace+"/"+strings.ToUpper(id) || i.Title == "" {
-		return d, errors.New("Linear issue unavailable in this workspace")
+	item, err := p.item(c, i)
+	if err != nil {
+		return d, err
 	}
-	category := "open"
-	switch i.State.Type {
-	case "started":
-		category = "started"
-	case "completed":
-		category = "done"
-	case "canceled", "duplicate":
-		category = "closed"
+	if !strings.EqualFold(i.Identifier, id) {
+		return d, errors.New("unexpected Linear issue")
 	}
-	d.Item = &pb.Item{
-		Ref: &pb.ItemRef{Provider: p.ID(), Key: canonical}, Kind: "issue",
-		Title: i.Title, Url: i.URL, Author: i.Creator.Name,
-		State:               &pb.ItemState{Category: category, Label: i.State.Name},
-		UpdatedAtUnixMillis: i.UpdatedAt.UnixMilli(), ObservedAtUnixMillis: time.Now().UnixMilli(),
-	}
-	if i.Assignee.Name != "" {
-		d.Item.Assignees = []string{i.Assignee.Name}
-	}
+	d.Item = item
 	d.Body = i.Description
 	for _, comment := range i.Comments.Nodes {
 		if len(d.Comments) >= count {
@@ -255,17 +228,128 @@ func (p *Provider) Get(ctx context.Context, key string, comments int) (workitems
 	return d, nil
 }
 
+type issueData struct {
+	Identifier, Title, URL, Description string
+	UpdatedAt                           time.Time
+	State                               struct{ Name, Type string }
+	Creator, Assignee                   struct{ Name string }
+	Comments                            struct {
+		Nodes []struct {
+			Body      string
+			CreatedAt time.Time
+			User      struct{ Name string }
+		}
+	}
+}
+
+func (p *Provider) item(c credential, i issueData) (*pb.Item, error) {
+	canonical, ok := resolve(i.URL, c.Workspace)
+	if !ok || !strings.HasPrefix(i.URL, "https://linear.app/") ||
+		canonical != c.Workspace+"/"+strings.ToUpper(i.Identifier) || i.Title == "" {
+		return nil, errors.New("Linear issue unavailable in this workspace")
+	}
+	category := "open"
+	switch i.State.Type {
+	case "started":
+		category = "started"
+	case "completed":
+		category = "done"
+	case "canceled", "duplicate":
+		category = "closed"
+	}
+	item := &pb.Item{
+		Ref: &pb.ItemRef{Provider: p.ID(), Key: canonical}, Kind: "issue",
+		Title: i.Title, Url: i.URL, Author: i.Creator.Name,
+		State:               &pb.ItemState{Category: category, Label: i.State.Name},
+		UpdatedAtUnixMillis: i.UpdatedAt.UnixMilli(), ObservedAtUnixMillis: time.Now().UnixMilli(),
+	}
+	if i.Assignee.Name != "" {
+		item.Assignees = []string{i.Assignee.Name}
+	}
+
+	return item, nil
+}
+
+const searchQuery = `query IssuePicker($filter: IssueFilter!, $after: String) {
+ viewer { organization { id urlKey } }
+ issues(first: 25, after: $after, filter: $filter, orderBy: updatedAt) {
+   nodes {
+     identifier title url updatedAt state { name type }
+     creator { name } assignee { name }
+   }
+   pageInfo { hasNextPage endCursor }
+ }
+}`
+
 func (p *Provider) Search(ctx context.Context, query, scope, cursor string) (*pb.ItemPage, error) {
-	if p.Workspace() == "" {
+	p.mu.RLock()
+	c := p.current
+	p.mu.RUnlock()
+	if c.Token == "" {
 		return nil, errors.New("connect Linear in Settings → Repositories → Connections & folders")
 	}
-	key, ok := p.Resolve(query)
-	if !ok {
-		return nil, errors.New("enter a Linear issue key or link for the connected workspace")
+	query = strings.TrimSpace(query)
+	if key, ok := resolve(query, c.Workspace); ok {
+		d, err := p.Get(ctx, key, 0)
+		if err != nil {
+			return nil, err
+		}
+		return &pb.ItemPage{Items: []*pb.Item{d.Item}}, nil
 	}
-	d, err := p.Get(ctx, key, 0)
-	if err != nil {
+	if strings.Contains(query, "://") {
+		return nil, errors.New("enter a Linear issue link from the connected workspace")
+	}
+	filter := map[string]any{
+		"state": map[string]any{"type": map[string]any{"nin": []string{"completed", "canceled", "duplicate"}}},
+	}
+	switch scope {
+	case "", workitems.ScopeMine:
+		filter["assignee"] = map[string]any{"isMe": map[string]bool{"eq": true}}
+	case workitems.ScopeAll:
+	default:
+		return nil, errors.New("choose assigned or all Linear issues")
+	}
+	if query != "" {
+		filter["title"] = map[string]string{"containsIgnoreCase": query}
+	}
+	variables := map[string]any{"filter": filter}
+	if cursor != "" {
+		variables["after"] = cursor
+	}
+	var data struct {
+		Viewer struct{ Organization organization }
+		Issues *struct {
+			Nodes    []issueData
+			PageInfo struct {
+				HasNextPage bool
+				EndCursor   string
+			}
+		}
+	}
+	if err := p.query(ctx, c.Token, searchQuery, variables, &data); err != nil {
 		return nil, err
 	}
-	return &pb.ItemPage{Items: []*pb.Item{d.Item}}, nil
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if c != p.current || data.Viewer.Organization != (organization{c.Organization, c.Workspace}) {
+		return nil, errors.New("Linear connection changed. Reopen the picker")
+	}
+	if data.Issues == nil {
+		return nil, errors.New("invalid Linear issue list")
+	}
+	page := &pb.ItemPage{}
+	for _, issue := range data.Issues.Nodes {
+		item, err := p.item(c, issue)
+		if err != nil {
+			return nil, err
+		}
+		page.Items = append(page.Items, item)
+	}
+	if info := data.Issues.PageInfo; info.HasNextPage {
+		if info.EndCursor == "" || info.EndCursor == cursor || len(info.EndCursor) > 2048 {
+			return nil, errors.New("invalid Linear page cursor")
+		}
+		page.Next = info.EndCursor
+	}
+	return page, nil
 }

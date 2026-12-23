@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,8 @@ func response(status int, body string) *http.Response {
 }
 
 const viewer = `"viewer":{"organization":{"id":"org-id","urlKey":"acme"}}`
-const issue = `"issue":{"identifier":"PAY-42","title":"Refund","url":"https://linear.app/acme/issue/PAY-42/refund","state":{"type":"started","name":"In progress"},"description":"First\nSecond","comments":{"nodes":[{"body":"Latest"},{"body":"Investigate","user":{"name":"Ana"}}]}}`
+const issue = `"issue":` + issueNode
+const issueNode = `{"identifier":"PAY-42","title":"Refund","url":"https://linear.app/acme/issue/PAY-42/refund","state":{"type":"started","name":"In progress"},"description":"First\nSecond","comments":{"nodes":[{"body":"Latest"},{"body":"Investigate","user":{"name":"Ana"}}]}}`
 
 func TestLinearLookup(t *testing.T) {
 	root := t.TempDir()
@@ -111,5 +113,52 @@ func TestLinearFailures(t *testing.T) {
 		if err = p.Connect(context.Background(), "secret"); err == nil || strings.Contains(err.Error(), "secret") || p.Workspace() != "" || calls != 1 {
 			t.Fatal(err, calls)
 		}
+	}
+}
+
+func TestLinearSearch(t *testing.T) {
+	p, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.current = credential{"key", "acme", "org-id"}
+	cursor := strings.Repeat("a", 100)
+	for _, test := range []struct {
+		query, scope, after string
+		mine                bool
+	}{
+		{"", "", "", true}, {"ReFund", "all", "", false}, {"refund", "mine", cursor, true},
+	} {
+		p.client.Transport = roundTrip(func(r *http.Request) *http.Response {
+			var req struct {
+				Query     string
+				Variables struct {
+					After  string
+					Filter struct {
+						Title    struct{ ContainsIgnoreCase string }
+						Assignee struct{ IsMe struct{ Eq bool } }
+						State    struct{ Type struct{ Nin []string } }
+					}
+				}
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Fatal(err)
+			}
+			f := req.Variables.Filter
+			if req.Query != searchQuery || req.Variables.After != test.after || f.Title.ContainsIgnoreCase != test.query || f.Assignee.IsMe.Eq != test.mine || strings.Join(f.State.Type.Nin, ",") != "completed,canceled,duplicate" {
+				t.Fatal(req)
+			}
+			return response(200, `{"data":{`+viewer+`,"issues":{"nodes":[`+issueNode+`],"pageInfo":{"hasNextPage":`+strconv.FormatBool(test.after == "")+`,"endCursor":"`+cursor+`"}}}}`)
+		})
+		page, err := p.Search(context.Background(), test.query, test.scope, test.after)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Ref.Key != "acme/PAY-42" || (page.Next == cursor) != (test.after == "") {
+			t.Fatal(page, err)
+		}
+	}
+	p.client.Transport = roundTrip(func(r *http.Request) *http.Response {
+		return response(200, `{"data":{`+viewer+`,"issues":{"nodes":[`+strings.Replace(issueNode, "/acme/", "/other/", 1)+`]}}}`)
+	})
+	if _, err = p.Search(context.Background(), "", "mine", ""); err == nil {
+		t.Fatal("foreign result accepted")
 	}
 }

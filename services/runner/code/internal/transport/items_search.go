@@ -36,7 +36,12 @@ func (s *Service) SearchItems(ctx context.Context, r *pb.SearchItemsRequest) (*p
 	if err != nil {
 		return nil, err
 	}
-	if len(r.Query) > 2048 || len(r.Cursor) > 64 {
+	cursorLimit := 64
+	// Linear uses opaque GraphQL cursors, which can include encoded sort fields.
+	if provider.ID() == "linear" {
+		cursorLimit = 2048
+	}
+	if len(r.Query) > 2048 || len(r.Cursor) > cursorLimit {
 		return nil, grpcError(codes.InvalidArgument, errors.New("search query too long"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, itemTimeout)

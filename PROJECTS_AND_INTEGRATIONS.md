@@ -17,10 +17,10 @@ repositories, with which defaults. A **work item** says *what* the work is: an
 issue, a ticket, or a PR. A **provider** is the plugin that brings items in from
 outside and keeps them up to date. GitHub is the first provider and is built in;
 Linear ships as a bundled Go adapter in `services/runner/code/internal/runner/linear`
-behind `workitems.Provider`. It supports exact lookup and workspace starts
+behind `workitems.Provider`. It supports exact lookup, title search, assigned issues and workspace starts
 before the phase 3 extension host exists. The Runner stores a separate
 personal key, issues fixed read queries and qualifies keys by workspace.
-Full search, background refresh and migration to an extension remain planned.
+Background refresh and migration to an extension remain planned.
 
 ## What exists today (and what it lacks)
 
@@ -450,7 +450,7 @@ to a tracker.
 | Provider | Kind | When |
 | --- | --- | --- |
 | GitHub issues and PRs | built in (Go) | with the item model (phase 2) |
-| Linear | bundled Go provider for read-only lookup | proposed extension in phase 3 |
+| Linear | bundled Go provider for read-only lookup and search | proposed extension in phase 3 |
 | Jira, GitLab, Sentry, Slack threads | extensions, written by anyone or by an agent | after phase 3 |
 
 ---

@@ -10,7 +10,7 @@ import { Icon } from './Icons';
 import { imeKey } from './keyboard';
 import { useRunner } from './RunnerContext';
 import { showToast } from './toasts';
-import { scheduleConversationDeletion } from './useDeleteConversation';
+import { deleteConversations } from './useDeleteConversation';
 import './conversation-batch.css';
 
 type Recipient = { session: Session; workspace: string; operationId: string };
@@ -138,40 +138,33 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
   const issue = (plan.kind === 'provider' || text.trim().toLowerCase().startsWith('/snippet:')) && !snippets
     ? catalogError ? 'Could not check saved commands. Reopen to retry.' : 'Checking saved commands…' : plan.kind === 'invalid' ? plan.reason : '';
   const run = async () => {
-    if (!deleting && (issue || plan.kind === 'invalid')) return;
+    if (deleting) {
+      deleteConversations(api, refresh, chosen.map(row => row.session), deleted);
+      close(true);
+      return;
+    }
+    if (issue || plan.kind === 'invalid') return;
     const next = new Map(results);
-    const undo: string[] = [];
     const send = async ({session, operationId}: Recipient) => {
       const id = session.id;
       try {
         const {session: current} = await api.getSession({sessionId: id}, {timeoutMs: 15000});
         if (!current || current.id !== id || current.collectionId !== session.collectionId || current.conversationId !== session.conversationId || current.archivedAtUnixMillis || !isListed(current)) throw new Error('Conversation no longer available.');
         if (current.recoveryRequired) throw new Error('Settle unconfirmed processes in this conversation first.');
-        if (deleting) {
-          const entry = await scheduleConversationDeletion(api, id);
-          undo.push(entry.id);
-          deleted(id);
-        } else if (plan.kind !== 'invalid') {
-          if (current.closed || current.historical || current.continuedInSessionId || current.successorExecutionId || current.provider !== session.provider) throw new Error('Open this conversation to resume or check the agent.');
-          if (plan.kind === 'compact' && current.busy) throw new Error('Wait for this turn to finish.');
-          if (plan.kind === 'stop' && !current.busy) throw new Error('Already idle.');
-          const receipt = await api.apply({sessionId: id, operationId, operation: batchOperation(plan, current)}, {timeoutMs: 30000});
-          if (receipt.delivery === 'canceled_before_delivery') throw new Error('Delivery canceled.');
-          if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Delivery failed.');
-        }
+        if (current.closed || current.historical || current.continuedInSessionId || current.successorExecutionId || current.provider !== session.provider) throw new Error('Open this conversation to resume or check the agent.');
+        if (plan.kind === 'compact' && current.busy) throw new Error('Wait for this turn to finish.');
+        if (plan.kind === 'stop' && !current.busy) throw new Error('Already idle.');
+        const receipt = await api.apply({sessionId: id, operationId, operation: batchOperation(plan, current)}, {timeoutMs: 30000});
+        if (receipt.delivery === 'canceled_before_delivery') throw new Error('Delivery canceled.');
+        if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Delivery failed.');
         next.set(id, '');
       } catch (error) { next.set(id, humanError(error) || 'Could not confirm delivery.'); }
       setResults(new Map(next));
     };
     await Promise.all(pending.map(send));
     refresh();
-    if (undo.length) showToast({tone:'info', title: `${undo.length} moved to Recently deleted`, button: {label: 'Undo', run: async () => {
-      const restored = await Promise.allSettled(undo.map(id => api.undoDeletion({id})));
-      refresh();
-      if (restored.some(result => result.status === 'rejected')) showToast({tone:'failed', title:'Some conversations could not be restored', body:'Check Recently deleted.'});
-    }}});
     if ([...next.values()].every(value => !value)) {
-      if (!deleting) showToast({tone:'info', title: (stopping ? 'Stop requested for ' : 'Sent to ') + chosen.length + (chosen.length === 1 ? ' conversation' : ' conversations')});
+      showToast({tone:'info', title: (stopping ? 'Stop requested for ' : 'Sent to ') + chosen.length + (chosen.length === 1 ? ' conversation' : ' conversations')});
       close(true);
     }
   };
@@ -184,7 +177,7 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
         const result = results?.get(session.id);
         return <li key={session.id}>
           <div><strong>{conversationName(session)}</strong><small>{[workspace, session.provider].filter(Boolean).join(' · ')}{session.busy ? ' · Running' : ''}</small>
-            {result !== undefined && <small className={result ? 'error' : 'batch-ok'}>{result || (deleting ? 'Deleted' : stopping ? 'Stop requested' : 'Sent')}</small>}
+            {result !== undefined && <small className={result ? 'error' : 'batch-ok'}>{result || (stopping ? 'Stop requested' : 'Sent')}</small>}
           </div>
           {!busy && !results && chosen.length > 1 && <button className="icon-button" aria-label={`Remove ${conversationName(session)}`} onClick={() => setChosen(chosen.filter(item => item.session.id !== session.id))}><Icon name="close" size={15}/></button>}
         </li>;

@@ -578,8 +578,8 @@ function WorkspaceList({
       {confirmDelete && <ConfirmDialog title="Delete conversation?" label="Delete conversation" closeLabel="Cancel conversation deletion"
         subject={conversationName(confirmDelete)} confirm="Delete" working="Deleting…"
         onClose={() => setConfirmDelete(undefined)}
-        onConfirm={async () => {
-          await deletion.remove(confirmDelete, () => {
+        onConfirm={() => {
+          deletion.remove(confirmDelete, () => {
             if (target.sessionId === confirmDelete.id) onTarget({ ...target, sessionId: "", commandId: "" });
           });
           setConfirmDelete(undefined);

@@ -1,3 +1,4 @@
+import { useDeletingConversations } from './conversation-deletions';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
 import { panelError } from './human-error';
@@ -37,7 +38,7 @@ import './inbox.css';
 export function ConversationList({ collectionId = '', target, onTarget, compact = false, hideWhenEmpty = false, heading, allWorkspaces = false, sessions: supplied, workspaceName, order, arrange, reviewsOf, batchIds }: { batchIds?: readonly string[]; reviewsOf?(author: Session): Session[]; order?: readonly string[]; arrange?(ids: string[]): Promise<void>; sessions?: Session[]; allWorkspaces?: boolean; compact?: boolean; hideWhenEmpty?: boolean; heading?: string; collectionId?: string; target: ViewTarget; onTarget(target: ViewTarget): void; workspaceName?(id: string): string }) {
   const { api, info, revision, error:connectionError } = useRunner();
   const [search, setSearch] = useState('');
-  const [deleted,setDeleted]=useState<Set<string>>(()=>new Set());
+  const deleted = useDeletingConversations(api);
   const [history, setHistory] = useState<Session[]>([]);
   const [error, setError] = useState('');
   const [pageCount, setPageCount] = useState(1);
@@ -49,7 +50,6 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
   const unread = useUnread();
   const actions = useConversationActions({ onOpen: onTarget, onDeleted: gone => {
-    setDeleted(previous => new Set([...previous, gone.id])); setHistory(previous => previous.filter(row => row.id !== gone.id));
     if (target.sessionId === gone.id) onTarget({ ...target, sessionId: '', commandId: '' });
   } });
   useEffect(() => {

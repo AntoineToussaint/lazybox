@@ -726,6 +726,14 @@ yet (add one in Settings → Pricing), a provider that reports only a running
 total for the session (Codex without the metered gateway), a fee Lazybox does
 not price — and how many tokens that leaves out.
 
+For Codex, **Latest request** shows cached and uncached input, reasoning,
+other output and free space when reported. **Tools used** lists each tool
+in the loaded transcript since the last observed compaction. Expand a tool
+to inspect individual calls, their status, inputs and outputs. The sizes
+measure text in bytes. Previews can be shortened, and Codex doesn’t report
+a token count for each tool. Run `/mcp` to include the latest available MCP
+tool names grouped by server, including tools you haven’t used.
+
 Select text in a workspace shell beside your chat and click **Send to agent** to append the selection to the conversation draft. You can add a question before sending it.
 
 ## Reuse your prompts and snippets

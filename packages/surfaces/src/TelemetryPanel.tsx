@@ -1,12 +1,12 @@
 import { humanError } from './human-error';
-import { useEffect, useMemo, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { ContextSnapshot, TelemetryReport } from '@lazybox/protocol';
 import {useRunner} from './RunnerContext';
 import type { TranscriptMessage } from './transcript-model';
 import { activeSubagent, mergedStatus } from './subagent-model';
 import { useSubagentView, useSubagentIndex, usePresentation } from './subagent-view';
-import { describeToolBrief } from './tool-lines';
+import { ObservedContributors } from './ObservedContributors';
 import './telemetry.css';
 import { contextLevel, dollars, percentLabel, reportFor, unpricedHelp, unpricedLine, usageBreakdown, usageSubject, type UsageBreakdown } from './usage-model';
 
@@ -16,48 +16,6 @@ const percentage=(n?:bigint,capacity?:bigint)=>n===undefined||!capacity||capacit
 const labels:Record<string,string>={uncached_input:'Uncached input',cached_input:'Cached input',reasoning_output:'Reasoning output',other_output:'Other output',messages:'Messages',system_tools:'System tools',mcp_tools:'MCP tools',system_prompt:'System prompt',skills:'Skills',memory_files:'Memory files',mcp_instructions:'MCP server instructions',mcp_server_instructions:'MCP server instructions',autocompact_buffer:'Compaction reserve',free_space:'Free space',mcp_tools_deferred:'MCP tools',system_tools_deferred:'System tools'};
 // Chart series colours are theme tokens (chart-1 … chart-7), readable in light and dark.
 const colors:Record<string,string>={uncached_input:'var(--chart-1)',cached_input:'var(--chart-2)',reasoning_output:'var(--chart-3)',other_output:'var(--chart-4)',messages:'var(--chart-1)',system_tools:'var(--chart-2)',mcp_tools:'var(--chart-3)',system_prompt:'var(--chart-4)',skills:'var(--chart-5)',memory_files:'var(--chart-6)',mcp_server_instructions:'var(--chart-7)'};
-const textSize = (bytes: number) => bytes < 1000 ? `${bytes} B` : bytes < 1_000_000
- ? `${Number((bytes / 1000).toFixed(1))} kB` : `${Number((bytes / 1_000_000).toFixed(1))} MB`;
-
-function ObservedContributors({messages}:{messages:readonly TranscriptMessage[]}) {
- const groups = useMemo(() => {
-  type Item = { key: string; label: string; bytes: number; preview: string };
-  const grouped = new Map<string, {name:string; bytes:number; largest:Item[]}>();
-  const encoder = new TextEncoder();
-  function add(name: string, item: Item) {
-   const group = grouped.get(name) ?? {name, bytes:0, largest:[]};
-   group.bytes += item.bytes;
-   group.largest.push(item);
-   group.largest.sort((a,b) => b.bytes - a.bytes);
-   if (group.largest.length > 5) group.largest.pop();
-   grouped.set(name, group);
-  }
-  for (let i = messages.length - 1; i >= 0; i--) {
-   const message = messages[i];
-   if (message.compaction) break;
-   if (message.text && (message.type === 'operation_accepted' || message.type === 'message_delta')) {
-    const name = message.type === 'message_delta' ? 'Assistant replies' : 'Your messages';
-    add(name, {key:message.id, label:message.text.trim().split('\n',1)[0].slice(0,100),
-     bytes:encoder.encode(message.text).length, preview:message.text.slice(0,500)});
-   }
-   for (const tool of message.tools || []) {
-    if (!tool.output) continue;
-    const title = describeToolBrief(tool);
-    add('Tool outputs', {key:message.id+'/'+tool.id, label:[title.verb,title.target].filter(Boolean).join(' '),
-     bytes:tool.outputBytes ?? encoder.encode(tool.output).length, preview:tool.output.slice(0,500)});
-   }
-  }
-  return [...grouped.values()].sort((a,b)=>b.bytes-a.bytes);
- },[messages]);
- if (!groups.length) return null;
- return <section className="context-contributors" aria-label="Transcript size"><strong>Transcript size</strong>
-  {groups.map(group=><details key={group.name}><summary><span>{group.name}</span><small>{textSize(group.bytes)}</small></summary>
-   <div className="context-items">{group.largest.map(item=><details key={item.key}><summary><span>{item.label}</span><small>{textSize(item.bytes)}</small></summary><pre>{item.preview}</pre></details>)}</div>
-  </details>)}
-  <p className="telemetry-note">Loaded text since the last observed compaction. Token counts by category are unavailable.</p>
- </section>;
-}
-
 function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;showAgent:boolean;messages?:readonly TranscriptMessage[]}){
  const percent=percentage(c.used,c.capacity);
  const used=c.categories.filter(row=>row.kind==='used'||row.included);
@@ -75,11 +33,17 @@ function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;sho
   {showAgent&&<h4>{c.agent==='root'?'Main agent':c.agent}</h4>}
   <div className="context-total"><strong>{percent===undefined?'Context usage':`${percentLabel(percent)} used`}</strong><span title={`${number(c.used)} / ${number(c.capacity)} tokens`}>{short(c.used)} <span>/ {short(c.capacity)}</span></span></div>
   <div className="context-meter" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={c.capacity===undefined?undefined:Number(c.capacity)} aria-valuenow={c.used===undefined?undefined:Number(c.used)} aria-valuetext={`${number(c.used)} of ${number(c.capacity)} tokens`}>
-   {c.source!=='sdk_token_breakdown'&&used.length&&categoryTotal>0?used.map(row=><span key={row.name} title={`${labels[row.name]||row.name}: ${number(row.tokens)} tokens`} style={{width:`${usedPercent*Number(row.tokens??0n)/categoryTotal}%`,background:colors[row.name]||'var(--text-muted)'}}/>):<span style={{width:`${usedPercent}%`,background:'var(--chart-1)'}}/>}
+   {categoryTotal>0?used.map(row=><span key={row.name} title={`${labels[row.name]||row.name}: ${number(row.tokens)} tokens`} style={{width:`${usedPercent*Number(row.tokens??0n)/categoryTotal}%`,background:colors[row.name]||'var(--text-muted)'}}/>):<span style={{width:`${usedPercent}%`,background:'var(--chart-1)'}}/>}
    <span title="Compaction reserve" style={{width:`${reservePercent}%`,background:'var(--chart-muted)'}}/>
   </div>
+  {c.source==='sdk_token_breakdown' ? <section aria-label="Latest request tokens">
+   <div className="context-section-label">Latest request<span>Tokens · % of window</span></div>
+   {rows.map(row=><div className="context-row" key={row.name}>
+    <span className="context-swatch" style={{background:row.color}}/><span>{row.name}</span>
+    <span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>{percentLabel(percentage(row.tokens,c.capacity))}</span>
+   </div>)}
+  </section> : categoryRows}
   {messages && <ObservedContributors messages={messages}/>}
-  {c.source==='sdk_token_breakdown' ? <details className="context-request"><summary>Latest request details</summary><p className="telemetry-note">Token types from the latest Codex request.</p>{categoryRows}</details> : categoryRows}
   {!used.length&&<p className="telemetry-note">Category breakdown not reported.</p>}
   {!!deferred.length&&<div className="context-deferred"><div className="context-section-label">Deferred tools <span>Outside context</span></div>{deferred.map(row=><details className="context-category" key={row.name}><summary className="context-row"><span className="context-swatch"/><span>{labels[row.name]||row.name.replaceAll('_',' ')} <span className="context-chevron">›</span></span><span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>—</span></summary><div className="context-details">{row.details?.length?row.details.map((d,i)=><div key={i}><span>{d.name}</span><span>{short(d.tokens)}</span></div>):<p>Individual tool sizes not reported by the provider.</p>}</div></details>)}</div>}
   <footer className="context-source">{c.model&&<span>{c.model}</span>}<span title={c.observedAt?new Date(c.observedAt).toLocaleString():undefined}>{c.source==='sdk_summary_estimate'?'Provider estimate':'Provider report'}{c.observedAt?` · ${new Date(c.observedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:''}</span></footer>

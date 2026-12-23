@@ -212,7 +212,8 @@ type diskOutcome struct {
 func (e *Extensions) startDiskScan(ctx context.Context, scan func(context.Context) diskResult) *diskScanRun {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.snap.diskScanEnabled() {
+	// Defer to the next poll without advancing Started or losing the report.
+	if !e.snap.diskScanEnabled() || e.storage.cancel != nil {
 		return nil
 	}
 	scanCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)

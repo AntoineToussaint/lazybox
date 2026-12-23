@@ -135,7 +135,8 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 		e.mu.Unlock()
 		return view, nil
 	}
-	if e.storage.cancel != nil && r.Action != "status" {
+	// startDiskScan reserves the slot before its goroutine acquires mu.
+	if r.Action != "status" && (e.storage.cancel != nil || (!scheduled && e.diskScan != nil)) {
 		e.mu.Unlock()
 		return view, errors.New("A storage task is already running.")
 	}

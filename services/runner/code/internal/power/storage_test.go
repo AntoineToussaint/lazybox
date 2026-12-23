@@ -93,3 +93,32 @@ func TestDiskHistoryBounded(t *testing.T) {
 		t.Fatal("incorrect history window")
 	}
 }
+
+// A missed poll must not consume the next daily run or publish a busy error.
+func TestDiskScheduleDefersWhileManualStorageIsBusy(t *testing.T) {
+	e := NewExtensions(t.TempDir(), filepath.Join(t.TempDir(), "approvals.json"))
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
+	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.storage.cancel = func() {}
+	e.diskReport.Scan.Pressure = "critical"
+	scan := func(context.Context) diskResult { return diskResult{At: time.Now()} }
+	if run := e.startDiskScan(context.Background(), scan); run != nil {
+		run.cancel()
+		<-run.result
+		t.Fatal("scheduled scan started during a manual task")
+	}
+	if e.DiskPressureNotice() != "disk-pressure-critical" {
+		t.Fatal("lost the previous pressure warning")
+	}
+	e.storage.cancel = nil
+	run := e.startDiskScan(context.Background(), scan)
+	if run == nil {
+		t.Fatal("next poll failed to start the scan")
+	}
+	if out := <-run.result; out.revoked || out.page.At.IsZero() {
+		t.Fatal("scheduled scan did not finish")
+	}
+}

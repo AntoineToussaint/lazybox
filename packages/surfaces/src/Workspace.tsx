@@ -90,7 +90,7 @@ import { focusKnowMeEntry } from './know-me-focus';
 import { useWorkspaceReview } from './useWorkspaceReview';
 import { reviewTabBadge } from './review-model';
 import { requestArtifactWindow, selectMission, useMissionsPageHost } from './navigate-requests';
-import { PAGE_LIMIT, targetWriter } from './workspace-model';
+import { PAGE_LIMIT, targetWriter, forgetConversation } from './workspace-model';
 import { Icon } from './Icons';
 
 export { builtinPanels, type ModuleProps, type PanelModule } from './PanelRegistry';
@@ -228,6 +228,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   const [layout, setLayout] = useState(restored.layout), [locked, setLocked] = useState(!!restored.error);
   const [error, setError] = useState(restored.error), [editing, setEditing] = useState(false), [configuring, setConfiguring] = useState(false), [json, setJSON] = useState('');
   const { collections, catalogError, catalogLoaded, refreshCatalog } = useWorkspaceCatalog(api);
+  const workspaceListed = collections.some(value => value.id === workspaceID);
   const [repositoryWorkspace, setRepositoryWorkspace] = useState<Collection>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [mobilePanelId, setMobilePanelId] = useState('');
@@ -365,6 +366,14 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       if (session?.collectionId) select({ ...page.selection, collectionId: session.collectionId });
     }
   }, [info, page.id, page.selection.sessionId, page.selection.collectionId]);
+  // Deletion can come from another window. Leave a workspace we saw disappear,
+  // but still allow opening retained conversations explicitly through History.
+  const listedWorkspace = useRef('');
+  useEffect(() => {
+    if (!catalogLoaded || catalogError) return;
+    if (workspaceID && !workspaceListed && listedWorkspace.current === workspaceID && !fixedWorkspaceId) select(emptyTarget());
+    listedWorkspace.current = workspaceListed ? workspaceID : '';
+  }, [workspaceID, workspaceListed, catalogLoaded, catalogError, fixedWorkspaceId]);
   const saveTarget = useMemo(() => onTargetChange && targetWriter(onTargetChange), [onTargetChange]);
   useEffect(() => saveTarget?.(page.selection, error => setError(humanError(error))),
     [saveTarget, page.selection.collectionId, page.selection.sessionId, page.selection.commandId]);
@@ -806,12 +815,22 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     open: (target, mode) => inWorkspace({ how: mode, target }),
     related: (parent, target, options) => tabs.related(parent, target, options),
     newPage: (target, title) => inWorkspace({ how: 'page', target, title }),
-    forget: sessionId => {
+    forget: (sessionId, collectionId) => {
       // The deletion receipt arrives before the next Info snapshot. Back
       // must skip the deleted chat even in that interval.
       setTrail(previous => previous.filter(entry => entry.sessionId !== sessionId));
       if (lastPlace.current?.sessionId === sessionId) lastPlace.current = undefined;
       tabs.forget(sessionId);
+      // A range can include conversations in other workspaces. Their tabs
+      // are in saved pages, outside the layout the tab host can see.
+      if (!viewState || fixedWorkspaceId || workspaceID === collectionId) return;
+      try {
+        const key = workspaceKey(collectionId);
+        if (!viewState.getItem(key)) return;
+        const saved = loadPages(viewState, key, emptyTarget(), agentsChoice.current, previews);
+        const next = forgetConversation(saved, sessionId);
+        if (next !== saved) viewState.setItem(key, JSON.stringify(next));
+      } catch (error) { setError(`Could not remove a deleted tab from saved pages: ${humanError(error)}`); }
     },
     tabOf: target => tabs.tabOf(target),
     closeTabs: (target, which) => { const tab = tabs.tabOf(target)?.panel; if (tab) tabs.closeTabs(tab, which); },
@@ -1216,7 +1235,12 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   };
   // The tabs on screen: each group's front tab, unless the group is minimized to its tab bar.
   const frontPanels = new Set(pageGroups(page).filter(group => !group.minimized).map(group => group.active));
-  const renderPanel = (panel: Panel) => <WorkspacePanel panel={panel} definition={Object.hasOwn(registry, panel.kind) ? registry[panel.kind] : undefined} target={resolveTarget(panel, page.selection)} store={storeFor(panel)}
+  // A dedicated window cannot navigate home. Keep its layout for Undo,
+  // but unmount the workspace tools while their files are unavailable.
+  const unavailable = fixedWorkspaceId && catalogLoaded && !workspaceListed;
+  const renderPanel = (panel: Panel) => unavailable && !sidebarKinds.has(panel.kind)
+    ? <p className="module-empty">This workspace is unavailable. Check Recently deleted to restore it.</p>
+    : <WorkspacePanel panel={panel} definition={Object.hasOwn(registry, panel.kind) ? registry[panel.kind] : undefined} target={resolveTarget(panel, page.selection)} store={storeFor(panel)}
     module={extensionRequest?.panelId === panel.id ? { ...moduleProps, extensionRequest: extensionRequest.request } : moduleProps} actions={panelActions} pending={!!pending} mobileActive={panel.id === mobilePanel?.id} canDetach={!!chatHost}
     shown={narrow ? panel.id === mobilePanel?.id : frontPanels.has(panel.id)}/>;
   const kindsShown = new Map<string, 'shown' | 'window'>([...detachedPanels.map(panel => [panel.kind, 'window'] as const), ...page.popouts.flatMap(group => group.panels.map(panel => [panel.kind, 'window'] as const)), ...shown.filter(panel => !page.popouts.some(group => group.panels.includes(panel)) && !panel.detached).map(panel => [panel.kind, 'shown'] as const)]);

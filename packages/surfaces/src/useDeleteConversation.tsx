@@ -39,7 +39,7 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
       const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId, stopSessions: true } } }, { timeoutMs: 120000 });
       store.update(sessionId, entry);
       forgetConversation(api, sessionId);
-      conversationOpeners()?.forget(sessionId);
+      conversationOpeners()?.forget(sessionId, session.collectionId);
       return entry;
     } catch (error) {
       store.update(sessionId);

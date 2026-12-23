@@ -27,6 +27,10 @@ const bar=page.getByRole('group',{name:'Selected conversations'});
 await alpha.click();
 await conversations.last().click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');
+// A workspace heading isn't a conversation or a destination during range selection.
+await beta.click({modifiers:['Shift']});
+await expect(bar).toContainText('3 selected');
+await expect(alpha).toHaveAttribute('aria-current','page');
 const assertCentered = async () => {
   const {x,y,width,height}=await bar.boundingBox();
   const viewport=page.viewportSize();
@@ -41,6 +45,10 @@ await expect(alpha).toHaveAttribute('aria-current','page');
 await alpha.click();
 await expect(bar).toContainText('2 selected');
 await conversations.last().focus();
+await page.keyboard.press('ArrowUp');
+await expect(conversations.first()).toBeFocused();
+await expect(bar).toContainText('2 selected');
+await expect(alpha).toHaveAttribute('aria-current','page');
 await page.keyboard.press('Backspace');
 const bulkDelete=page.getByRole('dialog',{name:'Delete conversations?'});
 await expect(bulkDelete).toContainText('Another release');

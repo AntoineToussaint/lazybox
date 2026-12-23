@@ -230,7 +230,8 @@ to extend the range across visible conversations, click to toggle individual
 rows, or press **Esc** in the selection to clear it. A workspace with a single
 conversation counts as one row. Folding a group drops its hidden rows.
 The selection bar appears in the center of the window. You can keep changing
-the selection in the sidebar while the bar is open.
+the selection in the sidebar while the bar is open. Shift-clicking a workspace
+heading with multiple conversations leaves the range and open chat unchanged.
 
 - **Archive** hides the selected chats from Workspaces and Agents. Find them
   in History and choose **Unarchive** to bring them back. Running conversations

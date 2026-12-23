@@ -83,7 +83,12 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
     if (dialog || event.altKey || event.button !== 0 || !(event.target instanceof Element)) return;
     const row = event.target.closest<HTMLButtonElement>(selector);
     if (!row) {
-      if (event.target.closest('.workspace-link, .conversation-link')) reset();
+      if (!event.target.closest('.workspace-link, .conversation-link')) return;
+      // Shift on a heading must not switch workspaces and restore its saved tab.
+      if (event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+      } else reset();
       return;
     }
     if (!event.shiftKey && !ids.length) {

@@ -284,7 +284,7 @@ function WorkspaceList({
       if (!row) {
         if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
       }
-      if (document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
+      if (document.querySelector('dialog[open], [popover]:popover-open:not(.batch-bar), .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
 
       // Only visible rows participate, in their displayed order (folds, filters and reviews included).
       const rows = [...root.querySelectorAll<HTMLButtonElement>(".workspace-link, .conversation-link")]

@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-23.2',
+    date: '2026-12-23',
+    title: 'Follow an agent at work',
+    items: [
+      { title: 'Agent Theater', body: 'Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.' },
+    ],
+  },
+  {
     id: '2026-12-23.1',
     date: '2026-12-23',
     title: 'Local recap voices',

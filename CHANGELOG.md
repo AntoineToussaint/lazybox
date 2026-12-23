@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-23.2] - 2026-12-23 · Follow an agent at work
+
+- **Agent Theater** Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.
+
 ## [2026-12-23.1] - 2026-12-23 · Local recap voices
 
 - **HAL 9000** Install the optional pack on an Apple Silicon Mac to hear HAL alongside GLaDOS and Darth Vader. Catch Me Up keeps all three packs visible and the menu at six choices or fewer.

@@ -2,7 +2,7 @@
 lazybox: 1
 name: Agent Theater
 author: Lazybox
-version: 1.5.0
+version: 1.6.0
 category: Mission & Orchestration
 description: See agent assignments, reports, file activity and shell requests alongside Git, local services, checks and Devbox readiness.
 keywords: [agent, subagent, activity, animation, files, tokens, timeline, git, execution, devbox, deployment]

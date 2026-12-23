@@ -37,6 +37,11 @@ await expect(bulkDelete).toContainText('Another release');
 await page.keyboard.press('Escape');
 await expect(bulkDelete).toHaveCount(0);
 assert.equal(f.mutations.length,0);
+const archive=page.getByRole('dialog',{name:'Archive conversations?'});
+await bar.getByRole('button',{name:'Archive'}).click();
+await expect(archive.getByRole('button',{name:'Archive 2'})).toBeEnabled();
+await page.keyboard.press('Escape');
+assert.equal(f.pins.length,0);
 const sent=[];
 await page.route('**/Apply',route=>{
   const body=route.request().postDataJSON();
@@ -179,6 +184,26 @@ await expect(page.locator('.workspace-agent-label').filter({hasText:'what is thi
 await expect(page.getByRole('dialog',{name:'Delete conversation'})).toHaveCount(0);
 await page.locator('.toast').getByRole('button',{name:'Undo',exact:true}).click();
 await expect(row.locator('.workspace-agent-label')).toHaveText('what is this repo?');
+// Ended-only cleanup works even for a folded workspace. Keep a resumed
+// conversation and a live one, and preserve the archived entries in History.
+for (const id of ['one','two','three']) {
+  f.sessions.push({...f.sessions[1],id,workId:id,closed:true,status:'stopped',title:'Saved '+id});
+}
+await page.getByRole('button',{name:'Refresh workspaces',exact:true}).click();
+const actions=page.getByLabel('Actions for Beta release',{exact:true});
+await expect(page.getByRole('button',{name:'Show the 5 conversations of Beta release'})).toBeVisible();
+await actions.click();
+await page.getByRole('button',{name:'Archive ended conversations…'}).click();
+await expect(archive.getByRole('listitem')).toHaveCount(3);
+await expect(archive).not.toContainText('Another release');
+f.sessions.find(s=>s.id==='three').closed=false;
+await archive.getByRole('button',{name:'Archive 3'}).click();
+await expect(page.locator('.toast').filter({hasText:'Archived 2 of 3'})).toBeVisible();
+assert.deepEqual(f.pins.map(p=>p.body.sessionId).sort(),['one','two']);
+await expect(page.getByRole('button',{name:'Show the 3 conversations of Beta release'})).toBeVisible();
+await history.click();
+await expect(page.locator('.conversation-row[data-archived]').filter({hasText:'Saved one'}).first()).toBeVisible();
+await page.keyboard.press('Escape');
 // A timed-out history refresh must retain saved entries and the next successful retry clears the warning.
 let historyReads = 0;
 let transientFailure = true;

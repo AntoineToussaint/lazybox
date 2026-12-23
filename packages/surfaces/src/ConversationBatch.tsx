@@ -14,7 +14,17 @@ import { deleteConversations } from './useDeleteConversation';
 import './conversation-batch.css';
 
 type Recipient = { session: Session; workspace: string; operationId: string };
-type Action = 'send' | 'delete';
+type Action = 'send' | 'delete' | 'archive' | 'archive-ended';
+
+function canArchive(session: Session) {
+  return isListed(session) && !session.archivedAtUnixMillis && !session.busy && !session.recoveryRequired &&
+    !session.pending.length && session.status !== 'waiting_input' && session.status !== 'waiting_approval';
+}
+
+export function endedConversation(session: Session) {
+  return session.closed && canArchive(session) && !session.continuedInSessionId && !session.successorExecutionId;
+}
+
 const selector = 'button[data-batch-id]';
 
 export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessions: readonly Session[], collections: readonly Collection[], active: string, deleted: (id: string) => void) {
@@ -25,12 +35,12 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
     .filter(row => !row.disabled && row.getClientRects().length);
   const reset = () => { setIds([]); anchor.current = ''; };
   const visible = () => [...new Set(rows().map(row => row.dataset.batchId!))];
-  const open = (action: Action) => {
+  const open = (action: Action, targets = visible().filter(id => ids.includes(id))) => {
     const recipients: Recipient[] = [];
     const byId = new Map(sessions.map(s => [s.id, s]));
-    for (const id of visible()) {
+    for (const id of targets) {
       const session = byId.get(id);
-      if (!ids.includes(id) || !session || !isListed(session)) continue;
+      if (!session || !isListed(session)) continue;
       recipients.push({ session, workspace: collections.find(c => c.id === session.collectionId)?.name || 'Without a workspace', operationId: crypto.randomUUID() });
     }
     if (recipients.length) setDialog({ action, recipients });
@@ -101,11 +111,15 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
   };
   return {
     ids, capture, key, reset,
+    archiveEnded: (ended: Session[]) => open('archive-ended', ended.map(row => row.id)),
     bar: !!ids.length && <div className="batch-bar" role="group" aria-label="Selected conversations">
       <strong aria-live="polite">{ids.length} selected</strong>
-      <button className="primary" onClick={() => open('send')}><Icon name="send" size={13}/> Send</button>
-      <button onClick={() => open('delete')}>Delete</button>
       <button className="icon-button" aria-label="Clear selection" title="Clear selection (Esc)" onClick={reset}><Icon name="close" size={14}/></button>
+      <div className="batch-actions">
+        <button className="primary" onClick={() => open('send')}>Send</button>
+        <button onClick={() => open('archive')}>Archive</button>
+        <button title="Delete selected conversations (Backspace)" onClick={() => open('delete')}>Delete</button>
+      </div>
     </div>,
     dialog: dialog && <BatchDialog {...dialog} deleted={deleted} close={done => {
       setDialog(undefined);
@@ -116,6 +130,8 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
 
 function BatchDialog({ action, recipients, deleted, close }: { action: Action; recipients: Recipient[]; deleted(id: string): void; close(done: boolean): void }) {
   const { api, refresh } = useRunner();
+  const sending = action === 'send';
+  const archiving = action === 'archive' || action === 'archive-ended';
   const deleting = action === 'delete';
   const [text, setText] = useState('');
   const [snippets, setSnippets] = useState<Snippet[]>();
@@ -124,12 +140,12 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
   const [results, setResults] = useState<Map<string, string>>();
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (deleting) return;
+    if (!sending) return;
     box.current?.focus();
     const control = new AbortController();
     void api.listSnippets({}, { signal: control.signal, timeoutMs: 8000 }).then(response => setSnippets(response.snippets), () => setCatalogError(true));
     return () => control.abort();
-  }, [api, deleting]);
+  }, [api, sending]);
   const plan = batchPlan(text, snippets ?? [], chosen.map(row => row.session));
   const hasDraft = !!text.trim() && !['/compact', '/stop'].includes(text) && plan.kind !== 'snippet';
   const stopping = plan.kind === 'stop';
@@ -141,6 +157,28 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
     if (deleting) {
       deleteConversations(api, refresh, chosen.map(row => row.session), deleted);
       close(true);
+      return;
+    }
+    if (archiving) {
+      close(true);
+      const results = await Promise.all(chosen.map(async ({ session }) => {
+        try {
+          const { session: current } = await api.getSession({sessionId: session.id}, {timeoutMs: 15000});
+          if (!current || current.id !== session.id || current.collectionId !== session.collectionId ||
+              current.conversationId !== session.conversationId || !canArchive(current) ||
+              (action === 'archive-ended' && !endedConversation(current))) throw new Error('No longer eligible for archiving.');
+          await api.archiveConversation({ sessionId: session.id, archived: true }, {timeoutMs: 30000});
+          return '';
+        } catch (error) {
+          return conversationName(session) + ' — ' + humanError(error);
+        }
+      }));
+      refresh();
+      const failures = results.filter(Boolean);
+      const archived = chosen.length - failures.length;
+      showToast(failures.length
+        ? { tone: 'failed', title: `Archived ${archived} of ${chosen.length}`, body: failures.join(' · ') }
+        : { tone: 'info', title: `Archived ${archived} · Find in History` });
       return;
     }
     if (issue || plan.kind === 'invalid') return;
@@ -168,21 +206,22 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
       close(true);
     }
   };
-  return <ConfirmDialog className="batch-dialog" title={deleting ? 'Delete conversations?' : 'Send to conversations'}
-    tone={deleting || stopping ? 'danger' : 'primary'} confirm={results ? `Retry ${count}` : deleting ? `Delete ${count}` : stopping ? `Stop ${count}` : `Send to ${count}`}
-    working={deleting ? 'Deleting…' : stopping ? 'Stopping…' : 'Sending…'} onClose={() => close(!!results)} onConfirm={run}
-    canConfirm={count > 0 && (deleting || (!!text.trim() && !issue))} error={issue}
+  const blocked = archiving && chosen.some(row => !canArchive(row.session));
+  return <ConfirmDialog className="batch-dialog" title={archiving ? 'Archive conversations?' : deleting ? 'Delete conversations?' : 'Send to conversations'}
+    tone={deleting || stopping ? 'danger' : 'primary'} confirm={archiving ? `Archive ${count}` : results ? `Retry ${count}` : deleting ? `Delete ${count}` : stopping ? `Stop ${count}` : `Send to ${count}`}
+    working={archiving ? 'Archiving…' : deleting ? 'Deleting…' : stopping ? 'Stopping…' : 'Sending…'} onClose={() => close(!!results)} onConfirm={run}
+    canConfirm={count > 0 && !blocked && (!sending || (!!text.trim() && !issue))} error={blocked ? 'Remove running or unavailable conversations before archiving.' : issue}
     details={busy => <>
       <ul className="batch-targets">{chosen.map(({session,workspace}) => {
         const result = results?.get(session.id);
         return <li key={session.id}>
-          <div><strong>{conversationName(session)}</strong><small>{[workspace, session.provider].filter(Boolean).join(' · ')}{session.busy ? ' · Running' : ''}</small>
+          <div><strong>{conversationName(session)}</strong><small>{[workspace, session.provider].filter(Boolean).join(' · ')}{session.busy ? ' · Running' : session.closed ? ' · Saved' : ''}{archiving && !canArchive(session) && ' · Cannot archive'}</small>
             {result !== undefined && <small className={result ? 'error' : 'batch-ok'}>{result || (stopping ? 'Stop requested' : 'Sent')}</small>}
           </div>
           {!busy && !results && chosen.length > 1 && <button className="icon-button" aria-label={`Remove ${conversationName(session)}`} onClick={() => setChosen(chosen.filter(item => item.session.id !== session.id))}><Icon name="close" size={15}/></button>}
         </li>;
       })}</ul>
-      {!deleting && <fieldset disabled={busy || !!results} className="batch-input">
+      {sending && <fieldset disabled={busy || !!results} className="batch-input">
         <textarea ref={box} rows={4} aria-label="Message or command" placeholder="Message or /command…" value={text} onChange={event => setText(event.target.value)}/>
         <div>{['/compact','/stop'].map(value => <button disabled={hasDraft} key={value} onClick={() => {setText(value); box.current?.focus();}}>{value}</button>)}
           {!!snippets?.length && <select disabled={hasDraft} aria-label="Insert snippet" value="" onChange={event => {setText(event.target.value); box.current?.focus();}}>
@@ -193,6 +232,6 @@ function BatchDialog({ action, recipients, deleted, close }: { action: Action; r
         <small>{plan.kind === 'stop' ? 'Interrupt the current turn in each selected chat.' : plan.kind === 'compact' ? 'Compact each conversation’s context.' : plan.kind === 'provider' ? 'Sent as written. Each agent interprets its own slash commands.' : 'Each conversation receives a separate message. Busy agents may queue it.'}</small>
       </fieldset>}
     </>}>
-    {deleting ? 'You can undo this in Recently deleted. When the undo period ends, running processes in these conversations stop.' : 'Check the recipients before sending.'}
+    {archiving ? 'Remove these conversations from Workspaces and Agents. History keeps them and you can unarchive them there.' : deleting ? 'You can undo this in Recently deleted. When the undo period ends, running processes in these conversations stop.' : 'Check the recipients before sending.'}
   </ConfirmDialog>;
 }

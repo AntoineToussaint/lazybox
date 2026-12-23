@@ -2,11 +2,13 @@
   position: sticky; top: 0; z-index: 5; display: flex; flex: none; align-items: center; flex-wrap: wrap;
   gap: 5px; padding: 6px 7px; margin-bottom: 6px; border-radius: 9px;
   color: var(--text); background: var(--surface-raised);
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 3px 9px var(--shadow);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 15%, transparent);
 }
 .batch-bar strong { margin-right: auto; padding-inline: 3px; font-size: calc(12px * var(--text-scale)); font-weight: 600; white-space: nowrap }
 .batch-bar button, .batch-input button, .batch-input select { font-size: calc(12px * var(--text-scale)); min-height: 26px; padding: 3px 7px; border-radius: 6px }
-.batch-bar button { display: inline-flex; gap: 5px; align-items: center }
+.batch-actions { display: flex; flex: 1 0 100%; gap: 4px; flex-wrap: wrap }
+.batch-actions button { flex: 1 0 auto }
+.batch-actions button:last-child { color: var(--danger) }
 .batch-bar .icon-button { padding: 3px; min-width: 22px }
 .collection-panel [data-batch-id] { scroll-margin-block: 54px 12px; user-select: none }
 .collection-panel :is(.workspace-row,.conversation-row):has(> [data-batch-id][aria-pressed=true]) {

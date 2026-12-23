@@ -230,6 +230,9 @@ to extend the range across visible conversations, click to toggle individual
 rows, or press **Esc** in the selection to clear it. A workspace with a single
 conversation counts as one row. Folding a group drops its hidden rows.
 
+- **Archive** hides the selected chats from Workspaces and Agents. Find them
+  in History and choose **Unarchive** to bring them back. Running conversations
+  and chats waiting for your input stay visible.
 - **Backspace** on a checked row or **Delete** in the selection bar opens one
   confirmation. Check the names and workspaces. **Undo** restores the group.
 - **Send** opens a separate message box with the recipients listed. Remove any
@@ -238,6 +241,12 @@ conversation counts as one row. Folding a group drops its hidden rows.
   own commands. Commands that open a Lazybox view need an individual chat.
   Closed chats need to be resumed first. If some sends fail, **Retry** targets
   only those without a confirmed delivery.
+
+**End** stops the agent and leaves the conversation visible as Saved.
+To tidy a workspace, open its **…** menu and choose **Archive ended conversations…**.
+Review the names, remove any you want to keep visible, then confirm. The list
+includes ended chats inside a folded workspace. Lazybox checks again before
+archiving and skips chats that have resumed.
 
 ## Hand off to another conversation
 

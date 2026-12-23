@@ -1,4 +1,4 @@
-import { useConversationBatch } from './ConversationBatch';
+import { endedConversation, useConversationBatch } from './ConversationBatch';
 import { focusWhenShown } from "./focus";
 import { NoteEditor, NoteFilter } from './WorkspaceNote';
 import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
@@ -496,6 +496,7 @@ function WorkspaceList({
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.
+          const ended = index.complete ? rows.filter(endedConversation) : [];
           const single =
             index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (
@@ -515,6 +516,7 @@ function WorkspaceList({
                     commandId: "",
                   })
                 }
+                onArchiveEnded={ended.length ? () => batch.archiveEnded(ended) : undefined}
                 onDeleteConversation={() => single && void deletion.remove(single, () => {
                   if (target.sessionId === single.id) onTarget({ ...target, sessionId: "", commandId: "" });
                 })}

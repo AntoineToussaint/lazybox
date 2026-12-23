@@ -60,6 +60,7 @@ export function WorkspaceRow({
   batchIds,
   conversationCount,
   onNewConversation,
+  onArchiveEnded,
   onDeleteConversation,
   fold,
   listedBelow = false,
@@ -83,6 +84,7 @@ export function WorkspaceRow({
   onNote?(): void;
   conversationCount: number;
   onNewConversation(): void;
+  onArchiveEnded?(): void;
   onDeleteConversation(): void;
   workspace: Collection;
   repositoryNames: string[];
@@ -157,6 +159,7 @@ export function WorkspaceRow({
     // Compound Engineering, while it is on: a conversation that reviews this workspace's work with the person.
     lessons.available && workspace.state === "ready" && { label: REVIEW_FOR_LESSONS, icon: "notes", run: () => void reviewLessons() },
     "separator",
+    !!onArchiveEnded && { label: "Archive ended conversations…", icon: "archive", run: onArchiveEnded },
     conversation && { label: "Delete conversation", danger: true, run: onDeleteConversation },
     workspace.state === "ready" && { label: "Archive workspace…", icon: "history", run: () => setArchiving(true) },
     { label: "Delete workspace…", danger: true, run: onDelete },

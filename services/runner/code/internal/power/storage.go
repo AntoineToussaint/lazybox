@@ -244,13 +244,9 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 	if ctx.Err() != nil || !e.snap.storageAllowed() || approval != e.approvals["disk-cleanup"].ApprovedAt {
 		return StorageView{}, errors.New("Storage task cancelled.")
 	}
-	if state.Threshold > 0 && state.Report.Error == "" {
-		// Alert only if intervention is still needed after automatic cleanup.
-		if state.Report.Scan.Disk.Free >= int64(state.Threshold)<<30 {
-			state.Report.Scan.Pressure = "normal"
-		} else if state.Report.Scan.Pressure != "critical" {
-			state.Report.Scan.Pressure = "tight"
-		}
+	// The cleanup threshold may raise a warning, never lower the volume's pressure.
+	if state.Threshold > 0 && state.Report.Error == "" && state.Report.Scan.Disk.Free < int64(state.Threshold)<<30 && state.Report.Scan.Pressure != "critical" {
+		state.Report.Scan.Pressure = "tight"
 	}
 	if r.Action != "explore" {
 		data, err = json.Marshal(state)

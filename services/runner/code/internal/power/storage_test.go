@@ -2,6 +2,7 @@ package power
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,5 +121,40 @@ func TestDiskScheduleDefersWhileManualStorageIsBusy(t *testing.T) {
 	}
 	if out := <-run.result; out.revoked || out.page.At.IsZero() {
 		t.Fatal("scheduled scan did not finish")
+	}
+}
+
+func TestDiskAutopilotNeverLowersPressure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	e := NewExtensions(t.TempDir(), filepath.Join(home, "approvals.json"))
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
+	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		free      int64
+		threshold uint32
+		want      string
+	}{
+		{12, 10, "critical"}, {100, 10, "tight"}, {200, 250, "tight"}, {200, 100, "normal"},
+	} {
+		script := fmt.Sprintf(`#!/bin/sh
+echo '{"dry_run":true,"disk":{"free_bytes":%d,"total_bytes":%d},"disk_pressure":"%s","targets":[{"key":"go-build","revision":"one","frees":"disk","bytes":42}]}'
+`, tc.free<<30, 1000<<30, pressure(tc.free, 1000))
+		if err := os.WriteFile(filepath.Join(home, "dev-cleaner-ts"), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, req := range []StorageRequest{{Action: "scan"}, {Action: "policy", Keys: []string{"go-build"}, Threshold: tc.threshold}, {Action: "scan"}} {
+			view, err := e.ManageStorage(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if view.Threshold == tc.threshold && view.Report.Scan.Pressure != tc.want {
+				t.Errorf("%s: %d GiB free, threshold %d: got %s, want %s", req.Action, tc.free, tc.threshold, view.Report.Scan.Pressure, tc.want)
+			}
+		}
 	}
 }

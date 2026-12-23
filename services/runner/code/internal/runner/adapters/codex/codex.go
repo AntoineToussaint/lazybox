@@ -37,6 +37,7 @@ type session struct {
 	settings        json.RawMessage
 	overrides       map[string]json.RawMessage
 	requests        map[string]pending
+	descendants     map[string]bool // agent IDs linked to this root by Codex spawn notifications
 	events          chan agent.Event
 	// ended is closed when read returns (the app-server exited, the Runner
 	// detached or closed): Receive then ends with why instead of waiting
@@ -264,7 +265,8 @@ type durable struct {
 	Overrides map[string]json.RawMessage `json:"overrides,omitempty"`
 	// MCP names the person's servers the thread was started with (the
 	// registry may have changed since): /mcp files them under "yours".
-	MCP []string `json:"mcp"`
+	MCP         []string        `json:"mcp"`
+	Descendants map[string]bool `json:"descendants,omitempty"`
 }
 
 // runTool runs an approved dynamic tool call and answers the app-server. An
@@ -325,7 +327,7 @@ func attach(ctx context.Context, o agent.Open, binary string) (agent.Session, er
 	if state.Turn == "" {
 		state.Turn = o.Host.Attach.ActiveTurnID
 	}
-	s := &session{p: p, parallelDelegation: o.ParallelDelegation, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded}
+	s := &session{p: p, parallelDelegation: o.ParallelDelegation, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded, descendants: state.Descendants}
 	s.titler = newTitler(binary, o, s.currentModel)
 	go s.read()
 	return s, nil
@@ -337,7 +339,7 @@ func (s *session) DurableState() json.RawMessage {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	data, _ := json.Marshal(durable{Host: s.p.HostID(), Turn: s.turn, TurnModel: s.turnModel, Model: s.model, Settings: s.settings, Overrides: s.overrides, MCP: sortedNames(s.mcp)})
+	data, _ := json.Marshal(durable{Host: s.p.HostID(), Turn: s.turn, TurnModel: s.turnModel, Model: s.model, Settings: s.settings, Overrides: s.overrides, MCP: sortedNames(s.mcp), Descendants: s.descendants})
 	return data
 }
 
@@ -773,6 +775,26 @@ func (s *session) fullAccess() bool {
 	return s.permission == "yolo" && s.workflow != "plan" && !agent.IsAssistant(s.purpose)
 }
 
+// Only a spawn establishes membership. Ordinary events from unknown threads
+// are displayed under root too, but cannot inherit its permission.
+func (s *session) recordSpawn(child agent.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ref == "" || child.ParentAgentID != "root" && !s.descendants[child.ParentAgentID] {
+		return
+	}
+	if s.descendants == nil {
+		s.descendants = make(map[string]bool)
+	}
+	s.descendants[child.AgentID] = true
+}
+
+func (s *session) ownsThread(thread string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ref != "" && thread != "" && (thread == s.ref || s.descendants[actorID(thread, s.ref)])
+}
+
 func (s *session) autoRunCommand(args json.RawMessage) bool {
 	if s.fullAccess() {
 		return true
@@ -981,8 +1003,8 @@ func (s *session) read() {
 					}
 				}
 				// Codex applies new sandbox settings at turn/start. While the old
-				// turn continues, honor Full access on new root command requests.
-				if m.Method == "item/commandExecution/requestApproval" && !m.Redelivered && root != "" && p.ThreadID == root && s.fullAccess() && offersCommandAccept(m.Params) {
+				// turn continues, honor Full access for this conversation and its sub-agents.
+				if m.Method == "item/commandExecution/requestApproval" && !m.Redelivered && s.ownsThread(p.ThreadID) && s.fullAccess() && offersCommandAccept(m.Params) {
 					if err := s.p.Reply(m.ID, map[string]string{"decision": "accept"}); err == nil {
 						return
 					}
@@ -1165,6 +1187,7 @@ func (s *session) read() {
 				ev.Type, ev.Status = "agent_status", threadStatus(m.Params)
 			case "thread/started":
 				if child, ok := spawnedThread(m.Params, root); ok {
+					s.recordSpawn(child)
 					emit(child)
 				}
 				return
@@ -1179,10 +1202,16 @@ func (s *session) read() {
 				// A spawn is reported again as its item completes: announced once.
 				if m.Method == "item/started" {
 					if child, ok := spawnedAgent(m.Params, p.ThreadID, root); ok {
+						if p.ThreadID != "" {
+							s.recordSpawn(child)
+						}
 						emit(child)
 					}
 				}
 				for _, activity := range collaborationEvents(m.Params, root) {
+					if p.ThreadID != "" && activity.ParentAgentID == ev.AgentID {
+						s.recordSpawn(activity)
+					}
 					emit(activity)
 				}
 				if compactionItem(m.Params) {

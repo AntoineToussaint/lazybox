@@ -46753,6 +46753,7 @@ func (x *ConnectLinearRequest) GetToken() string {
 type LinearConnection struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Workspace     string                 `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	Problem       string                 `protobuf:"bytes,2,opt,name=problem,proto3" json:"problem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -46790,6 +46791,13 @@ func (*LinearConnection) Descriptor() ([]byte, []int) {
 func (x *LinearConnection) GetWorkspace() string {
 	if x != nil {
 		return x.Workspace
+	}
+	return ""
+}
+
+func (x *LinearConnection) GetProblem() string {
+	if x != nil {
+		return x.Problem
 	}
 	return ""
 }
@@ -50906,9 +50914,10 @@ const file_api_proto_rawDesc = "" +
 	"\vsupervising\x18\x06 \x01(\bR\vsupervising\"\x1c\n" +
 	"\x1aGetLinearConnectionRequest\",\n" +
 	"\x14ConnectLinearRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"0\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"J\n" +
 	"\x10LinearConnection\x12\x1c\n" +
-	"\tworkspace\x18\x01 \x01(\tR\tworkspace*d\n" +
+	"\tworkspace\x18\x01 \x01(\tR\tworkspace\x12\x18\n" +
+	"\aproblem\x18\x02 \x01(\tR\aproblem*d\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +

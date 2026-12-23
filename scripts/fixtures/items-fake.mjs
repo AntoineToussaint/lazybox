@@ -63,12 +63,13 @@ export function createItemsFake({ collections, github }) {
   const connected = () => github.state === 'connected';
   const notConnected = { error: { code: 'failed_precondition', message: 'connect GitHub in Settings → Repositories to start from an issue' } };
   return {
-    issues, searches,
+    issues, searches, linearProblem: '',
     handle(method, body) {
       switch (method) {
-        case 'GetLinearConnection': return { value: { workspace } };
+        case 'GetLinearConnection': return { value: { workspace, problem: this.linearProblem } };
         case 'ConnectLinear':
           if (body.token !== 'fixture-key') return { error: { code: 'invalid_argument', message: 'Linear refused access' } };
+          this.linearProblem = '';
           workspace = 'acme';
           return { value: { workspace } };
         case 'DisconnectLinear':

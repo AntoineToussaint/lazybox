@@ -202,3 +202,31 @@ func TestLinearKeyShapedTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestLinearUnsafeFileCanBeReplaced(t *testing.T) {
+	root := t.TempDir()
+	p, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(p.store.Path, []byte(`{"Workspace":"acme","Organization":"org-id","Token":"secret"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(p.store.Path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	p, err = Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := p.Status(); status.Workspace != "" || status.Problem == "" || strings.Contains(status.Problem, "secret") {
+		t.Fatal(status)
+	}
+	p.client.Transport = roundTrip(func(*http.Request) *http.Response { return response(200, `{"data":{`+viewer+`}}`) })
+	if err = p.Connect(context.Background(), "replacement"); err != nil {
+		t.Fatal(err)
+	}
+	if status := p.Status(); status.Workspace != "acme" || status.Problem != "" {
+		t.Fatal(status)
+	}
+}

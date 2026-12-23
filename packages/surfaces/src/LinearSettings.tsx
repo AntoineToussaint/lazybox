@@ -12,7 +12,7 @@ export function LinearSettings() {
   useEffect(() => {
     const control = new AbortController();
     api.getLinearConnection({}, { signal: control.signal }).then(
-      result => { if (!control.signal.aborted) setWorkspace(result.workspace); },
+      result => { if (!control.signal.aborted) { setWorkspace(result.workspace); setError(result.problem); } },
       reason => {
         const failure = ConnectError.from(reason);
         if (!control.signal.aborted && failure.code !== Code.Unimplemented) setError(failure.rawMessage);

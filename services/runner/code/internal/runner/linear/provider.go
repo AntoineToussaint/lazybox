@@ -26,6 +26,7 @@ type Provider struct {
 	store   *connectionstore.FileStore
 	client  *http.Client
 	current credential
+	problem string
 }
 
 func Open(root string) (*Provider, error) {
@@ -38,17 +39,25 @@ func Open(root string) (*Provider, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return p, nil
 	}
-	if err != nil {
-		return nil, err
+	// Never install partially decoded or insecure credentials. Keep the store
+	// available so a verified replacement can repair this optional connection.
+	var saved credential
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved != (credential{}) && !saved.valid() {
+		p.problem = "The saved Linear connection could not be loaded securely. Reconnect with a new key and revoke the old key in Linear."
+		return p, nil
 	}
-	if json.Unmarshal(data, &p.current) != nil || p.current != (credential{}) && !p.current.valid() {
-		return nil, errors.New("invalid Linear connection")
-	}
+	p.current = saved
 	return p, nil
 }
 
 func (p *Provider) ID() string   { return "linear" }
 func (p *Provider) Name() string { return "Linear" }
+func (p *Provider) Status() *pb.LinearConnection {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return &pb.LinearConnection{Workspace: p.current.Workspace, Problem: p.problem}
+}
+
 func (p *Provider) Workspace() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -69,6 +78,7 @@ func (p *Provider) save(c credential) error {
 		return errors.New("could not save Linear connection")
 	}
 	p.current = c
+	p.problem = ""
 	return nil
 }
 

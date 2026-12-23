@@ -5752,4 +5752,4 @@ message SessionWork {
 // The Runner keeps the personal API key private. An empty workspace means disconnected.
 message GetLinearConnectionRequest {}
 message ConnectLinearRequest { string token = 1; }
-message LinearConnection { string workspace = 1; }
+message LinearConnection { string workspace = 1; string problem = 2; }

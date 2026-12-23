@@ -8,6 +8,7 @@ import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
+f.items.linearProblem = "Reconnect Linear";
 Object.assign(f.github, {
   state: "connected",
   authMethod: "personal_token",
@@ -187,6 +188,7 @@ try {
   ).toBeVisible();
   const linear = page.getByRole("region", { name: "Linear connection" });
   const apiKey = linear.getByLabel("Linear API key");
+  await expect(linear.getByRole("alert")).toHaveText("Reconnect Linear");
   await apiKey.fill("invalid");
   await linear.getByRole("button", { name: "Connect Linear" }).click();
   await expect(linear.getByRole("alert")).toContainText("Linear refused access");

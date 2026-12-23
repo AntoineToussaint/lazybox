@@ -7,8 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/connectionstore"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -46,53 +46,10 @@ type Store interface {
 	Load() ([]byte, error)
 	Save([]byte) error
 }
-type FileStore struct{ path string }
+type FileStore = connectionstore.FileStore
 
 func NewFileStore(root string) (*FileStore, error) {
-	if !filepath.IsAbs(root) {
-		return nil, errors.New("absolute Runner connection root required")
-	}
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return nil, err
-	}
-	return &FileStore{path: filepath.Join(root, "github.json")}, nil
-}
-func (s *FileStore) Load() ([]byte, error) {
-	info, err := os.Lstat(s.path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 64<<10 {
-		return nil, errors.New("GitHub credential file must be a private regular file")
-	}
-	return os.ReadFile(s.path)
-}
-func (s *FileStore) Save(data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(s.path), ".github-")
-	if err != nil {
-		return err
-	}
-	name := f.Name()
-	defer os.Remove(name)
-	if err = f.Chmod(0600); err == nil {
-		_, err = f.Write(data)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	err = errors.Join(err, f.Close())
-	if err != nil {
-		return err
-	}
-	if err = os.Rename(name, s.path); err != nil {
-		return err
-	}
-	dir, err := os.Open(filepath.Dir(s.path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return connectionstore.NewFileStore(root, "github")
 }
 
 type Manager struct {

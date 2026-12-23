@@ -6,6 +6,7 @@ agent with the issue's text and its recent comments. The workspace remembers
 where it came from, and the agent is told how to reference it so GitHub links
 the pull request back.
 
+- [Start from Linear](#start-from-linear)
 - [Paste the link](#paste-the-link)
 - [Pick an issue](#pick-an-issue)
 - [What the agent gets](#what-the-agent-gets)
@@ -13,6 +14,38 @@ the pull request back.
 - [Where the work came from](#where-the-work-came-from)
 - [From the terminal](#from-the-terminal)
 - [What it needs](#what-it-needs)
+
+## Start from Linear
+
+1. In Linear, open **Settings → Account → Security & Access**. Create a
+   personal API key with **Read** permission only. You can limit it to
+   specific teams. See [Linear’s key settings](https://linear.app/docs/api-and-webhooks).
+2. In Lazybox, go to **Settings → Repositories → Connections & folders → Linear**.
+   Paste the key and choose **Connect Linear**. Check the workspace shown.
+3. Open **New task** and paste a Linear link like
+   `https://linear.app/acme/issue/PAY-42/refund`. You can also choose
+   **From an issue… → Linear** to enter a key such as `PAY-42` or browse open issues assigned to you. Bare keys pasted in the message stay as text.
+   Type part of a title to search all open issues you can read. Choose
+   **Assigned to me** to narrow the results or **All Linear** to browse
+   across teams. Use **Next page** and **Previous page** for longer lists.
+   A key or link opens that issue regardless of the selected filter.
+4. Choose the repository for the work. Review **What the agent gets** before
+   starting. You can exclude the comments. The workspace keeps the origin
+   as `acme/PAY-42` so keys in different workspaces stay distinct.
+
+If an issue moves teams, an old link still works when Linear confirms the
+previous key. New tasks use the current key. Existing origins keep their
+original reference and show the current key when the issue loads.
+
+If the saved connection cannot be read securely, the Runner starts with
+Linear disconnected. Open the same settings to reconnect with a new key
+and revoke the previous key in Linear.
+
+The Runner keeps one Linear connection. It reads the issue and up to ten
+recent comments. It does not change Linear or track status
+in the background. The connection is separate from the Linear MCP server.
+**Disconnect Linear** forgets the saved key. Revoke it in Linear to invalidate
+it. Existing conversation text and workspace origins remain.
 
 ## Paste the link
 
@@ -92,6 +125,7 @@ pull request." GitHub then closes the issue when that pull request merges.
 ## From the terminal
 
 ```sh
+lazybox new --from PAY-42 --repo acme/api
 lazybox new --from https://github.com/acme/api/issues/812 "Start with the ledger"
 lazybox new --from acme/api#812                    # the issue alone
 lazybox new --from acme/api#812 --another          # it already has a workspace
@@ -103,7 +137,7 @@ to choose), and prints the workspace's id. See the
 
 ## What it needs
 
-GitHub connected in **Settings → Repositories**, with read access to the
+For GitHub issues, connect GitHub in **Settings → Repositories**, with read access to the
 issues: a classic token's `repo` scope, a fine-grained token's **Issues: read**
 on the repository, or the Lazybox GitHub App installed on it. Without it the
 picker says to connect GitHub. If GitHub cannot be reached when you start, the

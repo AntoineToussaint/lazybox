@@ -305,6 +305,9 @@ const (
 	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 	RunnerService_ListSubagentActivity_FullMethodName         = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
 	RunnerService_SecondOpinion_FullMethodName                = "/lazybox.bench.v1.RunnerService/SecondOpinion"
+	RunnerService_GetLinearConnection_FullMethodName          = "/lazybox.bench.v1.RunnerService/GetLinearConnection"
+	RunnerService_ConnectLinear_FullMethodName                = "/lazybox.bench.v1.RunnerService/ConnectLinear"
+	RunnerService_DisconnectLinear_FullMethodName             = "/lazybox.bench.v1.RunnerService/DisconnectLinear"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -996,6 +999,9 @@ type RunnerServiceClient interface {
 	ListSubagentActivity(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*ListSubagentActivityResponse, error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error)
+	GetLinearConnection(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	ConnectLinear(ctx context.Context, in *ConnectLinearRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	DisconnectLinear(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
 }
 
 type runnerServiceClient struct {
@@ -3928,6 +3934,36 @@ func (c *runnerServiceClient) SecondOpinion(ctx context.Context, in *SecondOpini
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RunnerService_SecondOpinionClient = grpc.ServerStreamingClient[SecondOpinionResponse]
 
+func (c *runnerServiceClient) GetLinearConnection(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_GetLinearConnection_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ConnectLinear(ctx context.Context, in *ConnectLinearRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_ConnectLinear_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DisconnectLinear(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_DisconnectLinear_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -4617,6 +4653,9 @@ type RunnerServiceServer interface {
 	ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error
+	GetLinearConnection(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
+	ConnectLinear(context.Context, *ConnectLinearRequest) (*LinearConnection, error)
+	DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -5481,6 +5520,15 @@ func (UnimplementedRunnerServiceServer) ListSubagentActivity(context.Context, *S
 }
 func (UnimplementedRunnerServiceServer) SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error {
 	return status.Error(codes.Unimplemented, "method SecondOpinion not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetLinearConnection(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLinearConnection not implemented")
+}
+func (UnimplementedRunnerServiceServer) ConnectLinear(context.Context, *ConnectLinearRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConnectLinear not implemented")
+}
+func (UnimplementedRunnerServiceServer) DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method DisconnectLinear not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -10577,6 +10625,60 @@ func _RunnerService_SecondOpinion_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RunnerService_SecondOpinionServer = grpc.ServerStreamingServer[SecondOpinionResponse]
 
+func _RunnerService_GetLinearConnection_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinearConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetLinearConnection(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetLinearConnection_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetLinearConnection(ctx, req.(*GetLinearConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ConnectLinear_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConnectLinearRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ConnectLinear(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ConnectLinear_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ConnectLinear(ctx, req.(*ConnectLinearRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DisconnectLinear_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinearConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DisconnectLinear(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DisconnectLinear_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DisconnectLinear(ctx, req.(*GetLinearConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -11691,6 +11793,18 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListSubagentActivity",
 			Handler:    _RunnerService_ListSubagentActivity_Handler,
+		},
+		{
+			MethodName: "GetLinearConnection",
+			Handler:    _RunnerService_GetLinearConnection_Handler,
+		},
+		{
+			MethodName: "ConnectLinear",
+			Handler:    _RunnerService_ConnectLinear_Handler,
+		},
+		{
+			MethodName: "DisconnectLinear",
+			Handler:    _RunnerService_DisconnectLinear_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

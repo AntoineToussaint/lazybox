@@ -75,7 +75,7 @@ func TestItemRPCsSearchGetAndResolve(t *testing.T) {
 	if _, err = s.ResolveItemUrl(ctx, &pb.ResolveItemUrlRequest{Url: "https://example.com/x"}); err == nil {
 		t.Fatal("a link that is no item resolved")
 	}
-	if _, err = s.GetItem(ctx, &pb.ItemRequest{Ref: &pb.ItemRef{Provider: "linear", Key: "PAY-1"}}); err == nil {
+	if _, err = s.GetItem(ctx, &pb.ItemRequest{Ref: &pb.ItemRef{Provider: "unknown", Key: "PAY-1"}}); err == nil {
 		t.Fatal("unknown provider accepted")
 	}
 }
@@ -150,5 +150,26 @@ func TestWorkspaceFromAnItemGoesOnWhenTheProviderCannotBeRead(t *testing.T) {
 	}
 	if w.Origin == nil || w.Origin.Key != "team/api#812" || w.Origin.Title != "" || w.Members[0].Branch != "812" || !strings.Contains(strings.Join(messages, "\n"), "Could not read team/api#812 from GitHub") {
 		t.Fatalf("%+v %v", w, messages)
+	}
+}
+
+func TestLinearConnectionRPCs(t *testing.T) {
+	s, _, _ := itemService(t)
+	ctx := context.Background()
+	req := &pb.GetLinearConnectionRequest{}
+	if state, err := s.GetLinearConnection(ctx, req); err != nil || state.Workspace != "" {
+		t.Fatal(state, err)
+	}
+	if _, err := s.ConnectLinear(ctx, &pb.ConnectLinearRequest{}); err == nil {
+		t.Fatal("empty key accepted")
+	}
+	if _, err := s.SearchItems(ctx, &pb.SearchItemsRequest{Provider: "linear", Query: "PAY-1"}); err == nil || !strings.Contains(err.Error(), "connect Linear") {
+		t.Fatal(err)
+	}
+	if state, err := s.DisconnectLinear(ctx, req); err != nil || state.Workspace != "" {
+		t.Fatal(state, err)
+	}
+	if _, err := s.ResolveItemUrl(ctx, &pb.ResolveItemUrlRequest{Url: "PAY-1"}); err == nil {
+		t.Fatal("disconnected provider claimed a key")
 	}
 }

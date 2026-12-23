@@ -690,6 +690,9 @@ service RunnerService {
   rpc ListSubagentActivity(SessionRequest) returns (ListSubagentActivityResponse);
   // A tool-free consultation without a workspace conversation or journal.
   rpc SecondOpinion(SecondOpinionRequest) returns (stream SecondOpinionResponse);
+  rpc GetLinearConnection(GetLinearConnectionRequest) returns (LinearConnection);
+  rpc ConnectLinear(ConnectLinearRequest) returns (LinearConnection);
+  rpc DisconnectLinear(GetLinearConnectionRequest) returns (LinearConnection);
 }
 
 message InfoRequest {}
@@ -5745,3 +5748,8 @@ message SessionWork {
   // True for a wait on external evidence with no active agent turn.
   bool supervising = 6;
 }
+
+// The Runner keeps the personal API key private. An empty workspace means disconnected.
+message GetLinearConnectionRequest {}
+message ConnectLinearRequest { string token = 1; }
+message LinearConnection { string workspace = 1; string problem = 2; }

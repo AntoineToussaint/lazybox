@@ -2,10 +2,10 @@
   position: sticky; top: 0; z-index: 5; display: flex; flex: none; align-items: center; flex-wrap: wrap;
   gap: 5px; padding: 6px 7px; margin-bottom: 6px; border-radius: 9px;
   color: var(--text); background: var(--surface-raised);
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 3px 9px #0002;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 3px 9px var(--shadow);
 }
-.batch-bar strong { margin-right: auto; padding-inline: 3px; font-size: 12px; font-weight: 600; white-space: nowrap }
-.batch-bar button, .batch-input button, .batch-input select { font-size: 12px; min-height: 26px; padding: 3px 7px; border-radius: 6px }
+.batch-bar strong { margin-right: auto; padding-inline: 3px; font-size: calc(12px * var(--text-scale)); font-weight: 600; white-space: nowrap }
+.batch-bar button, .batch-input button, .batch-input select { font-size: calc(12px * var(--text-scale)); min-height: 26px; padding: 3px 7px; border-radius: 6px }
 .batch-bar button { display: inline-flex; gap: 5px; align-items: center }
 .batch-bar .icon-button { padding: 3px; min-width: 22px }
 .collection-panel [data-batch-id] { scroll-margin-block: 54px 12px; user-select: none }
@@ -15,14 +15,14 @@
 }
 .collection-panel [data-batch-id][aria-pressed]::before {
   content: ''; display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px;
-  border-radius: 4px; border: 1px solid var(--line-strong); font-size: 11px; font-weight: 700;
+  border-radius: 4px; border: 1px solid var(--line-strong); font-size: calc(11px * var(--text-scale)); font-weight: 700;
 }
 .collection-panel [data-batch-id][aria-pressed=true]::before { content: '✓'; border-color: var(--accent); background: var(--accent); color: var(--surface) }
 dialog.batch-dialog { width: min(480px, 94vw) }
 .batch-targets { overflow: auto; max-height: 30vh; margin: 6px 0 12px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px }
 .batch-targets li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px }
 .batch-targets li + li { border-top: 1px solid var(--line) }
-.batch-targets strong { font-size: 13px; font-weight: 550; overflow-wrap: anywhere }
+.batch-targets strong { font-size: calc(13px * var(--text-scale)); font-weight: 550; overflow-wrap: anywhere }
 .batch-targets small, .batch-input small { display: block; margin-top: 3px; color: var(--text-muted); overflow-wrap: anywhere }
 .batch-targets .error { color: var(--danger) }
 .batch-targets .batch-ok { color: var(--accent) }

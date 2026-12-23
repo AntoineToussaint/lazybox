@@ -11,6 +11,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 )
 
 // startFixture is requestFixture's workspace and agent, with the asking
@@ -117,8 +118,14 @@ func TestAnAgentAsksThePersonToStartAConversation(t *testing.T) {
 		t.Fatalf("peer: workspace %s permission %q model %q", e.CollectionID, e.Options.Permission, e.Options.Model)
 	}
 	// A peer, not a child: no lineage.
-	if _, child := f.b.LineageOf(ctx, e); child {
+	if _, child := f.b.LineageOf(e, started.StartedTitle); child {
 		t.Fatal("a peer conversation has a parent")
+	}
+	if line, ok := f.b.LineageOf(e, "Review · Fable preview"); !ok || line.Role != "review-peer" || line.Parent != conversationOf(f.agent) {
+		t.Fatalf("review peer placement: %+v, %t", line, ok)
+	}
+	if _, ok := f.b.LineageOf(f.agent, "Review · Fable preview"); ok {
+		t.Fatal("a title alone invented a parent")
 	}
 	got := <-waited
 	if got.State != StartStarted || !got.Told {
@@ -439,8 +446,43 @@ func TestPeerLinkOutlivesReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b := &Bench{conversationStarts: restored}
+	if _, ok := b.LineageOf(&Execution{ID: "peer", CollectionID: "B"}, "Review · Fable preview"); ok {
+		t.Fatal("a cross-workspace peer gained a local parent")
+	}
 	got, err := restored.get(start.ID)
 	if err != nil || got.link() != start.link() || !got.peerOf("starter", "A") || got.Brief != "" || len(restored.items) != 1 {
 		t.Fatalf("routing reference %+v, %v", got, err)
+	}
+}
+
+func TestReviewPeerIndexOnRestartAndAuthorWithReviews(t *testing.T) {
+	path := t.TempDir() + "/starts.json"
+	s, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.items["original"] = &ConversationStart{ID: "original", Conversation: "starter", Workspace: "A", StartedWorkspace: "A", StartedConversation: "peer", State: StartStarted}
+	if err := s.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := reviews.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Bench{conversationStarts: restored, Reviews: store}
+	e := &Execution{ID: "peer", CollectionID: "A"}
+	if line, ok := b.LineageOf(e, "Review · Changes"); !ok || line.Parent != "starter" {
+		t.Fatalf("lost restored routing: %+v", line)
+	}
+	if _, err = store.CreateRun("A", reviews.Run{SourceSession: "peer", ReviewerSession: "child"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.LineageOf(e, "Review · Changes"); ok {
+		t.Fatal("a reviewer would be hidden beyond the single level of nesting")
 	}
 }

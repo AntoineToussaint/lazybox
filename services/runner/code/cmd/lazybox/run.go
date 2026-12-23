@@ -253,7 +253,10 @@ func runCommand(ctx context.Context, c console, unavailable error, o runOptions,
 		return nil
 	}
 	if published == nil && s.publishErr != nil {
-		fmt.Fprintf(&view, "[lazybox] not shown in the Lazybox console: %v\n", s.publishErr)
+		// FinishPipe can fail after the initial report was composed.
+		view.Reset()
+		r.publishErr = s.publishErr
+		writeReport(&view, r)
 	}
 	if s.delivery != "" {
 		fmt.Fprintf(&view, "[lazybox] %s\n", s.delivery)
@@ -324,6 +327,9 @@ func writeReport(w io.Writer, r report) {
 	} else {
 		fmt.Fprintf(w, "[lazybox] %s → exit %d (%s)\n", shorten(r.line, 200), r.code, r.elapsed.Round(100*time.Millisecond))
 	}
+	if r.publishErr != nil {
+		fmt.Fprintf(w, "[lazybox] not shown in the Lazybox console: %v\n", r.publishErr)
+	}
 	text := r.result.Text
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
@@ -343,9 +349,6 @@ func writeReport(w io.Writer, r report) {
 	}
 	if r.path != "" && (lossy || r.code != 0 || r.piped) {
 		fmt.Fprintf(w, "[lazybox] full output (%s): %s\n", size(r.bytes), r.path)
-	}
-	if r.publishErr != nil {
-		fmt.Fprintf(w, "[lazybox] not shown in the Lazybox console: %v\n", r.publishErr)
 	}
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Collection } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
-import { actionDefinition, actionEnabled, canonicalKey, chordFromEvent, isMac, runAction, useActions, type ActionId } from './actions';
+import { actionDefinition, actionEnabled, canonicalKey, chordFromEvent, displayKey, isMac, resolveMod, runAction, useActions, type ActionId } from './actions';
 import { conversationKey, isListed } from './attention';
 import { CommandPalette, needsYou } from './CommandPalette';
 import { mergeConversations } from './conversation-model';
 import { Icon } from './Icons';
-import { chordBindings, ownedByFocus, useKeymap, type Keymap } from './keyboard';
+import { chordBindings, imeKey, ownedByFocus, useKeymap, type Keymap } from './keyboard';
 import { useRunner } from './RunnerContext';
 import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { dismissToast, showToast, useToasts, type Toast } from './toasts';
@@ -133,16 +133,32 @@ export function CommandCenter({ viewState, navigator }: { viewState?: ViewStateS
   </>;
 }
 
+const undoDeletionKey = resolveMod('Mod+z');
+
 /** Toasts, newest at the bottom; each leaves on its own unless hovered or focused. */
 export function ToastStack() {
   const toasts = useToasts();
+  const undo = toasts.findLast(toast => toast.button?.undoDeletion);
+  useEffect(() => {
+    if (!undo) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || imeKey(event) || event.repeat || chordFromEvent(event) !== undoDeletionKey) return;
+      if (document.querySelector('dialog[open]') || (event.target instanceof Element &&
+          event.target.closest('input, textarea, select, [contenteditable], [role="textbox"], .monaco-editor, .xterm'))) return;
+      event.preventDefault();
+      dismissToast(undo.id);
+      undo.button?.run();
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [undo]);
   if (!toasts.length) return null;
   return <section className="toast-stack" aria-label="Notifications" aria-live="polite">
-    {toasts.map(toast => <ToastCard key={toast.id} toast={toast}/>)}
+    {toasts.map(toast => <ToastCard key={toast.id} toast={toast} undo={toast === undo}/>)}
   </section>;
 }
 const toneIcon: Record<Toast['tone'], string> = { 'needs-input': 'ask', failed: 'alert', review: 'eye', info: 'check' };
-function ToastCard({ toast }: { toast: Toast }) {
+function ToastCard({ toast, undo }: { toast: Toast; undo: boolean }) {
   const [paused, setPaused] = useState(false);
   useEffect(() => {
     if (paused) return;
@@ -156,6 +172,7 @@ function ToastCard({ toast }: { toast: Toast }) {
     {toast.action ? <button type="button" className="toast-main" onClick={open}><strong>{toast.title}</strong>{toast.body && <span>{toast.body}</span>}</button>
       : <div className="toast-main"><strong>{toast.title}</strong>{toast.body && <span>{toast.body}</span>}</div>}
     {toast.button && <button type="button" className="toast-button" onClick={() => { dismissToast(toast.id); toast.button!.run(); }}>{toast.button.label}</button>}
+    {undo && <kbd className="toast-hint" title="Undo deletion">{displayKey(undoDeletionKey)}</kbd>}
     {toast.hint && <kbd className="toast-hint" title="Next conversation that needs you">{toast.hint}</kbd>}
     <button type="button" className="icon-button toast-close" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}><Icon name="close" size={13}/></button>
   </article>;

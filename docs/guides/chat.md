@@ -221,7 +221,11 @@ The message box keeps its usual editing keys.
 then choose **Delete** or press **Esc** to cancel. Confirmed rows disappear
 immediately while the Runner schedules deletion. You can keep working.
 If scheduling fails, the row returns and a notification explains why.
-Choose **Undo** from the notification or Recently deleted before the deadline. Backspace never deletes a workspace or chooses a
+While the deletion notification is visible, press **⌘Z** (**Ctrl+Z** on Windows
+and Linux) or click **Undo**. This restores the latest deletion, including a
+group of conversations or a workspace. Text fields keep their own undo.
+After the notification disappears, use **Recently deleted** before the deadline.
+Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
 
 **Select several conversations** in the Workspaces sidebar with **Shift-click**

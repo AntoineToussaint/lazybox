@@ -97,6 +97,12 @@ try{
  const undoNotice=page.getByText('Workspace moved to Recently deleted',{exact:true});
  await expect(undoNotice).toBeVisible();
   await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
+ // The editor owns Undo even while a deletion notification is visible.
+ const draft=page.getByRole('textbox',{name:'Message',exact:true});
+ await draft.focus();
+ await page.keyboard.press('Meta+z');
+ assert.equal(fixture.mutations.filter(m=>m.method==='UndoDeletion').length,0);
+ await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(4_000);
  await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(1_001);

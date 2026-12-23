@@ -286,6 +286,16 @@ try {
   const character = betaRecap.getByRole('checkbox', { name: 'In character' });
   const edit = betaRecap.getByRole('button', { name: 'Edit attitude' });
   const prompt = betaRecap.getByRole('textbox', { name: 'Attitude' });
+  // The chat pane can be much narrower than the window when a sidebar is open.
+  async function checkRecapRow(width, state) {
+    await betaRecap.evaluate((bar, w) => { bar.style.width = w + 'px'; }, width);
+    await reviewShot(betaRecap, { path: `.cache/recap-${width}-${state}.jpg`, quality: 90 });
+    const layout = await betaRecap.locator('.recap-actions').evaluate(row => {
+      const centers = Array.from(row.children, child => child.offsetTop + child.offsetHeight / 2);
+      return { spread: Math.max(...centers) - Math.min(...centers), overflow: row.scrollWidth - row.clientWidth };
+    });
+    assert.ok(layout.spread <= 1 && layout.overflow <= 1, `${state} at ${width}px: ${JSON.stringify(layout)}`);
+  }
   const custom = 'One dry aside. Keep the blocker explicit.';
   for (const [id, name] of [['local:glados', 'GLaDOS'], ['local:vader', 'Darth Vader'], ['local:hal', 'HAL 9000']]) {
     await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
@@ -296,8 +306,13 @@ try {
     await expect(prompt).toHaveAttribute('maxlength', '240');
     if (id === 'local:glados') await prompt.fill(custom);
     await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+    if (id === 'local:glados') {
+      await checkRecapRow(740, 'ready');
+      await checkRecapRow(640, 'ready');
+    }
     await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
     await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
+    if (id === 'local:glados') await checkRecapRow(640, 'preview');
     await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
   }
   assert.equal(recapCalls().length, 0);
@@ -316,6 +331,7 @@ try {
   assert.equal(recapCalls().at(-1).body.attitude, custom);
   const transcript = betaRecap.getByText(f.runner.recap.short, { exact: true });
   await expect(transcript).toBeVisible();
+  await checkRecapRow(640, 'reading');
   await twinCharacter.uncheck();
   await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(false);
   await expect(character).not.toBeChecked();

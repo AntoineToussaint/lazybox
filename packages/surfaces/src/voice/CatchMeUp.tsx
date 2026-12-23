@@ -89,7 +89,7 @@ export function CatchMeUp({ sessionId, speaker, workspace, store }: { sessionId:
       {(Object.keys(lengths) as Length[]).map(length => <button key={length} type="button"
         aria-label={`Play ${lengths[length]} recap`} disabled={!!active} data-active={active === length}
         onClick={() => void play(length)}><Icon name="play" size={11}/>{lengths[length]}</button>)}
-      <label>Voice
+      <label className="recap-voice"><span>Voice</span>
         <select aria-label="Recap voice" title="Recap voice for this workspace" disabled={!!active} value={selected}
           onChange={e => writePreference(store, preference, e.target.value)}>
           <option value="">Workspace · {workspaceName}</option>

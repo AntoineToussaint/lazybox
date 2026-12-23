@@ -226,7 +226,8 @@ Open **Extensions**, install **Catch Me Up**, then choose **Allow and turn on**.
 In a desktop chat, choose **10s** for the goal and current result, **30s** for
 recent progress and anything waiting for you, or **1 min** for decisions,
 verification and next steps. Lengths are approximate. **Stop** cancels
-preparation or playback. The text stays available until you dismiss it.
+preparation or playback. Dismiss the text with the close button. Changing
+the narrator or tone also clears the previous text.
 
 Each new summary uses your conversation’s subscription. Lazybox sends
 excerpts of the conversation and related artifacts to a separate read-only
@@ -236,7 +237,9 @@ in the same open chat reuses them while the evidence, pace and attitude
 are unchanged. Changing the attitude generates a fresh set the next time
 you choose a length.
 
-Choose a **Recap voice** beside the length buttons. **Preview** plays a short
+Choose a **Recap voice** beside the length buttons. In a narrow chat, the
+voice name and durations stay visible while the Voice label and play icons
+make room for **Preview** and **Stop**. **Preview** plays a short
 sample without summarizing the conversation. Your choice applies only to
 recaps in this workspace. The menu has at most six choices. **Workspace**
 shows and follows your usual voice. Local packs appear first, followed by

@@ -26,7 +26,7 @@ leave out.
 ## [2026-12-23.3] - 2026-12-23 · Recaps in character
 
 - **Compact controls** The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.
-- **Catch Me Up** Turn on In character for a dry GLaDOS update, a measured briefing from HAL 9000 or a command from Darth Vader. Edit the tone for each voice and switch back to a neutral recap at any time.
+- **Catch Me Up** Turn on In character for a closing remark even on a 10-second recap. Try a sarcastic aside from GLaDOS, a measured observation from HAL 9000 or a command from Darth Vader. Edit the tone for each voice and switch back to a neutral recap at any time.
 
 ## [2026-12-23.2] - 2026-12-23 · Follow an agent at work
 

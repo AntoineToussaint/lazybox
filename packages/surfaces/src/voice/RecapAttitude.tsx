@@ -6,7 +6,7 @@ import { Icon } from '../Icons';
 
 const characters: Record<string, { prompt: string; sample: string }> = {
   'local:glados': {
-    prompt: 'Deliver a clinical test report with GLaDOS’s deadpan sarcasm. Slip in one brief, backhanded compliment about the actual result, if it fits.',
+    prompt: 'GLaDOS. State facts clinically. End with a tiny, viciously sarcastic backhanded compliment about this exact task. Mock the obvious obstacle or feign awe at basic competence. Six words, bone dry.',
     sample: 'The tests passed. I’ve recorded your unexpected competence. One decision remains.',
   },
   'local:hal': {

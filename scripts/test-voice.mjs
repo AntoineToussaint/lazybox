@@ -342,7 +342,18 @@ try {
   await expect(prompt).toHaveValue(custom);
   await betaRecap.getByRole('button', { name: 'Reset' }).click();
   await expect(prompt).toHaveValue(/GLaDOS/);
+  const preset = await prompt.inputValue();
+  assert.match(preset, /sarcastic/);
   await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+  const neutralRecap = f.runner.recap;
+  const styledShort = 'API indexing is complete. You alphabetized something. Remarkable.';
+  f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort };
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(styledShort);
+  await expect(betaRecap.getByText(styledShort, { exact: true })).toBeVisible();
+  assert.equal(recapCalls().at(-1).body.attitude, preset);
+  await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  f.runner.recap = neutralRecap;
   await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
   await otherWorkspace.tab.close();
   await recap.getByRole('button', { name: 'Preview recap voice' }).click();
@@ -353,7 +364,7 @@ try {
   await expect(recap).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
   await expect(recapVoice).toHaveValue('voice-en');
-  assert.equal(recapCalls().length, 1);
+  assert.equal(recapCalls().length, 2);
   for (const [label, field] of [['10s','short'], ['30s','medium'], ['1 min','long']]) {
     await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);

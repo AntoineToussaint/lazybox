@@ -254,8 +254,9 @@ your device language. On a Mac, download one in **System Settings →
 Accessibility → Read & Speak → System voice**. Choosing an OpenAI voice
 sends the sample or spoken recap to OpenAI and uses the configured API account.
 
-Turn on **In character** for a recap with personality. GLaDOS delivers a
-dry test report, HAL 9000 stays politely understated and Darth Vader
+Turn on **In character** for a recap with a short closing remark, even at
+10 seconds. The assistant writes one remark for all three lengths. GLaDOS
+ends with a sarcastic aside, HAL 9000 stays politely understated and Darth Vader
 gives orders. Other voices start with a wry, encouraging tone. Use the
 pencil to edit the attitude, then choose **Save**. **Reset** restores the
 suggested wording in the editor. Save to keep it. Switching the option off

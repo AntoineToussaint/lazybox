@@ -63,6 +63,9 @@ func TestRecapConversation(t *testing.T) {
 				if attitude != "" && (!strings.Contains(op.Text, "deadpan") || !strings.Contains(op.Text, "Never invent success") || strings.Contains(o.Context, "deadpan")) {
 					t.Fatalf("style leaked into evidence or displaced the recap rules: %q", op.Text)
 				}
+				if strings.Contains(op.Text, `"closing" (required)`) != (attitude != "") {
+					t.Fatalf("wrong narrator instructions: %q", op.Text)
+				}
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
@@ -87,17 +90,38 @@ func TestRecapConversation(t *testing.T) {
 		t.Fatalf("unchanged: %+v %v", cached, err)
 	}
 	const style = "deadpan with a single dry aside"
-	styled := run(rev, "gate failed", reply, style, false)
-	if styled.err != nil || styled.recap.Revision == rev || styled.recap.Short == "" {
+	if run(rev, "gate failed", reply, style, false).err == nil {
+		t.Fatal("accepted a neutral reply without the requested character line")
+	}
+	const closing = "A triumph of quality control."
+	withClosing := strings.TrimSuffix(reply, "}") + `,"closing":"` + closing + `"}`
+	for _, bad := range []string{
+		strings.Replace(withClosing, closing, "  ", 1),
+		strings.Replace(withClosing, "Check failed.", "", 1),
+		strings.Replace(withClosing, "Check failed.", closing, 1),
+		strings.Replace(withClosing, closing, strings.Repeat("word ", 34), 1),
+	} {
+		if run(rev, "gate failed", bad, style, false).err == nil {
+			t.Fatal("accepted missing summary or invalid closing")
+		}
+	}
+	repeated := strings.Replace(withClosing, "The repository gate failed.", "The repository gate failed. "+closing, 1)
+	styled := run(rev, "gate failed", repeated, style, false)
+	if styled.err != nil || styled.recap.Revision == rev {
 		t.Fatalf("style did not refresh the scripts: %+v", styled)
+	}
+	for _, script := range []string{styled.recap.Short, styled.recap.Medium, styled.recap.Long} {
+		if !strings.HasSuffix(script, " "+closing) || strings.Count(script, closing) != 1 {
+			t.Fatalf("missing or repeated character line: %q", script)
+		}
 	}
 	styledRev := styled.recap.Revision
 	cached, err = s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: styledRev, Rate: 1, Attitude: " " + style + " "})
 	if err != nil || cached.Revision != styledRev || cached.Short != "" {
 		t.Fatalf("unchanged style: %+v %v", cached, err)
 	}
-	neutral := run(styledRev, "gate failed", reply, "", false)
-	if neutral.err != nil || neutral.recap.Revision != rev {
+	neutral := run(styledRev, "gate failed", withClosing, "", false)
+	if neutral.err != nil || neutral.recap.Revision != rev || neutral.recap.Short != first.recap.Short {
 		t.Fatalf("neutral revision not restored: %+v", neutral)
 	}
 	if _, err := s.RecapConversation(ctx, &pb.RecapConversationRequest{SessionId: id, KnownRevision: rev, Attitude: strings.Repeat("é", 241)}); err == nil {

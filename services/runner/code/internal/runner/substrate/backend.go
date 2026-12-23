@@ -235,7 +235,15 @@ func (c *connection) Resize(size sh.Size) error {
 }
 
 func (c *connection) Terminate() error {
-	_, err := c.send(c.lifetime, request{Op: "terminate"})
+	// The output poll can observe exit and detach before the actor's
+	// terminate response arrives. Keep this single lease-bound request
+	// alive through reader cleanup, without replaying an uncertain write.
+	if c.lifetime.Err() != nil {
+		return sh.ErrSuperseded
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.lifetime), c.b.client.Timeout)
+	defer cancel()
+	_, err := c.send(ctx, request{Op: "terminate"})
 	return err
 }
 

@@ -227,8 +227,8 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   });
   const [layout, setLayout] = useState(restored.layout), [locked, setLocked] = useState(!!restored.error);
   const [error, setError] = useState(restored.error), [editing, setEditing] = useState(false), [configuring, setConfiguring] = useState(false), [json, setJSON] = useState('');
-  const { collections, catalogError, catalogLoaded, refreshCatalog } = useWorkspaceCatalog(api);
-  const workspaceListed = collections.some(value => value.id === workspaceID);
+  const { collections, allCollections, catalogError, catalogLoaded, refreshCatalog } = useWorkspaceCatalog(api);
+  const workspaceListed = allCollections.some(value => value.id === workspaceID);
   const [repositoryWorkspace, setRepositoryWorkspace] = useState<Collection>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [mobilePanelId, setMobilePanelId] = useState('');

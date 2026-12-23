@@ -16,7 +16,7 @@ import { useRunner } from './RunnerContext';
 import { sessionStatus } from './agent-status';
 import { ConversationProviderIcon, SessionMark } from './LiveIndicator';
 import { conversationDetails, conversationName, mergeConversations } from './conversation-model';
-import { activityAt, ageLabel } from './attention';
+import { activityAt, ageLabel, isListed } from './attention';
 import { archivedAt, isArchivedAway, isPinned, pinnedAt } from './agents-model';
 import { InlineConversationRename, useConversationActions } from './ConversationActions';
 import type { ViewTarget } from './workspace-model';
@@ -34,7 +34,7 @@ import './inbox.css';
  * are the tooltip. Selecting a conversation attaches a reader; it never
  * starts execution. The row's menu is every conversation's (ConversationActions).
  */
-export function ConversationList({ collectionId = '', target, onTarget, compact = false, hideWhenEmpty = false, heading, allWorkspaces = false, sessions: supplied, workspaceName, order, arrange, reviewsOf }: { reviewsOf?(author: Session): Session[]; order?: readonly string[]; arrange?(ids: string[]): Promise<void>; sessions?: Session[]; allWorkspaces?: boolean; compact?: boolean; hideWhenEmpty?: boolean; heading?: string; collectionId?: string; target: ViewTarget; onTarget(target: ViewTarget): void; workspaceName?(id: string): string }) {
+export function ConversationList({ collectionId = '', target, onTarget, compact = false, hideWhenEmpty = false, heading, allWorkspaces = false, sessions: supplied, workspaceName, order, arrange, reviewsOf, batchIds }: { batchIds?: readonly string[]; reviewsOf?(author: Session): Session[]; order?: readonly string[]; arrange?(ids: string[]): Promise<void>; sessions?: Session[]; allWorkspaces?: boolean; compact?: boolean; hideWhenEmpty?: boolean; heading?: string; collectionId?: string; target: ViewTarget; onTarget(target: ViewTarget): void; workspaceName?(id: string): string }) {
   const { api, info, revision, error:connectionError } = useRunner();
   const [search, setSearch] = useState('');
   const [deleted,setDeleted]=useState<Set<string>>(()=>new Set());
@@ -104,6 +104,9 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
   }
   /** A conversation's row; a review's names the conversation it reviews (`reviewing`). */
   function conversationRow(session: Session, reviewing?: Session) {
+      const selectable = batchIds && isListed(session);
+      const hint = selectable && batchIds.length ? 'Click to toggle · Shift-click to extend · Esc to clear'
+        : [selectable && 'Shift-click to select a range · Shift+Space to toggle', ROW_HINT].filter(Boolean).join('\n');
       const nested = !!reviewing, reviews = reviewing ? `Reviews “${conversationName(reviewing)}”` : '';
       const dragProps = arrange && !nested ? reorder.itemProps(session.conversationId || session.id) : undefined;
       const highlight = agentHighlight(session.lastMessage || '');
@@ -115,8 +118,12 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
         onKeyDown={event => { dragProps?.onKeyDown(event); if (event.key === 'F2' && renaming !== session.id) { event.preventDefault(); setRenaming(session.id); } }}>
         {renaming === session.id
           ? <div className="conversation-renaming"><SessionMark session={session} unread={marker}/><InlineConversationRename session={session} onDone={() => setRenaming('')}/></div>
-          : <button className="conversation-link" {...peekProps({ kind: 'conversation', sessionId: session.id, workspaceId: session.collectionId, title: session.title })} aria-current={target.sessionId===session.id?'page':undefined}
-              title={[title, reviews, `${status} · ${details}`, ROW_HINT].filter(Boolean).join('\n')}
+          : <button className="conversation-link"
+              data-batch-id={selectable ? session.id : undefined}
+              aria-pressed={selectable && batchIds.length ? batchIds.includes(session.id) : undefined}
+              aria-keyshortcuts={selectable ? 'Shift+Space Shift+ArrowUp Shift+ArrowDown' : undefined}
+              {...peekProps({ kind: 'conversation', sessionId: session.id, workspaceId: session.collectionId, title: session.title })} aria-current={target.sessionId===session.id?'page':undefined}
+              title={[title, reviews, `${status} · ${details}`, hint].filter(Boolean).join('\n')}
               {...conversationRowGestures({ collectionId: session.collectionId, sessionId: session.id, commandId: '' }, () => open(session))}>
               <SessionMark session={session} unread={marker} title={marker ? (marker === 'failed' ? 'Failed · unread' : 'Ready for review · unread') : status}/>
               <span className="sr-only">{marker ? (marker === 'failed' ? 'Failed, unread' : 'Ready for review, unread') : status}{pinned ? ', pinned' : ''}{archived ? ', archived' : ''}{reviews ? `, ${reviews}` : ''}: </span>

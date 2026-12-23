@@ -222,6 +222,21 @@ then choose **Delete** or press **Esc** to cancel. You have five minutes to
 **Undo** a deletion. Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
 
+**Select several conversations** in the Workspaces sidebar with **Shift-click**
+for a range or **Shift+Space** to start with one focused row. Use **Shift+↑/↓**
+to extend the range across visible conversations, click to toggle individual
+rows, or press **Esc** in the selection to clear it. A workspace with a single
+conversation counts as one row. Folding a group drops its hidden rows.
+
+- **Backspace** on a checked row or **Delete** in the selection bar opens one
+  confirmation. Check the names and workspaces. **Undo** restores the group.
+- **Send** opens a separate message box with the recipients listed. Remove any
+  you want to skip, then confirm the count. Send a message, a saved snippet,
+  an agent slash command, **/compact** or **/stop**. Each agent interprets its
+  own commands. Commands that open a Lazybox view need an individual chat.
+  Closed chats need to be resumed first. If some sends fail, **Retry** targets
+  only those without a confirmed delivery.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.

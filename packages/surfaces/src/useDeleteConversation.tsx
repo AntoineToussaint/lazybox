@@ -1,3 +1,4 @@
+import type { RunnerClient } from '@lazybox/client-core';
 import { useState } from 'react';
 import type { Session } from '@lazybox/protocol';
 import { conversationName } from './conversation-model';
@@ -9,6 +10,13 @@ import { useRunner } from './RunnerContext';
 import { showToast } from './toasts';
 import { forgetConversation } from './transcript-cache';
 
+export async function scheduleConversationDeletion(api: RunnerClient, sessionId: string) {
+  const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId, stopSessions: true } } }, { timeoutMs: 120000 });
+  forgetConversation(api, sessionId);
+  conversationOpeners()?.forget(sessionId);
+  return entry;
+}
+
 export function useDeleteConversation() {
   const { api, refresh } = useRunner();
   const [recovery, setRecovery] = useState<{session: Session; onDeleted(): void}>();
@@ -17,10 +25,8 @@ export function useDeleteConversation() {
   const schedule = async (session: Session, onDeleted: () => void) => {
     try {
       // The Runner stops resources only when the one-minute undo period expires.
-      const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId: session.id, stopSessions: true } } }, { timeoutMs: 120000 });
+      const entry = await scheduleConversationDeletion(api, session.id);
       announceDeletion(entry, async () => { await api.undoDeletion({ id: entry.id }); refresh(); });
-      forgetConversation(api, session.id);
-      conversationOpeners()?.forget(session.id);
       refresh();
       onDeleted();
     } catch (error) { report(error); }

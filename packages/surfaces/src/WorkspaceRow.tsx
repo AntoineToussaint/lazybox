@@ -57,6 +57,7 @@ export function WorkspaceRow({
   conversation,
   featured = conversation,
   git,
+  batchIds,
   conversationCount,
   onNewConversation,
   onDeleteConversation,
@@ -73,6 +74,7 @@ export function WorkspaceRow({
   listedBelow?: boolean;
   /** The workspace's only conversation, which the row's menu can delete. */
   conversation?: Session;
+  batchIds?: readonly string[];
   /** The conversation the agent line speaks for (WorkspaceRow model: attention, then work, then newest). */
   featured?: Session;
   /** The git line; undefined until the Runner answered. */
@@ -232,6 +234,10 @@ export function WorkspaceRow({
           {...(featured ? peekProps({ kind: "conversation", sessionId: featured.id, workspaceId: workspace.id, title: featured.title }) : {})}
           data-navigation-item
           data-session-id={conversation?.id}
+          data-batch-id={conversation?.id}
+          aria-pressed={conversation && batchIds?.length ? batchIds.includes(conversation.id) : undefined}
+          aria-keyshortcuts={conversation ? "Shift+Space Shift+ArrowUp Shift+ArrowDown" : undefined}
+          title={conversation ? batchIds?.length ? "Click to toggle · Shift-click to extend · Esc to clear" : "Shift-click to select a range · Shift+Space to toggle" : undefined}
           aria-current={selected ? "page" : undefined}
           onClick={onSelect}
           {...(hover ? { ...card.props, "data-hover-card": "" } : {})}

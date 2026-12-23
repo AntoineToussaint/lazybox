@@ -1,3 +1,4 @@
+import { useConversationBatch } from './ConversationBatch';
 import { focusWhenShown } from "./focus";
 import { NoteEditor, NoteFilter } from './WorkspaceNote';
 import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
@@ -263,6 +264,9 @@ function WorkspaceList({
     try { writePreference(viewState, "workspaces.folded", JSON.stringify(next)); } catch { /* a convenience */ }
   };
   const panel = useRef<HTMLElement>(null);
+  const batch = useConversationBatch(panel, index.sessions, collections, target.sessionId, id => {
+    if (target.sessionId === id) onTarget({ ...target, sessionId: "", commandId: "" });
+  });
   const [confirmDelete, setConfirmDelete] = useState<Session>();
   useEffect(() => {
     // Let controls, custom bindings and the sidebar's own keymap go first.
@@ -289,6 +293,16 @@ function WorkspaceList({
         ?? rows.find(button => button.matches('.workspace-link[aria-current="page"]'));
       const current = row ? from : selected;
       if (!current) return;
+      if (batch.ids.length) {
+        if (event.key === 'Backspace') { event.preventDefault(); return; }
+        if (row) {
+          event.preventDefault();
+          const next = rows[rows.indexOf(current as HTMLButtonElement) + (event.key === 'ArrowDown' ? 1 : -1)];
+          next?.focus();
+          return;
+        }
+        batch.reset();
+      }
       if (event.key === "Backspace") {
         // Even a no-op must not send WebKit back through browser history.
         event.preventDefault();
@@ -389,7 +403,7 @@ function WorkspaceList({
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (
-    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
+    <section ref={panel} onClickCapture={batch.capture} onKeyDownCapture={batch.key} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
       onClick={event => {
         // WebKit leaves button clicks on the page body. Give just the clicked
         // row keyboard focus after its open handler has run.
@@ -398,6 +412,8 @@ function WorkspaceList({
         const link = event.target.closest<HTMLButtonElement>(".workspace-link, .conversation-link");
         if (link) focusWhenShown(link, { preventScroll: true });
       }}>
+      {batch.bar}
+      {batch.dialog}
       {!embedded && <div className="explorer-heading">
         <span>Workspaces</span>
         <div>
@@ -487,6 +503,7 @@ function WorkspaceList({
               <WorkspaceRow
                 note={notes.get(collection.id)}
                 onNote={() => setEditor({ workspace: collection, root, note: notes.get(collection.id)?.note })}
+                batchIds={batch.ids}
                 conversation={single}
                 featured={single || (index.complete ? featuredConversation(rows) : undefined)}
                 git={rowGit(git.byWorkspace.get(collection.id), rowPull(tracked.links, collection.id, Date.now()))}
@@ -524,6 +541,7 @@ function WorkspaceList({
               {!single && rows.length > 0 && (rows.length === 1 || !folded.includes(collection.id)) && (
                 <div className="workspace-conversations">
                   <ConversationList
+                    batchIds={batch.ids}
                     order={collection.conversationOrder}
                     arrange={async conversationIds => {
                       await api.arrangeConversations({ collectionId: collection.id, conversationIds }, { timeoutMs: 10000 });
@@ -549,6 +567,7 @@ function WorkspaceList({
         </div>
       )}
       <ConversationList
+        batchIds={batch.ids}
         sessions={index.sessions.filter(isListed)}
         compact
         hideWhenEmpty

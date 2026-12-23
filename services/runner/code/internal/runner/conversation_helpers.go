@@ -108,19 +108,32 @@ func (b *Bench) recordLineageEvent(e *Execution, kind, text string, data map[str
 }
 
 // LineageOf is a conversation's place in a tree, or false when it has none.
-func (b *Bench) LineageOf(ctx context.Context, e *Execution) (SessionLineage, bool) {
-	if b.Reviews == nil {
-		return SessionLineage{}, false
+func (b *Bench) LineageOf(e *Execution, title string) (SessionLineage, bool) {
+	if b.Reviews != nil {
+		if review, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e)); ok {
+			parent := review.Run.SourceConversation
+			if parent == "" {
+				parent = review.Run.SourceSession
+			}
+			return SessionLineage{Parent: parent, ParentTitle: review.Run.SourceTitle, Role: "reviewer"}, true
+		}
 	}
-	review, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e))
-	if !ok {
-		return SessionLineage{}, false
+	// A title opts into placement only. Resolve the real starter from the
+	// original receipt, never a follow-up or a similarly named conversation.
+	topic, marked := strings.CutPrefix(title, "Review · ")
+	starts := b.conversationStarts
+	if marked && strings.TrimSpace(topic) != "" && starts != nil && e.CollectionID != "" {
+		id := conversationOf(e)
+		starts.mu.Lock()
+		defer starts.mu.Unlock()
+		for _, r := range starts.items {
+			if r.StartedConversation == id && r.StartedWorkspace == e.CollectionID &&
+				r.Conversation != "" && r.Conversation != id && r.peerOf(r.Conversation, e.CollectionID) {
+				return SessionLineage{Parent: r.Conversation, Role: "review-peer"}, true
+			}
+		}
 	}
-	parent := review.Run.SourceConversation
-	if parent == "" {
-		parent = review.Run.SourceSession
-	}
-	return SessionLineage{Parent: parent, ParentTitle: review.Run.SourceTitle, Role: "reviewer"}, true
+	return SessionLineage{}, false
 }
 
 func oneLine(text string, limit int) string {

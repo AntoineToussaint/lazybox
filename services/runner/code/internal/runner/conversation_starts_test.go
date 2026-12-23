@@ -117,8 +117,14 @@ func TestAnAgentAsksThePersonToStartAConversation(t *testing.T) {
 		t.Fatalf("peer: workspace %s permission %q model %q", e.CollectionID, e.Options.Permission, e.Options.Model)
 	}
 	// A peer, not a child: no lineage.
-	if _, child := f.b.LineageOf(ctx, e); child {
+	if _, child := f.b.LineageOf(e, started.StartedTitle); child {
 		t.Fatal("a peer conversation has a parent")
+	}
+	if line, ok := f.b.LineageOf(e, "Review · Fable preview"); !ok || line.Role != "review-peer" || line.Parent != conversationOf(f.agent) {
+		t.Fatalf("review peer placement: %+v, %t", line, ok)
+	}
+	if _, ok := f.b.LineageOf(f.agent, "Review · Fable preview"); ok {
+		t.Fatal("a title alone invented a parent")
 	}
 	got := <-waited
 	if got.State != StartStarted || !got.Told {
@@ -438,6 +444,10 @@ func TestPeerLinkOutlivesReceipt(t *testing.T) {
 	restored, err := openConversationStarts(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	b := &Bench{conversationStarts: restored}
+	if _, ok := b.LineageOf(&Execution{ID: "peer", CollectionID: "B"}, "Review · Fable preview"); ok {
+		t.Fatal("a cross-workspace peer gained a local parent")
 	}
 	got, err := restored.get(start.ID)
 	if err != nil || got.link() != start.link() || !got.peerOf("starter", "A") || got.Brief != "" || len(restored.items) != 1 {

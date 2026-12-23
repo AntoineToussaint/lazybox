@@ -69,7 +69,9 @@ export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, wo
 export function nestByLineage(rows: readonly Attention[]): { row: Attention; depth: 0 | 1 }[] {
   const conversation = (row: Attention) => row.session.conversationId || row.session.id;
   const present = new Set(rows.map(conversation));
-  const nested = (row: Attention) => !!row.session.lineage?.parentConversationId && present.has(row.session.lineage.parentConversationId);
+  // Review peers only group in the workspace sidebar. Keep them at the top
+  // level here so their own native reviewers remain reachable.
+  const nested = (row: Attention) => row.session.lineage?.role !== 'review-peer' && !!row.session.lineage?.parentConversationId && present.has(row.session.lineage.parentConversationId);
   const out: { row: Attention; depth: 0 | 1 }[] = [];
   for (const row of rows) {
     if (nested(row)) continue;
@@ -82,7 +84,7 @@ export function nestByLineage(rows: readonly Attention[]): { row: Attention; dep
 /** Where an agent came from, for its row: "started by Search lead · Ship search". */
 export function lineageLabel(session: Session): string {
   const l = session.lineage;
-  if (!l?.parentConversationId) return '';
+  if (!l?.parentConversationId || l.role === 'review-peer') return '';
   return ['started by ' + (l.parentTitle || 'an orchestrator'), l.missionTitle].filter(Boolean).join(' · ');
 }
 

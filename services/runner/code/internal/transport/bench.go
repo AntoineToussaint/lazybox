@@ -1525,7 +1525,7 @@ func (s *Service) sessionViewWithWork(ctx context.Context, e *runner.Execution, 
 	}
 	// So do the sites, downloads and sign-ins its agent browser asks about.
 	s.browserView(e, view)
-	view.Lineage = s.sessionLineage(ctx, e)
+	view.Lineage = s.sessionLineage(e, record.DisplayTitle)
 	view.Work = sessionstate.Work(view, work.Running, work.Queued)
 	return view, nil
 }

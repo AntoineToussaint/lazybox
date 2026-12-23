@@ -7,6 +7,24 @@ import { workspaceConversations, agentLine, featuredConversation, pullTone, repo
 const repo = (value: Partial<RepositoryGitSummary>) => create(RepositoryGitSummarySchema, { member: 'api', branch: 'feature/x', head: 'a'.repeat(40), defaultBranch: 'origin/main', ...value } as never);
 const summary = (...repositories: RepositoryGitSummary[]) => create(WorkspaceGitSummarySchema, { collectionId: 'w', repositories });
 
+test('review peers follow their starter without a PR, and never disappear with an absent parent or a pin', () => {
+  const starter = create(SessionSchema, { id: 'continued', conversationId: 'author', collectionId: 'w' });
+  const peer = create(SessionSchema, { id: 'peer', collectionId: 'w', title: 'Review · Fable preview',
+    lineage: { role: 'review-peer', parentConversationId: 'author' } });
+  const group = workspaceConversations('w', [peer, starter], []);
+  assert.deepEqual(group.rows, [starter]);
+  assert.deepEqual(group.reviewsOf(starter), [peer]);
+  assert.deepEqual(workspaceConversations('w', [peer], []).rows, [peer]);
+  const pinned = { ...peer, pinnedAtUnixMillis: 1n };
+  assert.deepEqual(workspaceConversations('w', [starter, pinned], []).rows, [starter, pinned]);
+  const nested = create(SessionSchema, { id: 'nested', collectionId: 'w', lineage: { role: 'review-peer', parentConversationId: 'peer' } });
+  for (const rows of [[peer, nested, starter], [nested, peer, starter]]) {
+    const tree = workspaceConversations('w', rows, []);
+    assert.deepEqual(tree.rows, [peer, starter]);
+    assert.deepEqual(tree.reviewsOf(peer), [nested]);
+  }
+});
+
 test('PR review chats need one tracked author and keep their own session identity', () => {
   const author = create(SessionSchema, { id: 'latest', conversationId: 'author', collectionId: 'w', title: 'Fix queue' });
   const chat = create(SessionSchema, { id: 'chat', collectionId: 'w', title: 'Review #397 · Repository additions' });

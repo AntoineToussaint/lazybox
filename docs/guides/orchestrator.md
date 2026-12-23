@@ -51,7 +51,7 @@ link and the command returns the handoff details.
 New workspaces, narrower permissions, planning mode and managed project
 assignments still require your approval. In those cases a card appears in chat:
 
-> **Claude wants to start a conversation: Review all modules**
+> **Claude wants to start a conversation: Review · All modules**
 > the brief's first lines (or the artifact that holds it, with **Open**) ·
 > **Workspace:** this one, shared with 2 running conversations · **Agent:**
 > Claude · Opus 5.5
@@ -77,7 +77,7 @@ The conversation it starts is a **peer**, not a sub-agent. It has its own
 tab and its own row in the Agents list, runs at the asking conversation's
 permission, and answers to you. Its first message is the brief, plus a line
 saying which conversation asked for it and why. The asking conversation
-shows one line, **Started “Review all modules”**, with **Open**, or
+shows one line, **Started “Review · All modules”**, with **Open**, or
 **You declined starting “…”**.
 
 The first successful peer reply wakes the requesting agent once, or queues
@@ -92,11 +92,19 @@ doesn't certify completion. Closing the starter stops delivery.
 Every agent is told about this command in its briefing:
 
 ```text
-lazybox conversation new --title "Review all modules" --brief "What to do, done when, boundaries"
+lazybox conversation new --title "Review · All modules" --brief "What to do, done when, boundaries"
                          [--brief - | --brief-artifact ID] [--workspace same|new [--start-from B]]
                          [--provider claude|codex|…] [--profile ID] [--model M] [--reason "why"]
                          [--timeout 90s] [--no-wait]
 ```
+
+For an independent review chat in the same workspace, start the title with
+`Review · ` followed by the topic. Lazybox groups it in **Reviews** under the
+conversation that started it. You can also rename an existing peer this way.
+A model name alone does not identify a review. The peer keeps its normal
+permissions. For a read-only reviewer with selectable findings, choose
+**Review** in the conversation header. `lazybox ask reviewer` contacts an
+existing reviewer.
 
 For Codex, `--model astra-6.3` and `--model "Astra 6.3"` resolve to
 `gpt-6.3-astra` when the catalog lists that model. An exact catalog ID takes

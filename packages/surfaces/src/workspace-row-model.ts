@@ -26,8 +26,15 @@ export function workspaceConversations(id: string, sessions: readonly Session[],
 
   // Separate PR review chats lack review lineage. Require a unique delivery
   // link and a visible author. Never hide a pin or another review tree.
+  const placements = new Map<Session, Session>();
   const reviewTitle = /^Review #(\d+)\s+·\s+\S/u;
   for (const child of authors) {
+    if (child.lineage?.role === 'review-peer' && !child.lineage.missionId && !isPinned(child) && !child.lessonReview) {
+      const parent = child.lineage.parentConversationId;
+      const starter = authors.find(s => (s.conversationId || s.id) === parent);
+      if (starter && starter !== child) placements.set(child, starter);
+      continue;
+    }
     const match = reviewTitle.exec(child.title);
     if (!match || child.lineage || child.lessonReview || isPinned(child) || children.has(child)) continue;
     const pulls = links.filter(link => link.collectionId === id && !link.collectionDeleted &&
@@ -36,7 +43,13 @@ export function workspaceConversations(id: string, sessions: readonly Session[],
     if (pulls.length !== 1) continue;
     const { conversationId, sessionId } = pulls[0];
     const author = authors.find(s => conversationId ? (s.conversationId || s.id) === conversationId : s.id === sessionId);
-    if (author && !reviewTitle.test(author.title)) attach(author, child);
+    if (author && !reviewTitle.test(author.title)) placements.set(child, author);
+  }
+  // A folder has one level. Resolve every parent before moving any rows so
+  // a peer with reviews of its own stays visible regardless of list order.
+  const parents = new Set(placements.values());
+  for (const [child, parent] of placements) {
+    if (!parents.has(child) && !children.has(child)) attach(parent, child);
   }
   return { rows: authors.filter(s => !nested.has(s)), reviewsOf: (author: Session) => children.get(author) ?? [] };
 }

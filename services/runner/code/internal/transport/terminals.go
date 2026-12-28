@@ -40,10 +40,7 @@ func (s *Service) OpenTerminal(ctx context.Context, r *pb.OpenTerminalRequest) (
 	}
 	open := func() (*terminals.Terminal, error) {
 		if r.Run != "" {
-			if r.Directory != "" || r.RepositoryHome != "" || r.UserHome {
-				return nil, errors.New("an extension's command chooses where it runs")
-			}
-			return s.Bench.OpenRunTerminal(ctx, r.CollectionId, r.Run, cols, rows, r.RequestKey)
+			return nil, errors.New("extension terminal commands are retired. Open Disk Cleanup in an updated Lazybox app")
 		}
 		if r.RepositoryHome != "" || r.UserHome {
 			if r.Directory != "" {

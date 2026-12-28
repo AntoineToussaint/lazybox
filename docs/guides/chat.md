@@ -125,7 +125,9 @@ beside it dictates text into your draft.
   one inside quotes or brackets, as a prompt's configuration writes them,
   stays, and so do indentation and every other character.
 - **Paste a link** to a public web page and it gets a card above the message;
-  the link itself stays in the text. Choose **Show preview** for the page's
+  the link itself stays in the text. GitHub cards show the repository name
+  and, for a pull request or issue, its number. Lazybox reads these details
+  from the URL without contacting GitHub. Choose **Show preview** for the page's
   title and its own sharing image, or the site's icon when it has none. Lazybox
   contacts the site only when you choose it, not when you paste, because
   opening some links (a one-time sign-in or invitation) uses them up. The

@@ -55,6 +55,15 @@ try {
   await paste('http://localhost:3000/ ');
   await expect(composer).toHaveValue('https://typed.example/ http://localhost:3000/ ');
   await expect(cards).toHaveCount(0);
+  const repo = 'https://github.com/example-org/sample-desktop';
+  const github = `also look ${repo} ${repo}/pull/42/files ${repo}/issues/17`;
+  await composer.fill('');
+  await paste(github);
+  await expect(composer).toHaveValue(github);
+  await expect(cards.locator('.attachment-box-title')).toHaveText(Array(3).fill('example-org/sample-desktop'));
+  await expect(cards.locator('small')).toHaveText(['GitHub · Repository', 'GitHub · PR #42', 'GitHub · Issue #17']);
+  await expect(page.getByRole('button', { name: `Show preview: ${repo}`, exact: true })).toHaveAttribute('title', 'Contacts github.com');
+  assert.deepEqual(asked(), [], 'GitHub labels require no lookup');
   await composer.fill('Look at ');
   await composer.press('End');
   const link = 'https://site.example/guide?token=once';

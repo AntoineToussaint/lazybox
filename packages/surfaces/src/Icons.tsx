@@ -26,6 +26,7 @@ const paths: Record<string, string[]> = {
   wand: ['M3 18.5 15 6.5 17.5 9 5.5 21z', 'm12 9.5 2.5 2.5', 'M7 3v5M4.5 5.5h5M19 14v5m-2.5-2.5h5M20 2v3m-1.5-1.5h3'],
   image: ['M4 5h16v14H4z', 'm4 16 5-5 4 4 2-2 5 5', 'M15.5 9.5h.01'],
   up: ['M12 19V7', 'm6 11 6-6 6 6', 'M5 4h14'],
+  arrowRight: ['M4 12h16', 'm13 5 7 7-7 7'],
   chevronRight: ['m10 8 4 4-4 4'],
   close: ['M6 6l12 12', 'M18 6 6 18'],
   stop: ['M7 7h10v10H7z'],

@@ -154,6 +154,47 @@ Keep one idea per paragraph. Put the main point in its first sentence.
 Move supporting evidence into a separate section when it interrupts the
 argument. Use tables for comparisons and numbered lists for ordered steps.
 
+### Help readers scan a report
+
+The outline tracks reading progress. The reader numbers main Markdown
+sections automatically when there are several and the author has not
+numbered them. Use **bold** for a few key phrases. Put the recommendation
+and any material limitations in the main text.
+
+For a short callout, put a label at the start of a Markdown blockquote.
+Each label has a distinct meaning. The author supplies the claim and its
+evidence. Lazybox does not independently verify it.
+
+| Label | When to use it |
+| --- | --- |
+| `[!FINDING]` | State the most important observation. |
+| `[!RECOMMENDATION]` | Suggest a specific action. |
+| `[!VERIFIED]` | Name a check that passed and what it established. |
+| `[!RISK]` or `[!LIMITATION]` | Identify a possible failure or a limit on the evidence. |
+| `[!BLOCKER]` | Explain what prevents progress. |
+| `[!PRINCIPLE]` | Set a short principle apart as a pull quote. |
+| `[!EVIDENCE]` | Fold optional supporting details. Printed and exported copies open them. |
+
+For a row of metrics or a comparison, start each quoted bullet with a bold
+value or option. The panels stack when space is limited.
+
+```markdown
+> [!METRICS]
+> - **42** checks run
+> - **3 min** rollback time
+
+> [!COMPARISON]
+> - **Before** Inspect the logs by hand.
+> - **After** Replay the failing import.
+
+> [!RECOMMENDATION] Run the replay before expanding the pilot.
+
+> [!EVIDENCE] The test covered two releases and three input formats.
+```
+
+In a structured report, the Evidence section starts expanded. Collapse it
+to skim the findings, or select Evidence in the overview to reopen it.
+
 ### Executive summaries
 
 Start a substantial document with two to four sentences. Give the main result or proposal, why it matters and any decision, blocker or uncertainty. Update the summary with the rest of the revision.

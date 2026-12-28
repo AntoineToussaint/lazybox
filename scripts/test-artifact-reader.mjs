@@ -96,7 +96,13 @@ try {
       '| Release | Test result | Decision |','| --- | --- | --- |','| Stable | Passed | Deploy |','| Preview | Failed | Investigate |',
       '### Check the imported data','Compare the rows with the original spreadsheet.',
       '## Decide which releases can take the fix','Review the test history before deploying.',
-      '## Keep a record of the rollout','Record the version and result.'].join('\n\n').replaceAll('|\n\n|','|\n|')});
+      '## Keep a record of the rollout','Record the **version and result**.',
+      '> [!METRICS]\n> - **92%** coverage\n> - **3 min** rollback\n> - **42** checks',
+      '> [!COMPARISON]\n> - **Before** Inspect the logs.\n> - **After** Replay a failing import.',
+      '> [!FINDING] The totals differ.', '> [!RECOMMENDATION] Replay the import.',
+      '> [!VERIFIED] The replay passed.', '> [!RISK] Older clients may fail.',
+      '> [!BLOCKER] Production access is pending.', '> [!PRINCIPLE] Make every result reproducible.',
+      '> [!EVIDENCE] See the [test report](https://example.org/test).'].join('\n\n').replaceAll('|\n\n|','|\n|')});
   await page.setViewportSize({width:1800,height:960});
   await page.goto(standalone.replace(doc.id,strategy.id));
   await expect(page.locator('.doc-heading[data-summary]')).toBeVisible();
@@ -110,8 +116,38 @@ try {
   });
   assert.ok(layout.gap>0 && layout.gap<180 && layout.imbalance<4,JSON.stringify(layout));
   assert.ok(layout.table>layout.prose && layout.titleHeight<140, JSON.stringify(layout));
-  await reviewShot(page.locator('.doc-layout'),{path:'.cache/artifact-strategy.png'});
+  const body = page.locator('.doc-layout .doc-body');
+  for (const name of ['Finding','Recommendation','Verified','Risk','Blocker','Metrics','Comparison']) {
+    await expect(body.getByRole('note',{name,exact:true}).locator('svg')).toHaveCount(1);
+  }
+  await expect(body.locator('h2[data-section-number]')).toHaveCount(3);
+  await expect(body.locator('.doc-principle')).toContainText('Make every result reproducible.');
+  const compare = body.locator('.is-comparison li');
+  const sideBySide = () => compare.evaluateAll(nodes=>nodes[0].getBoundingClientRect().top===nodes[1].getBoundingClientRect().top);
+  await expect.poll(sideBySide).toBe(true);
+  const progress = page.getByRole('progressbar',{name:'Reading progress'});
+  await expect(progress).toHaveJSProperty('value',0);
+  await reviewShot(page.locator('.artifact-scroll'),{path:'.cache/artifact-strategy.png'});
+  await body.locator('.is-metrics').evaluate(node=>node.scrollIntoView());
+  await expect.poll(()=>progress.evaluate(node=>node.value)).toBeGreaterThan(0);
+  await reviewShot(page.locator('.artifact-scroll'),{path:'.cache/artifact-panels.png'});
+  await page.getByLabel('Export',{exact:true}).click();
+  const panelExport = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download .html',exact:true}).click();
+  const htmlText = await readFile(await (await panelExport).path(),'utf8');
+  assert.match(htmlText, /<details class="doc-evidence" open/);
+  assert.ok(htmlText.includes('test report'));
+  await body.getByText('Evidence',{exact:true}).click();
+  await expect(body.getByRole('link',{name:'test report'})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(sideBySide).toBe(false);
+  await expect.poll(()=>body.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.setViewportSize({width:1440,height:900});
+  fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,artifactId:strategy.id,
+    content:'## 1. Start here\n\nFirst section.\n\n## 2. Review the outcome\n\nSecond section.'});
+  await page.reload();
+  await expect(body.locator('h2')).toHaveCount(2);
+  await expect(body.locator('h2[data-section-number]')).toHaveCount(0);
   const notesSource = JSON.stringify({schema:'notes.v1', topic:'What does the pilot deliver?',
     executiveSummary:'Run a ten-day pilot to see where teams lose time and which checks they can reuse.',
     entries:[
@@ -169,6 +205,11 @@ try {
   await expect(page.locator('.field-verificationGaps')).toBeVisible();
   await page.getByRole('button',{name:'Show full findings'}).click();
   await expect(page.locator('.report-detail').first()).toBeVisible();
+  const evidence = page.locator('.field-evidence');
+  await evidence.locator('summary').click();
+  await expect(evidence.locator('ul')).toBeHidden();
+  await index.getByRole('button',{name:/Evidence/}).click();
+  await expect(evidence.locator('ul')).toBeVisible();
   await index.getByRole('button',{name:/Verification gap/}).click();
   await expect(page.locator('.field-verificationGaps h2')).toBeFocused();
   await page.setViewportSize({width:390,height:844});

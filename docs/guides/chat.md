@@ -752,6 +752,8 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   message, with a little space above it. The preview then shows the preceding
   prompt, so another click steps back again. Long answers keep their prompt
   available even when it has scrolled out of the rendered history.
+  In short windows, the preview hides while a question needs an answer so
+  you can see and select a choice.
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Edit a prompt:** click **Edit** on an eligible delivered Claude or Codex message,
   revise it and press Enter. The current execution stops and the same conversation

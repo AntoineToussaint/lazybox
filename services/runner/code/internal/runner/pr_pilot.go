@@ -67,6 +67,8 @@ func (b *Bench) ConfigurePilot(p items.Pilot, pause bool) (items.Pilot, error) {
 	return p, err
 }
 
+const reviewFollowup = "Verify each finding independently. For valid in-scope issues, test the regression before and after the fix, commit and push. Explain any disagreement. Ask about conflicting requests. Send replies only when authorized and after verification, otherwise draft them. Report fixes, replies and unresolved items separately."
+
 func pilotTask(p items.Pilot, item items.Item, comments []string) (keys []string, tasks []string) {
 	if p.CI && item.PR.Checks == "failure" && item.PR.HeadSHA != "" {
 		key := "ci:" + item.PR.HeadSHA
@@ -79,7 +81,11 @@ func pilotTask(p items.Pilot, item items.Item, comments []string) (keys []string
 		key := "comment:" + id
 		if !slices.Contains(p.Seen, key) {
 			keys = append(keys, key)
-			tasks = append(tasks, "Read the entire thread containing unresolved review comment "+id+". If still actionable and within scope, test and push the fix and reply in its thread. Ask about conflicting requests.")
+			target := "Read the entire thread containing unresolved review comment " + id + ". Reply in that thread only if authorized."
+			if review, ok := strings.CutPrefix(id, "review:"); ok {
+				target = "Read the full changes-requested review summary (GitHub node " + review + "), including findings without inline comments. If authorized, reply on the PR linking the review URL."
+			}
+			tasks = append(tasks, target+" "+reviewFollowup)
 		}
 	}
 	if !item.PR.Draft && len(p.Reviewers) > 0 && !slices.Contains(p.Seen, "reviewers") {

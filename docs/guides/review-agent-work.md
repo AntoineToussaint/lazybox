@@ -369,3 +369,19 @@ delivery bookkeeping is saved is reconciled once the sent state is recorded.
 A completed repair is consumed at most once: its checkpoint sequence, not just its second-resolution timestamp, prevents a duplicate callback from advancing another round.
 
 For a Mission-bound verification loop, each repair must be committed before rechecking. The next round captures that committed candidate and updates the evidence revision; dirty candidates or changed workspace membership stop the recheck. The approved contract and attempt stay pinned.
+
+## Verify the final PR
+
+Ask the reviewer to trace a failure or retry through the changed code and
+identify the test that would catch it. The review brief prompts for applicable
+repository skills, state changes, authorization, audit records and differences
+between test doubles and production. Check the revision and any gaps the
+reviewer reports.
+
+After pushing, run `lazybox items ready NUMBER --head FULL_SHA` for each PR.
+[The checklist](../../GITHUB.md#checking-review-readiness) separates CI,
+independent approval, review findings and unresolved threads. For every
+finding, record the fix or rationale and verification. With permission, reply
+in the original thread or link the summary review URL in a PR comment. Without
+permission, draft the reply and leave it marked unsent. Check resolution and
+re-approval separately after a new push.

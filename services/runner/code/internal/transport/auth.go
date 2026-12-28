@@ -165,6 +165,11 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.ReadLinearOriginRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session
 	},
+	// Only the read-only checklist of a delivered PR in this execution's workspace.
+	pb.RunnerService_GetPullRequest_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.GetPullRequestRequest)
+		return ok && r.ReadinessFor != nil && inOwnWorkspace(agents, who.session, r.CollectionId)
+	},
 	pb.RunnerService_ListLinks_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListLinksRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session && r.CollectionId == "" && !r.All

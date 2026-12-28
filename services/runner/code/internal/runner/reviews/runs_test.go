@@ -48,7 +48,7 @@ func TestBriefCarriesTheGoalScopeEvidenceAndAlwaysTheReportingInstructions(t *te
 	brief := Brief(in)
 	for _, want := range []string{"independent reviewer (Codex) of work Claude did", "“Harden the handler”", "> Return errors from Handle instead of logging them.",
 		"> 1. Return the error", "## What to review: Turn 3", "git -C /w/api diff aaa bbb", "- api/handler.go (M, +3 −1)", "`go test ./...` · passed (exit 0)",
-		"lazybox review add --file", "--severity blocker|major|minor|nit", "lazybox review list", "You are read-only"} {
+		"lazybox review add --file", "--severity blocker|major|minor|nit", "lazybox review list", "You are read-only", "review skills", "deletion and recreation", "audit coverage"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("brief lacks %q:\n%s", want, brief)
 		}

@@ -45,7 +45,10 @@ Correctness bugs, regressions, missing or wrong tests, security and data-loss ri
 {{report}}`
 
 // ReportInstructions is the {{report}} section: how findings reach Lazybox.
-const ReportInstructions = `## How to report
+const ReportInstructions = `## Independent verification
+Read applicable AGENTS.md and review skills. Check the final diff against its callers and tests independently. For changed behavior, try to disprove the guarantee. Trace relevant transitions through retries, concurrent updates, deletion and recreation, partial failure and recovery. Check authorization, audit coverage and differences between fakes and production. Look for tests that would pass on the broken revision. State what you checked, the revision or snapshot, skills used and any gaps. Green CI alone cannot establish these claims.
+
+## How to report
 
 File one finding at a time with the Runner’s review finding tool (lazybox_review_finding or mcp__lazybox__review_finding). Pass file, startLine, optional endLine, severity, title and body. Wait for the saved finding ID before saying it was filed. This tool does not spawn a command or require shell network access.
 

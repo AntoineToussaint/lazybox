@@ -49,3 +49,17 @@ func TestPilotReviewerRequestWaitsForReadyAndRunsOnce(t *testing.T) {
 		t.Fatal("duplicate reviewer request", keys)
 	}
 }
+
+func TestPilotSummaryOnceAndPermissionBound(t *testing.T) {
+	p := items.Pilot{}
+	pr := items.Item{PR: &items.PullRequest{}}
+	ids := []string{"review:R1", "C2"}
+	keys, tasks := pilotTask(p, pr, ids)
+	if len(tasks) != 2 || !strings.Contains(tasks[0], "summary") || !strings.Contains(tasks[0], "R1") || !strings.Contains(tasks[1], "thread") || !strings.Contains(tasks[0], "only when authorized") {
+		t.Fatal(tasks)
+	}
+	p.Seen = keys
+	if keys, _ := pilotTask(p, pr, ids); len(keys) != 0 {
+		t.Fatal(keys)
+	}
+}

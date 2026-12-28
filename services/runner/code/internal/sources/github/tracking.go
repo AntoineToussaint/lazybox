@@ -232,6 +232,7 @@ func pullStatus(pr *sdk.PullRequest, out PullRequestStatus) PullRequestStatus {
 	out.Base = pr.GetBase().GetRef()
 	out.Head = pr.GetHead().GetRef()
 	out.HeadSHA = pr.GetHead().GetSHA()
+	out.BaseSHA = pr.GetBase().GetSHA()
 	out.MergeableState = pr.GetMergeableState()
 	out.Mergeable = pr.GetMergeable()
 	out.Author = pr.GetUser().GetLogin()

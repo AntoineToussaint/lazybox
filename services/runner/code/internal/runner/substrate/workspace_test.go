@@ -566,3 +566,57 @@ func TestWriterReceiptWindow(t *testing.T) {
 		t.Fatal("wrong eviction")
 	}
 }
+
+// Delay the terminate response until the output poll has observed exit and
+// the terminal reader has detached. The actor has already accepted the RPC.
+type delayedTermination struct {
+	http.RoundTripper
+	detached chan struct{}
+}
+
+func (d *delayedTermination) RoundTrip(r *http.Request) (*http.Response, error) {
+	body, err := r.GetBody()
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	var q request
+	if err = json.NewDecoder(body).Decode(&q); err != nil {
+		return nil, err
+	}
+	if q.Op == "detach" {
+		select {
+		case d.detached <- struct{}{}:
+		default:
+		}
+	}
+	res, err := d.RoundTripper.RoundTrip(r)
+	if err != nil || q.Op != "terminate" {
+		return res, err
+	}
+	select {
+	case <-d.detached:
+	case <-r.Context().Done():
+	}
+	if err := r.Context().Err(); err != nil {
+		res.Body.Close()
+		return nil, err
+	}
+	return res, nil
+}
+
+func TestTerminalExitBeforeTerminateReply(t *testing.T) {
+	f, _ := setup(t)
+	c, _ := f.config(t)
+	c.Transport = &delayedTermination{c.Transport, make(chan struct{}, 1)}
+	w, err := Open(t.Context(), c)
+	check(t, err)
+	defer w.Detach()
+	term, err := w.Start("terminal", 80, 24)
+	check(t, err)
+	check(t, term.WriteOnce("device", 1, []byte("echo started-$((2+3))\n")))
+	readUntil(t, term, "started-5")
+	check(t, term.Close())
+	_, err = term.Wait(t.Context())
+	check(t, err)
+}

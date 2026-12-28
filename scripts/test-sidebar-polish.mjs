@@ -3,6 +3,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();Object.assign(f.library[0],{name:'handbook',gitIdentity:'github:acme/handbook'});Object.assign(f.library[1],{name:'module-datasource',gitIdentity:'github:codefly-dev/module-datasource'});Object.assign(f.sessions[0],{closed:true,status:'stopped',title:'what is this repo?',provider:'claude',model:'claude-fable-5-1',modelReported:true});
+f.sessions[1].createdAtUnixMillis=String(Date.now()-3600000);
 f.sessions.push({...f.sessions[1],id:'beta-second',title:'Another release'});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:process.env.TEST_SOURCE?process.env.TEST_SOURCE+'/apps/web':fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 try{await server.listen();browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=await collectPageErrors(page);await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
@@ -24,13 +25,47 @@ await expect(conversations).toHaveCount(2);
 const deletion=page.getByRole('dialog',{name:'Delete conversation',exact:true});
 // Range selection includes single-chat workspaces without navigating.
 const bar=page.getByRole('group',{name:'Selected conversations'});
+const expectModifiedTime = async link => {
+  const age=link.locator('time.conversation-age');
+  await expect(age).toBeVisible();
+  await expect(age).toHaveText(/^(now|\d+(m|h|d|mo))$/);
+  const menu=link.locator('..').locator('.conversation-actions>summary');
+  const timeBox=await age.boundingBox(),menuBox=await menu.boundingBox();
+  assert.ok(timeBox.x+timeBox.width<=menuBox.x,'conversation menu does not cover the modified time');
+};
+await conversations.first().click();
+await expect(conversations.first()).toHaveAttribute('aria-current','page');
+await expectModifiedTime(conversations.first());
+await page.keyboard.press('Backspace');
+await expect(deletion).toContainText('You can undo this for one minute.');
+await page.keyboard.press('Escape');
 await alpha.click();
 await conversations.last().click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');
+await expectModifiedTime(conversations.last());
+// A workspace heading isn't a conversation or a destination during range selection.
+await beta.click({modifiers:['Shift']});
+await expect(bar).toContainText('3 selected');
+await expect(alpha).toHaveAttribute('aria-current','page');
+const assertCentered = async () => {
+  const {x,y,width,height}=await bar.boundingBox();
+  const viewport=page.viewportSize();
+  assert.ok(Math.abs(x+width/2-viewport.width/2)<1 && Math.abs(y+height/2-viewport.height/2)<1,
+    'selection controls center in the window');
+};
+await assertCentered();
+await page.setViewportSize({width:1100,height:700});
+await assertCentered();
+await page.setViewportSize({width:1440,height:900});
 await expect(alpha).toHaveAttribute('aria-current','page');
 await alpha.click();
 await expect(bar).toContainText('2 selected');
 await conversations.last().focus();
+await page.keyboard.press('ArrowUp');
+await expect(conversations.first()).toBeFocused();
+await expectModifiedTime(conversations.first());
+await expect(bar).toContainText('2 selected');
+await expect(alpha).toHaveAttribute('aria-current','page');
 await page.keyboard.press('Backspace');
 const bulkDelete=page.getByRole('dialog',{name:'Delete conversations?'});
 await expect(bulkDelete).toContainText('Another release');
@@ -65,6 +100,21 @@ assert.ok(sent.every(b=>b.message.text==='Status?'));
 const retries=sent.filter(b=>b.sessionId==='beta-second');
 assert.equal(retries.length,2);
 assert.ok(retries[0].operationId && retries[0].operationId===retries[1].operationId);
+// Older WebKit rejects the selector before showPopover can run.
+await page.evaluate(() => {
+  HTMLDivElement.prototype.matches = function(selector) {
+    if (this.classList.contains('batch-bar') && selector === ':popover-open')
+      throw new DOMException('Unsupported selector', 'SyntaxError');
+    return Element.prototype.matches.call(this,selector);
+  };
+});
+await conversations.first().click({modifiers:['Shift']});
+await expect(bar).toContainText('2 selected');
+await assertCentered();
+assert.ok((await bar.boundingBox()).height < 150, 'fallback stays compact');
+await bar.getByRole('button',{name:'Clear selection'}).click({timeout:3000});
+await expect(bar).toHaveCount(0);
+await page.evaluate(() => { delete HTMLDivElement.prototype.matches; });
 await conversations.first().focus();
 await page.keyboard.press('Shift+Space');
 await expect(bar).toContainText('1 selected');
@@ -99,7 +149,13 @@ await expect(conversations).toHaveCount(0);
 await alpha.click();
 releaseBatch();
 await expect(conversations).toHaveCount(0);
-await page.locator('.toast').getByRole('button',{name:'Undo',exact:true}).click();
+await expect(page.locator('.toast').getByRole('button',{name:'Undo',exact:true})).toBeVisible();
+await beta.click();
+await expect(beta).toHaveAttribute('aria-current','page');
+await expect(page.locator('.embedded-chat[data-session-id^="beta"]')).toHaveCount(0);
+await alpha.click();
+await expect(page.locator('.toast-hint').filter({hasText:'⌘Z'})).toBeVisible();
+await page.keyboard.press('Meta+z');
 await expect(conversations).toHaveCount(2);
 assert.deepEqual(f.mutations.map(call=>call.method),['ScheduleDeletion','ScheduleDeletion','UndoDeletion','UndoDeletion']);
 await page.unroute('**/ScheduleDeletion');
@@ -182,7 +238,8 @@ await deletion.getByRole('button',{name:'Delete',exact:true}).click();
 await expect(page.locator('.toast').getByRole('button',{name:'Undo',exact:true})).toBeVisible();
 assert.equal(f.mutations.slice(batchEnd).find(call=>call.method==='ScheduleDeletion').body.conversation.sessionId,'alpha-session');
 await expect(row.locator('.workspace-agent-label')).toHaveText('No conversation yet');
-await page.locator('.toast').getByRole('button',{name:'Undo',exact:true}).click();
+await expect(page.locator('.toast-hint').filter({hasText:'⌘Z'})).toBeVisible();
+await page.keyboard.press('Meta+z');
 await expect(row.locator('.workspace-agent-label')).toHaveText('what is this repo?');
 await row.locator('summary').click();const r=await row.boundingBox(),a=await row.locator('summary').boundingBox();assert.ok(a.x+a.width<=r.x+r.width&&a.y>=r.y,'action must be inside row');const menu=row.locator('details>div');const menuBounds=await menu.boundingBox();assert.ok(menuBounds.y>=0&&menuBounds.y+menuBounds.height<=page.viewportSize().height,'all workspace actions fit in the viewport');await reviewShot(page, {path:'/tmp/lazybox-sidebar-menu.png'});
 await row.getByRole('button',{name:'Delete conversation'}).click();
@@ -234,5 +291,23 @@ await page.keyboard.press('Escape');
 historyFails = false;
 await warning.getByRole('button', { name: 'Retry history refresh' }).click();
 await expect(warning).toHaveCount(0);
-await page.setViewportSize({width:900,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await reviewShot(page, {path:'/tmp/lazybox-sidebar-compact.png'});Object.assign(f.github,{state:'connected',authMethod:'github_app',login:'fixture-user',clientId:'fixture-client'});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab', { name: 'Integrations', exact: true }).click();await expect(page.getByText('GitHub App access: only repositories allowed by its installations.',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Use personal token…'}).click();await expect(page.getByRole('button',{name:'Disconnect this Runner',exact:true})).toBeVisible();await page.getByRole('button',{name:'Keep connected',exact:true}).click();assert.deepEqual(f.mutations.slice(batchEnd).map(call=>call.method),['ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion']);await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS plain arrow navigation, draft protection, Backspace confirmation, sidebar repository identity, compact row/menu geometry, conversation deletion and Undo, narrow layout.');
+// Native reviews are nested under the author and excluded from bulk selection.
+await beta.click();
+f.sessions.push({ ...f.sessions[0], id:'alpha-review', conversationId:'alpha-review', purpose:'reviewer',
+  lineage:{role:'reviewer',parentConversationId:f.sessions[0].conversationId || f.sessions[0].id}, title:'Review · Changes' });
+await page.getByRole('button',{name:'Refresh workspaces',exact:true}).click();
+const review = page.locator('.conversation-reviews .conversation-link').filter({hasText:'Review · Changes'});
+await review.click();
+await expect(review).toHaveAttribute('aria-current','page');
+await expect(review).toBeFocused();
+await page.keyboard.press('Backspace');
+await expect(deletion).toContainText('Review · Changes');
+await deletion.getByRole('button',{name:'Delete',exact:true}).click();
+await expect(page.locator('.toast').getByRole('button',{name:'Undo',exact:true})).toBeVisible();
+await expect(review).toHaveCount(0);
+await expect(conversations.filter({hasText:'what is this repo?'}).or(row.locator('.workspace-agent-label').filter({hasText:'what is this repo?'}))).toBeVisible();
+assert.equal(f.mutations.filter(call=>call.method==='ScheduleDeletion').at(-1).body.conversation.sessionId,'alpha-review');
+await page.locator('.toast').getByRole('button',{name:'Undo',exact:true}).click();
+await expect(review).toBeVisible();
+await page.setViewportSize({width:900,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await reviewShot(page, {path:'/tmp/lazybox-sidebar-compact.png'});Object.assign(f.github,{state:'connected',authMethod:'github_app',login:'fixture-user',clientId:'fixture-client'});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab', { name: 'Integrations', exact: true }).click();await expect(page.getByText('GitHub App access: only repositories allowed by its installations.',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Use personal token…'}).click();await expect(page.getByRole('button',{name:'Disconnect this Runner',exact:true})).toBeVisible();await page.getByRole('button',{name:'Keep connected',exact:true}).click();assert.deepEqual(f.mutations.slice(batchEnd).map(call=>call.method),['ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion','ScheduleDeletion','UndoDeletion']);await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS plain arrow navigation, draft protection, Backspace confirmation, sidebar repository identity, compact row/menu geometry, conversation deletion and Undo, narrow layout.');
 }finally{await browser?.close();await server.close();await f.close();}

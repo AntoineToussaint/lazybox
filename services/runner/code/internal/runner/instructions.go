@@ -67,6 +67,7 @@ func (b *Bench) allowWaiting(ctx context.Context, e *Execution, operationID stri
 		}
 		_ = b.PlanApproved(ctx, e, pending[id])
 	}
+	b.allowWaitingRepositories(ctx, e)
 }
 
 // fullAccessCovers says whether Full access lets request through without

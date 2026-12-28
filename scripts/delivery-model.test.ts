@@ -125,6 +125,16 @@ import { SessionSchema, type ItemLink } from '@lazybox/protocol';
 const chat = create(SessionSchema, {id:'s', collectionId:'w', conversationId:'chat'});
 const finished = {session:chat, tasks:[{text:'Publish release',status:'done' as const}], commands:0, running:false,
   stale:false, unavailable:false, delivery:null, trackingError:false, links:[]};
+test('a follow-up changes the verdict without adding a checklist row', () => {
+  const tasks = Array.from({length:7}, (_,i) => ({text:'Outcome '+i,status:'done' as const}));
+  const stale = completion({...finished, tasks, stale:true});
+  assert.deepEqual(stale.steps.map(step => step.text), tasks.map(task => task.text));
+  assert.equal(stale.count, 7);
+  assert.equal(stale.label, 'Unconfirmed');
+  assert.equal(stale.canContinue, false);
+  assert.equal(completion({...finished, tasks}).label, 'Done');
+});
+
 test('a finished turn, missing evidence or older work cannot complete a new request', () => {
   assert.equal(completion(finished).label, 'Done');
   for (const change of [{running:true},{background:1},{stale:true},{commands:1},{commands:undefined},{tasks:undefined},

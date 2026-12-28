@@ -14,7 +14,7 @@ import (
 // Agents' requests for a repository (runner/repository_requests.go). An
 // agent credential reaches ListWorkspaceRepositories for its own workspace,
 // RequestRepository for its own execution and WaitRepositoryRequest for its
-// own requests (auth.go); declining and adding are the owner's.
+// own requests (auth.go). The Runner checks Full Access before adding directly.
 
 func wireWorkspaceRepository(r runner.WorkspaceRepository) *pb.WorkspaceRepository {
 	return &pb.WorkspaceRepository{Name: r.Name, Path: r.Path, Branch: r.Branch, Identity: r.Identity, Ready: r.Ready, Home: r.Home, RepositoryId: r.RepositoryID}

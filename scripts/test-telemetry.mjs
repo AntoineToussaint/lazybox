@@ -21,6 +21,9 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace#token=${fixture.token}`);
  await page.getByRole('combobox',{name:'Workspace',exact:true}).selectOption('alpha');await page.getByRole('combobox',{name:'Session',exact:true}).selectOption('alpha-session');
  const trigger=page.getByRole('button',{name:'Context and token cost'});await expect(trigger).toContainText('8%');
+ // Measure after the session loads its activity strip and composer controls.
+ await expect(page.locator('.embedded-chat .live-activity')).toBeVisible();
+ await expect(page.locator('.embedded-chat .composer')).toContainText('Ask for approval');
  const messagesBefore=await page.locator('.messages:visible').boundingBox();await trigger.click();
  const panel=page.locator('.context-popover');await expect(panel).toBeVisible();
  assert.deepEqual(await page.locator('.messages:visible').boundingBox(),messagesBefore,'context should not displace conversation');
@@ -58,7 +61,13 @@ try{
  // Two minutes without a Runner is: nothing in the window works. Then, and only then, the banner.
  await page.clock.fastForward('02:05');
  await expect(page.getByText('Runner unreachable.',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
+ // Advancing past an in-flight Info deadline gives Not responding. A rejected read gives Disconnected.
+ const expectOffline = async () => {
+   await expect(status).toHaveClass(/\boffline\b/);
+   await expect(status).toHaveAccessibleName(/^Runner status: (Disconnected|Not responding) /);
+   await expect(status).toBeVisible();
+ };
+ await expectOffline();
  // One slim line: the message, Details, Retry now and ×; what the connection error says only when asked.
  const strip=page.locator('.connection-error');
  assert.ok((await strip.boundingBox()).height<=36,`a one-line banner (${(await strip.boundingBox()).height}px)`);
@@ -79,7 +88,7 @@ try{
  const banner=page.getByText('Runner unreachable.',{exact:true});
  await page.evaluate(()=>{window.__sameWindow=true;});
  await page.locator('.connection-error').getByRole('button',{name:'Dismiss',exact:true}).click();await expect(banner).toHaveCount(0);
- await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
+ await expectOffline();
  await page.unroute('**/lazybox.bench.v1.RunnerService/**');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
  await page.route('**/lazybox.bench.v1.RunnerService/**',unavailable);await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
  await expect(banner).toHaveCount(0);
@@ -96,7 +105,9 @@ try{
  channel.push({type:'message_delta',text:'Child-only text',agentId:'child'});
  channel.push({type:'message_delta',text:'New reply'});
  channel.push({type:'tool_activity',providerDataJson:Buffer.from(JSON.stringify({type:'tool_call',id:'check',name:'Bash',status:'completed',input:{command:'/bin/zsh -lc "make check"'},output:'check output '.repeat(2000)})).toString('base64')});
- for(let i=0;i<6;i++) channel.push({type:'tool_activity',providerDataJson:Buffer.from(JSON.stringify({type:'tool_call',id:'small'+i,name:'Bash',status:'completed',input:{command:'pwd'},output:'x'.repeat(1000)})).toString('base64')});
+ for(let i=0;i<21;i++) channel.push({type:'tool_activity',providerDataJson:Buffer.from(JSON.stringify({type:'tool_call',id:'small'+i,name:'Bash',status:'completed',input:{command:'pwd'},output:'x'.repeat(1000)})).toString('base64')});
+ channel.push({type:'tool_activity',providerDataJson:Buffer.from(JSON.stringify({type:'tool_call',id:'empty',name:'Web search',status:'completed',input:'café'})).toString('base64')});
+ channel.push({type:'mcp_servers',providerDataJson:Buffer.from(JSON.stringify({servers:[{name:'Docs',status:'connected',tools:2,toolNames:['search_docs','read_page']}]})).toString('base64')});
  // The conversation an execution belongs to is known once its session is read, after the usage chip.
  // Usage is read by execution until then, by conversation after: each read's scope is kept, and the
  // conversation's figures differ from the execution's, so the page shows which one it applied.
@@ -118,10 +129,17 @@ try{
  const codexPanel=codex.locator('.context-popover');
  await expect(codexPanel).toContainText('367.1K');
  const contributors=codexPanel.getByRole('region',{name:'Transcript size'});
- await expect(contributors.locator('summary').first()).toHaveText('Tool outputs32 kB');
- await expect(contributors.getByText('Ran make check')).toBeHidden();
- await contributors.locator('summary').first().click();
- await expect(contributors.locator('.context-items').first().locator('details')).toHaveCount(5);
+ const shell=contributors.locator('.context-group').filter({hasText:'Bash'});
+ await expect(shell.locator(':scope > summary')).toContainText('22 calls');
+ await expect(shell.locator(':scope > summary')).toContainText('47.4 kB');
+ await expect(contributors.getByText('Web search',{exact:true})).toBeVisible();
+ for(const label of ['Uncached input','Cached input','Reasoning output','Other output','Free space']) await expect(codexPanel.getByText(label,{exact:true})).toBeVisible();
+ await expect(codexPanel.locator('.context-meter>span')).toHaveCount(5);
+ await reviewShot(codexPanel,{path:'.cache/codex-context.png'});
+ await shell.locator(':scope > summary').click();
+ await expect(shell.locator('.context-items details')).toHaveCount(20);
+ await shell.getByRole('button',{name:'Show 2 more'}).click();
+ await expect(shell.locator('.context-items details')).toHaveCount(22);
  assert.ok(reads.length>0&&reads.every(scope=>scope.execution==='alpha-session'&&!scope.conversation),'read by execution until the conversation is known');
  // The session answers: the read moves to the conversation. The popover stays open, keeps its
  // breakdown and what is unfolded in it, and shows the conversation's figures once they come.
@@ -129,24 +147,36 @@ try{
  await expect.poll(()=>reads.some(scope=>scope.conversation==='alpha-conversation')).toBe(true);
  await expect(codexPanel).toContainText('380K');
  await expect(codexPanel).toBeVisible();
- await expect(contributors.locator('.context-items').first().locator('details')).toHaveCount(5);
+ await expect(shell.locator('.context-items details')).toHaveCount(22);
  await expect(contributors.locator('.context-items').first()).toBeVisible();
  await contributors.getByText('Ran make check').click();
  await expect(contributors.locator('pre').first()).toBeVisible();
  await expect(contributors).toContainText('check output');
- await expect(contributors.locator(':scope > details')).toHaveCount(2);
+ await expect(contributors).toContainText('26 kB');
  await expect(contributors).not.toContainText('Before compaction');
  await expect(contributors).not.toContainText('Child-only text');
  // Folding a group back is not closing the popover: the breakdown stays.
  await contributors.getByText('Ran make check').click();
- await contributors.locator('summary').first().click();
- await expect(contributors.locator('summary').first()).toHaveText('Tool outputs32 kB');
- await expect(contributors.locator('.context-items').first()).toBeHidden();
- await codexPanel.getByText('Latest request details',{exact:true}).click();
- for(const label of ['Uncached input','Cached input','Reasoning output','Other output']) await expect(codexPanel).toContainText(label);
- await expect(codexPanel).toContainText('Token types from the latest Codex request.');
+ await shell.locator(':scope > summary').click();
+ await expect(shell.locator('.context-items')).toBeHidden();
+ const search=contributors.locator('.context-group').filter({hasText:'Web search'});
+ await expect(search).toContainText('5 B');
+ await search.locator(':scope > summary').click();
+ await search.locator('.context-items summary').click();
+ await expect(search.locator('pre')).toHaveText('café');
+ await codexPanel.getByText('Docs',{exact:true}).click();
+ await expect(codexPanel.getByText('read_page',{exact:true})).toBeVisible();
  await expect(codexPanel.locator('.token-cost>summary')).toContainText('$0.3405');
  await expect(codexPanel).not.toContainText('Category breakdown not reported.');
+ await codex.setViewportSize({width:390,height:800});
+ await expect(codexPanel).toBeHidden();
+ const composerMeter=codex.getByRole('button',{name:/^Context .*show context and cost/});
+ await composerMeter.click();
+ await expect(codexPanel).toBeVisible();
+ await expect.poll(()=>codexPanel.evaluate(node=>node.scrollWidth<=node.clientWidth && node.getBoundingClientRect().right<=innerWidth)).toBe(true);
+ await codex.setViewportSize({width:1500,height:1100});
+ await expect(codexPanel).toBeHidden();
+ await codex.getByRole('button',{name:'Context and token cost'}).click();
  // Another workspace, by keyboard (no click outside to dismiss it): the popover closes.
  await expect(codexPanel).toBeVisible();
  await codex.keyboard.press('Meta+2');

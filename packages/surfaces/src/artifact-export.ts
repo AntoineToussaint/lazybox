@@ -24,6 +24,7 @@ export function documentSnapshot({ title, eyebrow, meta }: DocumentHeading, rend
     input.toggleAttribute('checked', input.checked);
     input.disabled = true;
   });
+  body.querySelectorAll<HTMLDetailsElement>('details.doc-evidence').forEach(details => { details.open = true; });
   return { heading, body };
 }
 
@@ -79,12 +80,18 @@ pre code { color: inherit }
 .hljs-deletion { color: #ffabb1 }
 :not(pre) > code { padding: .1em .32em; border-radius: 4px; background: var(--tint); color: #263e7c }
 blockquote, .doc-callout { margin: 1.15rem 0; padding: .65rem 1rem; border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--tint) }
-.doc-callout.is-tip { background: #e9f7ef; border-color: #24814e }
-.doc-callout.is-warning { background: #fff4dc; border-color: #a56506 }
-.doc-callout.is-caution { background: #fff0ef; border-color: #ba414a }
-.doc-callout.is-important, .doc-callout.is-decision { background: #f3eeff; border-color: #7952b3 }
+.doc-callout:is(.is-tip,.is-verified) { background: #e9f7ef; border-color: #24814e }
+.doc-callout:is(.is-warning,.is-risk,.is-limitation) { background: #fff4dc; border-color: #a56506 }
+.doc-callout:is(.is-caution,.is-blocker) { background: #fff0ef; border-color: #ba414a }
+.doc-callout:is(.is-important,.is-decision,.is-recommendation) { background: #f3eeff; border-color: #7952b3 }
 .doc-callout-head { font-weight: 700 }
-.doc-callout-icon { display: none }
+.doc-callout-icon { margin-right: .45em }
+.doc-evidence summary { cursor: pointer; font-weight: 600 }
+.doc-evidence summary h2 { display: inline }
+.doc-principle { font: 1.35em/1.4 Georgia, serif }
+:is(.is-metrics,.is-comparison) > .doc-callout-body > ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12em),1fr)); gap: .8em; padding: 0; list-style: none }
+:is(.is-metrics,.is-comparison) > .doc-callout-body > ul > li > strong:first-child { display:block; color:var(--accent) }
+.is-metrics > .doc-callout-body > ul > li > strong:first-child { font-size:1.45em }
 .doc-callout-title { margin-left: .5rem }
 .doc-callout-body > :first-child { margin-top: .25em }
 .doc-callout-body > :last-child { margin-bottom: 0 }

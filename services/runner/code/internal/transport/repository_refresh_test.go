@@ -375,3 +375,20 @@ func TestPrepareWorkspaceResumesDeletedBranchAndListsItsChanges(t *testing.T) {
 		t.Fatalf("unexpected conflicting repository: %v", conflict)
 	}
 }
+
+func TestFullAccessRequestsQualifiedRepository(t *testing.T) {
+	s, _ := replacingService(t)
+	ctx := t.Context()
+	created, err := s.CreateCollection(ctx, &pb.CreateCollectionRequest{RequestKey: "direct", Spec: &pb.CollectionSpec{Name: "Direct"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.Bench.OpenCollection("claude-default", created.Collection.Id, "", accounts.Options{Permission: "yolo"}, "direct", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.RequestRepository(ctx, &pb.RequestRepositoryRequest{SessionId: e.ID, Query: "team/api", Reason: "API client"})
+	if err != nil || r.State != "added" || len(r.Added) != 1 || !r.Added[0].Ready || r.Added[0].Identity != "github:team/api" {
+		t.Fatalf("expected a verified checkout: %v, %v", r, err)
+	}
+}

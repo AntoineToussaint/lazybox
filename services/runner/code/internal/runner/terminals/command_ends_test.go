@@ -98,3 +98,18 @@ func TestPromptMarksNeedZshWithTheIntegration(t *testing.T) {
 		}
 	}
 }
+
+func TestHandoffPromptOnlyUsesCurrentLine(t *testing.T) {
+	term := &Terminal{m: &Manager{opts: Options{Scrollback: 4096}}, changed: make(chan struct{}), preview: true}
+	for _, step := range []struct{ output, prompt string }{
+		{"Compiling...\r\n", ""},
+		{"Enter ", "Enter"},
+		{"code: ", "Enter code:"},
+		{"\r\n", ""},
+	} {
+		term.append([]byte(step.output), term.Status().Offset+uint64(len(step.output)))
+		if got := term.Status().HandoffPrompt; got != step.prompt {
+			t.Fatalf("after %q got %q, want %q", step.output, got, step.prompt)
+		}
+	}
+}

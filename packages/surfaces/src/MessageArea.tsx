@@ -6,7 +6,7 @@ import type { FileLink } from './file-reference';
 import { ConversationSourceContext, currentConversationSource } from './conversation-source';
 import { humanError } from './human-error';
 import type { HandoffMessage, OpenHandoffConversation } from './ConversationHandoff';
-import { LiveHandoffs, useLiveHandoffs } from './TerminalHandoffCard';
+import { LiveHandoffs, useLiveHandoffs, waitingPrompt } from './TerminalHandoffCard';
 import { ConversationLoading, MessageList } from './MessageList';
 import { canCloseFrom } from './conversation-batch';
 import { MessageScopeProvider } from './MessageArtifactActions';
@@ -69,13 +69,24 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   }));
   const running = conversation.flatMap(({ id, terminalHandoff: handoff }) =>
     handoff?.status === 'running' && handoff.terminalId ? [{ id, handoff }] : []);
-  const live = useLiveHandoffs(api, running.map(item => item.handoff));
+  const { live, opened, openWaiting } = useLiveHandoffs(api, running.map(item => item.handoff));
   for (const { id, handoff } of running) {
     const terminal = live.get(handoff.terminalId!);
-    if (!terminal || terminal.done || terminal.handoffInputReceived) continue;
-    if (['private', 'observer'].includes(terminal.keyboardControl) && !approvals.some(item => item.requestId === handoff.id)) {
+    if (terminal && opened.get(terminal.id) !== terminal.offset && waitingPrompt(terminal) && !approvals.some(item => item.requestId === handoff.id)) {
       approvals.push({ waiting: true, requestId: handoff.id, messageId: id });
     }
+  }
+  async function revealTerminalRequest(messageId: string, waiting: boolean) {
+    if (waiting) {
+      const item = running.find(item => item.id === messageId);
+      try {
+        if (!item || !await openWaiting(item.handoff)) return;
+      } catch (error) {
+        onError(humanError(error));
+        return;
+      }
+    }
+    scroll.revealMessage(messageId);
   }
   const approvalIds = JSON.stringify(approvals.map(request => request.messageId));
   const [visibleApprovals, setVisibleApprovals] = useState<string[]>([]);
@@ -151,7 +162,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
         </div>
       </div>
       {(offscreen.length > 0 || (!scroll.followingLatest && conversation.length > 0)) && <div className="chat-scroll-actions">
-        {offscreen.map(({ requestId, messageId, waiting }) => <button key={requestId} disabled={!messageId} onClick={() => messageId && scroll.revealMessage(messageId)}>{waiting ? 'Terminal waiting for you' : messageId ? 'Review terminal request' : 'Loading terminal request…'}{approvals.length > 1 && ` ${approvals.findIndex(request => request.requestId === requestId) + 1}`}</button>)}
+        {offscreen.map(({ requestId, messageId, waiting }) => <button key={requestId} disabled={!messageId} onClick={() => messageId && void revealTerminalRequest(messageId, waiting)}>{waiting ? 'Terminal waiting for you' : messageId ? 'Review terminal request' : 'Loading terminal request…'}{approvals.length > 1 && ` ${approvals.findIndex(request => request.requestId === requestId) + 1}`}</button>)}
         {!scroll.followingLatest && <button className="jump-to-latest" onClick={scroll.jumpToLatest}>Jump to latest</button>}
       </div>}
     </div>

@@ -61,7 +61,13 @@ try{
  // Two minutes without a Runner is: nothing in the window works. Then, and only then, the banner.
  await page.clock.fastForward('02:05');
  await expect(page.getByText('Runner unreachable.',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
+ // Advancing past an in-flight Info deadline gives Not responding. A rejected read gives Disconnected.
+ const expectOffline = async () => {
+   await expect(status).toHaveClass(/\boffline\b/);
+   await expect(status).toHaveAccessibleName(/^Runner status: (Disconnected|Not responding) /);
+   await expect(status).toBeVisible();
+ };
+ await expectOffline();
  // One slim line: the message, Details, Retry now and ×; what the connection error says only when asked.
  const strip=page.locator('.connection-error');
  assert.ok((await strip.boundingBox()).height<=36,`a one-line banner (${(await strip.boundingBox()).height}px)`);
@@ -82,7 +88,7 @@ try{
  const banner=page.getByText('Runner unreachable.',{exact:true});
  await page.evaluate(()=>{window.__sameWindow=true;});
  await page.locator('.connection-error').getByRole('button',{name:'Dismiss',exact:true}).click();await expect(banner).toHaveCount(0);
- await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
+ await expectOffline();
  await page.unroute('**/lazybox.bench.v1.RunnerService/**');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
  await page.route('**/lazybox.bench.v1.RunnerService/**',unavailable);await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
  await expect(banner).toHaveCount(0);

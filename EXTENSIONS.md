@@ -64,7 +64,7 @@ person read.
 | `show:github` | open a GitHub item or deployment in the browser | Client navigation |
 | `show:runtime` | open an Actions or Preview panel | Client navigation for the current workspace |
 | `manage:reminders` | create, list and cancel the extension’s follow-ups on this device | Client storage scoped by Runner and extension. The client discards reminders when it observes that their extension was removed, disabled or lost this grant. |
-| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | runs the installed cleaner with `--dry-run --sizes --json` and serves the report to approved sessions |
+| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | scans natively and serves the report to approved sessions. Only the owner can confirm manual cleanup or enable Autopilot to delete selected caches below a free-space threshold |
 | `draft:artifact` | open a draft for the person to review and save | Client-side confirmation |
 | `read:missions` | planned missions and the tasks of their pinned plans | `ListPlannedMissions` |
 | `read:usage` | tokens and cost by workspace, conversation and model, and hour by hour | `GetTelemetry` (with `series` for the hours) |

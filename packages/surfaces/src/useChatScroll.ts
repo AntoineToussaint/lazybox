@@ -386,7 +386,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     // Nothing has scrolled for a moment: a correction kept in the spacer can go into the offset.
     // Still scrolling (a key's or a finger's momentum): it is tried again, never left behind.
     if(!pressed.current&&!gesturing()){settleDebt(pane);releaseRange(pane);}
-    else if(debt.current)queueEdge.current();
+    else if(debt.current||rangeHold.current)queueEdge.current();
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
     const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;
@@ -482,7 +482,12 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    const row=aimed??contentRef.current?.querySelector<HTMLElement>('[data-message-id]'),inside=aimed?landing.current.inside:0,range=landing.current.range;
    landing.current=undefined;prependHeight.current=undefined;
    // Under a held thumb the range stays what it was (rangeHold): first, so placing the row below cannot clamp.
-   if(pressed.current&&!following.current)holdRange(pane,range);
+   // Native scrollbars can land in a spacer without dispatching pointerdown.
+   // Keep that range stable until scrolling settles, just as for a held thumb.
+   if(!following.current&&(pressed.current||!readerScrolling())){
+    holdRange(pane,range);
+    if(!pressed.current)queueEdge.current();
+   }
    if(row&&!following.current){
     const box=row.getBoundingClientRect(),next=row.nextElementSibling?.getBoundingClientRect().top;
     // A message's height runs to the next row's top, as it was measured.
@@ -552,7 +557,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
   // A remainder kept at the top of the range goes once the reader has moved far enough down (settleDebt).
-  if(debt.current>0&&!pane.hasAttribute('data-scroll-settling')&&top>=1)queueEdge.current();
+  if((rangeHold.current||debt.current>0)&&!pane.hasAttribute('data-scroll-settling')&&top>=1)queueEdge.current();
   // During a wheel gesture the rows ahead are mounted a few at a time; the gesture's end brings the page.
   if(wheelDirection.current){if(moved)queueEdge.current();if(nearTop(pane)){wheelPaged.current='up';loadEarlier(pane,canPageAhead('up'),WHEEL_PAGE);}}
   else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));

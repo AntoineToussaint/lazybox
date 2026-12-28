@@ -99,6 +99,9 @@ async function run(name,engine){
    channel.push({type:'message_delta',text:'Reply during thumb drag '+n+' '+'more '.repeat(100)});
   }
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
+  // Show later appears on the first turn. Measure only after the last
+  // prompt has arrived so incoming turns cannot resize the track mid-drag.
+  await expect(page.locator('.prompt-rail button').last()).toHaveAttribute('title',/Question during thumb drag 7/);
   const track=await pane.evaluate(node=>{
    const rect=node.getBoundingClientRect(),height=node.clientHeight,max=node.scrollHeight-height;
    const size=Math.max(40,height*height/node.scrollHeight);

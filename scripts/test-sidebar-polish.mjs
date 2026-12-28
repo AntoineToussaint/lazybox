@@ -88,6 +88,21 @@ assert.ok(sent.every(b=>b.message.text==='Status?'));
 const retries=sent.filter(b=>b.sessionId==='beta-second');
 assert.equal(retries.length,2);
 assert.ok(retries[0].operationId && retries[0].operationId===retries[1].operationId);
+// Older WebKit rejects the selector before showPopover can run.
+await page.evaluate(() => {
+  HTMLDivElement.prototype.matches = function(selector) {
+    if (this.classList.contains('batch-bar') && selector === ':popover-open')
+      throw new DOMException('Unsupported selector', 'SyntaxError');
+    return Element.prototype.matches.call(this,selector);
+  };
+});
+await conversations.first().click({modifiers:['Shift']});
+await expect(bar).toContainText('2 selected');
+await assertCentered();
+assert.ok((await bar.boundingBox()).height < 150, 'fallback stays compact');
+await bar.getByRole('button',{name:'Clear selection'}).click({timeout:3000});
+await expect(bar).toHaveCount(0);
+await page.evaluate(() => { delete HTMLDivElement.prototype.matches; });
 await conversations.first().focus();
 await page.keyboard.press('Shift+Space');
 await expect(bar).toContainText('1 selected');

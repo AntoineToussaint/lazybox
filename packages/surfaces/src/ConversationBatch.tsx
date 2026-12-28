@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { Collection, Session, Snippet } from '@lazybox/protocol';
 import { isListed } from './attention';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -32,10 +33,18 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
   const [dialog, setDialog] = useState<{ action: Action; recipients: Recipient[] }>();
   const anchor = useRef('');
   const bar = useRef<HTMLDivElement>(null);
+  const [fixedLayer, setFixedLayer] = useState(false);
   // Stay above the dock without making the conversation rows inert.
   useLayoutEffect(() => {
-    if (bar.current && !bar.current.matches(':popover-open')) bar.current.showPopover();
-  }, [ids.length]);
+    const node = bar.current;
+    if (!node || fixedLayer) return;
+    try {
+      if (!node.matches(':popover-open')) node.showPopover();
+    } catch {
+      // The dock constrains fixed descendants. Escape it without the Popover API.
+      setFixedLayer(true);
+    }
+  }, [ids.length, fixedLayer]);
   const rows = () => [...panel.current?.querySelectorAll<HTMLButtonElement>(selector) ?? []]
     .filter(row => !row.disabled && row.getClientRects().length);
   const reset = () => { setIds([]); anchor.current = ''; };
@@ -119,6 +128,15 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
       if (ids.includes(row.dataset.batchId!) && !event.repeat) open('delete');
     }
   };
+  const controls = <div ref={bar} popover={fixedLayer ? undefined : 'manual'} data-avoid-web-view="" className="batch-bar" role="group" aria-label="Selected conversations">
+    <strong aria-live="polite">{ids.length} selected</strong>
+    <button className="icon-button" aria-label="Clear selection" title="Clear selection (Esc)" onClick={reset}><Icon name="close" size={14}/></button>
+    <div className="batch-actions">
+      <button className="primary" onClick={() => open('send')}>Send</button>
+      <button onClick={() => open('archive')}>Archive</button>
+      <button title="Delete selected conversations (Backspace)" onClick={() => open('delete')}>Delete</button>
+    </div>
+  </div>;
   return {
     ids, capture, key, reset,
     mouseDown(event: MouseEvent<HTMLElement>) {
@@ -126,15 +144,7 @@ export function useConversationBatch(panel: RefObject<HTMLElement | null>, sessi
       if (event.shiftKey && event.button === 0 && event.target instanceof Element && event.target.closest(selector)) event.preventDefault();
     },
     archiveEnded: (ended: Session[]) => open('archive-ended', ended.map(row => row.id)),
-    bar: !!ids.length && <div ref={bar} popover="manual" data-avoid-web-view="" className="batch-bar" role="group" aria-label="Selected conversations">
-      <strong aria-live="polite">{ids.length} selected</strong>
-      <button className="icon-button" aria-label="Clear selection" title="Clear selection (Esc)" onClick={reset}><Icon name="close" size={14}/></button>
-      <div className="batch-actions">
-        <button className="primary" onClick={() => open('send')}>Send</button>
-        <button onClick={() => open('archive')}>Archive</button>
-        <button title="Delete selected conversations (Backspace)" onClick={() => open('delete')}>Delete</button>
-      </div>
-    </div>,
+    bar: !!ids.length && (fixedLayer ? createPortal(controls, document.body) : controls),
     dialog: dialog && <BatchDialog {...dialog} deleted={deleted} close={done => {
       setDialog(undefined);
       if (done) reset();

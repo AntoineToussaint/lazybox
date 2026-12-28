@@ -232,6 +232,8 @@ conversation hidden inside a folded workspace.
 
 **Delete workspace** skips the file warning for a clean checkout. If only Git-ignored files need confirmation, a blue notice names the affected repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
 
+The time beside a conversation shows its last activity. It stays visible beside the **⋯** menu when you hover, select a row or move through the list with the keyboard.
+
 **Select several conversations** in the Workspaces sidebar with **Shift-click**
 for a range or **Shift+Space** to start with one focused row. Use **Shift+↑/↓**
 to extend the range across visible conversations, click to toggle individual

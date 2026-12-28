@@ -3,6 +3,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();Object.assign(f.library[0],{name:'handbook',gitIdentity:'github:acme/handbook'});Object.assign(f.library[1],{name:'module-datasource',gitIdentity:'github:codefly-dev/module-datasource'});Object.assign(f.sessions[0],{closed:true,status:'stopped',title:'what is this repo?',provider:'claude',model:'claude-fable-5-1',modelReported:true});
+f.sessions[1].createdAtUnixMillis=String(Date.now()-3600000);
 f.sessions.push({...f.sessions[1],id:'beta-second',title:'Another release'});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:process.env.TEST_SOURCE?process.env.TEST_SOURCE+'/apps/web':fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 try{await server.listen();browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=await collectPageErrors(page);await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
@@ -24,14 +25,24 @@ await expect(conversations).toHaveCount(2);
 const deletion=page.getByRole('dialog',{name:'Delete conversation',exact:true});
 // Range selection includes single-chat workspaces without navigating.
 const bar=page.getByRole('group',{name:'Selected conversations'});
+const expectModifiedTime = async link => {
+  const age=link.locator('time.conversation-age');
+  await expect(age).toBeVisible();
+  await expect(age).toHaveText(/^(now|\d+(m|h|d|mo))$/);
+  const menu=link.locator('..').locator('.conversation-actions>summary');
+  const timeBox=await age.boundingBox(),menuBox=await menu.boundingBox();
+  assert.ok(timeBox.x+timeBox.width<=menuBox.x,'conversation menu does not cover the modified time');
+};
 await conversations.first().click();
 await expect(conversations.first()).toHaveAttribute('aria-current','page');
+await expectModifiedTime(conversations.first());
 await page.keyboard.press('Backspace');
 await expect(deletion).toContainText('You can undo this for one minute.');
 await page.keyboard.press('Escape');
 await alpha.click();
 await conversations.last().click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');
+await expectModifiedTime(conversations.last());
 // A workspace heading isn't a conversation or a destination during range selection.
 await beta.click({modifiers:['Shift']});
 await expect(bar).toContainText('3 selected');
@@ -52,6 +63,7 @@ await expect(bar).toContainText('2 selected');
 await conversations.last().focus();
 await page.keyboard.press('ArrowUp');
 await expect(conversations.first()).toBeFocused();
+await expectModifiedTime(conversations.first());
 await expect(bar).toContainText('2 selected');
 await expect(alpha).toHaveAttribute('aria-current','page');
 await page.keyboard.press('Backspace');

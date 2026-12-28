@@ -604,6 +604,8 @@ service RunnerService {
   rpc DismissAboutSuggestions(DismissAboutSuggestionsRequest) returns (RunnerSettings);
   // Owner only. The person's yes: the proposed entries join their profile.
   rpc AcceptAboutSuggestions(AcceptAboutSuggestionsRequest) returns (RunnerSettings);
+  // Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+  rpc ManageDiskStorage(DiskStorageRequest) returns (DiskStorage);
   rpc ListExtensions(ListExtensionsRequest) returns (Extensions);
   // Owner only. Approves exactly the grants and hosts the person was shown and
   // turns the extension on; refused when its manifest asks for anything else
@@ -4854,6 +4856,44 @@ message ConversationRecap {
   string short = 2;
   string medium = 3;
   string long = 4;
+}
+
+
+message DiskStorageRequest {
+  // status, scan, explore, clean or policy. Mutations never replay.
+  string action = 1;
+  string directory = 2;
+  repeated string keys = 3;
+  int64 scanned_at = 4;
+  uint32 threshold_gib = 5;
+}
+message StorageItem {
+  string key = 1;
+  string label = 2;
+  string path = 3;
+  string note = 4;
+  int64 bytes = 5;
+  bool unknown = 6;
+  string issue = 7;
+}
+message StorageSample {
+  int64 at = 1;
+  int64 free = 2;
+  map<string,int64> sizes = 3;
+}
+message DiskStorage {
+  bool supported = 1;
+  int64 free = 2;
+  int64 total = 3;
+  int64 scanned_at = 4;
+  repeated StorageItem items = 5;
+  repeated StorageSample history = 6;
+  repeated string warnings = 7;
+  uint32 threshold_gib = 8;
+  repeated string keys = 9;
+  string last_result = 10;
+  repeated StorageItem directories = 11;
+  string directory = 12;
 }
 
 message ListExtensionsRequest { string known_catalog = 1; }

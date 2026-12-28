@@ -64,7 +64,7 @@ person read.
 | `show:github` | open a GitHub item or deployment in the browser | Client navigation |
 | `show:runtime` | open an Actions or Preview panel | Client navigation for the current workspace |
 | `manage:reminders` | create, list and cancel the extension’s follow-ups on this device | Client storage scoped by Runner and extension. The client discards reminders when it observes that their extension was removed, disabled or lost this grant. |
-| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | runs the first `dev-cleaner` on the Runner PATH with `--dry-run --sizes --json` and serves the report to approved sessions |
+| `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | scans natively and serves the report to approved sessions. Only the owner can confirm manual cleanup or enable Autopilot to delete selected caches below a free-space threshold |
 | `draft:artifact` | open a draft for the person to review and save | Client-side confirmation |
 | `read:missions` | planned missions and the tasks of their pinned plans | `ListPlannedMissions` |
 | `read:usage` | tokens and cost by workspace, conversation and model, and hour by hour | `GetTelemetry` (with `series` for the hours) |
@@ -598,46 +598,9 @@ app window (Lazybox origin)
 
 ## How an extension's command runs
 
-An extension never takes over the window.
-
-- **Opening one shows it beside the person's work.** Only the person maximizes
-  a panel. If another panel is maximized, opening an extension restores the
-  layout, so both are visible.
-- **A command runs in the extension's own panel** (`ExtensionRunCard`): its
-  name, state, elapsed time, **Stop**, and how it ended. It never opens or
-  rearranges another panel, and never takes the keyboard focus: its terminal
-  has it only once the person clicks there or asks to see it. Output is folded
-  unless the command needs the keyboard or failed.
-- **A destructive command that asks nothing itself is confirmed in a dialog
-  first**, which says what it removes, what it keeps, and what it can break.
-- **The Runner owns it** (`internal/runner/extension_runs.go`). A client names a
-  command (`OpenTerminalRequest.run`); the Runner fixes its program and
-  arguments, requires an enabled extension with the grant it belongs to, and
-  starts it without a shell, so its exit code is the run's. One runs at a time
-  for each panel: asking for the one running joins it, and another is refused.
-  Turning the last such extension off, removing it or taking its grant away
-  stops the command within seconds, also
-  when its files change on disk or it happened while no Runner ran. Deleting a
-  workspace does not: a command belongs to the Runner. Agents and extension frames cannot open a terminal, so only Lazybox's own
-  buttons start one, and no grant allows it.
-- **Every window agrees, and none loses it.** Windows read its state from the
-  Runner's terminals (`extension-runs.ts`, `TerminalStatus.run`). Closing the
-  panel, changing workspace or reloading leaves it running. The window that
-  started it says when it finishes or fails, unless it was reloaded meanwhile,
-  and the panel shows it again. Starting another command clears one that ended.
-- **Stop presses Ctrl-C and waits for the command to end.** A hang-up would
-  leave what it started in other sessions running, as dev-cleaner does with
-  `go clean`. One that has not ended after 8 seconds is still shown as running,
-  never as stopped. Processes can force it to end, but what it started may go
-  on.
-- **No Terminal panel, in any window, lists it or switches to it**
-  (`revealed-terminals.ts`) until the person chooses **Open in Terminal**, in
-  that window only. It then shows in one place at a time. **Show here**, or
-  closing that Terminal panel, brings it back.
-
-An older Runner does not know `run`: the app closes what it opened instead and
-says to update the Runner. An older app does not know it either, and lists the
-command as an ordinary terminal.
+Disk Cleanup runs in the Runner through the owner-only storage API.
+The Runner rejects new extension terminal commands. Older terminals inherited
+during an upgrade still support interruption and stop when approval is revoked.
 
 ## Errors never break Lazybox
 
@@ -834,26 +797,43 @@ fake); the frozen-window recovery (unit-level only).
 
 ## Disk Cleanup
 
-For an existing Disk Cleanup installation, approve `scan:disk`.
-Disk Cleanup's native adapter (`internal/extensions/diskcleanup` in the Runner module) owns the cleaner invocation and report decoding. It currently uses the installed `dev-cleaner` executable on the Runner PATH.
-While any enabled extension holds this grant, the Runner runs
-`dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. It uses the cleaner's configured roots. Closing the panel
-leaves scans running. Turning off the last approved extension cancels scanning.
-Open Disk Cleanup to see free space and
-candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
-**Clean Go caches…** asks in a dialog, then removes the Go build,
-golangci-lint, gopls, goimports and staticcheck caches; downloaded modules stay. The dialog says that builds,
-tests and linters running now can fail. **Review all targets…** opens
-dev-cleaner's interactive review in the panel. It scans current candidates,
-excludes process termination, and removes the items the person selects and
-confirms. Its choices are dev-cleaner's own: on a nearly full disk they can
-include dependency caches. Both run as described in
-[How an extension's command runs](#how-an-extensions-command-runs), and the
-report rereads free space after a run ends, however it ended. The candidate list is still the
-last scheduled scan. Opening the panel from the low-disk alert hides the alert
-in that window until the disk's state changes. Lazybox owns the buttons, outside
-the sandboxed frame. The scan grant exposes no shell
-input or deletion method to an extension.
+In **Extensions**, install **Disk Cleanup** and approve `scan:disk`. Open the
+panel to start a scan. The TypeScript dashboard and the native storage engine
+ship together in Lazybox. No shell, external executable or runtime is required.
+
+The Runner checks known locations under Home for Go tools, sccache, Cargo,
+npm, npx, Yarn, node-gyp, pip, uv, Homebrew and Xcode DerivedData on macOS.
+It skips missing directories and refuses linked cache roots. Project folders
+and Docker data are outside the cleanup inventory. Sizes estimate allocated
+blocks. Shared files and concurrent writes can affect the actual space freed.
+
+- **Caches** ranks measured targets by size. Check the rebuild notes and paths,
+  select rows and confirm **Review…**. A review expires after 30 minutes or
+  another scan. Closing the panel leaves confirmed cleanup running. Reopening
+  it waits for the result. Scanning, deletion and remeasurement each have
+  15 minutes. If cleanup stops early, the dashboard records the incomplete
+  result and requests a fresh scan if remeasurement fails. Changing a cache root invalidates the selection. Scan again to retry.
+- **Explore** reads sizes under Home on demand. Click a folder to descend.
+  Only the largest 200 immediate subdirectories are shown. The home scan can
+  take several minutes. Inaccessible data can make totals incomplete.
+  These rows cannot be selected for deletion.
+- **Growth** compares up to 30 measurements saved in private Runner state.
+  Missing values stay unknown. Scans after cleanup also count.
+- **Autopilot** is off by default. Choose a free-space threshold and individual
+  caches, then confirm. The daily scan checks space and clears approved,
+  measured caches largest first until the threshold is met or the list runs out.
+  A scheduled scan waits for any manual storage task to finish. The threshold
+  can raise a low-space warning, but it never suppresses a volume warning.
+  Active builds may fail. Manual scans are always read-only. Disable Autopilot
+  to keep scanning or turn off Disk Cleanup to cancel work and forget its policy
+  and chart history. No action guarantees a minimum amount of free space.
+
+The owner-only ManageDiskStorage RPC validates the grant and selection. No
+extension frame receives a new command, path deletion capability or credential.
+The Runner schedules a scan every 24 hours with a five-minute startup delay.
+Closing the panel leaves the schedule running. A low-space notice opens the
+dashboard. Review and Autopilot both use the same inventory and recheck
+directory identity before removal. Explore never supplies deletion keys.
 
 ## 1Password
 

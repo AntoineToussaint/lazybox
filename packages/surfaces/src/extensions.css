@@ -148,7 +148,7 @@ button.extension-chip{cursor:pointer}
 .extensions-settings .extension-chip[aria-pressed=true] { border-color: currentColor; }
 
 .disk-cleanup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 14px clamp(14px, 3vw, 32px); border-bottom: 1px solid var(--line-subtle); }
-.disk-cleanup-actions > div { flex: 1 1 28ch; }
+.disk-cleanup-actions > button { flex: 1 1 auto; }
 .extension-run { display: flex; flex-direction: column; flex: none; min-height: 0; max-height: 65%; border-bottom: 1px solid var(--line-subtle); font-size: calc(12px * var(--text-scale)); }
 .extension-run > header { display: flex; align-items: center; flex-wrap: wrap; flex: none; gap: 6px 10px; padding: 10px clamp(14px, 3vw, 32px); }
 .extension-run > header > svg { flex: none; color: var(--accent); }
@@ -160,7 +160,7 @@ button.extension-chip{cursor:pointer}
 .extension-run-problem { flex: none; margin: 0; padding: 0 clamp(14px, 3vw, 32px) 10px; color: var(--danger); }
 .extension-run-output { display: flex; flex: 0 1 360px; min-height: 180px; border-top: 1px solid var(--line-subtle); }
 .extension-run-output > .terminal-view { min-width: 0; }
-.disk-cleanup-actions p { margin: 3px 0 0; color: var(--text-secondary); font-size: calc(12px * var(--text-scale)); }
+.disk-cleanup-actions p { flex: 1 1 100%; margin: 0; color: var(--text-secondary); font-size: calc(12px * var(--text-scale)); }
 
 .workspace-instructions-settings form{display:grid;gap:8px;justify-items:start;width:100%}
 .workspace-instructions-settings label{display:grid;gap:4px;width:100%}

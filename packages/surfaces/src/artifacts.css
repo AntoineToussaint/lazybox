@@ -201,6 +201,8 @@
 .artifact-old-version span{margin-right:auto}
 .artifact-old-version .link-button{font-size:calc(13px * var(--text-scale))}
 .artifact-document{min-width:0}
+.doc-revision-footer{margin-top:2em;border-top:1px solid var(--line);padding-top:1em;font-size:calc(13px * var(--text-scale));line-height:1.5;color:var(--text-tertiary);font-variant-numeric:tabular-nums;break-inside:avoid;break-before:avoid}
+.artifact-print-sheet .doc-revision-footer{color:#53535c;border-color:#d4d4da;font-size:9pt}
 
 /* Changes between two versions. */
 .artifact-changes{max-width:1240px;margin:0 auto;padding:24px 32px 96px}

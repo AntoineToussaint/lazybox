@@ -67,6 +67,7 @@ type Props = {
 };
 
 /** Per-window reading preferences: kept for this window only, and harmless when storage is unavailable. */
+const FOOTER_KEY = 'lazybox:artifact:revision-footer';
 const HISTORY_KEY = 'lazybox:artifact:history', DIFF_KEY = 'lazybox:artifact:diff';
 const remembered = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
 const remember = (key: string, value: string) => { try { sessionStorage.setItem(key, value); } catch { /* a convenience */ } };
@@ -147,6 +148,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const [base, setBase] = useState(0); // 0 compares with the previous version
   const [contents, setContents] = useState(() => new Map<number, string>());
   // History is closed until the person opens it; this window remembers the choice.
+  const [footerEnabled, setFooterEnabled] = useState(() => remembered(FOOTER_KEY) === 'on');
   const [historyOpen, setHistoryState] = useState(() => remembered(HISTORY_KEY) === 'open');
   const setHistoryOpen = useCallback((open: boolean) => { setHistoryState(open); remember(HISTORY_KEY, open ? 'open' : 'closed'); }, []);
   const [filteredList, setFilteredList] = useState<string>();
@@ -361,7 +363,12 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   };
   const retiredBy = artifact.retired?.by?.kind === 'agent' ? 'an agent' : 'you';
   const copy = async (text: string, said: string) => { try { await navigator.clipboard.writeText(text); say(said); } catch (e) { setError(`Copy failed: ${humanError(e)}`); } };
-  const exportContent = structured ? currentText : content;
+  const shownAt = version?.createdAtUnixMillis || artifact.updatedAtUnixMillis;
+  const versionLabel = `Version ${shown}${shown !== latestNumber ? ` of ${latestNumber}` : ''}`;
+  const revisionDate = version?.createdAtUnixMillis ? new Date(Number(version.createdAtUnixMillis)).toLocaleDateString(undefined, { dateStyle: 'long' }) : '';
+  const footer = footerEnabled && !Preview && version ? versionLabel + (revisionDate ? ` · Revised ${revisionDate}` : '') : '';
+  const original = structured ? currentText : content;
+  const exportContent = footer && original !== undefined ? `${original}\n\n---\n\n${footer}\n` : original;
   const downloadFile = async (payload: string, extension: string, mime: string, stem = slug(artifact.title)) => {
     if (savePending.current) return;
     setError('');
@@ -396,7 +403,6 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     const payload = source ? content : exportContent;
     if (payload !== undefined) void downloadFile(payload, source ? 'json' : extension, source ? 'application/json' : mime);
   };
-  const shownAt = version?.createdAtUnixMillis || artifact.updatedAtUnixMillis;
   const exportRendered = (format: 'print' | 'html') => {
     setError('');
     if (view !== 'document') { setView('document'); setPendingExport(format); return; }
@@ -406,7 +412,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     if (view !== 'document') return;
     const node = documentRef.current;
     if (!node) return;
-    const sheet = { title: artifact.title, eyebrow: kindLabel[kind], meta: [`Version ${shown}${shown !== latestNumber ? ` of ${latestNumber}` : ''}`, new Date(Number(shownAt)).toLocaleDateString(undefined, { dateStyle: 'long' }), capital(versionOrigin(version)), collection?.name || ''].filter(Boolean) };
+    const sheet = { title: artifact.title, eyebrow: kindLabel[kind], meta: [...(footer ? [] : [versionLabel, revisionDate]), capital(versionOrigin(version)), collection?.name || ''].filter(Boolean) };
     const started = Date.now();
     const ready = () => {
       if (node !== documentRef.current) return;
@@ -500,6 +506,11 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           onClick={() => setLaunch({ plan: roadmap, id: artifactId, version: shown, title: artifact.title, workspace: collectionId })}>
           <Icon name="target"/>Start Factory project <span className="factory-stage">Experimental</span></button>}
         <ActionMenu label="Export" className="artifact-export-menu" summary={<><Icon name="download" size={14}/><span className="artifact-tool-label">Export</span></>}>
+          {!Preview && <button type="button" data-keep-open aria-pressed={footerEnabled}
+            title="Show the selected version and revision date in this window and in Markdown, HTML and PDF exports"
+            onClick={() => { remember(FOOTER_KEY, footerEnabled ? 'off' : 'on'); setFooterEnabled(!footerEnabled); }}>
+            <Icon name={footerEnabled ? 'check' : 'history'}/><span>Version and date at bottom</span>
+          </button>}
           <button type="button" disabled={exportContent === undefined} onClick={() => void copy(exportContent ?? '', `Copied ${formatLabel}.`)}><Icon name="copy"/><span>{Preview ? 'Copy HTML source' : 'Copy as Markdown'}</span></button>
           <button type="button" disabled={exportContent === undefined} onClick={() => download()}><Icon name="download"/><span>Download .{extension}</span></button>
           <button type="button" disabled={!info?.runnerId || content === undefined}
@@ -632,7 +643,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
               <DiagramAnnotation.Provider value={onDiscuss || (conversationId && onShowSession) ? annotateDiagram : undefined}><div key={`${artifact.id}:${shown}:${view}`} ref={documentRef} className="artifact-document">{reading === undefined ? <p role="status" className="module-empty">Loading v{shown}…</p> : view === 'source' ? <ArtifactSource content={content ?? ''} language={structured ? 'json' : Preview ? 'html' : 'markdown'}
                 version={shown} latest={latestNumber} editable={!!collection && collection.state !== 'deleted' && collection.state !== 'deleting' && !artifact.retired && !artifact.trackedPath} saving={republishing}
                 draft={sourceDraft} onDraft={setSourceDraft} onPick={setSelected}
-                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} remainingOnly={remainingOnly} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
+                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} remainingOnly={remainingOnly} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}
+                {view === 'document' && reading !== undefined && footer && <footer className="doc-revision-footer">{footer}</footer>}
+              </div></DiagramAnnotation.Provider>
             </div>
             {view === 'document' && outline.length > 0 && <aside className="doc-toc-rail"><TableOfContents entries={outline} active={active} scroller={scroller}/></aside>}
           </div>

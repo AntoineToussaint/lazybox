@@ -73,6 +73,11 @@ The page follows new versions by itself. Rename by double-clicking the title.
 - In a chat you moved to its own window, an artifact opens **beside the chat,
   in that window**. Drag its edge to resize it; × or Esc closes it, and **Open
   in main window** shows it in the workspace.
+- **Export → Version and date at bottom** adds a footer to the document in
+  this window, Markdown copies and downloads, standalone HTML and print or PDF.
+  It starts off. The date belongs to the selected saved version. Conversation
+  turns do not count as revisions. The saved source, JSON, handoff files and
+  authored HTML stay unchanged.
 - **Export:** Copy as Markdown, Download .md, Download .html for a standalone
   copy of the selected version with offline styling and an outline for longer documents,
   Print or save as PDF, **Save to

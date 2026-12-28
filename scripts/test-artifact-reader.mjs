@@ -747,6 +747,23 @@ try {
     await expect.poll(() => page.evaluate(() => window.copiedPin)).toContain(`lazybox artifact get ${doc.id} --version ${version}`);
   };
   await copyRevision(1);
+  const revisionFooter = article.locator('.doc-revision-footer');
+  await expect(revisionFooter).toHaveCount(0);
+  const toggleFooter = page.getByRole('button', { name: 'Version and date at bottom' });
+  await article.getByLabel('Export', { exact: true }).click();
+  await expect(toggleFooter).toHaveAttribute('aria-pressed', 'false');
+  await toggleFooter.click();
+  await expect(toggleFooter).toHaveAttribute('aria-pressed', 'true');
+  const date = await article.locator('.doc-meta time').evaluate(t => new Date(t.dateTime).toLocaleDateString(undefined, { dateStyle: 'long' }));
+  const oldStamp = `Version 1 of 2 · Revised ${date}`;
+  await expect(revisionFooter).toHaveText(oldStamp);
+  await page.getByRole('button', { name: 'Copy as Markdown' }).click();
+  await expect.poll(() => page.evaluate(() => window.copiedPin.trimEnd())).toContain('---\n\n' + oldStamp);
+  await article.getByLabel('Export', { exact: true }).click();
+  await toggleFooter.click();
+  await expect(revisionFooter).toHaveCount(0);
+  await toggleFooter.click();
+  await page.keyboard.press('Escape');
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(2);
   await article.getByLabel('Export', { exact: true }).click();
   const [documentDownload] = await Promise.all([
@@ -759,7 +776,8 @@ try {
   const exported = await context.newPage();
   await exported.goto(exportedFile.href);
   await expect(exported.getByRole('heading', { name: 'Datasource migration', exact: true })).toBeVisible();
-  await expect(exported.locator('.print-meta')).toContainText('Version 1 of 2');
+  await expect(exported.locator('.print-meta')).not.toContainText('Version 1 of 2');
+  await expect(exported.locator('.artifact-document > footer:last-child')).toHaveText(oldStamp);
   await expect(exported.getByRole('table')).not.toHaveCount(0);
   await expect(exported.locator('pre')).not.toHaveCount(0);
   const outline = exported.getByRole('navigation', { name: 'On this page' });
@@ -853,7 +871,8 @@ try {
   });
   assert.deepEqual(print.shown, ['artifact-print-sheet'], 'only the print sheet is printed: no app chrome');
   assert.equal(print.eyebrow, 'Spec'); assert.equal(print.title, 'Datasource migration');
-  assert.match(print.meta, /Version 2/); assert.match(print.meta, /Published by an agent/);
+  await expect(page.locator('.artifact-print-sheet .doc-revision-footer')).toContainText('Version 2 · Revised');
+  assert.doesNotMatch(print.meta, /Version 2/); assert.match(print.meta, /Published by an agent/);
   assert.equal(print.buttons, 0, 'no buttons, toolbars or anchors on paper');
   assert.ok(print.diagram, 'the diagram is printed, not a placeholder'); assert.ok(!print.toc, 'the outline is not printed');
   assert.equal(print.margin, '22mm 20mm 24mm', 'page margins of a real document');

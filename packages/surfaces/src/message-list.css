@@ -50,3 +50,5 @@
 @media(hover:hover){.messages .tool-lines+.message.message_delta{padding-top:0}.messages .tool-lines+.message.message_delta>.message-byline{height:auto}}
 
 .message-byline .message-copy{margin-inline-start:auto;align-self:center;flex:none}
+.message .reply-copy{display:flex;margin-top:4px;color:var(--text-muted)}
+.message .reply-copy:hover,.message .reply-copy:focus-visible{color:var(--text)}

@@ -69,6 +69,11 @@ try{
  // A chat message: quote, copy, find the prompt.
  const agentMessage=chat.locator('article.message.message_delta').filter({hasText:'The parser fails'});
  await expect(agentMessage).toBeVisible();
+ const copyReply=agentMessage.getByRole('button',{name:'Copy reply',exact:true});
+ await expect(copyReply).toBeVisible();
+ await copyReply.click();
+ assert.equal(await copied(),AGENT,'copy the whole reply with Markdown, without the prompt or action labels');
+ await expect(chat.locator('.message.operation_accepted').getByRole('button',{name:'Copy reply'})).toHaveCount(0);
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});
  assert.deepEqual((await labels()).slice(0,9),['Quote in reply','Send to conversation…','Copy message','Copy as Markdown','Jump to prompt','Show changes in this turn','Review this turn with Codex','Review this turn with Claude','Revert to before this turn…']);
  await expect.poll(labels).toContain('Track as artifact…');

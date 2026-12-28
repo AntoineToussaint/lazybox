@@ -1,3 +1,4 @@
+import { mockDiskStorage } from './fixtures/disk-storage.mjs';
 // Capture bundled listings with the same WebKit app and fake Runner as the extension UI suite.
 //
 //   --review            save each surface under .cache/extension-review/ instead of its listing image
@@ -103,6 +104,17 @@ try {
     await row.getByRole('button',{name:'Install',exact:true}).click();
     const sheet = page.getByRole('dialog',{name:'Allow '+manifest.name+'?'});
     let target = sheet;
+    if (id === 'disk-cleanup') {
+      await mockDiskStorage(page);
+      await sheet.getByRole('button',{name:'Allow and turn on'}).click();
+      await page.getByRole('button',{name:'Open Disk Cleanup',exact:true}).click();
+      const dashboard = page.locator('.disk-studio');
+      await expect(dashboard.getByText('24.0 GiB free')).toBeVisible();
+      if (review) await reviewPage(id, page, dashboard);
+      else await dashboard.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35});
+      await dashboard.getByRole('button',{name:'Manage'}).click();
+      continue;
+    }
     if (id === 'compound-engineering') {
       const doc = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'report',
         title:'Lessons · API handoff',

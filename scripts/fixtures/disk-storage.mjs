@@ -2,14 +2,14 @@ import { expect } from './playwright.mjs';
 import { reviewShot } from './review-shot.mjs';
 import assert from 'node:assert/strict';
 
-export async function checkDiskStorage(page) {
+export async function mockDiskStorage(page) {
   const gib = 1024 ** 3;
   const at = Date.now();
   const view = {
     supported: true, total: 926*gib, free: 24*gib, scannedAt: at,
     items: [
       { key: 'go-build', label: 'Go build cache', bytes: 114*gib, path: '~/Library/Caches/go-build', note: 'Go recompiles packages on the next build.' },
-      { key: 'sccache', label: 'Compiler cache', bytes: 8*gib, path: '~/.cache/sccache', note: 'Future builds may compile more files.' },
+      { key: 'sccache', label: 'Compiler cache', bytes: 8*gib, path: '~/Library/Caches/Mozilla.sccache', note: 'Future builds may compile more files.' },
     ],
     history: [55, 62, 78, 56, 105, 82, 114].map((size,i) => ({ at: at-(6-i)*86400000, free: (138-size)*gib, sizes: { 'go-build': size*gib }})),
   };
@@ -25,6 +25,11 @@ export async function checkDiskStorage(page) {
     const directories = body.directory ? [{ label:'repo',path:'dev/repo',bytes:4*gib }] : [{label:'dev',path:'dev',bytes:9*gib}];
     return route.fulfill({ json: { ...view, directory: body.directory, directories } });
   });
+  return writes;
+}
+
+export async function checkDiskStorage(page) {
+  const writes = await mockDiskStorage(page);
   await page.reload();
   await expect(page.getByRole('textbox', {name:'Message',exact:true})).toBeEnabled();
   const panel = page.locator('.disk-studio');

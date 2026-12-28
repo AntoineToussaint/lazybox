@@ -47,9 +47,9 @@ type diskResult struct {
 	Error string
 }
 
-func runDiskScan(ctx context.Context) diskResult { return diskResult(diskcleanup.RunScan(ctx)) }
+func runDiskScan(ctx context.Context) diskResult { return diskResult(diskcleanup.Measure(ctx)) }
 
-// availableHomeSpace samples the same home volume that dev-cleaner reports.
+// availableHomeSpace samples the same home volume used for cache measurements.
 func availableHomeSpace() *int64 {
 	home, err := os.UserHomeDir()
 	if err != nil {

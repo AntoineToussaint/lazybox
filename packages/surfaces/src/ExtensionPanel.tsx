@@ -120,7 +120,7 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
   </div>;
   const legacy = <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
   if (extension.id === 'disk-cleanup' && panel.id === 'main' && ['enabled', 'review'].includes(extension.state) && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk')) {
-    return <DiskPanel legacy={legacy} onManage={() => setChoice({ id: extension.id, panel: '' })}/>;
+    return <DiskPanel legacy={extension.version.startsWith("3.") ? <p role="status">Update the Lazybox Runner to use Disk Cleanup.</p> : legacy} onManage={() => setChoice({ id: extension.id, panel: '' })}/>;
   }
   return legacy;
 }
@@ -146,7 +146,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
   // The ask the person closed the sheet on when the panel had opened it: the panel does not raise it for that ask again.
   const declinedAsk = useRef('');
   const [confirmingClean, setConfirmingClean] = useState(false);
-  const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
+  const cleans = extension.id === 'disk-cleanup' && panelId === 'main' && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
   const runOwner = `${runner.id}/disk-cleanup`;
   const run = useExtensionRun(runOwner, api, cleans || extension.id === 'disk-cleanup' ? 'disk-cleanup' : '', cleanupCommands);
   const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);

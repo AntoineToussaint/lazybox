@@ -65,17 +65,6 @@ func (e *Extensions) revokeStorageLocked() {
 	}
 }
 
-func pressure(free, total int64) string {
-	ratio := float64(free) / float64(total)
-	if ratio < 0.05 {
-		return "critical"
-	}
-	if ratio < 0.15 {
-		return "tight"
-	}
-	return "normal"
-}
-
 func (s *StorageState) record(r diskcleanup.Result) {
 	s.Report = r
 	point := StorageSample{At: r.At.UnixMilli(), Free: r.Scan.Disk.Free, Sizes: map[string]int64{}}
@@ -108,7 +97,7 @@ func (s StorageState) selection(keys []string, automatic bool) ([]diskCandidate,
 }
 
 func (e *Extensions) scheduledStorage(ctx context.Context) diskResult {
-	if !e.Snapshot().storageAllowed() || !diskcleanup.Available() {
+	if !e.Snapshot().storageAllowed() {
 		return runDiskScan(ctx)
 	}
 	view, err := e.manageStorage(ctx, StorageRequest{Action: "scan"}, true)
@@ -130,10 +119,6 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 	if !e.snap.storageAllowed() {
 		e.mu.Unlock()
 		return view, errors.New("Approve Disk Cleanup in Extensions first.")
-	}
-	if !diskcleanup.Available() {
-		e.mu.Unlock()
-		return view, nil
 	}
 	// startDiskScan reserves the slot before its goroutine acquires mu.
 	if r.Action != "status" && (e.storage.cancel != nil || (!scheduled && e.diskScan != nil)) {
@@ -192,9 +177,6 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 			state.Keys = nil
 		}
 		state.Threshold = r.Threshold
-		if state.Report.Scan.Disk.Total > 0 {
-			state.Report.Scan.Pressure = pressure(state.Report.Scan.Disk.Free, state.Report.Scan.Disk.Total)
-		}
 	case "scan", "clean":
 		if r.Action == "scan" {
 			result := diskcleanup.Measure(ctx)
@@ -244,11 +226,8 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 	if ctx.Err() != nil || !e.snap.storageAllowed() || approval != e.approvals["disk-cleanup"].ApprovedAt {
 		return StorageView{}, errors.New("Storage task cancelled.")
 	}
-	// The cleanup threshold may raise a warning, never lower the volume's pressure.
-	if state.Threshold > 0 && state.Report.Error == "" && state.Report.Scan.Disk.Free < int64(state.Threshold)<<30 && state.Report.Scan.Pressure != "critical" {
-		state.Report.Scan.Pressure = "tight"
-	}
 	if r.Action != "explore" {
+		state.updatePressure()
 		data, err = json.Marshal(state)
 		if err != nil {
 			return view, err
@@ -259,4 +238,15 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 		e.diskReport = diskResult(state.Report)
 	}
 	return view, nil
+}
+
+func (s *StorageState) updatePressure() {
+	scan := &s.Report.Scan
+	if s.Report.Error != "" || scan.Disk.Total <= 0 {
+		return
+	}
+	scan.Pressure = diskcleanup.Pressure(scan.Disk.Free, scan.Disk.Total)
+	if scan.Pressure == "normal" && scan.Disk.Free < int64(s.Threshold)<<30 {
+		scan.Pressure = "tight"
+	}
 }

@@ -12,16 +12,15 @@ import (
 )
 
 func TestDiskScanOnlyPreviewsAndEscapesCandidates(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	script := `#!/bin/sh
-[ "$#" = 3 ] && [ "$1" = --dry-run ] && [ "$2" = --sizes ] && [ "$3" = --json ] || exit 1
-echo '{"dry_run":true,"disk":{"free_bytes":1,"total_bytes":2},"targets":[{"label":"memory item","frees":"memory"},{"label":"small","frees":"disk"},{"label":"<big>","note":"<note>","issue":"<issue>","bytes":1234,"frees":"disk"}]}'
-`
-	if err := os.WriteFile(filepath.Join(dir, "dev-cleaner"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", "")
+	result := runDiskScan(context.Background())
+	if result.Error != "" || !result.Scan.DryRun {
+		t.Fatal(result)
 	}
-	page := runDiskScan(context.Background()).page()
+	size := int64(1234)
+	result.Scan.Targets = []diskCandidate{{Label: "<big>", Note: "<note>", Issue: "<issue>", Bytes: &size}, {Label: "small"}}
+	page := result.page()
 	if !strings.Contains(page, `aria-label="Free disk space"`) || !strings.Contains(page, "&lt;big&gt;") || strings.Index(page, "small") < strings.Index(page, "&lt;big&gt;") || strings.Contains(page, "memory item") || !strings.Contains(page, "&lt;note&gt;") || !strings.Contains(page, "&lt;issue&gt;") {
 		t.Fatal(page)
 	}

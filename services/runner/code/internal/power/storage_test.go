@@ -2,9 +2,9 @@ package power
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -16,25 +16,31 @@ func TestDiskStorageConsentAndSchedule(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
-	script := `#!/bin/sh
-if [ "$1" = "--clear-reviewed" ]; then
- echo "$@" > "$HOME/flags"
- cat > "$HOME/approved"
- echo '{"result":{"cleaned":1,"free_change_bytes":1024}}'
-else
- echo '{"dry_run":true,"disk":{"free_bytes":4096,"total_bytes":10000000000},"targets":[{"key":"go-build","label":"Go","revision":"one","frees":"disk","bytes":42},{"key":"other","revision":"two","frees":"disk","bytes":21}]}'
-fi
-`
-	if err := os.WriteFile(filepath.Join(home, "dev-cleaner-ts"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
+	t.Setenv("PATH", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("GOCACHE", "")
+	base := ".cache"
+	if runtime.GOOS == "darwin" {
+		base = "Library/Caches"
+	}
+	approved := filepath.Join(home, base, "go-build", "cache")
+	other := filepath.Join(home, ".npm", "_cacache", "cache")
+	for _, path := range []string{approved, other} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, make([]byte, 8192), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	e := NewExtensions(t.TempDir(), filepath.Join(home, "approvals.json"))
 	scan := StorageRequest{Action: "scan"}
 	if _, err := e.ManageStorage(ctx, scan); err == nil {
 		t.Fatal("access without approval")
 	}
-	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	if _, err := e.InstallExample("disk-cleanup"); err != nil {
+		t.Fatal(err)
+	}
 	e.Reload()
 	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
 		t.Fatal(err)
@@ -52,27 +58,26 @@ fi
 	if _, err = e.ManageStorage(ctx, bad); err == nil {
 		t.Fatal("accepted path")
 	}
-	policy := StorageRequest{Action: "policy", Keys: []string{"go-build"}, Threshold: 50}
+	policy := StorageRequest{Action: "policy", Keys: []string{"go-build"}, Threshold: 4096}
 	if _, err = e.ManageStorage(ctx, policy); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = e.ManageStorage(ctx, scan); err != nil {
 		t.Fatal(err)
 	}
-	approved := filepath.Join(home, "approved")
-	if _, err = os.Stat(approved); !os.IsNotExist(err) {
+	if _, err = os.Stat(approved); err != nil {
 		t.Fatal("manual scan deleted files")
 	}
 	if out := e.scheduledStorage(ctx); out.Error != "" {
 		t.Fatal(out.Error)
 	}
-	data, err := os.ReadFile(approved)
-	if err != nil || string(data) != `[{"key":"go-build","revision":"one"}]` {
-		t.Fatalf("selection %q %v", data, err)
+	if first.Report.Scan.Disk.Free < 4096<<30 {
+		if _, err := os.Stat(approved); !os.IsNotExist(err) {
+			t.Fatal("scheduled cleanup skipped approved cache")
+		}
 	}
-	flags, _ := os.ReadFile(filepath.Join(home, "flags"))
-	if string(flags) != "--clear-reviewed --yes --json --below-free-gib 50\n" {
-		t.Fatalf("flags %s", flags)
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("unapproved cache removed")
 	}
 	if _, err = e.SetEnabled("disk-cleanup", false); err != nil {
 		t.Fatal(err)
@@ -125,15 +130,6 @@ func TestDiskScheduleDefersWhileManualStorageIsBusy(t *testing.T) {
 }
 
 func TestDiskAutopilotNeverLowersPressure(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("PATH", home)
-	e := NewExtensions(t.TempDir(), filepath.Join(home, "approvals.json"))
-	extensiontest.Install(t, e.Dir(), "disk-cleanup")
-	e.Reload()
-	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		free      int64
 		threshold uint32
@@ -141,20 +137,13 @@ func TestDiskAutopilotNeverLowersPressure(t *testing.T) {
 	}{
 		{12, 10, "critical"}, {100, 10, "tight"}, {200, 250, "tight"}, {200, 100, "normal"},
 	} {
-		script := fmt.Sprintf(`#!/bin/sh
-echo '{"dry_run":true,"disk":{"free_bytes":%d,"total_bytes":%d},"disk_pressure":"%s","targets":[{"key":"go-build","revision":"one","frees":"disk","bytes":42}]}'
-`, tc.free<<30, 1000<<30, pressure(tc.free, 1000))
-		if err := os.WriteFile(filepath.Join(home, "dev-cleaner-ts"), []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
-		for _, req := range []StorageRequest{{Action: "scan"}, {Action: "policy", Keys: []string{"go-build"}, Threshold: tc.threshold}, {Action: "scan"}} {
-			view, err := e.ManageStorage(context.Background(), req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if view.Threshold == tc.threshold && view.Report.Scan.Pressure != tc.want {
-				t.Errorf("%s: %d GiB free, threshold %d: got %s, want %s", req.Action, tc.free, tc.threshold, view.Report.Scan.Pressure, tc.want)
-			}
+		var s StorageState
+		s.Threshold = tc.threshold
+		s.Report.Scan.Disk.Total = 1000 << 30
+		s.Report.Scan.Disk.Free = tc.free << 30
+		s.updatePressure()
+		if s.Report.Scan.Pressure != tc.want {
+			t.Errorf("got %s, want %s", s.Report.Scan.Pressure, tc.want)
 		}
 	}
 }

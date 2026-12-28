@@ -133,13 +133,14 @@ async function scenario(browser, scheme, full) {
     await status.selectOption('available');
     await expect(category).toHaveValue('');
     assert.deepEqual(await category.locator('option').allTextContents(), [
-      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management',
+      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management', 'Workspace tools',
     ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
     await expect(catalog.getByRole('listitem', { name: 'Agent Theater', exact: true })).toBeVisible();
     await expect(catalog.getByRole('listitem', { name: 'Catch Me Up', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(8);
+    await expect(catalog.getByRole('listitem', {name:'Disk Cleanup'})).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(9);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
     await expect(category).toHaveValue(''); // a hidden category must not silently reapply
@@ -679,11 +680,11 @@ async function diskCleanup(browser) {
   await expect(run.getByTestId('terminal')).toContainText('finished with 3');
   await expect(message).toBeFocused();
   // A start the Runner refuses stays a failure: the run before it does not take its place.
-  f.refuseRun = 'dev-cleaner is not installed';
+  f.refuseRun = 'Legacy command unavailable';
   await confirmClean();
-  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  await expect(run.getByRole('status')).toHaveText('Failed: Legacy command unavailable');
   await page.waitForTimeout(4500); // past the next look at the Runner's runs
-  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  await expect(run.getByRole('status')).toHaveText('Failed: Legacy command unavailable');
   f.refuseRun = '';
   // Dismissing it also clears the run that ended before it.
   await run.getByRole('button', { name: 'Dismiss' }).click();

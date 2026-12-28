@@ -2994,6 +2994,10 @@ message WorkspaceDeletionPreview {
   // Repositories whose source copy is gone but which can be repaired instead
   // of deleted (RepairWorkspaceMember).
   repeated WorkspaceMemberRepair repairs = 7;
+  // Present when the inventory is available. Includes retired artifacts.
+  optional uint32 artifact_count = 8;
+  // Discard consent is still required. No other file or Git risks were found.
+  bool only_ignored_files = 9;
 }
 message WorkspaceMemberRepair {
   // The workspace's repository (member) name.

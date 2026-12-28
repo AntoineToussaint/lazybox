@@ -56,10 +56,13 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
   useEffect(() => {
     const control = new AbortController();
     setPreview(undefined); setError('');
+    setDeleteArtifacts(false); setDiscard(false); setStop(false);
     void api.previewWorkspaceDeletion({ collectionId: workspace.id }, { signal: control.signal })
       .then(setPreview, error => { if (!control.signal.aborted) setError(ConnectError.from(error).rawMessage); });
     return () => control.abort();
   }, [api, workspace.id, settled, repaired]);
+  const hasArtifacts = preview?.artifactCount !== 0;
+  const ignoredOnly = preview?.onlyIgnoredFiles && !preview.filesOutsideRepositories;
   const active = preview?.activeSessionIds.length || 0;
   const dirty = !!preview && (preview.dirtyRepositories.length > 0 || preview.filesOutsideRepositories);
   // The one thing that blocks deletion outright: processes a previous Lazybox
@@ -67,7 +70,6 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
   const unconfirmed = !!preview?.blocked && !settled;
   const canDelete = !!preview && !preview.blocked && (!dirty || discard) && (!active || stop);
   const consents = [
-    ...(preview?.supportsKeepArtifacts ? [{ checked: deleteArtifacts, onChange: setDeleteArtifacts }] : []),
     ...(active ? [{ checked: stop, onChange: setStop }] : []),
     ...(!unconfirmed && dirty ? [{ checked: discard, onChange: setDiscard }] : []),
   ];
@@ -76,9 +78,9 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     kept="Source repositories, branches, saved conversations and subscriptions are kept."
     status={!preview && !error ? 'Checking files and running sessions…' : undefined} error={error || (settled && preview?.blocked) || undefined}
     details={busy => <>
-      {preview && (preview.supportsKeepArtifacts
+      {preview && hasArtifacts && (preview.supportsKeepArtifacts
         ? <div><ConfirmCheckbox label="Permanently delete workspace artifacts and all their versions" checked={deleteArtifacts} disabled={busy} onChange={setDeleteArtifacts}/>
-          <p>{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
+          <p>{preview.artifactCount !== undefined && `${preview.artifactCount} ${preview.artifactCount === 1 ? 'artifact' : 'artifacts'} in this workspace. `}{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
         : <p>This Runner deletes workspace artifacts. Update the Runner to keep them.</p>)}
       {unconfirmed && <OwnershipPanel target={{ collectionId: workspace.id }} what="Deleting this workspace waits" onSettled={() => setSettled(true)}/>}
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
@@ -102,8 +104,10 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
           {repairing ? 'Re-attaching…' : `Start ${waiting.length === 1 ? 'the unpushed branch' : `the ${waiting.length} unpushed branches`} again at the base`}
         </button>}
       </ConfirmWarning>}
-      {!unconfirmed && dirty && <ConfirmWarning title="Workspace contents will be discarded">
-        {preview!.discardReasons.length > 0
+      {!unconfirmed && dirty && <ConfirmWarning tone={ignoredOnly ? 'info' : 'danger'} title={ignoredOnly ? 'Only Git-ignored files will be discarded' : 'Workspace contents will be discarded'}>
+        {ignoredOnly
+          ? <p>Git cannot restore these files in {preview!.dirtyRepositories.join(', ')}. Check for local settings such as <code>.env</code> before deleting.</p>
+          : preview!.discardReasons.length > 0
           ? <ul>{preview!.discardReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
           : preview!.dirtyRepositories.length > 0 && <p>Local files or Git state in {preview!.dirtyRepositories.join(', ')}. This Runner does not report which kind.</p>}
         {preview!.filesOutsideRepositories && <p>Files also exist at the workspace root outside the repositories.</p>}
@@ -113,7 +117,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}
     onConfirm={async () => {
       const entry = await api.scheduleDeletion({ target: { case: 'workspace', value: {
-        collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && !deleteArtifacts,
+        collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && (!hasArtifacts || !deleteArtifacts),
       } } }, { timeoutMs: 120000 });
       announceDeletion(entry, async () => { await api.undoDeletion({ id: entry.id }); refresh(); });
       refresh();

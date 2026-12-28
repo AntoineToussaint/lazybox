@@ -26,7 +26,7 @@ try{
  await expect.poll(()=>deleteAction.evaluate(node=>{const r=node.getBoundingClientRect();return node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),{timeout:2000}).toBe(true);
  // A repository whose source copy is gone is offered a repair, next to deleting.
  let repairable=true,reclonable=false;const repairs=[];
- const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];else if(reclonable)json.repairs=[{repository:'api',source:'api',reclone:true,reason:'api: no copy of api is left (its folder is gone). Repairing clones it again from https://github.com/acme/api and re-attaches every workspace that uses it, keeping every file in their checkouts.'}];await route.fulfill({response,json});};
+ const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();json.artifactCount=2;if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];else if(reclonable)json.repairs=[{repository:'api',source:'api',reclone:true,reason:'api: no copy of api is left (its folder is gone). Repairing clones it again from https://github.com/acme/api and re-attaches every workspace that uses it, keeping every file in their checkouts.'}];await route.fulfill({response,json});};
  await page.route('**/PreviewWorkspaceDeletion',previewRepairs);
  await page.route('**/RepairWorkspaceMember',route=>{repairs.push(route.request().postDataJSON());repairable=false;return route.fulfill({json:{collection:{}}});});
  await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
@@ -56,10 +56,11 @@ try{
  await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
  await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
  const removeArtifacts=dialog.getByRole('checkbox',{name:'Permanently delete workspace artifacts and all their versions'});
+ await expect(dialog).toContainText('2 artifacts in this workspace.');
  await expect(removeArtifacts).not.toBeChecked();
  await removeArtifacts.check();
  await expect(dialog).toContainText('Artifacts will be removed');
- await expect(dialog).toContainText('running session');await expect(dialog).toContainText('Workspace contents will be discarded');await expect(dialog.getByRole('textbox')).toHaveCount(0);
+ await expect(dialog).toContainText('running session');await expect(dialog.locator('.confirm-warning[data-tone=danger]')).toContainText('Workspace contents will be discarded');await expect(dialog.getByRole('textbox')).toHaveCount(0);
  const stopSessions=dialog.getByLabel(/Stop .* active session/),discardFiles=dialog.getByLabel('Discard these workspace files permanently');
  // Check all covers the two consents deleting needs (stop, discard): there while one is unticked, back when one is unticked again.
  const checkAll=dialog.getByRole('button',{name:'Check all',exact:true});
@@ -76,11 +77,11 @@ try{
  await expect(confirmDelete).toBeEnabled();
  assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,0);
  // Each option can still be changed independently.
- await removeArtifacts.uncheck();await expect(dialog).toContainText('Keep artifacts and their version history');await expect(checkAll).toBeVisible();
- // Check all, by keyboard, ticks every option and hands the focus to Delete; Check all itself never deletes.
+ await removeArtifacts.uncheck();await expect(dialog).toContainText('Keep artifacts and their version history');await expect(checkAll).toHaveCount(0);
+ // Check all, by keyboard, ticks only required consents and hands the focus to Delete; Check all itself never deletes.
  await stopSessions.uncheck();await discardFiles.uncheck();await expect(confirmDelete).toBeDisabled();
  await checkAll.focus();await page.keyboard.down('Enter');
- await expect(stopSessions).toBeChecked();await expect(discardFiles).toBeChecked();await expect(removeArtifacts).toBeChecked();
+ await expect(stopSessions).toBeChecked();await expect(discardFiles).toBeChecked();await expect(removeArtifacts).not.toBeChecked();
  await expect(checkAll).toHaveCount(0);await expect(confirmDelete).toBeFocused();
  // Enter still held: its auto-repeat reaches Delete and must not confirm (confirming shows Deleting… in the same event).
  await page.keyboard.down('Enter');
@@ -93,7 +94,7 @@ try{
  await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);await expect(page.getByRole('navigation',{name:'Workspaces',exact:true})).not.toContainText('Beta release');await expect(page.locator('.workspace-row button[aria-current=page]')).toContainText('Alpha feature');
  assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,1);
  const scheduled=fixture.mutations.find(m=>m.method==='ScheduleDeletion').body.workspace;
- assert.equal(!!scheduled.keepArtifacts,false);assert.equal(scheduled.stopSessions,true);assert.equal(scheduled.discardChanges,true);
+ assert.equal(scheduled.keepArtifacts,true);assert.equal(scheduled.stopSessions,true);assert.equal(scheduled.discardChanges,true);
  const undoNotice=page.getByText('Workspace moved to Recently deleted',{exact:true});
  await expect(undoNotice).toBeVisible();
   await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
@@ -161,11 +162,14 @@ try{
  await fixed.close();
  await expect(page.getByRole('navigation',{name:'Workspaces',exact:true})).toContainText('Beta release');
  await page.locator('.workspace-link').filter({hasText:'Alpha feature'}).click();
- // Discard and artifact deletion can be selected together.
- await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,activeSessionIds:[],dirtyRepositories:['api'],discardReasons:['api: Git-ignored files.'],filesOutsideRepositories:false,blocked:''}}));
+ // No artifacts and only ignored files. Consent still protects local configuration.
+ await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,artifactCount:0,onlyIgnoredFiles:true,activeSessionIds:[],dirtyRepositories:['api'],discardReasons:['api: Git-ignored files.'],filesOutsideRepositories:false,blocked:''}}));
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
- await expect(dialog).toContainText('api: Git-ignored files.');await expect(dialog).not.toContainText('uncommitted');
- await expect(dialog.getByRole('checkbox')).toHaveCount(2);await expect(dialog.getByRole('button',{name:'Check all',exact:true})).toBeVisible();
+ await expect(dialog.locator('.confirm-warning[data-tone="info"]')).toContainText('api');
+ await expect(dialog).toContainText('Git-ignored files');await expect(dialog).not.toContainText(/artifact/i);
+ await expect(dialog.getByRole('checkbox')).toHaveCount(1);await expect(checkAll).toHaveCount(0);
+ await expect(confirmDelete).toBeDisabled();await discardFiles.check();await expect(confirmDelete).toBeEnabled();
+ await reviewShot(dialog,{path:'/tmp/lazybox-workspace-ignored.png'});
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);
  // Still blocked once the ownership panel settles: Check all ticks both consents, Delete stays off, and the focus goes to Cancel.
  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,activeSessionIds:['alpha-session'],dirtyRepositories:['api'],filesOutsideRepositories:false,blocked:'Previous process ownership is unconfirmed; reconcile the workspace before deleting it.'}}));
@@ -176,8 +180,8 @@ try{
  await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeDisabled();await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
  await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);
  // A clean, idle workspace needs only the confirmation button, with no typing.
- await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:''}}));
- await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,2);
+ await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,artifactCount:0,activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:''}}));
+ await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await expect(dialog.getByRole('checkbox')).toHaveCount(0);await expect(dialog.locator('.confirm-warning')).toHaveCount(0);await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,2);
 // Right-click, keyboard dismissal, outside click, and narrow viewport placement.
 const alpha=rows.first();
 // A right-click opens the row's actions (the ⋯ menu's list) at the pointer, as a Lazybox menu.

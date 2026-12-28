@@ -190,11 +190,18 @@ func TestDeletionReportsIgnoredFilesWithCleanGitStatus(t *testing.T) {
 	check := func(reason string) {
 		t.Helper()
 		preview, err := m.PreviewDeletion(ctx, c.ID, inactive)
-		if err != nil || len(preview.Dirty) != 1 || len(preview.DiscardReasons) != 1 || preview.DiscardReasons[0] != member.Name+": "+reason+"." {
+		if err != nil || preview.OnlyIgnoredFiles != (reason == "Git-ignored files") || len(preview.Dirty) != 1 || len(preview.DiscardReasons) != 1 || preview.DiscardReasons[0] != member.Name+": "+reason+"." {
 			t.Fatal(preview, err)
 		}
 	}
 	check("Git-ignored files")
+	gitTest(t, member.Path, "checkout", "--detach")
+	gitTest(t, member.Path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "detached")
+	preview, err := m.PreviewDeletion(ctx, c.ID, inactive)
+	if err != nil || preview.OnlyIgnoredFiles || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "commit") {
+		t.Fatal(preview, err)
+	}
+	gitTest(t, member.Path, "checkout", "-")
 	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
 		t.Fatal("discard consent missing")
 	}

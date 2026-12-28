@@ -232,7 +232,7 @@ After the notification disappears, use **Recently deleted** before the deadline.
 Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
 
-**Delete workspace** skips the file warning for a clean checkout. If only Git-ignored files need confirmation, a blue notice names the affected repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
+**Delete workspace** skips the file warning for a clean checkout. Repositories with only Git-ignored files appear in a blue notice, even when another repository has changes. Older Runners may skip the Git history check for these repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
 
 The time beside a conversation shows its last activity. It stays visible beside the **⋯** menu when you hover, select a row or move through the list with the keyboard.
 

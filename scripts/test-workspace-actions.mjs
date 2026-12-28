@@ -171,6 +171,26 @@ try{
  await expect(confirmDelete).toBeDisabled();await discardFiles.check();await expect(confirmDelete).toBeEnabled();
  await reviewShot(dialog,{path:'/tmp/lazybox-workspace-ignored.png'});
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);
+ // Mixed workspaces and older Runners must not paint ignored-only entries red.
+ for(const mixed of [false,true]){
+  const preview=mixed
+   ? {artifactCount:0,dirtyRepositories:['api','web'],discardReasons:['api: Git-ignored files.','web: uncommitted or untracked files and Git-ignored files.']}
+   : {dirtyRepositories:['api'],discardReasons:['api: Git-ignored files.']};
+  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,...preview}}));
+  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();
+  await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
+  const info=dialog.locator('.confirm-warning[data-tone=info]'),danger=dialog.locator('.confirm-warning[data-tone=danger]');
+  await expect(info).toContainText('api');
+  if(mixed){
+   await expect(danger).toContainText('web: uncommitted or untracked files and Git-ignored files.');
+   await expect(danger).not.toContainText('api');
+  }else{
+   await expect(info).toContainText('Git history');
+   await expect(danger).toHaveCount(0);
+  }
+  await expect(confirmDelete).toBeDisabled();await discardFiles.check();await expect(confirmDelete).toBeEnabled();
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);
+ }
  // Still blocked once the ownership panel settles: Check all ticks both consents, Delete stays off, and the focus goes to Cancel.
  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{supportsKeepArtifacts:true,activeSessionIds:['alpha-session'],dirtyRepositories:['api'],filesOutsideRepositories:false,blocked:'Previous process ownership is unconfirmed; reconcile the workspace before deleting it.'}}));
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();

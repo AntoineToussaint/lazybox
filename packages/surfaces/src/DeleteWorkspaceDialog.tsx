@@ -62,7 +62,15 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     return () => control.abort();
   }, [api, workspace.id, settled, repaired]);
   const hasArtifacts = preview?.artifactCount !== 0;
-  const ignoredOnly = preview?.onlyIgnoredFiles && !preview.filesOutsideRepositories;
+  // Older Runners and mixed workspaces have no per-repository flag. Match
+  // only a complete reason paired with its repository, never a substring.
+  const repositories = preview?.dirtyRepositories ?? [];
+  const reasons = preview?.discardReasons ?? [];
+  const ignored = preview?.onlyIgnoredFiles ? repositories : repositories.filter((name, index) =>
+    reasons.length === repositories.length && reasons[index] === `${name}: Git-ignored files.`);
+  const risks = reasons.filter((_, index) => !ignored.includes(repositories[index]));
+  const hasRisk = !!preview?.filesOutsideRepositories || repositories.length > ignored.length || risks.length > 0;
+  const discardConsent = (busy: boolean) => <ConfirmCheckbox label="Discard these workspace files permanently" checked={discard} disabled={busy} onChange={setDiscard}/>;
   const active = preview?.activeSessionIds.length || 0;
   const dirty = !!preview && (preview.dirtyRepositories.length > 0 || preview.filesOutsideRepositories);
   // The one thing that blocks deletion outright: processes a previous Lazybox
@@ -104,14 +112,17 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
           {repairing ? 'Re-attaching…' : `Start ${waiting.length === 1 ? 'the unpushed branch' : `the ${waiting.length} unpushed branches`} again at the base`}
         </button>}
       </ConfirmWarning>}
-      {!unconfirmed && dirty && <ConfirmWarning tone={ignoredOnly ? 'info' : 'danger'} title={ignoredOnly ? 'Only Git-ignored files will be discarded' : 'Workspace contents will be discarded'}>
-        {ignoredOnly
-          ? <p>Git cannot restore these files in {preview!.dirtyRepositories.join(', ')}. Check for local settings such as <code>.env</code> before deleting.</p>
-          : preview!.discardReasons.length > 0
-          ? <ul>{preview!.discardReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-          : preview!.dirtyRepositories.length > 0 && <p>Local files or Git state in {preview!.dirtyRepositories.join(', ')}. This Runner does not report which kind.</p>}
-        {preview!.filesOutsideRepositories && <p>Files also exist at the workspace root outside the repositories.</p>}
-        <ConfirmCheckbox label="Discard these workspace files permanently" checked={discard} disabled={busy} onChange={setDiscard}/>
+      {!unconfirmed && ignored.length > 0 && <ConfirmWarning tone="info" title={preview?.onlyIgnoredFiles ? 'Only Git-ignored files will be discarded' : 'Git-ignored files'}>
+        <p>Git cannot restore ignored files in {ignored.join(', ')}. Check for local settings such as <code>.env</code> before deleting.</p>
+        {!preview?.onlyIgnoredFiles && <p>Older Runners may skip the Git history check. Check for unsaved commits before deleting.</p>}
+        {!hasRisk && discardConsent(busy)}
+      </ConfirmWarning>}
+      {!unconfirmed && dirty && hasRisk && <ConfirmWarning tone="danger" title="Workspace contents will be discarded">
+        {risks.length > 0
+          ? <ul>{risks.map(reason => <li key={reason}>{reason}</li>)}</ul>
+          : repositories.length > ignored.length && <p>Local files or Git state in {repositories.join(', ')}. This Runner does not report which kind.</p>}
+        {preview?.filesOutsideRepositories && <p>Files also exist at the workspace root outside the repositories.</p>}
+        {discardConsent(busy)}
       </ConfirmWarning>}
     </>}
     consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}

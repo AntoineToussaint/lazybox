@@ -165,10 +165,10 @@ Runner keeps a routing reference after the seven-day receipt expires. A
 renamed workspace or a newer chat in it does not change the destination.
 Ended, archived or deleted peers cannot receive follow-ups.
 
-Choose **Send follow-up** or **Deny** on the card. Even Full access asks
-before sending a new message to an existing peer. An older client cannot
-confirm the destination. The peer keeps its own agent and permissions.
-If it is busy, the message queues. The command waits for approval, and the
+With **Full access**, the starter can follow up directly with its own peer
+in the same workspace. Plans, missions, other permission modes and peers in
+another workspace still show **Send follow-up** or **Deny**. The peer keeps
+its own agent and permissions. If it is busy, the message queues. The
 successful reply to that message returns separately. Use `--no-wait` before
 the start ID to return immediately, or `-` as the message to read stdin.
 Keep using the original handoff notes for longer results. A reply never

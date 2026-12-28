@@ -39,7 +39,9 @@ const peerBriefing = "Give peers scope, file ownership and done criteria. Use th
 
 const reviewPeerBriefing = "For a review peer here use --title \"Review · <topic>\" to group it under Reviews. Peer permissions still apply. Use the chat header’s Review for native findings. lazybox ask reviewer needs an existing review."
 
-const followUpBriefing = "Find the start ID with lazybox conversation peers. Follow up with lazybox conversation ask START_ID MESSAGE. The person approves it and the reply returns here."
+const followUpBriefing = "Find the start ID with lazybox conversation peers. Follow up with lazybox conversation ask START_ID MESSAGE. The reply returns here. " + directFollowUpBriefing
+
+const directFollowUpBriefing = "Full access sends follow-ups directly to your own peers in this workspace outside plans and missions. Other follow-ups need approval."
 
 // Conversation start request states.
 const (
@@ -410,7 +412,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 		return ConversationStart{}, err
 	}
 	if ask.Workspace == "follow-up" {
-		return b.askPeer(r, ask)
+		return b.askPeer(ctx, r, ask, b.directPeerAllowed(e, ask, options))
 	}
 	if ask.PeerStartID != "" {
 		return ConversationStart{}, fmt.Errorf("%w: peer reference requires a follow-up", ErrInvalidConversationStart)
@@ -460,19 +462,35 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Brief == "" && r.Artifact == "" {
 		return ConversationStart{}, fmt.Errorf("%w: give a --brief (what to do, done when, boundaries) or a --brief-artifact", ErrInvalidConversationStart)
 	}
-	if r.Mode == "same" && r.Workspace != "" && r.Permission == "yolo" && options.Workflow != "plan" && e.ID == ask.Session {
-		if mission, _ := b.PlannedPrincipal(e.ID); mission == "" {
-			r.Direct, r.State = true, startOpening
-		}
+	if r.Mode == "same" && b.directPeerAllowed(e, ask, options) {
+		r.Direct, r.State = true, startOpening
 	}
+	return b.reservePeer(ctx, r, b.liveConversations(r.Workspace))
+}
+
+// Check the starter before a follow-up adopts the peer's settings.
+func (b *Bench) directPeerAllowed(e *Execution, ask ConversationStartAsk, options accounts.Options) bool {
+	if e.CollectionID == "" || options.Permission != "yolo" || options.Workflow == "plan" || e.ID != ask.Session {
+		return false
+	}
+	mission, _ := b.PlannedPrincipal(e.ID)
+	return mission == ""
+}
+
+func (b *Bench) reservePeer(ctx context.Context, r ConversationStart, shared int) (ConversationStart, error) {
 	s := b.conversationStarts
-	r, err = s.reserve(r, b.liveConversations(r.Workspace))
+	r, err := s.reserve(r, shared)
 	if err != nil || r.State != startOpening {
 		return r, err
 	}
 	// Opening a peer can itself read pending requests. Never hold the store
 	// lock across it, and never expose an actionable card for this start.
-	started, err := b.startPeer(ctx, r)
+	var started *Execution
+	if r.Peer != nil {
+		started, err = b.sendFollowUp(ctx, r, ConversationStartAnswer{ConfirmPeerStartID: r.Peer.StartID})
+	} else {
+		started, err = b.startPeer(ctx, r)
+	}
 	s.mu.Lock()
 	if err != nil {
 		delete(s.items, r.ID)

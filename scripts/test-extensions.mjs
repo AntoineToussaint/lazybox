@@ -30,6 +30,9 @@ import { checkCompoundLearningPage } from './fixtures/learning-extensions.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
 import { reviewShot } from './fixtures/review-shot.mjs';
+// The release gates run these independently. The standalone command covers all three.
+const suite = process.argv[2] ?? 'all';
+assert.ok(['all', 'panels', 'disk', 'theater'].includes(suite), 'Unknown extension suite');
 const listen = handler => new Promise(resolve => { const s = createHttp(handler); s.listen(0, '127.0.0.1', () => resolve(s)); });
 // Where a malicious extension would send what it read: nothing may arrive.
 const leaks = [];
@@ -44,7 +47,7 @@ Object.assign(f.sessions.find(s => s.id === 'alpha-session'), { title: 'Fix the 
 // A planned mission (lazybox.missions.list reads planned missions): one task running in Alpha, one waiting on it.
 const mission = f.missions.seedPlanned({ title: 'Parser rollout', tasks: [{ id: 'implement', title: 'Implement the parser' }, { id: 'compat', title: 'Run compatibility checks', dependsOn: ['implement'] }],
   attempts: [{ taskId: 'implement', status: 'running', sessionId: 'alpha-session' }] });
-const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url } } } });
+const server = await createServer({ ...testViteCache(new URL(`test-extensions-${suite}.mjs`, import.meta.url)), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url } } } });
 await server.listen(); await mkdir('.cache', { recursive: true });
 const shown = `http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session`;
 const url = `${shown}#token=${f.token}`;
@@ -1249,9 +1252,7 @@ async function agentTheater(browser) {
   await page.close();
 }
 
-let browser;
-try {
-  browser = await webkit.launch();
+async function panels(browser) {
   // Exercise the embedded preview host with the real SDK and starter.
   const preview = await browser.newPage();
   const previewErrors = []; await collectPageErrors(preview, previewErrors);
@@ -1284,11 +1285,9 @@ try {
   await drainPageErrors(previewErrors);
   assert.deepEqual(previewErrors, []);
   await preview.close();
-  await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);
   await extensionPanelDiscovery(browser);
-  await agentTheater(browser);
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);
@@ -1360,7 +1359,15 @@ try {
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'workflow panels produced no page errors');
   await page.close();
-  console.log('extensions: ok');
+}
+
+let browser;
+try {
+  browser = await webkit.launch();
+  if (suite === 'all' || suite === 'disk') await diskCleanup(browser);
+  if (suite === 'all' || suite === 'panels') await panels(browser);
+  if (suite === 'all' || suite === 'theater') await agentTheater(browser);
+  console.log('extensions: ok', suite);
 } finally {
   await browser?.close();
   await server.close();

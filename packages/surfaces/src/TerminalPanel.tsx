@@ -110,7 +110,8 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const listed = useRef<TerminalStatus[]>([]), selectedRef = useRef(selected); selectedRef.current = selected;
   const focusView = useRef<(() => void) | null>(null);
   const size = useRef({ cols: 80, rows: 24 });
-  const choose = (id: string) => { setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
+  // Opening the panel may request focus again before React commits the specific tab.
+  const choose = (id: string) => { selectedRef.current = id; setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
   const refresh = async (signal?: AbortSignal) => {
     const askedAt = performance.now();
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
@@ -120,9 +121,11 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
     listAskedAt(shown, askedAt);
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
-    // A terminal that appeared since the last look was just opened: show it.
-    const fresh = known.current ? ids.filter(id => !known.current!.has(id)) : [];
-    if (fresh.length) choose(fresh.at(-1)!);
+    // Agent handoffs can start in the background. Only an explicit request
+    // (Run and take over, Show terminal or a live prompt) should switch to one.
+    const fresh = known.current && shown.findLast(terminal =>
+      terminal.place !== 'interactive-command' && !known.current!.has(terminal.id));
+    if (fresh) choose(fresh.id);
     else setSelected(current => ids.includes(current) ? current : ids.at(-1) || '');
     known.current = new Set(ids);
     return shown;

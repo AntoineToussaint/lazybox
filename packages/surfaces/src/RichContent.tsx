@@ -1,3 +1,4 @@
+import { rehypeReviewFindings } from './review-disclosures';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
 import { CanSaveHelpSnippet, SaveHelpSnippet } from './SnippetProposal';
@@ -103,7 +104,7 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
  const rawJSON=useMemo(()=>{if(doc||text.length>200000||!/^\s*[\[{]/.test(text))return false;try{JSON.parse(text);return true;}catch{return false;}},[text,doc]);
  const docComponents=useMemo(()=>doc?documentComponents(doc):undefined,[doc]);
  if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeCallouts]} components={{...components,...docComponents}}>{text}</Markdown></div>;
- return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[...(agentReply ? [rehypeCallouts] : []), ...(highlight ? [rehypeHighlight(highlight)] : [])]} components={{...components,
+ return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[...(agentReply ? [rehypeCallouts, rehypeReviewFindings] : []), ...(highlight ? [rehypeHighlight(highlight)] : [])]} components={{...components,
  a:({href,children})=>{
   if (arrangeWindows && href?.startsWith('#lazybox-arrange-')) {
     const choice = href.slice('#lazybox-arrange-'.length);

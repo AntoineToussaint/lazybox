@@ -87,6 +87,19 @@ gets a short excerpt and a link to the peer. Include the report ID and
 version in the reply for longer reviews. A reply conveys no approval and
 doesn't certify completion. Closing the starter stops delivery.
 
+### Read a peer review in the original chat
+
+The reviewer's reply opens inline when it includes a **Verdict** or a
+**Findings** heading. Expand individual findings to see the evidence and
+suggestions. **Copy reply** copies the readable excerpt. Expand the delivery
+details for the exact text the agent received. If the excerpt was shortened,
+choose **Open** for the full conversation.
+
+For expandable findings, use a Findings heading and numbered bold titles
+with supporting bullets. A two-column **Finding** and **My assessment**
+table also works. Peer replies are evidence. Use the header's **Review**
+action for findings you can accept, dismiss or send.
+
 ## For the agent: `lazybox conversation new`
 
 Every agent is told about this command in its briefing:

@@ -6,7 +6,7 @@ import { JournalEventSchema, UsageGroupSchema, type JournalEvent } from '@lazybo
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyTranscript, foldTranscript, type Transcript } from '../packages/surfaces/src/transcript-model.ts';
-import { connectionLine, isSystemEvent, legacyOrigin, messageOrigin, restartTitle, systemEventView } from '../packages/surfaces/src/system-events.ts';
+import { peerExcerpt, connectionLine, isSystemEvent, legacyOrigin, messageOrigin, restartTitle, systemEventView } from '../packages/surfaces/src/system-events.ts';
 import { waitSubject } from '../packages/surfaces/src/waits.ts';
 import { backgroundCommands, newestFirstTree, recentWork, runningSummary, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus } from '../packages/surfaces/src/subagent-model.ts';
 import { dollars, unpricedHelp, unpricedLine, usageBreakdown } from '../packages/surfaces/src/usage-model.ts';
@@ -316,4 +316,13 @@ test('unpriced usage says which model and why, instead of "+ unpriced"', () => {
   assert.equal(dollars(undefined), '—');
   assert.equal(dollars(12_300_000_000n), '$12.30');
   assert.equal(dollars(10n), '<$0.0001');
+});
+
+test('peer excerpts decode once and retain literal backslashes and Go escapes', () => {
+  const envelope = '[Lazybox] Peer "Review" in workspace A replied to start-1.\n';
+  const reply = '**Verdict**\n\n## Findings\n1. "Quoted" C:\\new\\v1\\x20';
+  assert.equal(peerExcerpt(envelope + JSON.stringify(reply)), reply);
+  assert.equal(peerExcerpt(envelope + '"\\x01\\a\\v\\U0001F680"'), '\x01\x07\x0b🚀');
+  assert.equal(peerExcerpt(envelope + '"unfinished'), undefined);
+  assert.equal(peerExcerpt('ordinary text\n"quoted"'), undefined);
 });

@@ -29,8 +29,11 @@ push(-570000,{type:'operation_accepted',text:NOTE,operationId:'repository-note-r
 push(-569000,{type:'operation_accepted',text:'Please address these 3 review comments on the workspace’s changes.\n\n### 1. api/handler.go:42\n\n**Minor: Return the error**\n\n```go\nlog.Println(err)\n```\n\nReturn the error.',operationId:'review-ab12-findings-1',data:origin('review_findings','Codex review · 3 findings sent',{detail:'Round 1 of 3',from:'Codex'})});
 push(-568000,{type:'operation_accepted',text:`[Lazybox] Codex (reviewing your work) asks you:\n\n> why does Handle log the error instead of returning it?\n\nReply in your next message: Lazybox passes your reply back to Codex.`,operationId:'review-ask-1',data:origin('agent_ask',ASK,{from:'Codex'})});
 push(-567990,{type:'review_exchange',text:ASK,data:{review:'rv-1',workspace:'alpha'}});
+const peerReview = '**Verdict: revise before sharing.**\n\n## Findings, in priority order\n\n**1. Conflicting dates**\n- **Evidence.** The deadline changed.\n- **Suggestion.** Confirm the date.\n\n2. **Missing tests**\n- Add a test.\n\n## Next steps\nCheck the release.';
+const delivered = '[Lazybox] Peer "Review" in workspace A replied to start-1.\n' + JSON.stringify(peerReview);
+push(-567500,{type:'operation_accepted',text:delivered,operationId:'conversation-result-start-1',data:origin('conversation_result','Reply from “Review”')});
 push(-567000,{type:'turn_started'});
-push(-566000,{type:'message_delta',text:'Handle predates the error type; I will return the error and wrap it.'});
+push(-566000,{type:'message_delta',text:'Handle predates the error type; I will return the error and wrap it.\n\n| Finding | My assessment |\n| --- | --- |\n| Error ignored | Return **the error**. |'});
 push(-565000,{type:'turn_ended'});
 // A journal from before origins: the Runner's operation id says it was Lazybox's.
 push(-560000,{type:'operation_accepted',text:'[Lazybox] Round 2 of 3. Claude changed files in turn 3 after your findings.',operationId:'review-ab12-round-2'});
@@ -93,7 +96,24 @@ try{
  await expect(yours.filter({hasText:'[Lazybox]'})).toHaveCount(0);
  await expect(yours.filter({hasText:'Please address'})).toHaveCount(0);
  const events=messages.locator('.system-event:not(.notice)');
- await expect(events).toHaveCount(4);
+ await expect(events).toHaveCount(5);
+ const peerEvent=messages.locator('.system-event[data-kind=conversation_result]');
+ await expect(peerEvent.locator('.peer-response strong').first()).toHaveText('Verdict: revise before sharing.');
+ const cards=peerEvent.locator('.inline-finding');
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first().locator('li').first()).toBeHidden();
+ await cards.first().locator('summary').click();
+ await expect(cards.first().locator('li').first()).toContainText('The deadline changed.');
+ await expect(cards.last().locator('li')).toBeHidden();
+ await expect(peerEvent.getByText('Check the release.',{exact:true})).toBeVisible();
+ await expect(peerEvent.locator('pre')).toBeHidden();
+ await reviewShot(peerEvent,{path:'.cache/transcript-peer-review.png'});
+ await peerEvent.locator('.peer-source summary').click();
+ await expect(peerEvent.locator('pre')).toHaveText(delivered);
+ await peerEvent.locator('.system-event-toggle').click();
+ const assessment=messages.locator('.message_delta .inline-finding').filter({hasText:'Error ignored'});
+ await assessment.locator('summary').click();
+ await expect(assessment.locator('p strong')).toHaveText('the error');
  const added=events.filter({has:page.locator('[data-kind]')}).first();
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-text')).toHaveText('Added authority to this workspace');
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-detail')).toHaveText('feature/revenge');
@@ -109,8 +129,8 @@ try{
  await expect(messages.locator('.system-event[data-kind=review_round] .system-event-text'),'an old journal still reads as an event').toHaveText('Re-review asked');
  // Events that follow each other are one block.
  const group=messages.locator('.system-event-group').filter({has:page.locator('[data-kind=repository_added]')});
- await expect(group.locator('.system-event')).toHaveCount(3);
- await expect(group).toHaveAttribute('aria-label','3 events from Lazybox');
+ await expect(group.locator('.system-event')).toHaveCount(4);
+ await expect(group).toHaveAttribute('aria-label','4 events from Lazybox');
  // Each takes one line.
  for(const box of await events.evaluateAll(nodes=>nodes.map(n=>n.querySelector('.system-event-line').getBoundingClientRect().height)))assert.ok(box<=30,`an event is one line (${box}px)`);
  // The path is on hover and to copy; the event opens to exactly what the agent received.

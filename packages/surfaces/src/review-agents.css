@@ -131,3 +131,7 @@
   font-size: calc(12px * var(--text-scale)); white-space: nowrap;
 }
 .dock-review-start > span:last-child { max-width: min(24ch, 25vw); overflow: hidden; text-overflow: ellipsis; }
+.review-card-findings{flex:1 0 100%;min-width:0}
+.review-card-findings .inline-finding>summary .review-severity{margin-inline-end:8px}
+.review-card-findings .inline-finding>summary small{display:block;margin-top:4px;font-weight:400;color:var(--text-tertiary)}
+.review-card-actions{flex-wrap:wrap;min-width:0}

@@ -151,3 +151,22 @@ export function restartTitle(count: number, at?: number): string {
 /** Lazybox's events in a conversation, grouped when they follow each other (a restart mark is not one). */
 export const isSystemEvent = (message: { type: string; origin?: unknown }) =>
   !!message.origin || message.type === 'notice' || message.type === 'exchange';
+
+/** The Runner appends one Go %q string after its peer-delivery notice.
+ * Decode only the display copy. Malformed envelopes stay available verbatim. */
+export function peerExcerpt(message: string): string | undefined {
+  const split = message.indexOf('\n');
+  if (split < 0 || !message.startsWith('[Lazybox] Peer ')) return;
+  const literal = message.slice(split + 1);
+  if (!literal.startsWith('"') || !literal.endsWith('"')) return;
+  try {
+    // Preserve escaped backslashes before translating Go-only escapes.
+    const json = literal.replace(/\\(\\|a|v|x[\da-fA-F]{2}|U[\da-fA-F]{8})/g, (match, escape: string) => {
+      if (escape === '\\') return match;
+      const point = escape === 'a' ? 7 : escape === 'v' ? 11 : parseInt(escape.slice(1), 16);
+      return JSON.stringify(String.fromCodePoint(point)).slice(1, -1);
+    });
+    const value: unknown = JSON.parse(json);
+    return typeof value === 'string' ? value : undefined;
+  } catch { return; }
+}

@@ -4,13 +4,14 @@ import type { ReviewRun } from '@lazybox/protocol';
 import { PromptSnippets } from './SnippetPrompt';
 import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
+import { RichContent } from './RichContent';
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import { liveStatus } from './live-status';
 import { LiveIndicator } from './LiveIndicator';
 import type { MenuItem } from './context-menu-model';
 import { blockedReviewer, showConversation, showReview, useReviewLauncher, type ReviewLauncher, type ReviewScope } from './review-client';
-import { countsSummary, endedByHand, isPending, isProposed, loopLine, loopNeedsYou, reviewAgain, reviewAgainWith, reviewInProgress, runSummary } from './review-model';
+import { dispositionLabel, isFinding, linesLabel, location, severityLabel, countsSummary, endedByHand, isPending, isProposed, loopLine, loopNeedsYou, reviewAgain, reviewAgainWith, reviewInProgress, runSummary } from './review-model';
 import { openArtifact } from './artifact-events';
 import { useCancelReview } from './ReviewCancel';
 import { humanError } from './human-error';
@@ -113,6 +114,7 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
     cancelling.request(live);
   };
   const findings = run.blockers + run.majors + run.minors + run.nits;
+  const filed = review.comments.filter(c => c.reviewId === data.review && isFinding(c));
   const unsent = review.comments.filter(c => c.reviewId === data.review && (isProposed(c) || isPending(c)));
   const author = run.sourceLabel || 'the author';
   const send = async () => {
@@ -152,5 +154,13 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
       {canCancel && live && <button type="button" className="review-card-cancel" aria-keyshortcuts="Escape" title={`Cancel review (Esc): ${run.reviewerLabel} stops now and no further round starts; its findings are kept`}
         onClick={() => cancelling.request(live)}><Icon name="stop" size={12}/>Cancel review</button>}
     </span>
+    {filed.length > 0 && <div className="review-card-findings">
+      {filed.map(c => <details className="inline-finding" key={c.id}>
+        <summary><span className={`review-severity sev-${c.severity}`}>{severityLabel(c.severity)}</span>{c.title}
+          <small>{location(c)} · {c.artifactAnchor || linesLabel(c.side, c.startLine, c.endLine)} · {dispositionLabel(c)}</small>
+        </summary>
+        <div className="finding-detail"><RichContent text={c.body}/></div>
+      </details>)}
+    </div>}
   </div>{cancelling.dialog}</>;
 }

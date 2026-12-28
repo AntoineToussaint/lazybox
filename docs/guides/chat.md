@@ -788,6 +788,10 @@ the same in their right-click menu. In a read-only or Plan conversation, your
 own runs still work — they run as you — and the command-output card says so
 first.
 
+When an agent starts an interactive command in the background, its tab
+appears in the Terminal panel without switching away from your current tab.
+Choose **Show terminal** on the command card to switch to it.
+
 ## Sub-agents and background commands
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)

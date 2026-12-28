@@ -28,6 +28,7 @@ type Props = {
   onActivate?(identity: string): void;
   included?: ReadonlySet<string>;
   disabled?: boolean;
+  onManageIntegrations?(): void;
   chooseRepositoryFolder?(): Promise<string | null>;
   /** The search it opens with. */
   initialQuery?: string;
@@ -43,6 +44,7 @@ export function RepositoryBrowser({
   onActivate,
   included = new Set(),
   disabled = false,
+  onManageIntegrations,
   chooseRepositoryFolder,
   initialQuery = "",
   autoFocus = true,
@@ -301,16 +303,16 @@ export function RepositoryBrowser({
           disabled={disabled}
           onClick={() => setSources(!sources)}
         >
-          Connections & folders
+          {onManageIntegrations ? "Local folders" : "Connections & folders"}
         </button>
       </div>
       {sources && (
         <div className="repository-sources" inert={disabled}>
-          <GitHubSettings
+          {!onManageIntegrations && <GitHubSettings
             openSignIn={host.openSignIn}
             copySignInCode={host.copySignInCode}
             onConnectionChange={() => void reload(true)}
-          />
+          />}
           <div className="local-discovery">
             <strong>Local repositories</strong>
             <p>
@@ -383,7 +385,7 @@ export function RepositoryBrowser({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setSources(true)}
+            onClick={onManageIntegrations ?? (() => setSources(true))}
           >
             Manage connection
           </button>
@@ -432,7 +434,7 @@ export function RepositoryBrowser({
               disabled={disabled}
               onClick={() => setSources(true)}
             >
-              Connections & folders
+              {onManageIntegrations ? "Local folders" : "Connections & folders"}
             </button>
           </div>
         )}

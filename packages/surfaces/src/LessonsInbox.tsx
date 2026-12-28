@@ -110,7 +110,7 @@ function LessonCard({ proposal, githubConnected, selected, groupSize, onSelect, 
     {proposal.status === 'applied' && (proposal.appliedTo === 'pull-request'
       ? <p className="lesson-result">Applied in <a href={proposal.pullRequestUrl} target="_blank" rel="noreferrer">pull request #{String(proposal.pullRequestNumber)}</a> on {proposal.branch}</p>
       : <p className="lesson-result">Added to your profile</p>)}
-    {(needsGitHub || (repository && proposal.status === 'accepted' && !githubConnected)) && proposal.status !== 'applied' && <p className="lesson-note" role="note">GitHub isn’t connected, so Lazybox can’t open a pull request. Connect it in Settings → Repositories, or copy the edit and apply it yourself.</p>}
+    {(needsGitHub || (repository && proposal.status === 'accepted' && !githubConnected)) && proposal.status !== 'applied' && <p className="lesson-note" role="note">GitHub isn’t connected, so Lazybox can’t open a pull request. Connect it in Settings → Integrations, or copy the edit and apply it yourself.</p>}
     {problem && <p className="settings-error" role="alert">{problem}</p>}
     {open && !editing && <div className="lesson-actions">
       <button type="button" className="primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Working…' : repository ? (proposal.status === 'accepted' && !githubConnected ? 'Apply as PR' : 'Accept') : 'Add to Know Me'}</button>

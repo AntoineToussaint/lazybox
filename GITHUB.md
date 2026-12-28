@@ -7,7 +7,7 @@ during an explicit connection; responses never return access or refresh tokens.
 
 ## Connect without installing an App
 
-1. Open **Settings → Repositories → Connections & folders → Connect with a personal token**.
+1. Open **Settings → Integrations → GitHub → Connect with a personal token**.
 2. Follow the steps in the form. **Create a token on GitHub** opens a classic
    token already set to the `repo` scope. For SSO organizations, click
    **Configure SSO** on that token and authorize each organization. Paste the
@@ -965,7 +965,7 @@ library. Git checkouts, remotes, branches and workspace worktrees are untouched.
 Internal source references needed to manage existing worktrees are retained.
 Explicit folder scans may rediscover a removed entry, and it can be re-added.
 
-Repository discovery explicitly labels GitHub App connections as installation-scoped. It does not imply these results include every repository the user can access personally. Connections & folders provides “Use personal token…” through the existing explicit disconnect/connect flow; it never changes system GitHub credentials.
+Repository discovery explicitly labels GitHub App connections as installation-scoped. It does not imply these results include every repository the user can access personally. Integrations provides “Use personal token…” through the existing explicit disconnect/connect flow; it never changes system GitHub credentials.
 
 The catalog stores complete GitHub results on the Runner, scoped by account and
 connection method. All repository pickers consume it. Pagination and credential

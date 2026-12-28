@@ -857,7 +857,7 @@ actions:
         if (method === 'AddLessonToKnowMe') { const p = find(body.key); Object.assign(p, { status: 'applied', appliedTo: 'know-me' }); return json(p); }
         const chosen = (body.keys || []).map(find);
         if (!chosen.length || chosen.some(p => !p || p.scope !== 'repository' || !['pending', 'accepted'].includes(p.status))) return error('invalid_argument', 'invalid lesson decision: these lessons cannot be applied');
-        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit"); }
+        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Integrations to apply lessons as a pull request, or copy the edit"); }
         const number = lessons.nextPull++, branch = `lessons/2026-12-07${number > 1 ? '-' + number : ''}`, url = `https://github.com/team/api/pull/${number}`;
         for (const p of chosen) Object.assign(p, { status: 'applied', appliedTo: 'pull-request', pullRequestUrl: url, pullRequestNumber: String(number), repository: 'team/api', branch, appliedCollectionId: 'lessons-workspace' });
         return json({ collectionId: 'lessons-workspace', member: 'api', branch, repository: 'team/api', pullRequestUrl: url, pullRequestNumber: String(number), commit: 'abc123', proposals: chosen });
@@ -979,7 +979,7 @@ actions:
       }
       case 'PrepareWorkspace': {
        mutations.push({method,body});const values=[];const members=[];
-       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch))return error('failed_precondition',`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`);
+       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch)){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(frame({error:{code:'failed_precondition',message:`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`}},2));return;}
        const rememberStarts=()=>{for(const [identity,branch] of Object.entries(body.startFrom||{})){const old=startFrom.get(identity)||{branch:'',recent:[]};if(!branch||branch==='main')startFrom.set(identity,{branch:'',recent:old.recent});else startFrom.set(identity,{branch,recent:[branch,...old.recent.filter(b=>b!==branch)].slice(0,8)});}};
        for(const identity of body.repositoryIdentities||[]){const choice=catalogEntries().find(r=>r.identity===identity);if(!choice)return error('not_found','Unknown repository identity');
         const changed=replacedRepositories.get(identity);if(changed){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({identity,replaced:{identity,name:choice.name,hasCopy:!!changed.hasCopy}}),frame({error:{code:'failed_precondition',message:`could not prepare ${choice.name}: ${changed.hasCopy?"the repository's history changed on GitHub since Lazybox copied it; replace Lazybox's copy to continue":'on GitHub this name now belongs to another repository than the one Lazybox listed; use the repository GitHub has now to continue'}`}},2)]));return;}

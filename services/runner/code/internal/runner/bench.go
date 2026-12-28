@@ -37,6 +37,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/linear"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/mcpservers"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
@@ -244,6 +245,7 @@ type Bench struct {
 	Preferences        *preferences.Store
 	// Reviews holds each workspace's inline review comments.
 	Reviews     *reviews.Store
+	Linear      *linear.Provider
 	GitHub      *githubconnection.Manager
 	GitHubAPI   github.API
 	GitHubPulls github.PullRequests
@@ -563,6 +565,9 @@ func New(cfg Config) (*Bench, error) {
 		client := github.New()
 		b.GitHubAPI, b.GitHubPulls, b.GitHubIssues = client, client, client
 		b.GitHub, err = githubconnection.New(privateStore, b.GitHubAPI)
+	}
+	if err == nil {
+		b.Linear, err = linear.Open(filepath.Join(cfg.State, "connections"))
 	}
 	if err == nil && cfg.GitHubApp != nil {
 		_, err = b.GitHub.Configure(*cfg.GitHubApp)

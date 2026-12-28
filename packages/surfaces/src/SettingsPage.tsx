@@ -33,6 +33,9 @@ import { Icon } from './Icons';
 import { ProviderGroups } from './SubscriptionGroups';
 import { cardStatus, subscriptionCardGroups } from './subscription-groups';
 import './settings.css';
+import { GitHubSettings } from './GitHubSettings';
+import { LinearSettings } from './LinearSettings';
+import { repositoryCatalog } from './repository-catalog';
 import { RepositoryBrowser } from './RepositoryBrowser';
 import { RepositoryHomesSettings } from './home-checkouts';
 import { AcpAgentsSettings } from './AcpAgentsSettings';
@@ -71,11 +74,12 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'power' | 'extensions' | 'learning' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'integrations' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'power' | 'extensions' | 'learning' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
   { id: 'pricing', label: 'Pricing', icon: 'tag', group: 'Accounts' },
+  { id: 'integrations', label: 'Integrations', icon: 'branch', group: 'Accounts' },
   { id: 'repositories', label: 'Repositories', icon: 'repository', group: 'Work' },
   { id: 'agents', label: 'Agents & workspaces', icon: 'sliders', group: 'Work' },
   { id: 'mcp', label: 'MCP servers', icon: 'puzzle', group: 'Work' },
@@ -110,6 +114,7 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
   { id: 'agents', label: 'About you', anchor: 'about-you', keywords: 'profile me myself background experience expertise seniority junior senior strengths weaknesses learning growing communication style tone language personalize personalise' },
   { id: 'agents', label: 'Agent configuration', keywords: 'claude codex model effort permissions acp terminal updates update version upgrade' },
   { id: 'subscriptions', label: 'Subscription accounts', keywords: 'sign in login account claude codex usage limit rotation switch rename name label' },
+  { id: 'integrations', label: 'GitHub and Linear', keywords: 'connect token mailbox inbox deployments issues' },
   { id: 'repositories', label: 'Repository home checkouts', keywords: 'git checkout clone home folder github' },
 ];
 
@@ -568,7 +573,14 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('workspaces', <RuntimeSettings/>)}
     {panel('devices', <DevicesSettings/>)}
     {panel('pricing', <PricingSettings/>)}
-    {panel('repositories', <><SettingsHeader title="Repositories" description="Repositories you can add to a workspace: the ones on this machine, and those your GitHub connection can see."/><RepositoryBrowser chooseRepositoryFolder={chooseRepositoryFolder}/><RepositoryHomesSettings chooseFolder={chooseRepositoryFolder}/></>)}
+    {panel('integrations', <>
+      <SettingsHeader title="Integrations" description="Manage services connected to this Runner."/>
+      <div className="integrations-list">
+        <GitHubSettings openSignIn={openSignIn} copySignInCode={copySignInCode} onConnectionChange={() => void repositoryCatalog(api).load(true)}/>
+        <LinearSettings/>
+      </div>
+    </>)}
+    {panel('repositories', <><SettingsHeader title="Repositories" description="Repositories you can add to a workspace: the ones on this machine, and those your GitHub connection can see."/><RepositoryBrowser onManageIntegrations={() => select('integrations', true)} chooseRepositoryFolder={chooseRepositoryFolder}/><RepositoryHomesSettings chooseFolder={chooseRepositoryFolder}/></>)}
     <section ref={subscriptionsPanel} hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
       <SettingsHeader title="Subscriptions" description={info?.sharedSubscriptions ? 'Claude and Codex accounts agents run on. Shared with your other Lazybox environments.' : 'Claude and Codex accounts agents run on, kept separate from your own CLI sign-ins.'}
         actions={<button className="primary" onClick={() => { setError(''); if (!submitting) setAgain(undefined); setAdding(true); }}><Icon name="plus" size={14}/> {pending ? 'Continue sign-in' : 'Add subscription'}</button>}/>

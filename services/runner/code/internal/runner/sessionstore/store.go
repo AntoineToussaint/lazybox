@@ -40,10 +40,12 @@ type Record struct {
 	ID, ConversationID, Previous, WorkID, CollectionID, Cwd, Purpose string
 	ProfileID, Provider, ProfileBinding                              string
 	Context                                                          string
-	Options                                                          accounts.Options
-	GatewayID                                                        string
-	Title                                                            string
-	UserTitle                                                        string
+	// BriefingBytes is the replaceable suffix of Context. Zero for legacy records.
+	BriefingBytes int `json:",omitempty"`
+	Options       accounts.Options
+	GatewayID     string
+	Title         string
+	UserTitle     string
 	// GeneratedTitle is the title generated after the conversation's first
 	// turn (titles, agent.Titler); UserTitle wins over it. Resolved on read.
 	GeneratedTitle string `json:",omitempty"`

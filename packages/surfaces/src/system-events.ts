@@ -97,6 +97,11 @@ const KINDS: Record<string, Kind> = {
   pr_review: { icon: 'review', tone: 'review', kind: 'PR review', fallback: 'The pull request’s review on GitHub' },
   // What changed in the agent's briefing since the conversation started,
   // sent with the person's next message (runner/briefing.go, briefing_updated).
+  task_started: { icon: 'notes', tone: 'muted', kind: 'Task session', fallback: 'Started a new {agent} session' },
+  task_resumed: { icon: 'notes', tone: 'muted', kind: 'Task session', fallback: 'Resumed an earlier {agent} session' },
+  task_named: { icon: 'notes', tone: 'muted', kind: 'Task session', fallback: 'Named this {agent} session' },
+  memory_recall: { icon: 'notes', tone: 'muted', kind: 'Experimental memory', fallback: 'Lazybox sent {agent} an earlier task from this session' },
+  memory_shadow: { icon: 'notes', tone: 'muted', kind: 'Experimental memory', fallback: 'Lazybox matched an earlier task locally. Nothing was sent to {agent}.' },
   briefing_update: { icon: 'sparkle', tone: 'muted', kind: 'Lazybox update', fallback: 'Lazybox told {agent} about new features' },
   instructions_update: { icon: 'sparkle', tone: 'muted', kind: 'Instructions update', fallback: 'Lazybox gave {agent} its updated instructions' },
 };
@@ -110,7 +115,7 @@ export function systemEventView(origin: MessageOrigin, agentName = 'the agent'):
     line: (origin.summary.trim() || k.fallback).replaceAll('{agent}', agentName),
     detail: origin.detail.trim(),
     copy: origin.copy.trim(),
-    sentBy: origin.from ? `${origin.from}’s message, as Lazybox gave it to ${agentName}` : `What Lazybox told ${agentName}`,
+    sentBy: origin.kind.startsWith('task_') ? 'Task name' : origin.kind === 'memory_shadow' ? 'Local memory preview' : origin.from ? `${origin.from}’s message, as Lazybox gave it to ${agentName}` : `What Lazybox told ${agentName}`,
   };
 }
 

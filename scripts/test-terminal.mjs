@@ -345,11 +345,13 @@ try {
  chatEvents.push({...handoff,requestId:'accepted',status:'finished',text:'interactive-accepted'});
  await expect(accepted).toContainText('Interactive command finished');
  // Full Access has no prior decision card. Surface its live prompt even outside the mounted tail.
- const direct={...fixture.terminals.get('interactive-accepted'),id:'interactive-direct',input:[],clients:new Set(),handoffPrompt:"Type 'render':"};
+ const direct={...fixture.terminals.get('interactive-accepted'),id:'interactive-direct',title:'Direct command',input:[],clients:new Set(),handoffPrompt:"Type 'render':"};
  fixture.terminals.set(direct.id,direct);
  chatEvents.push({...handoff,requestId:'direct',status:'running',text:direct.id,providerDataJson:Buffer.from(JSON.stringify({cwd:handoff.text,argv:['example','render']})).toString('base64')});
  const prompt=page.getByRole('status').filter({hasText:"Type 'render':"});
  await arrived(prompt);
+ // Wait for the panel's independent poll before testing the stale prompt click.
+ await expect(panel.getByRole('tab',{name:'Direct command',exact:true})).toHaveAttribute('aria-selected','false');
  for(let i=0;i<45;i++)chatEvents.push({type:'operation_accepted',text:'While running '+i});
  const waiting=page.getByRole('button',{name:'Terminal waiting for you',exact:true});
  await expect(waiting).toBeVisible({timeout:10000});

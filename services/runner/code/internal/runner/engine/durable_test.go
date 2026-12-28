@@ -463,3 +463,30 @@ func TestQueuedEditHoldSurvivesAdoptionWithStaleAttachment(t *testing.T) {
 		t.Fatalf("wrong adopted message: %+v", op)
 	}
 }
+
+func TestTaskSessionStartsNewTransportCursor(t *testing.T) {
+	spool, err := journal.Open(filepath.Join(t.TempDir(), "log"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spool.Close()
+	for _, ev := range []agent.Event{
+		{Type: "message_delta", Text: "old history"},
+		{Type: "turn_ended", Cursor: 90},
+		{Type: "task_session", Status: "task_resumed"},
+		{Type: "turn_started", Cursor: 1},
+		{Type: "message_delta", Text: "current history"},
+		{Type: "turn_ended", Cursor: 2},
+	} {
+		if _, err := spool.Append(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan, err := scanJournal(t.Context(), spool)
+	if len(scan.said) != 2 || scan.said[0].text != "" || scan.said[1].text != "current history" {
+		t.Fatalf("wrong handoff excerpt %+v", scan.said)
+	}
+	if err != nil || scan.cursor != 2 || scan.turnOpen {
+		t.Fatalf("cursor %d, open %t, err %v", scan.cursor, scan.turnOpen, err)
+	}
+}

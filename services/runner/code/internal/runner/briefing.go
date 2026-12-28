@@ -78,6 +78,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 18, since: "Use **Lesson learned**", note: lessonHighlightBriefing},
 		{version: 19, since: "Use **Blocker**", note: blockerHighlightBriefing},
 		{version: 20, since: "agentRead", note: interactiveBriefing},
+		{version: 21, since: "Full Access adds a clear repository match", note: repositoryAccessBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -106,6 +107,8 @@ var builtinBriefings = []builtinBriefing{
 		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
 		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
 		{version: 12, since: "Keep going while a ready step remains", note: supervisionUpdate},
+		{version: 13, since: "For long documents, lead with the recommendation", note: readingBriefing},
+		{version: 14, since: "Use visual emphasis sparingly", note: visualBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

@@ -217,18 +217,32 @@ at the ends of the list. Use **Page Up** and **Page Down** to scroll the
 transcript. When the sidebar is hidden, the arrows also scroll the transcript.
 The message box keeps its usual editing keys.
 
-**Backspace** asks to delete the selected conversation. Check its name,
+**Backspace** asks to delete the selected conversation. Selecting a review
+under **Reviews** targets only that review and leaves its author’s conversation
+in place. Check the name,
 then choose **Delete** or press **Esc** to cancel. Confirmed rows disappear
 immediately while the Runner schedules deletion. You can keep working.
 If scheduling fails, the row returns and a notification explains why.
-Choose **Undo** from the notification or Recently deleted before the deadline. Backspace never deletes a workspace or chooses a
+While the deletion notification is visible, press **⌘Z** (**Ctrl+Z** on Windows
+and Linux) or click **Undo**. This restores the latest deletion, including a
+group of conversations or a workspace. Text fields keep their own undo.
+After the notification disappears, use **Recently deleted** before the deadline.
+Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
+
+**Delete workspace** skips the file warning for a clean checkout. If only Git-ignored files need confirmation, a blue notice names the affected repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
+
+The time beside a conversation shows its last activity. It stays visible beside the **⋯** menu when you hover, select a row or move through the list with the keyboard.
 
 **Select several conversations** in the Workspaces sidebar with **Shift-click**
 for a range or **Shift+Space** to start with one focused row. Use **Shift+↑/↓**
 to extend the range across visible conversations, click to toggle individual
 rows, or press **Esc** in the selection to clear it. A workspace with a single
 conversation counts as one row. Folding a group drops its hidden rows.
+The selection bar appears in the center of the window. If it would cover a native
+Browser or Preview page, it moves to the top of the window. You can keep changing
+the selection in the sidebar while the bar is open. Shift-clicking a workspace
+heading with multiple conversations leaves the range and open chat unchanged.
 
 - **Archive** hides the selected chats from Workspaces and Agents. Find them
   in History and choose **Unarchive** to bring them back. Running conversations
@@ -716,6 +730,14 @@ yet (add one in Settings → Pricing), a provider that reports only a running
 total for the session (Codex without the metered gateway), a fee Lazybox does
 not price — and how many tokens that leaves out.
 
+For Codex, **Latest request** shows cached and uncached input, reasoning,
+other output and free space when reported. **Tools used** lists each tool
+in the loaded transcript since the last observed compaction. Expand a tool
+to inspect individual calls, their status, inputs and outputs. The sizes
+measure text in bytes. Previews can be shortened, and Codex doesn’t report
+a token count for each tool. Run `/mcp` to include the latest available MCP
+tool names grouped by server, including tools you haven’t used.
+
 Select text in a workspace shell beside your chat and click **Send to agent** to append the selection to the conversation draft. You can add a question before sending it.
 
 ## Reuse your prompts and snippets
@@ -738,6 +760,7 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   Message boxes fill the conversation column even for short text. Their actions
   wrap onto another line when the chat pane is narrow.
   Line breaks within your sent paragraphs stay visible in the bubble.
+- **Copy a reply** with the copy icon at the lower right of the assistant’s reply. It keeps Markdown, links and code fences. For rendered text, right-click the reply and choose **Copy message**.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read
@@ -864,7 +887,10 @@ pack filename as its origin.
 
 Use the shield beside the model picker to change the conversation’s permissions.
 **Full access** applies to the agent’s own tools and ordinary Lazybox-managed
-commands. Interactive terminal handoffs and changes to Lazybox settings still
+commands. In Codex, this includes command requests from sub-agents spawned
+within the conversation, even when you switch to Full access mid-turn.
+Lazybox accepts each command once without saving a command rule.
+Interactive terminal handoffs and changes to Lazybox settings still
 need your review. Choosing Full access, from the shield or with **Allow and
 enable Full access** on an approval card, also allows every request already
 waiting that Full access covers, so you do not have to allow the other cards

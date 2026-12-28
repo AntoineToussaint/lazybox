@@ -21086,9 +21086,13 @@ type WorkspaceDeletionPreview struct {
 	DiscardReasons []string `protobuf:"bytes,6,rep,name=discard_reasons,json=discardReasons,proto3" json:"discard_reasons,omitempty"`
 	// Repositories whose source copy is gone but which can be repaired instead
 	// of deleted (RepairWorkspaceMember).
-	Repairs       []*WorkspaceMemberRepair `protobuf:"bytes,7,rep,name=repairs,proto3" json:"repairs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Repairs []*WorkspaceMemberRepair `protobuf:"bytes,7,rep,name=repairs,proto3" json:"repairs,omitempty"`
+	// Present when the inventory is available. Includes retired artifacts.
+	ArtifactCount *uint32 `protobuf:"varint,8,opt,name=artifact_count,json=artifactCount,proto3,oneof" json:"artifact_count,omitempty"`
+	// Discard consent is still required. No other file or Git risks were found.
+	OnlyIgnoredFiles bool `protobuf:"varint,9,opt,name=only_ignored_files,json=onlyIgnoredFiles,proto3" json:"only_ignored_files,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *WorkspaceDeletionPreview) Reset() {
@@ -21168,6 +21172,20 @@ func (x *WorkspaceDeletionPreview) GetRepairs() []*WorkspaceMemberRepair {
 		return x.Repairs
 	}
 	return nil
+}
+
+func (x *WorkspaceDeletionPreview) GetArtifactCount() uint32 {
+	if x != nil && x.ArtifactCount != nil {
+		return *x.ArtifactCount
+	}
+	return 0
+}
+
+func (x *WorkspaceDeletionPreview) GetOnlyIgnoredFiles() bool {
+	if x != nil {
+		return x.OnlyIgnoredFiles
+	}
+	return false
 }
 
 type WorkspaceMemberRepair struct {
@@ -49102,7 +49120,7 @@ const file_api_proto_rawDesc = "" +
 	"updated_at\x18\b \x01(\tR\tupdatedAt\"h\n" +
 	"\x17ListGitHubItemsResponse\x122\n" +
 	"\x05items\x18\x01 \x03(\v2\x1c.lazybox.bench.v1.GitHubItemR\x05items\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xf3\x02\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xe0\x03\n" +
 	"\x18WorkspaceDeletionPreview\x12,\n" +
 	"\x12active_session_ids\x18\x01 \x03(\tR\x10activeSessionIds\x12-\n" +
 	"\x12dirty_repositories\x18\x02 \x03(\tR\x11dirtyRepositories\x12<\n" +
@@ -49110,7 +49128,10 @@ const file_api_proto_rawDesc = "" +
 	"\ablocked\x18\x04 \x01(\tR\ablocked\x126\n" +
 	"\x17supports_keep_artifacts\x18\x05 \x01(\bR\x15supportsKeepArtifacts\x12'\n" +
 	"\x0fdiscard_reasons\x18\x06 \x03(\tR\x0ediscardReasons\x12A\n" +
-	"\arepairs\x18\a \x03(\v2'.lazybox.bench.v1.WorkspaceMemberRepairR\arepairs\"\x9e\x01\n" +
+	"\arepairs\x18\a \x03(\v2'.lazybox.bench.v1.WorkspaceMemberRepairR\arepairs\x12*\n" +
+	"\x0eartifact_count\x18\b \x01(\rH\x00R\rartifactCount\x88\x01\x01\x12,\n" +
+	"\x12only_ignored_files\x18\t \x01(\bR\x10onlyIgnoredFilesB\x11\n" +
+	"\x0f_artifact_count\"\x9e\x01\n" +
 	"\x15WorkspaceMemberRepair\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -53339,6 +53360,7 @@ func file_api_proto_init() {
 	file_api_proto_msgTypes[220].OneofWrappers = []any{}
 	file_api_proto_msgTypes[230].OneofWrappers = []any{}
 	file_api_proto_msgTypes[240].OneofWrappers = []any{}
+	file_api_proto_msgTypes[273].OneofWrappers = []any{}
 	file_api_proto_msgTypes[344].OneofWrappers = []any{}
 	file_api_proto_msgTypes[357].OneofWrappers = []any{}
 	file_api_proto_msgTypes[424].OneofWrappers = []any{}

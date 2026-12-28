@@ -11,7 +11,10 @@ import (
 	"strings"
 )
 
+const ignoredFiles = "Git-ignored files"
+
 type DeletionPreview struct {
+	OnlyIgnoredFiles         bool
 	Active                   []string
 	Dirty                    []string
 	DiscardReasons           []string
@@ -40,6 +43,7 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 	if err != nil || root != c.Root || !validRoot(m.root, c) {
 		return p, errors.New("workspace root moved or replaced; cleanup refused")
 	}
+	ignoredOnly := 0
 	names := map[string]bool{}
 	for _, member := range c.Members {
 		names[member.Name] = true
@@ -104,8 +108,19 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			return p, fmt.Errorf("%s: %w", member.Name, err)
 		}
 		reason, err := m.worktreeFileReason(ctx, member.Path)
-		if err == nil && reason == "" {
-			reason, err = m.unsavedHistory(ctx, member.Path)
+		if err == nil && (reason == "" || reason == ignoredFiles) {
+			history, historyErr := m.unsavedHistory(ctx, member.Path)
+			if historyErr != nil {
+				return p, historyErr
+			}
+			switch {
+			case reason == "":
+				reason = history
+			case history != "":
+				reason += " and " + history
+			default:
+				ignoredOnly++
+			}
 		}
 		if err != nil {
 			return p, err
@@ -127,6 +142,7 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			p.FilesOutsideRepositories = true
 		}
 	}
+	p.OnlyIgnoredFiles = ignoredOnly > 0 && ignoredOnly == len(p.Dirty) && !p.FilesOutsideRepositories
 	return p, nil
 }
 
@@ -151,7 +167,7 @@ func (m *Manager) worktreeFileReason(ctx context.Context, path string) (string, 
 	case changed != "":
 		return "uncommitted or untracked files", nil
 	case ignored != "":
-		return "Git-ignored files", nil
+		return ignoredFiles, nil
 	}
 	return "", nil
 }

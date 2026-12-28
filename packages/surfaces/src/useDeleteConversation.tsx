@@ -39,7 +39,7 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
       const entry = await api.scheduleDeletion({ target: { case: 'conversation', value: { sessionId, stopSessions: true } } }, { timeoutMs: 120000 });
       store.update(sessionId, entry);
       forgetConversation(api, sessionId);
-      conversationOpeners()?.forget(sessionId);
+      conversationOpeners()?.forget(sessionId, session.collectionId);
       return entry;
     } catch (error) {
       store.update(sessionId);
@@ -64,7 +64,7 @@ export function deleteConversations(api: RunnerClient, refresh: () => void, sess
     };
     if (entries.length === 1) announceDeletion(entries[0], async () => { await undo(entries[0]); });
     else if (entries.length) showToast({ tone: 'info', title: `${entries.length} moved to Recently deleted`, timeout: 5000,
-      button: { label: 'Undo', run: async () => {
+      button: { label: 'Undo', undoDeletion: true, run: async () => {
         const restored = await forConversations(entries, entry => undo(entry).then(() => true, () => false));
         if (restored.includes(false)) showToast({ tone: 'failed', title: 'Some conversations could not be restored', body: 'Check Recently deleted.' });
       } },

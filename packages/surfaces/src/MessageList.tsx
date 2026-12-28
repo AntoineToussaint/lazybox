@@ -118,6 +118,8 @@ const MessageRow = memo(function MessageRow({ latestReply, message: m, agentName
     {/* What the provider said, for whoever reports it: never the line itself. */}
     {m.type === 'failure' && m.detail ? <details className="failure-detail"><summary>Details</summary><pre>{m.detail}</pre></details> : null}
     {latestReply && reply && closeOthersLine(m.text) && <CloseOthersOffer/>}
+    {reply && m.text.trim() && <button type="button" className="icon-button reply-copy" aria-label="Copy reply"
+      title="Copy reply as Markdown" onClick={() => void copyText(m.text, 'Copied reply')}><Icon name="copy" size={15}/></button>}
     <MessageArtifactActions message={m}/>
   </article>;
 });

@@ -172,7 +172,7 @@ origin instead (`internal/runner/start_from.go`):
   asking workspace's branches. Add `--repo OWNER/NAME` or a catalog identity
   to start with only that repository. The approval shows the source. Edit can
   change the repository and branch, including after a branch lookup fails.
-  Explicit repository requests always require approval.
+  Choosing a repository for a new peer workspace requires approval.
 
 ## When an agent needs another repository
 
@@ -202,11 +202,19 @@ absolute). The Runner matches it against the [catalog](#create-or-extend-a-works
 checkout finds that repository; a git folder the catalog does not know yet is
 offered as itself; a plain folder (no Git, or a Git repository without a
 commit) is offered too, and its card says that **Add** makes it a Git
-repository first ([Plain folders](#plain-folders)) — and records a **pending request on the asking
-conversation**. It adds nothing. If the best match is already in the
-workspace it says where, and records nothing; asking again for a repository
-that is still waiting returns the same request.
+repository first ([Plain folders](#plain-folders)).
+If the best match is already in the workspace, the command returns its path.
 
+In **Full Access**, a unique exact match adds the repository directly to the
+current workspace and returns the verified worktree path and branch. This
+includes an existing local Git checkout. Switching a running conversation to
+Full Access also covers matching requests already waiting from that execution.
+The Runner keeps the normal worktree setup and script approval rules. Planned
+missions still control membership through the mission plan.
+
+Other permission modes, ambiguous or approximate matches, missing repositories
+and folders needing Git initialization leave a **pending request**. Repeating
+the same pending request returns its existing card.
 The person sees the request where approvals wait: as a card in the
 conversation ("Claude asks to add **acme/module-directory** to this
 workspace", the reason, the match and where it comes from, the workspace
@@ -238,12 +246,12 @@ can settle. If a prompt is refused, its repository updates wait for the next
 prompt. Lazybox never groups additions across a decline.
 A request outlives a Runner restart, and so does an agent waiting on one.
 
-Agents can only ask, and only for their own workspace (`RequestRepository`
+Agents can request repositories only for their own workspace (`RequestRepository`
 names the asking execution, from which the Runner takes the conversation and
 workspace; `WaitRepositoryRequest` reaches only the execution's own requests;
-`ListWorkspaceRepositories` only its workspace). Adding and declining stay the
-owner's; a workspace terminal can do none of it. A conversation may have three
-requests waiting at once and make ten an hour.
+`ListWorkspaceRepositories` only its workspace). Only the owner can answer a pending card.
+A workspace terminal cannot make requests. A conversation may have three
+approval requests waiting at once and create ten an hour.
 
 ## Where workspace sources live
 

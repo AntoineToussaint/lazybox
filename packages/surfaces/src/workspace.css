@@ -111,6 +111,12 @@
 .embedded-chat .empty{margin:auto;padding:50px 24px;max-width:430px}.embedded-chat .empty h2{font-size:calc(22px * var(--text-scale));letter-spacing:-.5px}.embedded-chat .empty p{font-size:var(--description-size);color:var(--text-tertiary)}
 .embedded-chat .composer{container-type:inline-size;position:relative;margin:0 24px 24px;padding:12px 14px 10px;border:1px solid var(--line-bold);border-radius:16px;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 4%,transparent),transparent 60%),var(--surface-raised);box-shadow:0 4px 16px color-mix(in srgb,var(--shadow) calc(10% * var(--shadow-strength)),transparent);flex-shrink:0}
 .embedded-chat .composer textarea{border:0;background:transparent;box-shadow:none;min-height:54px;max-height:180px;font-size:calc(13px * var(--text-scale));line-height:1.7;padding:2px;resize:vertical;outline-offset:5px;color:var(--text)}
+/* Reserve space for a complete choice above the composer in short windows. */
+@media (max-height:520px){
+  .embedded-chat:has(.question-card) .composer{margin-bottom:max(6px,env(safe-area-inset-bottom));padding-block:5px}
+  .embedded-chat:has(.question-card) .composer textarea[data-agent-composer]:not([data-folded-snippet]){min-height:32px;max-height:48px}
+  .embedded-chat:has(.question-card) .composer>.row{margin-top:3px;padding-top:3px}
+}
 .embedded-chat .composer textarea::placeholder{color:var(--text-faint)}
 .embedded-chat .composer>.row{margin-top:8px;padding-top:7px;box-shadow:inset 0 1px var(--line-subtle);gap:8px}
 .embedded-chat .composer textarea[data-agent-composer]{caret-color:var(--accent)}

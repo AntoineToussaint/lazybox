@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AddComputerStep, RunnerDirectoryHost, SshHost } from '@lazybox/platform';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
+import { menuPointerMoved } from './ContextMenu';
 import { Icon } from './Icons';
 import { showToast } from './toasts';
 
@@ -80,7 +81,10 @@ export function AddComputerSheet({ host, onClose, onAdded }: { host: RunnerDirec
           : <ul id="add-computer-hosts" className="add-computer-hosts" role="listbox" aria-label="SSH hosts">
             {matches.map((h, index) => <li key={h.name} role="presentation">
               <button type="button" id={`add-computer-host-${index}`} role="option" aria-selected={index === selected} tabIndex={-1} disabled={!!h.added}
-                onMouseEnter={() => setSelected(index)} onClick={() => add(h.name)} title={h.added ? `Added as ${h.added}` : `Add ${h.name}`}>
+                onPointerMove={event => {
+                  // A filtered row can move under a parked pointer. Keep Enter on the keyboard selection.
+                  if (event.pointerType === 'mouse' && menuPointerMoved(event.nativeEvent)) setSelected(index);
+                }} onClick={() => add(h.name)} title={h.added ? `Added as ${h.added}` : `Add ${h.name}`}>
                 <Icon name={h.source === 'typed' ? 'plus' : 'cloud'} size={13}/>
                 <span>{h.source === 'typed' ? <>Add <strong>{h.name}</strong></> : h.name}</span>
                 <small>{h.added ? 'Added' : [h.user, h.hostName].filter(Boolean).join('@')}</small>

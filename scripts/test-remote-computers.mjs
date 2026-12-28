@@ -127,7 +127,18 @@ try {
       await page.keyboard.type('g');
       await expect(options.first()).toContainText('gpu-vm');
       await sheet.getByRole('combobox', { name: /Filter hosts/ }).fill('');
-      await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');
+      await expect(options).toHaveCount(3);
+      await options.nth(1).hover();
+      await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await filter.press('ArrowUp');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+      // Filtering can move a host under a parked pointer. Replay the
+      // resulting hover without moving the pointer or changing focus.
+      await options.nth(1).dispatchEvent('mouseover');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+      await filter.press('ArrowDown');
+      await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await filter.press('ArrowUp');
       await expect(options.first()).toHaveAttribute('aria-selected', 'true');
       await page.keyboard.press('Enter');
       await expect(sheet.getByRole('heading', { name: 'Add build-box' })).toBeVisible();

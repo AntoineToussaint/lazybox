@@ -796,6 +796,7 @@ var extensionAssets embed.FS
 // and the open panels' sessions.
 type Extensions struct {
 	diskReport diskResult
+	storage    storageHost
 	// diskScan is the scan under way, if any. It is started and cancelled
 	// under mu, together with the snapshot that allows it, so no scan runs
 	// once its extension is turned off, revoked or removed.
@@ -872,6 +873,9 @@ func (e *Extensions) reloadLocked() (ExtensionsSnapshot, bool) {
 	e.stamp = stamp
 	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1, Retired: slices.Clone(e.retired), Updated: slices.Clone(e.updated)}
 	e.revokeStaleLocked()
+	if !e.snap.storageAllowed() {
+		e.revokeStorageLocked()
+	}
 	if e.diskScan != nil && !e.snap.diskScanEnabled() {
 		e.diskScan.cancel()
 		e.diskScan = nil

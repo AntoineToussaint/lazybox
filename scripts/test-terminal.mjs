@@ -353,11 +353,27 @@ try {
  for(let i=0;i<45;i++)chatEvents.push({type:'operation_accepted',text:'While running '+i});
  const waiting=page.getByRole('button',{name:'Terminal waiting for you',exact:true});
  await expect(waiting).toBeVisible({timeout:10000});
+ // The prompt clears between polls. Clicking must recheck before opening a terminal.
+ direct.handoffPrompt='';
  await waiting.click();
+ await expect(waiting).toHaveCount(0,{timeout:3000});
+ await expect(screen).toHaveAttribute('data-terminal-id','interactive-accepted');
+ direct.handoffPrompt="Type 'render':";
+ await expect(waiting).toBeVisible({timeout:10000});
+ await waiting.click();
+ await expect(screen).toHaveAttribute('data-terminal-id',direct.id);
+ await expect(waiting).toHaveCount(0);
  await expect(prompt).toBeInViewport();
+ // Returning to the tail must not ask again about the prompt just opened.
+ await page.getByRole('button',{name:'Jump to latest'}).click();
+ await expect(prompt).not.toBeInViewport();
+ await expect(waiting).toHaveCount(0);
+ direct.output=Buffer.concat([direct.output,Buffer.from('Next prompt: ')]);
+ direct.handoffPrompt='Next prompt:';
+ await expect(waiting).toBeVisible({timeout:10000});
+ // No final transcript event arrives. The live list must still retire the card.
  direct.done=true;
- chatEvents.push({...handoff,requestId:'direct',status:'finished',text:direct.id});
- await expect(prompt).toHaveCount(0);
+ await expect(waiting).toHaveCount(0,{timeout:10000});
  fixture.terminals.delete(direct.id);
  chatEvents.push({...handoff,requestId:'stale'});
  const stale=page.getByRole('article',{name:'Interactive command'}).last();

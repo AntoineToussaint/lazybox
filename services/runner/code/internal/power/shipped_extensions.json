@@ -519,11 +519,13 @@
      "081adb41b40ebc86feaa27bede1ef79dea29ea74d4046bd69296774d4f7020b5",
      "4953cf66b0d5da6b949333b564f884082274201d82d7d86c5f72b791db11e180",
      "64aecfc9c8d4e333a28d3e3783b346dd25b191f9962b4e3ea29a16243439b058",
+     "a195ba5bf31205b8fbbf7773efead863b624ca1593c9a1af7b5d3e63fc72f616",
      "b8863d8389ddbf51d14aecb0ecba17390cb0359c84ae483aa10f85ee2ce8a20e",
      "cb4a890eb592745d790623af2d7abaf0287b15840cbd50196b6a436889fa3771",
      "eadda0ff416bf9e37f90ca75c3fed811ca9cc037ed18cc823d88f8c01eeeec42"
     ],
     "index.html": [
+     "454d2f23e3821076505e0381b0cc2ac7f2133b219d53cc93470309f9e7437276",
      "65abb3b9d15dd82ba2b921502373a9679327ee69b0ebdcf22f7cab8d4ddf85ac",
      "ace9e749899e41b330dfe8e11443ac62007a8b0dc06b9c29a637459c96f52c5d"
     ],
@@ -533,43 +535,49 @@
     "preview.jpg": [
      "8110d94ce685c094b0be9438066e91f693419b28eed28fa09ab3b5af64217243",
      "a2fe64a2e554fcfa9665caca582158cce29559ed1ffbce424489b7b60ed3cbd7",
-     "b9e41c7cfb4151b21d2390850d7526fb19825a982e2f540787d57d962c9d351c"
+     "b9e41c7cfb4151b21d2390850d7526fb19825a982e2f540787d57d962c9d351c",
+     "c78cba1c304aa2e15e3b5f7239b9ad26497344bfcf92f9d46b6cf28476b0be1f"
     ]
    },
    "starterShared": [],
    "versions": [
     {
      "extension.yaml": 0,
-     "index.html": 1
+     "index.html": 2
     },
     {
      "extension.yaml": 2,
-     "index.html": 1,
+     "index.html": 2,
      "preview.jpg": 1
     },
     {
-     "extension.yaml": 3,
-     "index.html": 0,
-     "open-report.js": 0,
-     "preview.jpg": 0
-    },
-    {
      "extension.yaml": 4,
-     "index.html": 0,
+     "index.html": 1,
      "open-report.js": 0,
      "preview.jpg": 0
     },
     {
      "extension.yaml": 5,
-     "index.html": 0,
+     "index.html": 1,
+     "open-report.js": 0,
+     "preview.jpg": 0
+    },
+    {
+     "extension.yaml": 6,
+     "index.html": 1,
      "open-report.js": 0,
      "preview.jpg": 0
     },
     {
      "extension.yaml": 1,
-     "index.html": 0,
+     "index.html": 1,
      "open-report.js": 0,
      "preview.jpg": 2
+    },
+    {
+     "extension.yaml": 3,
+     "index.html": 0,
+     "preview.jpg": 3
     }
    ]
   },

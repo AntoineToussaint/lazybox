@@ -132,10 +132,14 @@ export function withoutRepeatedTitle(markdown: string, title: string): string {
   return lines.join('\n');
 }
 
-export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution', 'decision'] as const;
+export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution', 'decision',
+  'finding', 'recommendation', 'verified', 'risk', 'limitation', 'blocker', 'evidence', 'principle', 'metrics', 'comparison'] as const;
 export type CalloutKind = (typeof CALLOUT_KINDS)[number];
-export const calloutLabel: Record<CalloutKind, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution', decision: 'Decision' };
-const calloutWords: Record<string, CalloutKind> = { note: 'note', info: 'note', tip: 'tip', hint: 'tip', important: 'important', warning: 'warning', warn: 'warning', caution: 'caution', danger: 'caution', decision: 'decision', decided: 'decision' };
+export const calloutLabel: Record<CalloutKind, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution', decision: 'Decision',
+  finding: 'Finding', recommendation: 'Recommendation', verified: 'Verified', risk: 'Risk', limitation: 'Limitation',
+  blocker: 'Blocker', evidence: 'Evidence', principle: 'Principle', metrics: 'Metrics', comparison: 'Comparison' };
+const calloutWords = new Map<string, CalloutKind>(CALLOUT_KINDS.map(kind => [kind, kind]));
+calloutWords.set('info', 'note').set('hint', 'tip').set('warn', 'warning').set('danger', 'caution').set('decided', 'decision');
 
 /**
  * A callout from the start of a blockquote's text: GitHub's `[!NOTE]` or a
@@ -144,12 +148,14 @@ const calloutWords: Record<string, CalloutKind> = { note: 'note', info: 'note', 
  */
 export function parseCallout(start: string): { kind: CalloutKind; title: string; rest: string } | undefined {
   const github = /^\s*\[!(\w+)\]\s*(.*)$/s.exec(start);
-  if (github) { const kind = calloutWords[github[1].toLowerCase()]; return kind && { kind, title: '', rest: github[2] }; }
+  if (github) { const kind = calloutWords.get(github[1].toLowerCase()); return kind && { kind, title: '', rest: github[2] }; }
   const bold = /^\s*(?:\*\*|__)([^*_\n]+?)(?:\*\*|__)\s*:?\s*(.*)$/s.exec(start);
   if (!bold) return undefined;
   const label = bold[1].trim().replace(/:$/, '');
   const word = /^(\w+)\b[\s:—–-]*(.*)$/.exec(label);
-  const kind = word && calloutWords[word[1].toLowerCase()];
+  const kind = word && calloutWords.get(word[1].toLowerCase());
+  // A bold sentence such as "Verified results are pending" is not a verification badge.
+  if (kind && word?.[2] && !/^\w+\s*[:—–-]/.test(label) && !['note','tip','important','warning','caution','decision'].includes(kind)) return;
   return kind ? { kind, title: word![2].trim(), rest: bold[2] } : undefined;
 }
 

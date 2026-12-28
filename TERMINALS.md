@@ -51,8 +51,13 @@ existing approval notification preferences. After expiry, the transcript keeps
 the command under **View command**. A new request is needed to run it.
 
 For sign-in, **Run and take over** gives you the keyboard. The agent receives
-an ID immediately after launch. **Terminal waiting for you** shows the latest
-prompt before your first input. Use **Show terminal** to type. The prompt
+an ID immediately after launch. **Terminal waiting for you** appears for a
+live private or observer terminal with text on the current line before your
+first input. A completed line or a silent command alone does not trigger it.
+The shortcut checks again and opens that terminal directly. Once opened,
+the same prompt stays quiet when you scroll away. New output can prompt again.
+Use **Show terminal** on the command card even if the program waits silently.
+The prompt
 preview stays out of conversation history. With `interactive_read`, the agent
 can check the ID for completion, exit status or signal and a redacted receipt.
 Private terminal bytes stay out of the receipt, including echoed input.

@@ -35,6 +35,10 @@ test('callouts: GitHub alerts and bold labels, with an optional title', () => {
   assert.deepEqual(parseCallout('**Decision: reads first**\nbecause…'), { kind: 'decision', title: 'reads first', rest: 'because…' });
   assert.deepEqual(parseCallout('__Tip__: use flags'), { kind: 'tip', title: '', rest: 'use flags' });
   assert.equal(parseCallout('**Bold opening** of an ordinary quote'), undefined);
+  assert.deepEqual(parseCallout('[!VERIFIED] Tests passed.'), {kind:'verified', title:'', rest:'Tests passed.'});
+  assert.equal(parseCallout('**Verified results are pending**'), undefined);
+  assert.equal(parseCallout('[!constructor] x'), undefined);
+  assert.equal(parseCallout('**Limitation** Slow network')?.kind, 'limitation');
   assert.equal(parseCallout('[!UNKNOWN] x'), undefined);
   assert.equal(parseCallout('Just a quote'), undefined);
 });

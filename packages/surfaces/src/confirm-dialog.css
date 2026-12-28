@@ -16,6 +16,9 @@
 
 /* A risk beyond the usual, and the box to tick for it. */
 .confirm-warning{display:flex;flex-direction:column;gap:8px;margin:16px 0 0;padding:12px;border:1px solid var(--danger-line-subtle);border-radius:8px;background:var(--danger-bg);font-size:calc(12px * var(--text-scale));line-height:1.5;color:var(--text-secondary);overflow-wrap:anywhere}
+.confirm-warning[data-tone=info]{background:var(--info-bg);border-color:var(--info-line-subtle)}
+.confirm-warning[data-tone=info]>strong{color:var(--info-soft)}
+.confirm-warning[data-tone=info] .confirm-check>input{accent-color:var(--info)}
 .confirm-warning+.confirm-warning{margin-top:10px}
 .confirm-warning>strong{font-weight:600;color:var(--danger-strong)}
 .confirm-warning>p{margin:0}

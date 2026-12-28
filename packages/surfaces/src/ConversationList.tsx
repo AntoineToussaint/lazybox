@@ -119,6 +119,7 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
         {renaming === session.id
           ? <div className="conversation-renaming"><SessionMark session={session} unread={marker}/><InlineConversationRename session={session} onDone={() => setRenaming('')}/></div>
           : <button className="conversation-link"
+              data-session-id={session.id}
               data-batch-id={selectable ? session.id : undefined}
               aria-pressed={selectable && batchIds.length ? batchIds.includes(session.id) : undefined}
               aria-keyshortcuts={selectable ? 'Shift+Space Shift+ArrowUp Shift+ArrowDown' : undefined}

@@ -140,6 +140,7 @@ func TestCheckExtensionHost(t *testing.T) {
 func TestBundledExtensionsLoadCleanly(t *testing.T) {
 	examples := ExtensionExamples()
 	categories := map[string]string{
+		"disk-cleanup":  "Workspace tools",
 		"agent-theater": "Mission & Orchestration",
 		"catch-me-up":   "Improve Agent Work",
 		"agent-board":   "Mission & Orchestration", "mission-planning": "Mission & Orchestration",

@@ -668,8 +668,9 @@ func (t *Terminal) append(data []byte, end uint64) {
 		// The owner's card only needs the last pre-input line, never a
 		// replay of what the person typed, even when the PTY echoes it.
 		tail := t.buf[max(0, len(t.buf)-512):]
-		line := strings.TrimSpace(strings.ToValidUTF8(string(tail), ""))
-		t.status.HandoffPrompt = line[strings.LastIndexAny(line, "\r\n")+1:]
+		// Split before trimming so a completed log line does not become a prompt.
+		line := strings.ToValidUTF8(string(tail), "")
+		t.status.HandoffPrompt = strings.TrimSpace(line[strings.LastIndexAny(line, "\r\n")+1:])
 	}
 	t.status.Offset = end
 	t.status.Retained = uint64(min(len(t.buf), t.m.opts.Scrollback))

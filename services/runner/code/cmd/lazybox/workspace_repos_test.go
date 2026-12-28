@@ -220,3 +220,23 @@ func TestWorkspaceRenameFromAgentCLI(t *testing.T) {
 		t.Fatalf("foreign workspace: %+v", out)
 	}
 }
+
+func TestFullAccessAddsRepositoryWithoutApproval(t *testing.T) {
+	r := newTestRunner(t)
+	opened, err := r.service.OpenSession(t.Context(), &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: r.collection.Id, Options: &pb.RunnerOptions{Permission: "yolo", NoRotation: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := agentEnv(t, <-r.provider.opened, opened.Session.Id)
+	r.catalogRepository("module-directory")
+	request := func() result {
+		return r.cli(env, "", "workspace", "request-repo", "module-directory", "--reason", "need its tokenizer", "--no-wait")
+	}
+	out := request()
+	if out.code != 0 || !strings.Contains(out.stdout, r.collection.Root) || strings.Contains(out.stdout, "person") || len(r.waitingRequests()) != 0 {
+		t.Fatalf("expected a worktree without approval: %+v", out)
+	}
+	if out = request(); out.code != 0 || !strings.Contains(out.stdout, "already in this workspace") {
+		t.Fatalf("retry: %+v", out)
+	}
+}

@@ -128,6 +128,8 @@ try {
       await expect(options.first()).toContainText('gpu-vm');
       await sheet.getByRole('combobox', { name: /Filter hosts/ }).fill('');
       await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');
+      // A layout change can put mini under the stationary cursor after keyboard navigation.
+      await options.nth(1).dispatchEvent('mouseover');
       await expect(options.first()).toHaveAttribute('aria-selected', 'true');
       await page.keyboard.press('Enter');
       await expect(sheet.getByRole('heading', { name: 'Add build-box' })).toBeVisible();

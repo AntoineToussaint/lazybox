@@ -1,0 +1,14 @@
+lazybox: 1
+name: Disk Cleanup
+author: Lazybox
+version: 3.0.0
+category: Workspace tools
+caption: Find large caches, review cleanup or opt into Autopilot.
+description: Scan storage daily inside Lazybox. Confirm manual cleanup or let Autopilot clear selected caches below your free-space threshold.
+keywords: [disk, storage, caches, cleanup, autopilot]
+grants: [scan:disk]
+panels:
+  - id: main
+    title: Disk Cleanup
+    icon: chart
+    entry: index.html

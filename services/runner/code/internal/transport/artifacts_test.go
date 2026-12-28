@@ -354,6 +354,29 @@ func TestAgentRetiresAndSupersedesOnlyAgentPublishedArtifacts(t *testing.T) {
 
 var _ github.Issues = (*github.Client)(nil)
 
+func TestDeletionPreviewCountsArtifacts(t *testing.T) {
+	f := newTerminalFixture(t)
+	ctx := bearer(timeout(t), ownerToken)
+	ws := f.theirs.Id
+	check := func(count uint32) {
+		t.Helper()
+		p, err := f.client.PreviewWorkspaceDeletion(ctx, &pb.CollectionRequest{CollectionId: ws})
+		if err != nil || p.ArtifactCount == nil || *p.ArtifactCount != count {
+			t.Fatalf("wanted %d artifacts, got %v, %v", count, p, err)
+		}
+	}
+	check(0)
+	a, err := f.client.PutArtifact(ctx, &pb.PutArtifactRequest{CollectionId: ws, Title: "Inventory", Content: "original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if _, err := f.client.RetireArtifact(ctx, &pb.RetireArtifactRequest{CollectionId: ws, ArtifactId: a.Id}); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+}
+
 func TestKeptArtifactsRemainDiscoverableAfterWorkspaceDeletion(t *testing.T) {
 	f := newTerminalFixture(t)
 	ctx := bearer(timeout(t), ownerToken)

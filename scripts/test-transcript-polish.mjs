@@ -356,7 +356,13 @@ try{
   await editor.evaluate(node=>Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(node,'Run the tests first.'));
   // Force a transcript render between the browser edit and Enter.
   beta.push({type:'operation_accepted',text:NOTE,operationId:'repository-note-rr-2',data:origin('repository_added','Added a repository while editing')},at(0));
-  await expect(chat.getByRole('note',{name:/Repository request/})).toBeVisible();
+  // Editing an earlier message can leave the viewport anchored above the live tail.
+  // In that case reveal the appended event before checking the editor survived it.
+  const note=chat.getByRole('note',{name:/Repository request/});
+  const later=chat.getByRole('button',{name:'Show later messages'});
+  await expect(note.or(later)).toBeVisible();
+  if(await later.isVisible())await later.click();
+  await expect(note).toBeVisible();
   await expect(editor).toHaveValue('Run the tests first.');
   await editor.press('Enter');
   await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toBe('Run the tests first.');

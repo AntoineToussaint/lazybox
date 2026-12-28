@@ -205,3 +205,23 @@ func TestTaskMemoryLivePreferences(t *testing.T) {
 		t.Fatal("retained memory across Off")
 	}
 }
+
+func TestTaskMemoryFollowupsPreserveSubjects(t *testing.T) {
+	m := taskMemory{setting: recallMode}
+	op := func(text string) agent.Operation { return agent.Operation{Text: text} }
+	m.Complete(op("Inspect runner restart"), "journal")
+	m.Complete(op("Inspect runner shutdown"), "exit")
+	m.Complete(op("Update sidebar colors"), "theme")
+	for _, text := range []string{"Yes, continue.", "Compare this with runner restart, but stay here."} {
+		if packet, _ := m.Recall(op(text)); packet != "" {
+			t.Errorf("unexpected recall for %q", text)
+		}
+		m.Complete(op(text), "follow-up")
+	}
+	if len(m.slots) != 3 {
+		t.Errorf("retained %d distinct subjects", len(m.slots))
+	}
+	if packet, _ := m.Recall(op("Which tests cover runner restart?")); !strings.Contains(packet, "journal") {
+		t.Errorf("lost earlier decision: %s", packet)
+	}
+}

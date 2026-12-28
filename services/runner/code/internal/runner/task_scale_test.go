@@ -192,8 +192,8 @@ func compareScale(t *testing.T, oldestFirst bool) {
 			}
 		case "shadow":
 			shadow = m
-			if m.prior != baseline.prior || (!oldestFirst && m.hits == 0) || m.opens != baseline.opens {
-				t.Fatal("preview changed history or never found a return")
+			if m.prior != baseline.prior || (m.hits != m.returns || m.wrong != 0) || m.opens != baseline.opens {
+				t.Fatal("preview changed history, missed a known return or matched another task")
 			}
 		case "recall":
 			if (m.injected > 0) != (shadow.matches > 0) || m.prior < baseline.prior ||

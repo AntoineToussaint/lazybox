@@ -282,3 +282,23 @@ func TestTaskSessionInference(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskSessionQuestionRouting(t *testing.T) {
+	names := []string{"parser migration", "billing rounding"}
+	for text, want := range map[string]string{
+		"Inspect rounding in the billing":                               "billing rounding",
+		"Inspect migration of parser":                                   "parser migration",
+		"Inspect colors in sidebar":                                     "",
+		"Which tests cover parser migration?":                           "parser migration",
+		"How does billing rounding work?":                               "billing rounding",
+		"Which tests cover billing rounding and parser migration?":      "",
+		"Which tests cover new work?":                                   "",
+		"Compare this with parser migration?":                           "",
+		"Why not parser migration?":                                     "",
+		"Which tests cover parser migration, inspect billing rounding?": "",
+	} {
+		if got := inferTask(agent.Operation{Text: text}, names); got != want {
+			t.Errorf("%s got %q want %q", text, got, want)
+		}
+	}
+}

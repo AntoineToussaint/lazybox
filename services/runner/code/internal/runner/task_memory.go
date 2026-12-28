@@ -45,7 +45,7 @@ func taskTerms(text string) map[string]bool {
 	terms := map[string]bool{}
 	for _, word := range taskWord.FindAllString(strings.ToLower(text), 96) {
 		switch word {
-		case "the", "this", "that", "with", "from", "and", "for", "was", "can", "you", "could", "would", "please", "how", "what", "why", "now", "let", "back", "again", "about", "our", "does", "have", "fix", "change", "add", "check", "test", "tests", "issue", "bug", "work", "make", "continue", "still", "also", "there", "then", "into", "more", "when", "should":
+		case "yes", "okay", "the", "this", "that", "with", "from", "and", "for", "was", "can", "you", "could", "would", "please", "how", "what", "why", "now", "let", "back", "again", "about", "our", "does", "have", "fix", "change", "add", "check", "test", "tests", "issue", "bug", "work", "make", "continue", "still", "also", "there", "then", "into", "more", "when", "should":
 			continue
 		}
 		if len(word) >= 3 {
@@ -64,6 +64,16 @@ func taskRequest(op agent.Operation) string {
 		return ""
 	}
 	return text
+}
+
+// Keep comparisons from overwriting the answer to the subject they mention.
+func recallTerms(text string) map[string]bool {
+	text = strings.ToLower(text)
+	if strings.HasPrefix(strings.TrimPrefix(text, "please "), "compare ") {
+		return nil
+	}
+	subject, _ := actionSubject(text)
+	return taskTerms(subject)
 }
 
 func (m *taskMemory) match(terms map[string]bool) int {
@@ -104,7 +114,7 @@ func (m *taskMemory) Recall(op agent.Operation) (string, bool) {
 	if mode != "shadow" && mode != "recall" {
 		return "", false
 	}
-	i := m.match(taskTerms(taskRequest(op)))
+	i := m.match(recallTerms(taskRequest(op)))
 	// Adjacent continuation already has the latest answer in context.
 	if i <= 0 {
 		return "", false
@@ -122,7 +132,7 @@ func (m *taskMemory) Complete(op agent.Operation, answer string) {
 	if text == "" || strings.TrimSpace(answer) == "" || secretLike.MatchString(answer) {
 		return
 	}
-	terms := taskTerms(text)
+	terms := recallTerms(text)
 	if len(terms) == 0 {
 		return
 	}
@@ -142,7 +152,7 @@ func (m *taskMemory) Complete(op agent.Operation, answer string) {
 		if text != slot.Goal {
 			slot.Latest = text
 		}
-		for term := range taskTerms(slot.Goal) {
+		for term := range recallTerms(slot.Goal) {
 			terms[term] = true
 		}
 		m.slots = slices.Delete(m.slots, i, i+1)

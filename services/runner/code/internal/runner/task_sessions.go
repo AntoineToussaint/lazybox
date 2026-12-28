@@ -72,6 +72,17 @@ func selectTask(op agent.Operation, names []string) (string, error) {
 	return "", nil
 }
 
+// actionSubject strips a leading instruction, which is a weak signal
+// for matching topics (e.g. two unrelated "inspect" requests).
+func actionSubject(text string) (string, bool) {
+	verb, subject, _ := strings.Cut(strings.TrimPrefix(text, "please "), " ")
+	switch verb {
+	case "investigate", "inspect", "debug", "fix", "update", "implement", "review", "refactor", "explain":
+		return subject, true
+	}
+	return text, false
+}
+
 // inferTask accepts a short independent instruction. Reuse only an exact
 // subject. Partial overlap, references and compound requests stay put.
 func inferTask(op agent.Operation, names []string) string {
@@ -79,11 +90,26 @@ func inferTask(op agent.Operation, names []string) string {
 	if strings.ContainsAny(text, "\r\n") || op.Context != "" {
 		return ""
 	}
-	text = strings.TrimPrefix(text, "please ")
-	verb, subject, _ := strings.Cut(text, " ")
-	switch verb {
-	case "investigate", "inspect", "debug", "fix", "update", "implement", "review", "refactor", "explain":
-	default:
+	subject, action := actionSubject(text)
+	if !action {
+		// A question can return to a known subject, never create a new
+		// history. Match the whole subject to avoid incidental mentions.
+		if !strings.HasSuffix(text, "?") {
+			return ""
+		}
+		question := strings.TrimSuffix(text, "?")
+		for _, prefix := range []string{"how does ", "what is ", "what about ", "which tests cover ", "what tests cover ", "where is "} {
+			if target, ok := strings.CutPrefix(question, prefix); ok {
+				if prefix == "how does " {
+					target = strings.TrimSuffix(target, " work")
+				}
+				for _, name := range names {
+					if target == name && len(taskTerms(name)) >= 2 {
+						return name
+					}
+				}
+			}
+		}
 		return ""
 	}
 	subject = strings.TrimSpace(strings.TrimSuffix(subject, "."))
@@ -91,7 +117,26 @@ func inferTask(op agent.Operation, names []string) string {
 	if len(subject) > 96 || strings.ContainsAny(subject, ",;:?!") || secretLike.MatchString(subject) {
 		return ""
 	}
+	// A phrase such as "colors in the sidebar" can identify a known
+	// two-word name. Never invent a label from this transformation.
 	words := strings.Fields(subject)
+	if (len(words) == 3 || (len(words) == 4 && words[2] == "the")) && (words[1] == "in" || words[1] == "of") {
+		candidate := words[len(words)-1] + " " + words[0]
+		if len(taskTerms(candidate)) != 2 {
+			return ""
+		}
+		for _, name := range names {
+			if name == subject {
+				return name
+			}
+		}
+		for _, name := range names {
+			if name == candidate {
+				return name
+			}
+		}
+		return ""
+	}
 	if len(words) < 2 || len(words) > 5 || len(taskTerms(subject)) != len(words) {
 		return ""
 	}

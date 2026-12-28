@@ -105,15 +105,19 @@ try {
  await expect(dialog.getByRole('textbox',{name:'Sign-in code',exact:true})).toHaveCount(0);
  assert.equal(fixture.mutations.filter(m=>m.method==='AddSubscription').at(-1).body.signInMethod,'browser');
  const browserPage='https://auth.openai.com/oauth/authorize?state=fixture';
- await expect.poll(()=>page.evaluate(()=>window.__signInLinks)).toEqual([browserPage]);
- await dialog.getByRole('button',{name:'Open again',exact:true}).click();
- assert.deepEqual(await page.evaluate(()=>window.__signInLinks),[browserPage,browserPage]);
+ await expect(dialog).toContainText('private window');
+ assert.deepEqual(await page.evaluate(()=>window.__signInLinks),[],'adding another account reused the current browser session');
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>window.__copiedCodes),[browserPage]);
+ assert.deepEqual(await page.evaluate(()=>window.__signInLinks),[]);
+ await dialog.getByRole('button',{name:'Open sign-in page',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>window.__signInLinks),[browserPage]);
  let storage=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!storage.includes('auth.openai.com'),'one-time auth data persisted');
  await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.getByRole('button',{name:'Continue sign-in',exact:true}).first().click();dialog=page.getByRole('dialog');
  await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
  // Opening the dialog focuses its main action, never the title bar (no focus ring on the header).
- await expect(dialog.getByRole('button',{name:'Open again',exact:true})).toBeFocused();
+ await expect(dialog.getByRole('button',{name:'Open sign-in page',exact:true})).toBeFocused();
  const id=[...fixture.enrollments.keys()][0];fixture.completeEnrollment(id);
  // Done in the browser: the dialog closes by itself and the subscription is listed.
  await expect(dialog).toBeHidden();
@@ -132,9 +136,9 @@ try {
  await dialog.getByRole('button',{name:'Copy code',exact:true}).click();
  await expect(dialog.getByRole('button',{name:'Copied',exact:true})).toBeVisible();
  assert.deepEqual(await page.evaluate(()=>window.__copiedCodes),['AUTH-FIXTURE-CODE']);
- await expect.poll(()=>page.evaluate(()=>window.__signInLinks.at(-1))).toBe('https://auth.openai.com/codex/device');
+ assert.equal(await page.evaluate(()=>window.__signInLinks.includes('https://auth.openai.com/codex/device')),false);
  await dialog.getByRole('button',{name:'Open sign-in page',exact:false}).click();
- assert.equal((await page.evaluate(()=>window.__signInLinks)).filter(link=>link==='https://auth.openai.com/codex/device').length,2);
+ assert.equal((await page.evaluate(()=>window.__signInLinks)).filter(link=>link==='https://auth.openai.com/codex/device').length,1);
  storage=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!storage.includes('AUTH-FIXTURE-CODE')&&!storage.includes('auth.openai.com'),'one-time auth data persisted');
  // The account refuses device codes: one line says why, and the browser is the way out.
  fixture.failEnrollment(enrollmentOf('Phone').id,'Device-code sign-in is off for this ChatGPT account. In a Business or Enterprise workspace, an admin turns it on.','device_sign_in_disabled');
@@ -319,7 +323,7 @@ try {
  await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
  // It names the account first: the browser, which may be signed in to another one, opens only when asked.
  await expect(dialog).toContainText('Sign in as codex-fixture@example.invalid.');
- await expect(dialog).toContainText('switch accounts there first.');
+ await expect(dialog).toContainText('Lazybox checks the email after sign-in.');
  // Codex has no email link to open elsewhere: the Claude-only way out is not offered.
  await expect(dialog).not.toContainText('Finish in a terminal');
  await expect(dialog.getByRole('button',{name:'Copy link',exact:true})).toBeVisible();

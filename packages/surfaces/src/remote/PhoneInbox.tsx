@@ -108,7 +108,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
     const trailing: SwipeAction[] = [];
     if (row.unread && row.state !== 'needs-input') trailing.push({ id: 'read', label: 'Read', glyph: <Icon name="eye" size={20}/>, tone: 'read', run: () => markRead(row) });
     if (leading?.id === 'allow' && pins.writable) trailing.push(pin);
-    if (respond && row.state === 'working' && !row.session.closed) trailing.push({ id: 'stop', label: 'Stop', glyph: <Icon name="stop" size={20}/>, tone: 'stop', run: () => stop(row) });
+    if (respond && row.state === 'working' && row.session.busy && !row.session.closed) trailing.push({ id: 'stop', label: 'Stop', glyph: <Icon name="stop" size={20}/>, tone: 'stop', run: () => stop(row) });
     return { leading, trailing };
   };
   const openSheet = (row: Attention, plan: RowPlan) => {
@@ -117,7 +117,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
     if (plan.kind === 'approval' && !actions.states[plan.request.requestId]) choices.push({ id: 'deny', label: 'Deny…', icon: 'close', run: () => deny(row, plan) });
     if (pins.writable) choices.push({ id: 'pin', label: pins.pinned.includes(row.key) ? 'Unpin' : 'Pin', glyph: <PinGlyph/>, run: () => togglePin(row) });
     if (row.unread && row.state !== 'needs-input') choices.push({ id: 'read', label: 'Mark as read', icon: 'eye', run: () => markRead(row) });
-    if (respond && row.state === 'working' && !row.session.closed) choices.push({ id: 'stop', label: 'Stop this turn…', icon: 'stop', tone: 'danger', run: () => stop(row) });
+    if (respond && row.state === 'working' && row.session.busy && !row.session.closed) choices.push({ id: 'stop', label: 'Stop this turn…', icon: 'stop', tone: 'danger', run: () => stop(row) });
     setSheet(<ActionSheet title={title(row)} detail={[workspace(row), row.reason].filter(Boolean).join(' · ')} choices={choices} onClose={close}/>, plan.kind === 'approval' ? row : undefined);
   };
 
@@ -136,7 +136,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
       {!info ? <p className="remote-empty" role="status">Loading conversations…</p>
         : !inbox.rows.length ? <div className="remote-empty"><Icon name="inbox" size={28}/><strong>No conversations yet</strong><p>Agents that need you will show up here.</p></div>
         : <>
-          {!needs && !pulls && !inbox.counts.failed && !inbox.counts.review && <p className="remote-caught-up"><Icon name="check" size={14}/>Nothing needs you right now. Your agents keep working.</p>}
+          {!needs && !pulls && !inbox.counts.failed && !inbox.counts.review && <p className="remote-caught-up"><Icon name="check" size={14}/>Nothing needs you right now.{inbox.counts.working > 0 && ' Your agents keep working.'}</p>}
           {sections.map(section => {
             const rows = section.state === 'idle' && !allDone ? section.rows.slice(0, DONE_SHOWN) : section.rows;
             return <section key={section.id} className={`remote-group group-${section.id}`} aria-labelledby={`remote-group-${section.id}`}>

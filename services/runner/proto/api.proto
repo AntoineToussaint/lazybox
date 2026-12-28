@@ -118,6 +118,11 @@ service RunnerService {
   rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
   rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
+  // Open the response stream first, then upload batches with the returned id.
+  rpc StreamSilent(StreamSilentRequest) returns (stream SilentUpdate);
+  rpc PushSilent(PushSilentRequest) returns (PushSilentResponse);
+  // Retired clip API.
+  rpc RecognizeSilent(RecognizeSilentRequest) returns (RecognizeSilentResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
   // picker, read one item with the context an agent is given, turn a pasted
@@ -325,6 +330,8 @@ service RunnerService {
   rpc ReadPullDiscussion(PullDiscussionRequest) returns (PullDiscussionPage);
   rpc MarkPullComment(MarkPullCommentRequest) returns (PullCommentMark);
   rpc ReplyToPull(ReplyToPullRequest) returns (PullReply);
+  // Agent credentials can only request checks or merged notifications for their own conversation.
+  rpc SetPullTrigger(SetPullTriggerRequest) returns (ItemLink);
   rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
@@ -560,6 +567,9 @@ service RunnerService {
   // extension or its review:archives grant is off. One review per piece of
   // work: asking again returns the review already started.
   rpc StartLessonReview(StartLessonReviewRequest) returns (SessionResponse);
+  // Owner only. Catch Me Up uses the selected conversation's account for
+  // the requested duration. No transcript or playback access for panels.
+  rpc RecapConversation(RecapConversationRequest) returns (ConversationRecap);
   // Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
   // the reviews proposed (lessons.v1 reports) across all workspaces, deleted
   // ones whose artifacts were kept included, with the person's decision on
@@ -630,6 +640,8 @@ service RunnerService {
   rpc WaitRepositoryRequest(WaitRepositoryRequestRequest) returns (RepositoryRequest);
   // Owner only. Declines a request; the agent is told the reason.
   rpc DeclineRepositoryRequest(DeclineRepositoryRequestRequest) returns (RepositoryRequest);
+  // Only peers started by this conversation, across execution restarts.
+  rpc ListConversationPeers(ListConversationPeersRequest) returns (ListConversationPeersResponse);
   // Agents ask the person to start a conversation (docs/guides/orchestrator.md,
   // "Ask an agent to start another conversation"). An agent credential may
   // ask for its own execution and wait for its own requests: it never starts
@@ -678,6 +690,11 @@ service RunnerService {
   rpc ListSubagentActivity(SessionRequest) returns (ListSubagentActivityResponse);
   // A tool-free consultation without a workspace conversation or journal.
   rpc SecondOpinion(SecondOpinionRequest) returns (stream SecondOpinionResponse);
+  rpc GetLinearConnection(GetLinearConnectionRequest) returns (LinearConnection);
+  rpc ConnectLinear(ConnectLinearRequest) returns (LinearConnection);
+  rpc DisconnectLinear(GetLinearConnectionRequest) returns (LinearConnection);
+  // Scoped agent read. The Runner derives the Linear issue from the session workspace.
+  rpc ReadLinearOrigin(ReadLinearOriginRequest) returns (LinearOriginPage);
 }
 
 message InfoRequest {}
@@ -1008,6 +1025,8 @@ message InfoResponse {
   string instance_id = 10;
   // Stable across restarts of the same Runner database.
   string runner_id = 11;
+  bool silent_dictation_available = 12;
+  bool silent_stream_available = 13;
 }
 message ProviderAvailabilityRequest {
   // Probe the provider programs again (path and version) instead of answering
@@ -1371,6 +1390,8 @@ message AgentActivity {
   string tool = 12;
   // When phase or tool last changed.
   int64 phase_since_unix_millis = 13;
+  // Short provider-reported progress or outcome for a sub-agent row.
+  string activity_summary = 14;
 }
 message ListHistoryRequest { uint32 limit = 1; uint32 offset = 2; optional string collection_id = 3; string search = 4; }
 message RenameConversationRequest { string session_id = 1; string title = 2; }
@@ -1587,6 +1608,28 @@ message ItemLink {
   string member = 9;
   // The conversation's id (session_id is the execution that linked it).
   string conversation_id = 10;
+  repeated PullTrigger triggers = 11;
+}
+message PullTrigger {
+  string id = 1;
+  string action = 2; // checks, merged, fix, review, merge
+  string head_sha = 3;
+  string method = 4;
+  bool active = 5;
+  string status = 6;
+  string session_id = 7;
+  string conversation_id = 8;
+}
+message SetPullTriggerRequest {
+  string collection_id = 1;
+  ItemRef ref = 2;
+  string session_id = 3;
+  string action = 4;
+  string expected_head = 5;
+  string expected_base = 6;
+  string method = 7;
+  string previous_id = 8; // compare-and-swap, including cancellation
+  bool cancel = 9;
 }
 message PullRequestSummary {
   int64 number = 1; string title = 2; string url = 3;
@@ -1790,6 +1833,7 @@ message AgentEvent {
   string native_id = 13;
   AccountObservation account = 14;
   bool terminal_agent_input = 15;
+  bool terminal_agent_read = 16;
 }
 message Session {
   string id = 1;
@@ -1887,7 +1931,10 @@ message Session {
   string mission_permission_ceiling = 55;
   FollowThrough follow_through = 56;
   bool parallel_delegation = 57;
+  // Present on Runners that distinguish turn completion from background work.
+  SessionWork work = 58;
 }
+
 message SetWorkspaceSupervisionRequest {
   string collection_id = 1;
   string session_id = 2;
@@ -2834,11 +2881,14 @@ message TerminalStatus {
   // The shell waits at a prompt, in the folder it started in, with nothing
   // running: a window may type a command into it rather than open another.
   bool idle = 22;
-  // For interactive commands: agent, person (shared output), or private.
+  // For interactive commands: agent, person (shared output), observer (no agent writes), or private.
   string keyboard_control = 23;
   // The extension command this terminal runs (OpenTerminalRequest.run). Its
   // extension's panel shows it, not the workspace's Terminal panel.
   string run = 24;
+  // Owner-only, transient prompt before any keyboard input. Never a transcript.
+  string handoff_prompt = 25;
+  bool handoff_input_received = 26;
 }
 message ListTerminalsRequest {
   string collection_id = 1;
@@ -4335,7 +4385,19 @@ message DeclineRepositoryRequestRequest {
   string reason = 2;
 }
 
-// An agent's request that the person start a conversation.
+message ListConversationPeersRequest {
+  string session_id = 1;
+}
+message ListConversationPeersResponse {
+  repeated ConversationPeer peers = 1;
+}
+message ConversationPeer {
+  string start_id = 1;
+  string conversation_id = 2;
+  string collection_id = 3;
+  string title = 4;
+}
+// Request a new conversation or an approved follow-up to an existing peer.
 message RequestConversationStartRequest {
   // The asking execution; an agent may only name its own.
   string session_id = 1;
@@ -4347,7 +4409,7 @@ message RequestConversationStartRequest {
   // conversation's first message names it.
   string brief_artifact_id = 4;
   // same (default): the asking conversation's workspace; new: a workspace of
-  // its own, with new branches from this one's.
+  // its own, with new branches from this one's. Use follow-up with peer_start_id.
   string workspace = 5;
   // claude, codex or an ACP agent's provider; empty: the asking agent's.
   string provider = 6;
@@ -4361,6 +4423,8 @@ message RequestConversationStartRequest {
   // fetched first, instead of this workspace's branches.
   string start_from = 10;
   string repository = 11;
+  // With workspace "follow-up", ask this original peer instead of opening a session.
+  string peer_start_id = 12;
 }
 message ConversationStartRequest {
   string id = 1;
@@ -4406,6 +4470,8 @@ message ConversationStartRequest {
   string repository = 30;
   // Current parent members shown on an inherited workspace approval.
   repeated string inherited_repositories = 31;
+  // Present only when the brief is a follow-up to an existing peer.
+  ConversationPeer peer = 32;
 }
 message WaitConversationStartRequest {
   string request_id = 1;
@@ -4427,6 +4493,8 @@ message AnswerConversationStartRequest {
   string model = 8;
   optional string repository = 9;
   optional string start_from = 10;
+  // Required on follow-up approval so older clients cannot approve a different action.
+  string confirm_peer_start_id = 11;
 }
 
 // One conversation's agent browser (BROWSER.md).
@@ -4772,6 +4840,25 @@ message SaveCloneProfileRequest {
   // Proposals the person dismissed: learning does not propose them again.
   repeated string dismiss_suggestions = 6;
 }
+message RecapConversationRequest {
+  string session_id = 1;
+  // Reuse the caller's scripts if the evidence still matches.
+  string known_revision = 2;
+  double rate = 3;
+  // Optional tone guidance. Empty keeps neutral wording.
+  string attitude = 4;
+  // Request just 10, 30 or 60 seconds. Zero preserves the legacy three-script reply.
+  uint32 duration_seconds = 5;
+}
+
+message ConversationRecap {
+  string revision = 1;
+  // Empty on a revision match. Otherwise only requested lengths are populated.
+  string short = 2;
+  string medium = 3;
+  string long = 4;
+}
+
 message ListExtensionsRequest { string known_catalog = 1; }
 message Extensions {
   string catalog_token = 6;
@@ -4966,6 +5053,32 @@ message SynthesizeReplyRequest {
   double rate = 3;
 }
 message SynthesizeReplyResponse { bytes mp3 = 1; }
+// Opening the stream creates one short-lived recognition process. The first
+// update carries the upload id. Canceling the stream discards the session.
+message StreamSilentRequest { repeated string context = 1; }
+message SilentUpdate {
+  string id = 1;
+  string text = 2;
+  repeated string alternatives = 3;
+  bool ambiguous = 4;
+  bool final = 5;
+}
+// Send sequential batches of JPEG frames in capture order, never replayed.
+message PushSilentRequest {
+  string id = 1;
+  repeated bytes frames = 2;
+  bool finish = 3;
+}
+message PushSilentResponse {}
+message RecognizeSilentRequest {
+  bytes video = 1;
+  string mime_type = 2;
+}
+message RecognizeSilentResponse {
+  string text = 1;
+  repeated string alternatives = 2;
+  bool ambiguous = 3;
+}
 message WisprStatusRequest {}
 message WisprStatusResponse { bool configured = 1; }
 message TranscribeWisprRequest {
@@ -5014,6 +5127,7 @@ message DecideTerminalHandoffRequest {
   string handoff_id = 1;
   bool accept = 2;
   bool allow_agent_input = 3;
+  bool allow_agent_read = 4;
 }
 
 message RunReviewVerificationRequest {
@@ -5581,6 +5695,19 @@ message FileTouch {
   string kind = 4;
   int64 at_unix_millis = 5;
 }
+// A provider-reported shell call. Labels are fixed categories, never command
+// arguments. A result describes the whole shell call, not each statement.
+message ShellActivity {
+  int64 sequence = 1;
+  string agent_id = 2;
+  string station = 3;
+  string label = 4;
+  string state = 5;
+  int64 at_unix_millis = 6;
+  // Optional bounded summary of a recognized inspection, never raw output.
+  string observation = 7;
+}
+
 message ListSubagentActivityResponse {
   repeated SubagentActivity agents = 1;
   string main_status = 2;
@@ -5594,6 +5721,8 @@ message ListSubagentActivityResponse {
   // never listed in agents: the count lets a reader say that this other work
   // exists. Served with read:subagents, as a number alone.
   int32 background_commands = 5;
+  // Latest 64 shell calls, oldest first. Owner or read:operations only.
+  repeated ShellActivity operations = 6;
 }
 
 message ChecklistProgress {
@@ -5612,3 +5741,27 @@ message SecondOpinionRequest {
   string session_id = 5;
 }
 message SecondOpinionResponse { string delta = 1; }
+
+// Session-owned work only. Command details require ListCommands.
+message SessionWork {
+  // working, waiting, queued, idle, unknown, needs-input or failed.
+  string state = 1;
+  uint32 running_commands = 2;
+  uint32 queued_commands = 3;
+  uint32 running_children = 4;
+  uint32 background_shells = 5;
+  // True for a wait on external evidence with no active agent turn.
+  bool supervising = 6;
+}
+
+// The Runner keeps the personal API key private. An empty workspace means disconnected.
+message GetLinearConnectionRequest {}
+message ConnectLinearRequest { string token = 1; }
+message LinearConnection { string workspace = 1; string problem = 2; }
+
+message ReadLinearOriginRequest { string session_id = 1; string cursor = 2; }
+message LinearOriginPage {
+  string context = 1;
+  repeated string children = 2;
+  string next = 3;
+}

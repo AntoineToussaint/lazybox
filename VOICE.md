@@ -5,6 +5,61 @@ On-device and private by default. User guide:
 [docs/guides/voice.md](docs/guides/voice.md); every setting:
 [docs/reference/voice-settings.md](docs/reference/voice-settings.md).
 
+## Local correction preview
+
+With **Suggest corrections in chat** enabled, the composer checks its draft
+after 300 ms of inactivity. It uses the workspace and conversation names
+and up to 12 recent transcript entries. Only user prompts and agent text
+supply conversational vocabulary. The check is local, ignores drafts over
+2,000 characters and shows one suggestion at a time. It runs on text from
+any input method, including silent dictation after insertion. Applying a
+change is a separate user action and never sends a turn.
+
+## Experimental silent dictation
+
+The magic wand works in any supported agent composer. Install the local
+research recognizer with its adjacent visual speech bundle on the
+Runner machine. The Runner searches its PATH and probes
+`lazybox-visual-speech --visual-speech-check` for `visual-speech-v1`. The wand appears
+after a successful check and the next Info refresh. Ordinary ACP chat and
+microphone dictation work independently. Use only with permission from
+everyone in view and within the installed model's research license.
+
+After **Start camera**, the client opens `StreamSilent` with the last 500
+characters of the draft as optional context. The Runner starts one
+`lazybox-visual-speech --visual-speech` process and returns an ephemeral upload ID.
+The client requests 1920 by 1080 video when available. The bundled
+[Pico detector](packages/surfaces/src/voice/pico/README.md) runs locally.
+Three consecutive detections of one centered face start streaming. The client
+crops the original camera image before resizing. Ordered, non-replayed
+`PushSilent` batches contain up to ten 384 by 384 JPEGs (128 KiB each).
+Tracking uses position and size and cannot verify identity. Brief gaps reuse
+the previous crop. Sustained loss ends capture without a full-frame fallback.
+The [frame upload queue](packages/surfaces/src/frame-upload.ts) handles ordering,
+backpressure, cancellation and draining independently of the source or codec.
+The silent dictation client samples at 25 fps for up to eight seconds, without audio.
+The Runner may be on another machine. Video and draft context go to the
+Runner and the local recognition process, never to the selected chat agent.
+
+The recognizer sends replaceable previews and a final result. Only **Insert into
+draft** changes the message. Sending remains a separate action. Cancel
+closes the stream, releases the camera and ends recognition. Neither side
+saves the frames. The Runner allows one recording at a time with a
+45-second deadline. The old operator command list and clip launcher have
+been removed. The previous `RecognizeSilent` RPC returns Unimplemented.
+Update client and Runner together to use the new capability.
+
+For a local Runner integration check, put the bundle directory containing
+`lazybox-visual-speech` on PATH, set `LAZYBOX_TEST_SILENT_FRAMES` to a directory of
+sorted 25 fps JPEGs and `LAZYBOX_TEST_SILENT_EXCERPT` to a known phrase.
+From `services/runner/code`, run
+`node ../../../scripts/go-test-guard.mjs -count=1 -run '^TestSilent' ./internal/transport`.
+Without the frame directory the sample test skips and fixture tests still run.
+For a tightly cropped square sample of 20 to 200 frames, run
+`node scripts/check-face-crop.mjs` at the repository root with the same settings.
+It places the speaker and a brief second face in a simulated HD scene, runs
+the real WebKit detector and sends temporary crops through the Runner test.
+
 ## Wispr Flow
 
 Select the Wispr Flow engine to start and stop dictation with the composer
@@ -124,7 +179,7 @@ with nothing heard or `QUIET_TASKS` tasks in a row that heard nothing.
 **Why objc2 and not a Swift helper.** The app already binds AppKit and WebKit
 with objc2 (`capture.rs`), at the same crate versions; `objc2-speech`,
 `objc2-avf-audio` and `objc2-av-foundation` are the same generated bindings, so
-voice adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
+Apple speech adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
 no second build system for CI), no process boundary, and no IPC protocol to
 version. A helper executable would also be a second TCC identity: macOS
 attributes microphone access to the *responsible* process, which for a helper
@@ -152,6 +207,55 @@ named by that overlay and checked by `scripts/release/release.test.mjs`.
 **Web panels** are child webviews labelled `viewer-…`: they hold no capability
 (`host::APP_WEBVIEWS`), so they cannot call `voice_*`, and `viewer.rs` denies
 them device permissions. Voice changes neither.
+
+### Optional local speech packs
+
+The Apple Silicon desktop checks the app’s local data directory on startup
+of each picker and on window focus. For the installed app the folder is
+`~/Library/Application Support/ai.lazybox.app/voices`. Dev and validation
+builds use their own bundle identifiers. No pack or Python runtime ships in
+the app. Install only a trusted runtime and verified data files. Never run
+a model repository’s code or unpack a bundled interpreter into this folder.
+
+- **Runtime** — Create a Python 3.12 virtual environment at `runtime` with
+  `runtime/bin/python`, `piper-tts==1.9.2`, `sounddevice==0.5.6` and
+  `numpy<2.4`. For Vader include `setuptools<81` and
+  [MLX RVC 0.1.0](https://github.com/lextoumbourou/mlx-rvc/tree/f26633539f1aa935337d8ca5e96c78784698bd7a)
+  at that revision with MLX ContentVec 0.1.1. Keep these versions together.
+  The adapter uses the model's internal feature and pitch extractors.
+  Tested with MLX and MLX Metal 0.33.0 on macOS 26.6. Those wheels require
+  macOS 26. Older systems need compatible wheels and remain untested.
+- **GLaDOS** — Place the English Piper pair `glados.onnx` and
+  `glados.onnx.json` together. Verify both hashes with the
+  [author’s manifest](https://huggingface.co/dnhkng/glados-models/blob/main/MODEL_SOURCES.json).
+- **HAL 9000** — Install one English Piper pair as `hal.onnx` and
+  `hal.onnx.json`. Use matching files from the same revision of
+  [Campwill’s HAL model](https://huggingface.co/campwill/HAL-9000-Piper-TTS/tree/5ad905a1f42cb33364df9d3856491bca8738b9fa)
+  or the [denoised HAL model](https://github.com/dividebysandwich/piper-voice-models/tree/b9c5f3d1d7b6d0e0f5647ae31dbf13b13b0d3a6f/HAL9000-denoised).
+- **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
+  pair as `ryan.onnx` and `ryan.onnx.json`,
+  [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
+  as `contentvec.safetensors` and a matching MLX RVC v2 pair as
+  `vader.safetensors` and `vader.json`. Use the 48 kHz
+  [Darth Vader Ultimate](https://voice-models.com/model/1qeSfpqSVYe)
+  for the film version. The 32 kHz [Vader Immortal](https://voice-models.com/model/1L0qqsPjg3i)
+  pack also works. Both use speaker ID 0. The catalog reads only one pair
+  at a time. Move both old files aside together before switching models.
+  Convert weights separately using restricted loading. The desktop
+  accepts no raw PyTorch checkpoints. Review model and voice rights before
+  use. Ryan’s dataset lists CC BY-NC-SA 4.0.
+
+The existing desktop speech commands start the embedded `local_speech.py`
+in the isolated interpreter. The text arrives on stdin. Piper generates
+speech in memory. For Vader, repeat each 50 Hz feature frame to match the
+100 Hz pitch sequence before conversion. Lower and narrow Ryan’s pitch
+range while keeping unvoiced sounds at zero Hz and using
+[embedding 1 for those frames](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/81eed5e8f68b6bed1789f682fe78cdd324495afc/infer/vc/pipeline.py#L132-L139).
+Vader speaks more slowly with a short pause between sentences. Both
+timings scale with playback speed. The audio lock covers startup and
+playback. Stop, replacement and exit terminate the child. A missing or failed
+pack never triggers paid synthesis. Move its files out and refocus the
+window to remove a voice. Keep the runtime while any pack is installed.
 
 ### Browser: Web Speech
 

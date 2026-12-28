@@ -131,4 +131,33 @@ func TestStartingItemsStateTheirFiles(t *testing.T) {
 	if got := files(`{"item":{"id":"cmd","type":"commandExecution","command":"make"}}`, false); got != nil {
 		t.Fatalf("a command that reads nothing: %+v", got)
 	}
+	// Only a single unknown command action gets the fallback. Keep the
+	// provider's structured reads in preference to any script text.
+	unknown := `{"item":{"id":"cmd","type":"commandExecution","command":"pwd; cat ignored.go","cwd":"/w/api","commandActions":[{"type":"unknown","command":"pwd; cat a.go a.go"}]}}`
+	if got, want := files(unknown, false), []agent.ToolFile{{Path: "/w/api/a.go", Kind: "read"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("unknown action: %+v", got)
+	}
+	if got := files(unknown, true); got != nil {
+		t.Fatalf("repeated on completion: %+v", got)
+	}
+	mixed := strings.Replace(unknown, `[{`, `[{"type":"read","path":"b.go"},{`, 1)
+	if got, want := files(mixed, false), []agent.ToolFile{{Path: "/w/api/b.go", Kind: "read"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("mixed actions: %+v", got)
+	}
+	if got := files(strings.Replace(unknown, "commandExecution", "mcpToolCall", 1), false); got != nil {
+		t.Fatalf("not a shell item: %+v", got)
+	}
+}
+
+func TestCommandHostFailureSurvivesEmptyOutput(t *testing.T) {
+	raw := json.RawMessage(`{"item":{"id":"cmd","type":"commandExecution","status":"failed","aggregatedOutput":"","error":{"message":"codex-code-mode-host missing"}}}`)
+	data, err := normalizedToolCall(raw, true)
+	var call struct{ Status, Output string }
+	if err != nil || json.Unmarshal(data, &call) != nil || call.Status != "failed" || call.Output != "codex-code-mode-host missing" {
+		t.Fatalf("%s %v", data, err)
+	}
+	events := collaborationEvents(json.RawMessage(`{"item":{"type":"collabAgentToolCall","agentsStates":{"child":{"status":"errored","message":"host missing"}}}}`), "root")
+	if len(events) != 1 || events[0].Status != "failed" || string(events[0].Data) != `{"error":"host missing"}` {
+		t.Fatal(events)
+	}
 }

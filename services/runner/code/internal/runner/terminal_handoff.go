@@ -7,30 +7,33 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/terminals"
 )
 
 type terminalHandoff struct {
-	executionID       string
-	mu                sync.Mutex
-	decided           chan struct{}
-	ctx               context.Context
-	collectionID      string
-	cwd               string
-	argv              []string
-	env               []string
-	terminal          *terminals.Terminal
-	agentConversation string
-	rejected          bool
+	executionID           string
+	mu                    sync.Mutex
+	decided               chan struct{}
+	ctx                   context.Context
+	collectionID          string
+	cwd                   string
+	argv                  []string
+	env                   []string
+	terminal              *terminals.Terminal
+	conversation          string
+	agentInput, agentRead bool
+	rejected              bool
 }
 
-func (b *Bench) requestTerminalHandoff(ctx context.Context, e *Execution, argv []string, cwd string, env []string, agentInput bool) (any, error) {
+func (b *Bench) requestTerminalHandoff(ctx context.Context, e *Execution, argv []string, cwd string, env []string, agentInput, agentRead bool) (any, error) {
 	if e.CollectionID == "" || e.Options.Permission == "read-only" || e.Options.Workflow == "plan" || agent.IsAssistant(e.Purpose) {
 		return nil, errors.New("interactive commands require a writable workspace conversation")
 	}
@@ -55,18 +58,16 @@ func (b *Bench) requestTerminalHandoff(ctx context.Context, e *Execution, argv [
 		executionID: e.ID, decided: make(chan struct{}), ctx: approval, collectionID: e.CollectionID,
 		cwd: dir, argv: argv, env: terminals.Environment(env, e.CollectionID),
 	}
-	if agentInput {
-		if e.ID == "" {
-			return nil, errors.New("agent input requires an execution")
-		}
-		h.agentConversation = conversationOf(e)
+	if e.ID == "" || (agentInput && agentRead) {
+		return nil, errors.New("interactive commands require an execution and at most one sharing mode")
 	}
+	h.conversation, h.agentInput, h.agentRead = conversationOf(e), agentInput, agentRead
 	var runningData json.RawMessage
 	record := func(status, text string, data json.RawMessage) error {
-		return b.Record(e, agent.Event{Type: "terminal_handoff", RequestID: id, Name: e.CollectionID, Status: status, TerminalAgentInput: agentInput, Text: text, Data: data})
+		return b.Record(e, agent.Event{Type: "terminal_handoff", RequestID: id, Name: e.CollectionID, Status: status, TerminalAgentInput: agentInput, TerminalAgentRead: agentRead, Text: text, Data: data})
 	}
 	if e.Options.Permission == "yolo" {
-		if _, err := b.startTerminalHandoff(h, agentInput); err != nil {
+		if _, err := b.startTerminalHandoff(h, agentInput, agentRead); err != nil {
 			return nil, err
 		}
 		runningData, _ = json.Marshal(map[string]any{"cwd": dir, "argv": argv})
@@ -96,29 +97,15 @@ func (b *Bench) requestTerminalHandoff(ctx context.Context, e *Execution, argv [
 		_ = record(status, "", nil)
 		return map[string]string{"status": status}, nil
 	}
+	spec := terminal.Status().Spec
+	agentInput, agentRead = spec.AgentConversation != "", spec.AgentRead
 	_ = record("running", terminal.Status().ID, runningData)
-	if terminal.Status().Spec.AgentConversation != "" {
-		go func() {
-			if result, err := terminal.Wait(b.ctx); err == nil {
-				_ = record("finished", result.ID, nil)
-			}
-		}()
-		return map[string]string{"id": terminal.Status().ID}, nil
-	}
-	wait, stop := context.WithCancel(ctx)
-	defer stop()
-	stopOnShutdown := context.AfterFunc(b.ctx, stop)
-	defer stopOnShutdown()
-	result, err := terminal.Wait(wait)
-	if err != nil {
-		return nil, err
-	}
-	_ = record("finished", result.ID, nil)
-	return struct {
-		ExitCode *int   `json:"exitCode,omitempty"`
-		Signal   string `json:"signal,omitempty"`
-		Error    string `json:"error,omitempty"`
-	}{result.ExitCode, result.Signal, result.Error}, nil
+	go func() {
+		if result, err := terminal.Wait(b.ctx); err == nil {
+			_ = record("finished", result.ID, nil)
+		}
+	}()
+	return b.interactiveStatus(e, terminal.Status()), nil
 }
 
 // PendingTerminalHandoffs supplies live approval IDs for inbox and notification
@@ -142,7 +129,7 @@ func (b *Bench) PendingTerminalHandoffs(e *Execution) []string {
 
 // DecideTerminalHandoff is called by the owner after reviewing the proposed
 // argv. The approval starts exactly that command under a PTY, without either the owner or the agent's Runner credential.
-func (b *Bench) DecideTerminalHandoff(id string, accept, allowAgentInput bool) (*terminals.Terminal, error) {
+func (b *Bench) DecideTerminalHandoff(id string, accept, allowAgentInput, allowAgentRead bool) (*terminals.Terminal, error) {
 	value, ok := b.terminalHandoffs.Load(id)
 	if !ok {
 		return nil, os.ErrNotExist
@@ -161,10 +148,10 @@ func (b *Bench) DecideTerminalHandoff(id string, accept, allowAgentInput bool) (
 		close(h.decided)
 		return nil, nil
 	}
-	return b.startTerminalHandoff(h, allowAgentInput)
+	return b.startTerminalHandoff(h, allowAgentInput, allowAgentRead)
 }
 
-func (b *Bench) startTerminalHandoff(h *terminalHandoff, allowAgentInput bool) (*terminals.Terminal, error) {
+func (b *Bench) startTerminalHandoff(h *terminalHandoff, allowAgentInput, allowAgentRead bool) (*terminals.Terminal, error) {
 	if err := h.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -187,12 +174,12 @@ func (b *Bench) startTerminalHandoff(h *terminalHandoff, allowAgentInput bool) (
 	// Use a fixed exec wrapper to resolve the executable under the
 	// conversation's PATH and pass each argument literally.
 	var conversation string
-	if allowAgentInput {
-		conversation = h.agentConversation
+	if allowAgentInput && h.agentInput {
+		conversation = h.conversation
 	}
 	t, err := b.Terminals.Start(terminals.Spec{
 		CollectionID: h.collectionID, Cwd: dir, Title: "Interactive command",
-		AgentConversation: conversation, Place: terminals.InteractiveCommandPlace, Shell: "/bin/sh", Env: h.env, Cols: 100, Rows: 30,
+		HandoffConversation: h.conversation, AgentRead: allowAgentRead && h.agentRead, AgentConversation: conversation, Place: terminals.InteractiveCommandPlace, Shell: "/bin/sh", Env: h.env, Cols: 100, Rows: 30,
 		Args: append([]string{"-c", `exec "$@"`, "lazybox"}, h.argv...),
 	}, "")
 	if err != nil {
@@ -209,10 +196,13 @@ func (b *Bench) interactiveTerminalIO(ctx context.Context, e *Execution, action,
 		return nil, err
 	}
 	spec := t.Status().Spec
-	if e.ID == "" || spec.AgentConversation != conversationOf(e) || spec.CollectionID != e.CollectionID || spec.Place != terminals.InteractiveCommandPlace || e.Options.Permission == "read-only" || e.Options.Workflow == "plan" || agent.IsAssistant(e.Purpose) {
+	if e.ID == "" || (spec.HandoffConversation != conversationOf(e) && spec.AgentConversation != conversationOf(e)) || spec.CollectionID != e.CollectionID || spec.Place != terminals.InteractiveCommandPlace || e.Options.Permission == "read-only" || e.Options.Workflow == "plan" || agent.IsAssistant(e.Purpose) {
 		return nil, errors.New("this terminal requires agent input approval for this writable conversation; check the existing terminal before starting another command")
 	}
 	if action == "interactive_write" {
+		if spec.AgentConversation == "" {
+			return nil, errors.New("only the person can type in this terminal")
+		}
 		if len(input) == 0 {
 			return nil, errors.New("terminal input is empty")
 		}
@@ -220,6 +210,9 @@ func (b *Bench) interactiveTerminalIO(ctx context.Context, e *Execution, action,
 			return nil, err
 		}
 		return map[string]int{"written": len(input)}, nil
+	}
+	if spec.AgentConversation == "" && !spec.AgentRead {
+		return b.interactiveStatus(e, t.Status()), nil
 	}
 	read, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -229,8 +222,42 @@ func (b *Bench) interactiveTerminalIO(ctx context.Context, e *Execution, action,
 	}
 	next := from + uint64(len(output))
 	return map[string]any{
-		"output": string(output), "offset": next, "truncated": from > offset,
+		"id": id, "keyboardControl": status.Spec.KeyboardControl(), "output": string(output), "offset": next, "truncated": from > offset,
 		"done": status.Done && next >= status.Offset, "exitCode": status.ExitCode,
 		"signal": status.Signal, "error": status.Error,
 	}, nil
+}
+
+// Private PTYs can echo keystrokes or transform them into other secrets.
+// Never copy their bytes to agent results or files. Keep a status receipt
+// alongside the conversation's other command output for later verification.
+func (b *Bench) interactiveStatus(e *Execution, s terminals.Status) map[string]any {
+	control := s.Spec.KeyboardControl()
+	state := "running"
+	if s.Done {
+		state = "finished"
+	} else if control != "agent" && !s.HandoffInputReceived {
+		state = "waiting_for_person"
+	}
+	out := map[string]any{"id": s.ID, "status": state, "done": s.Done, "keyboardControl": control, "exitCode": s.ExitCode, "signal": s.Signal, "error": s.Error}
+	if control == "private" {
+		out["output"] = "[private terminal output redacted]"
+		if s.Done {
+			dir := filepath.Join(b.Config.OutputRoot, e.ID)
+			path := filepath.Join(dir, "interactive-"+s.ID+".json")
+			data, err := json.Marshal(out)
+			if err == nil {
+				err = os.MkdirAll(dir, 0700)
+			}
+			if err == nil {
+				err = atomicfile.WriteFile(path, data)
+			}
+			if err == nil {
+				out["outputPath"] = path
+			} else {
+				out["receiptError"] = err.Error()
+			}
+		}
+	}
+	return out
 }

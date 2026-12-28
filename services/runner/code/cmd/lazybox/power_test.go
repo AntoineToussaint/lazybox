@@ -493,9 +493,12 @@ func TestMissionsVerb(t *testing.T) {
 			t.Fatalf("%v: mission %+v, missions %+v", args, singular, plural)
 		}
 	}
-	for _, noun := range []string{"mission", "missions"} {
+	if out := r.cli(r.owner(), "", "factory", "--help"); out.code != exitOK || !strings.Contains(out.stdout, "mission plan put") {
+		t.Fatalf("Factory help should lead to the planning workflow: %+v", out)
+	}
+	for _, noun := range []string{"mission", "missions", "factory"} {
 		completion := findVerb(noun)
-		for _, sub := range []string{"pilot", "review", "preflight", "quiesce"} {
+		for _, sub := range []string{"pilot", "review", "board", "tree", "file", "preflight", "quiesce"} {
 			if !slices.Contains(completion.Subs, sub) {
 				t.Errorf("%s completion missing %s", noun, sub)
 			}
@@ -710,6 +713,9 @@ func TestAgentCredentialIsDeniedOwnerVerbs(t *testing.T) {
 		t.Fatal("agent has no endpoint")
 	}
 	env := map[string]string{"LAZYBOX_V2_ENDPOINT": endpoint, "LAZYBOX_V2_SESSION_ID": "x"}
+	if out := r.cli(env, "", "stop", "agent", "--end"); out.code != exitDenied || !strings.Contains(out.err.Error(), "Review closing other conversations") {
+		t.Fatalf("missing safe close handoff: %+v", out)
+	}
 	// `ls` lists the agent's own commands (agent_commands_test.go); here the session is not its own.
 	for _, args := range [][]string{{"ls"}, {"send", "agent", "hi"}, {"inbox"}, {"hooks", "runs"}, {"actions"}} {
 		out := r.cli(env, "", args...)
@@ -818,6 +824,31 @@ func TestRunnerConnectionFailurePreservesCause(t *testing.T) {
 	}
 }
 
+func TestRunnerConnectionHintOnlyForBlockedLocalAgentDial(t *testing.T) {
+	for _, tc := range []struct {
+		url    string
+		scoped bool
+		cause  string
+		want   bool
+	}{
+		{"http://127.0.0.1:1234", true, "dial tcp: connect: operation not permitted", true},
+		{"http://[::1]:1234", true, "dial tcp: connect: permission denied", true},
+		{"http://localhost:1234", true, "dial tcp: connection refused", false},
+		{"http://example.org", true, "dial tcp: permission denied", false},
+		{"http://localhost:1234", false, "dial tcp: permission denied", false},
+	} {
+		c := &client{target: target{URL: tc.url, Scoped: tc.scoped}}
+		err := c.explain(connect.NewError(connect.CodeUnavailable, errors.New(tc.cause)))
+		if exitCode(err) != exitUnavailable || !strings.Contains(err.Error(), tc.cause) || strings.Contains(err.Error(), "local Runner access") != tc.want {
+			t.Errorf("%+v: %v", tc, err)
+		}
+		refusal := c.explain(connect.NewError(connect.CodePermissionDenied, errors.New(tc.cause)))
+		if exitCode(refusal) != exitDenied || refusal.Error() != tc.cause {
+			t.Errorf("unexpected advice for a Runner refusal: %v", refusal)
+		}
+	}
+}
+
 func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
 	for _, tc := range []struct {
 		session *pb.Session
@@ -826,7 +857,10 @@ func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
 		{&pb.Session{Status: "waiting_input"}, stateNeedsInput},
 		{&pb.Session{Status: "waiting_approval", Busy: true}, stateNeedsInput},
 		{&pb.Session{Status: "failed"}, stateFailed},
-		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed"}, stateEnded},
+		{&pb.Session{Closed: true}, stateEnded},
+		// Closing the conversation alone cannot confirm the native process exited.
+		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed"}, stateUnknown},
+		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed", Work: &pb.SessionWork{State: "unknown"}}, stateUnknown},
 		{&pb.Session{Historical: true, Agents: []*pb.AgentActivity{{Id: "root", Status: "interrupted"}}}, stateFailed},
 	} {
 		if got, _ := state(tc.session, time.Now()); got != tc.want {
@@ -871,5 +905,23 @@ func TestWatchTailKeepsMostRecentUnfinishedSpeaker(t *testing.T) {
 	tl.flushIdle(0)
 	if len(lines) != 1 || !strings.Contains(lines[0], "“Hello again”") {
 		t.Fatalf("idle flush after replay: %v", lines)
+	}
+}
+
+func TestIdleWaitIncludesChild(t *testing.T) {
+	r := newTestRunner(t)
+	s, native := r.open("child work")
+	native.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running", AgentKind: "agent"}
+	until(t, "child not visible", func() bool { return r.session(s.Id).GetWork().GetRunningChildren() == 1 })
+	if got := r.cli(r.owner(), "", "wait", s.Id, "--until", "idle", "--timeout", "200ms"); got.code != exitTimeout {
+		t.Fatalf("idle during child work: %+v", got)
+	}
+	native.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "done", AgentKind: "agent"}
+	until(t, "child did not settle", func() bool { return r.session(s.Id).GetWork().GetRunningChildren() == 0 })
+	if got := r.cli(r.owner(), "", "wait", s.Id, "--until", "idle", "--timeout", "2s"); got.code != 0 {
+		t.Fatal(got)
+	}
+	if cmd := describeCommand(&pb.CommandStatus{Queued: "memory", Background: true}); cmd.State != "queued" || cmd.Queued != "memory" {
+		t.Fatal(cmd)
 	}
 }

@@ -78,11 +78,11 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     details={busy => <>
       {preview && (preview.supportsKeepArtifacts
         ? <div><ConfirmCheckbox label="Permanently delete workspace artifacts and all their versions" checked={deleteArtifacts} disabled={busy} onChange={setDeleteArtifacts}/>
-          <p>{deleteArtifacts ? 'Artifacts will be removed when the five-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
+          <p>{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
         : <p>This Runner deletes workspace artifacts. Update the Runner to keep them.</p>)}
       {unconfirmed && <OwnershipPanel target={{ collectionId: workspace.id }} what="Deleting this workspace waits" onSettled={() => setSettled(true)}/>}
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
-        <p>When the five minutes end, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
+        <p>After one minute, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
         <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session' : 'sessions'} and their owned commands`} checked={stop} disabled={busy} onChange={setStop}/>
       </ConfirmWarning>}
       {!unconfirmed && !!preview?.repairs.length && <ConfirmWarning title="Repair instead of deleting">
@@ -119,6 +119,6 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
       refresh();
       onDeleted();
     }}>
-    The workspace moves to Recently deleted for five minutes. Then Lazybox permanently removes the workspace folder and everything inside it.
+    The workspace moves to Recently deleted for one minute. Then Lazybox permanently removes the workspace folder and everything inside it.
   </ConfirmDialog>;
 }

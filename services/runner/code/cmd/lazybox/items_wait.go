@@ -111,11 +111,9 @@ func (c *cli) itemsWait(args []string) error {
 		want = link.Item.GetRef().GetKey()
 		item, name := link.Item, itemName(link.Item)
 		pr := item.GetPullRequest()
-		if pr == nil {
-			if links.TrackingError != "" {
-				return true, fail(exitUnavailable, "%s is not read yet: %s", name, printable(links.TrackingError))
-			}
-		} else if target == "" {
+		// TrackingError covers every branch and item in the workspace. It
+		// cannot establish a failure of this PR. Wait for its own observation.
+		if pr != nil && target == "" {
 			target = c.localHead(pr.Head)
 			if target == "" {
 				target = pr.HeadSha
@@ -127,7 +125,7 @@ func (c *cli) itemsWait(args []string) error {
 		if pr != nil && progress.superseded(pr.HeadSha, target) {
 			return true, c.waitResult(waitOutcome{PullRequest: name, URL: printable(item.GetUrl()), Head: target, CurrentHead: progress.replacement, State: "superseded"})
 		}
-		if line := waitingLine(name, target, pr, links.TrackingError); line != said && pr != nil {
+		if line := waitingLine(name, target, pr); line != said && line != "" {
 			said = line
 			fmt.Fprintln(c.stderr, "[lazybox] "+line)
 		}
@@ -136,9 +134,7 @@ func (c *cli) itemsWait(args []string) error {
 				if last || ctx.Err() != nil {
 					return true, fail(exitTimeout, "wait expired before auto-merge")
 				}
-				if links.TrackingError != "" {
-					return true, fail(exitUnavailable, "cannot verify tracking: %s", printable(links.TrackingError))
-				}
+				// finishPull verifies the selected PR live before any write.
 				if err := finishPull(ctx, cl, link, *method, *archive, &outcome); err != nil {
 					return true, err
 				}
@@ -180,7 +176,17 @@ func (c *cli) itemsWait(args []string) error {
 func pickPullRequest(links []*pb.ItemLink, want string) (*pb.ItemLink, error) {
 	var delivered, open []*pb.ItemLink
 	for _, l := range links {
-		if l.Role != workitems.RoleDelivers || l.Item.GetKind() != workitems.KindPullRequest {
+		// Only a PR can be linked as delivers. Its kind arrives with the
+		// first provider read, after the link and its canonical key exist.
+		if l.GetRole() != workitems.RoleDelivers || l.GetCollectionDeleted() {
+			continue
+		}
+		if l.Item.GetKind() == "" {
+			ref := l.Item.GetRef()
+			if _, _, ok := workitems.ParseGitHubKey(ref.GetKey()); !ok || ref.GetProvider() != "github" {
+				continue
+			}
+		} else if l.Item.GetKind() != workitems.KindPullRequest {
 			continue
 		}
 		delivered = append(delivered, l)
@@ -348,12 +354,10 @@ func (c *cli) waitResult(o waitOutcome) error {
 }
 
 // waitingLine says what the wait waits for now; said when it changes.
-func waitingLine(name, target string, pr *pb.ItemPullRequest, trackingError string) string {
+func waitingLine(name, target string, pr *pb.ItemPullRequest) string {
 	switch {
-	case trackingError != "":
-		return name + ": " + printable(trackingError)
 	case pr == nil:
-		return ""
+		return name + ": waiting for the first GitHub update"
 	case !sameCommit(pr.HeadSha, target):
 		return fmt.Sprintf("%s: waiting for GitHub to show %s (its head is %s)", name, short(target), short(pr.HeadSha))
 	case pr.Checks == "pending":

@@ -1,4 +1,4 @@
-// The Processes panel and Settings → Runner → Process hosting, against the fake
+// The Processes panel and Settings → Runners → Process hosting, against the fake
 // Runner: every hosted agent, command and terminal is listed with what it
 // belongs to and what it costs; Open goes to its conversation, console or
 // terminal; a tmux-hosted one offers its attach command; Stop and Clean up
@@ -141,9 +141,9 @@ try {
   await expect(devServer).toHaveCount(0);
   assert.equal(mutations('StopProcess').at(-1).body.id, 'run:bg-dev');
 
-  // Settings → Runner: choose tmux for new processes; it says what that means.
+  // Settings → Runners: choose tmux for new processes; it says what that means.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Runner', exact: true }).click();
+  await page.getByRole('tab', { name: 'Runners', exact: true }).click();
   const hosting = page.getByRole('region', { name: 'Process hosting', exact: true });
   await expect(hosting.getByRole('radio', { name: /Session hosts \(default\)/ })).toBeChecked();
   await expect(hosting).toContainText('Found tmux 3.4.');

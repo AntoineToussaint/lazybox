@@ -241,7 +241,7 @@ export type WorkspaceHost = AttentionHost & PowerHost & {
   webViews?: NativeWebViews;
   /** Opens a web page in its own window, with the viewer's toolbar. */
   openWebWindow?(target: WebWindowTarget): Promise<void>;
- /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; /** Several folders to search for repositories at once; [] when cancelled. */ chooseRepositoryFolders?(): Promise<string[]>; chooseMarkdownFile?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
+ /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; /** Several folders to search for repositories at once; [] when cancelled. */ chooseRepositoryFolders?(): Promise<string[]>; chooseMarkdownFile?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; openIncognitoSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
   /** Closes a chat's own window and brings this window forward, where the chat now is. */
   dockChat(panelId: string): Promise<void>;
   /** Chats of this window whose own window asks to come back, or closed; returns the unsubscribe. */
@@ -347,8 +347,9 @@ export type SpeechRecognizerHost = {
   openPrivacySettings?(pane: 'microphone' | 'speech' | 'keyboard'): Promise<void>;
   start(options: RecognitionOptions, listener: (event: RecognitionEvent) => void): Promise<RecognitionSession>;
 };
-export type SpeechVoice = { id: string; name: string; language: string };
-/** Read-aloud: the desktop's AVSpeechSynthesizer or the browser's speechSynthesis. */
+/** Only a native host that verified an installed Premium voice sets premium. */
+export type SpeechVoice = { id: string; name: string; language: string; premium?: boolean };
+/** The desktop uses AVSpeechSynthesizer or a local voice pack. Browsers use speechSynthesis. */
 export type SpeechSynthesizerHost = {
   voices(): Promise<SpeechVoice[]>;
   /** Resolves when the text was read or reading stopped. */

@@ -202,21 +202,6 @@ func turnEndedAt(s *pb.Session) int64 {
 	return 0
 }
 
-func awaitingFirstMessage(s *pb.Session) bool {
-	if s.Closed || s.Fault != "" || s.Busy || s.Queued > 0 || len(s.Pending) > 0 {
-		return false
-	}
-	if s.Status != "starting" && s.Status != "ready" {
-		return false
-	}
-	for _, a := range s.Agents {
-		if a.Id == "root" {
-			return a.LastTurnStatus == "" && a.TurnStartedAtUnixMillis == 0 && a.TurnEndedAtUnixMillis == 0 && a.Status != "running"
-		}
-	}
-	return true
-}
-
 func derive(s *pb.Session) attention {
 	a := attention{at: activityAt(s), turnEnded: turnEndedAt(s), session: s}
 	if !s.Closed {
@@ -238,7 +223,7 @@ func derive(s *pb.Session) attention {
 		}
 		return a
 	}
-	if !s.Closed && !awaitingFirstMessage(s) && (s.Busy || s.Queued > 0 || s.Status == "running" || s.Status == "starting" || s.Status == "switching_profile") {
+	if work := sessionstate.Current(s); work.State != "idle" {
 		a.state = "working"
 		return a
 	}
@@ -346,6 +331,11 @@ func (n *Notifier) Observe(ctx context.Context) error {
 	n.init()
 	primed, last := n.primed, n.last
 	for key, next := range current {
+		// Keep the pre-turn watermark until background work settles. A
+		// previously observed turn cannot notify again after a transient wait.
+		if prior, ok := last[key]; ok && next.state == "working" {
+			next.turnEnded = prior.turnEnded
+		}
 		next.completed = last[key].completed
 		if next.state == "complete" {
 			next.completed = next.reason

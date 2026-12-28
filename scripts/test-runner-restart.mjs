@@ -74,9 +74,10 @@ try {
   await expect(message).toHaveValue('draft that survives a Runner restart');
 
   await indicator.click();
-  await expect(page.getByRole('tab', { name: 'Runner', exact: true })).toHaveAttribute('aria-selected', 'true');
-  const section = page.getByRole('tabpanel', { name: 'Runner' });
-  await expect(section.getByRole('heading', { name: 'Runner', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Runner', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Runners', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const section = page.getByRole('tabpanel', { name: 'Runners', exact: true });
+  await expect(section.getByRole('heading', { name: 'Runners', exact: true })).toBeVisible();
   await expect(section).toContainText('Agents, managed commands and terminals keep running');
 
   // Keyboard: open the confirmation, then Escape leaves everything as it was.

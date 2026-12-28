@@ -110,40 +110,81 @@ export function unqualifiedName(commands: readonly SlashCommand[], name: string)
 // ---- Filtering and ranking ----------------------------------------------
 
 export type RankedCommand = { command: SlashCommand; score: number; positions: number[] };
-/**
- * The commands a typed name matches, grouped (Lazybox · the agent · snippets)
- * and best first within each group. Frequently used name prefixes win, then an exact name, a
- * prefix, then letters in order; aliases count almost as much as the name,
- * and the description or keywords much less (`/tokens` finds `/cost`).
- * `best` is the index of the strongest match overall: the one Enter takes.
- */
+// Optimal string alignment distance (Levenshtein with adjacent swaps).
+// Only close whole names qualify. Keep the work per keystroke bounded even
+// for a pasted line or a catalog with hundreds of commands.
+function spellingDistance(query: string, name: string): number {
+  const limit = query.length >= 5 ? 2 : 1;
+  if (query.length < 4 || query.length > 64 || Math.abs(query.length - name.length) > limit) return Infinity;
+  let previous = Array.from({ length: name.length + 1 }, (_, i) => i);
+  let older = new Array<number>(previous.length), row = new Array<number>(previous.length);
+  for (let i = 1; i <= query.length; i++) {
+    row[0] = i;
+    let minimum = i;
+    for (let j = 1; j <= name.length; j++) {
+      let cost = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + Number(query[i - 1] !== name[j - 1]));
+      if (i > 1 && j > 1 && query[i - 1] === name[j - 2] && query[i - 2] === name[j - 1]) {
+        cost = Math.min(cost, older[j - 2] + 1);
+      }
+      row[j] = cost;
+      minimum = Math.min(minimum, cost);
+    }
+    if (minimum > limit) return Infinity;
+    [older, previous, row] = [previous, row, older];
+  }
+  return previous[name.length] <= limit ? previous[name.length] : Infinity;
+}
+
+function commandMatch(q: string, name: string, runs: boolean) {
+  const lower = name.toLowerCase();
+  const match = fuzzyMatch(q, name);
+  // Separate score ranges keep exact names and prefixes ahead of corrections.
+  let score = -Infinity;
+  if (lower === q && runs) score = 5000;
+  else if (lower.startsWith(q)) score = 2400 - name.length * 0.5;
+  else {
+    // Ordered matches already give the minimum edit cost (insertions only).
+    const distance = match && q.length >= 4 ? lower.length - q.length : spellingDistance(q, lower);
+    if (distance <= 2) score = 1800 - 150 * distance;
+    else if (match) score = 200 + Math.min(1100, match.score);
+  }
+  return { score, positions: match?.positions || [] };
+}
+
 type CommandUsage = Readonly<Record<string, { count: number }>>;
+/** Group by source but select the strongest enabled match across all groups.
+ * Only suggestions use spelling distance. Sending still resolves literal names. */
 export function rankCommands(query: string, commands: readonly SlashCommand[], usage: CommandUsage = {}): { items: RankedCommand[]; best: number } {
   const q = query.toLowerCase();
   const scored: RankedCommand[] = [];
   commands.forEach((command, order) => {
     if (!q) { scored.push({ command, score: -order, positions: [] }); return; }
-    const main = fuzzyMatch(q, command.name);
-    // A command that yields its name to another is not what the name runs: it ranks as a prefix match.
     const runs = !command.yields?.includes(q);
-    let score = main ? main.score + (command.name.toLowerCase() === q && runs ? 5000 : command.name.toLowerCase().startsWith(q) ? 1000 : 0) : -Infinity;
+    let { score, positions } = commandMatch(q, command.name, runs);
     for (const alias of command.aliases || []) {
-      const match = fuzzyMatch(q, alias);
-      if (match) score = Math.max(score, match.score * 0.9 + (alias.toLowerCase() === q && runs ? 4500 : 0));
+      const aliasScore = commandMatch(q, alias, runs).score - 10;
+      if (aliasScore > score) { score = aliasScore; positions = []; }
     }
+    // Keep the existing /rev shortcut behavior. An exact snippet inserts
+    // text, and can yield to a more frequently used command prefix.
+    const exactCommand = command.group !== 'snippet' && runs && names(command).includes(q);
+    if (command.group === 'snippet' && command.name.toLowerCase() === q && runs) score = 2410;
+    // Diminishing returns let habit resolve similarly good matches without
+    // letting a frequent but distant name win or promoting keyword-only hits.
+    const count = usage[command.key]?.count || 0;
+    if (!exactCommand && count > 0) score += Math.min(90, 18 * Math.log2(1 + count));
     // Words of the description or keywords: only a whole word start, so a stray letter run does not match.
     if (score === -Infinity && q.length >= 3) {
       const words = `${command.description} ${command.keywords || ''}`.toLowerCase().split(/[^a-z0-9]+/);
       if (words.some(word => word.startsWith(q))) score = 100 - command.name.length;
     }
-    if (score > -Infinity) scored.push({ command, score, positions: main && score >= main.score ? main.positions : [] });
+    if (score > -Infinity) scored.push({ command, score, positions });
   });
   const groupIndex = (command: SlashCommand) => SLASH_GROUPS.indexOf(command.group);
-  const frequency = (item: RankedCommand) => q && item.command.name.toLowerCase().startsWith(q) ? usage[item.command.key]?.count || 0 : 0;
   // A command that yields the typed name to another never comes before it, however often it was used: Enter on
   // `/diff` runs what `/diff` means, as decideSend does. Among other matches, habit still decides.
   const yielded = (item: RankedCommand) => !!q && !!item.command.yields?.includes(q);
-  const compare = (a: RankedCommand, b: RankedCommand) => Number(yielded(a)) - Number(yielded(b)) || frequency(b) - frequency(a) || b.score - a.score;
+  const compare = (a: RankedCommand, b: RankedCommand) => Number(yielded(a)) - Number(yielded(b)) || b.score - a.score;
   const items = scored.sort((a, b) => groupIndex(a.command) - groupIndex(b.command) || compare(a, b));
   let best = items.length ? 0 : -1;
   if (q) items.forEach((item, i) => { if (!item.command.disabled && (best < 0 || items[best].command.disabled || compare(item, items[best]) < 0)) best = i; });
@@ -340,6 +381,8 @@ export type SlashContext = {
   shellBlock: boolean;
   /** The agent's catalog has /compact. */
   compact: boolean;
+  clearBlocked?: string;
+  cleanTaken?: boolean;
   detail: string;
   /** More than one subscription of this provider: switching means something. */
   subscriptions: number;
@@ -377,7 +420,11 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
       disabled: unless(notLive, ctx.browser === 'has' && `${agentName} has the browser`, ctx.browser === 'off' && 'The agent browser is off in Settings → Browser', !ctx.browser && 'The agent browser is not available in this conversation'),
       unsupported: !ctx.browser, keywords: 'chromium web page preview playwright' },
     { key: 'lazybox:compact', name: 'compact', group: 'lazybox', icon: 'collapse', description: 'Compact the context: summarize the conversation so far', disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.compact && (isAcp(ctx.provider) ? `${agentName} has no /compact; see its own commands` : 'Not available until the agent reports its commands')), unsupported: !ctx.compact, keywords: 'summarize context shrink tokens' },
-    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', aliases: ['new'], disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
+    { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'collapse', description: 'Clear agent context and messages in this conversation (files stay unchanged)',
+      aliases: ctx.cleanTaken || isAcp(ctx.provider) ? [] : ['clean'],
+      disabled: unless(notLive, ctx.busy && 'Wait for the turn to finish', !ctx.coding && 'Only in a coding conversation', !['claude', 'codex'].includes(ctx.provider) && 'Use the agent’s own context command', ctx.clearBlocked),
+      unsupported: isAcp(ctx.provider), keywords: 'reset context history' },
+    { key: 'lazybox:new', name: 'new', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
     ...(ctx.costDashboard ? [{ key: 'lazybox:pr-cost', name: 'pr-cost', group: 'lazybox', icon: 'activity', description: 'Show workspace and pull request cost estimates', keywords: 'dashboard spend' } as SlashCommand] : []),
     { key: 'lazybox:cost', name: 'cost', group: 'lazybox', icon: 'activity', description: 'Token cost of this conversation', aliases: ['usage'], keywords: 'tokens price money spend' },
     // Claude and Codex report what a running conversation connected to; the

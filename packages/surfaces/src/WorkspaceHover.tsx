@@ -319,7 +319,7 @@ export function WorkspaceHoverCard({ open, workspace, repositoryNames, sessions,
   </div>, open.anchor.closest('dialog') || document.body);
 }
 
-const agentTone: Record<AgentState, LiveTone> = { 'needs-you': 'waiting', failed: 'failed', working: 'busy', done: 'idle' };
+const agentTone: Record<AgentState, LiveTone> = { 'needs-you': 'waiting', failed: 'failed', working: 'busy', waiting: 'external', unknown: 'failed', done: 'idle' };
 
 /** One repository: its name and how far it is from the default branch; its branch and what it changes. */
 function RepositoryLine({ repo }: { repo: HoverRepository }) {

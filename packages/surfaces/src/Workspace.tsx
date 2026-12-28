@@ -1237,7 +1237,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       onBrowseFiles={focusFiles}
       onShowTerminal={showTerminal}
       onNewConversation={() => beginConversation()}
-      onOpenRunner={() => { setSettingsTab('runner'); setSettings(true); }}
+      onOpenRunner={() => { setSettingsTab('runners'); setSettings(true); }}
       onOpenWorkspaceWindow={() => void host!.openWorkspace!(workspaceID)}
       onToggleEditing={() => setEditing(value => !value)}
       onToggleConfiguring={() => { setJSON(JSON.stringify(layout, null, 2)); setConfiguring(value => !value); }}
@@ -1284,7 +1284,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
             onManageAccounts={() => { setSettingsTab('subscriptions'); setSettings(true); }}/>
         </section>
       : settings
-      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseMarkdownFile={host?.chooseMarkdownFile} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
+      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseMarkdownFile={host?.chooseMarkdownFile} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} openIncognitoSignIn={host?.openIncognitoSignIn} copySignInCode={host?.copySignInCode}/>
       : <>
         {locked && <div className="layout-locked" role="status">
           <Icon name="lock" size={14}/>

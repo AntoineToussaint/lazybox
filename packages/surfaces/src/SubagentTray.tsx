@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Icon } from './Icons';
 import { LiveIndicator, useNow } from './LiveIndicator';
 import { elapsedLabel, type LiveStatus } from './live-status';
-import { SUBAGENT_LIMIT, activeSubagent, agentElapsed, backgroundCommands, commandTitle, currentAction, finishedWork, hiddenFromWork, mergedStatus, newestFirstTree, recentWork, runningSummary, statusWord, subagentTree, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus, type Subagents } from './subagent-model';
+import { SUBAGENT_LIMIT, activeSubagent, agentElapsed, backgroundCommands, commandTitle, currentAction, delegationUpdate, finishedWork, hiddenFromWork, mergedStatus, newestFirstTree, recentWork, runningSummary, statusWord, subagentTree, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus, type Subagents } from './subagent-model';
 import { usePresentation, useSubagentIndex, useSubagentView, type SubagentView } from './subagent-view';
 import { StopSubagent, stopKeys, SubagentMark, SubagentName, subagentTitle } from './SubagentCard';
 import './subagents.css';
@@ -243,4 +243,30 @@ export function SubagentAttention() {
     <button type="button" className="subagent-attention-show" aria-label={label} title={failed.map(agent => subagentTitle(agent, view)).join('\n')} onClick={() => { view.markSeen([failed[0].id]); show(view, failed[0]); }}><span className="live-indicator" data-tone="failed" aria-hidden="true"/><span className="subagent-attention-label" aria-hidden="true">{failed.length} failed</span></button>
     <button type="button" className="icon-button" aria-label={`Dismiss: ${label}`} title="Dismiss" onClick={() => view.markSeen(failed.map(agent => agent.id))}><Icon name="close" size={11}/></button>
   </span>;
+}
+
+/** The parent's overview includes completed children even after live chips disappear. */
+export function DelegationOverview() {
+  const view = useSubagentView();
+  const index = useSubagentIndex(view);
+  usePresentation(view);
+  if (!view || !index.order.length) return null;
+  const tree = newestFirstTree(index);
+  if (tree.length < 2) return null;
+  const rows = tree.map(({ agent, depth }) => ({ agent, depth, status: statusOf(view, agent) }));
+  const active = rows.filter(row => activeSubagent(row.status));
+  const finished = rows.filter(row => !activeSubagent(row.status));
+  const failed = finished.filter(row => row.status === 'failed').length;
+  const waiting = active.filter(row => row.status === 'waiting').length;
+  return <details className="delegation-overview">
+    <summary>Sub-agents · {active.length} active · {finished.length} finished{waiting > 0 && ` · ${waiting} waiting`}{failed > 0 && ` · ${failed} failed`}</summary>
+    <div>{[...active, ...finished].map(({ agent, depth, status }) => {
+      const update = delegationUpdate(agent, status);
+      return <button key={agent.id} type="button" style={{ paddingInlineStart: 10 + Math.min(depth, 4) * 12 }} onClick={() => view.open(agent.id)}>
+        <SubagentMark status={status}/>
+        <span><SubagentName agent={agent} view={view}/><small title={update}>{update}</small></span>
+        <small>{statusWord[status]}</small>
+      </button>;
+    })}</div>
+  </details>;
 }

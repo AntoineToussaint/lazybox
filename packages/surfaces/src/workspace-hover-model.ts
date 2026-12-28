@@ -1,4 +1,4 @@
-import { runningChild } from './agent-status';
+import { sessionWork } from './agent-status';
 import type { Collection, HostedProcess, ItemLink, LineChanges, Profile, RepositoryGitSummary, Session, TelemetryReport, WorkspaceAction, WorkspaceGitSummary } from '@lazybox/protocol';
 import { activityAt, conversationKey } from './attention';
 import { conversationDetails, conversationName } from './conversation-model';
@@ -151,15 +151,16 @@ export function hoverPulls(workspaceId: string, links: readonly ItemLink[], summ
   });
 }
 
-export type AgentState = 'needs-you' | 'failed' | 'working' | 'done';
-export const agentStateWords: Record<AgentState, string> = { 'needs-you': 'Needs you', failed: 'Failed', working: 'Working', done: 'Done' };
+export type AgentState = 'needs-you' | 'failed' | 'working' | 'waiting' | 'unknown' | 'done';
+export const agentStateWords: Record<AgentState, string> = { 'needs-you': 'Needs you', failed: 'Failed', working: 'Working', waiting: 'Waiting', unknown: 'Status unknown', done: 'Done' };
 export type HoverAgent = { id: string; key: string; title: string; detail: string; state: AgentState; waiting: number };
-const agentRank: Record<AgentState, number> = { 'needs-you': 0, failed: 1, working: 2, done: 3 };
+const agentRank: Record<AgentState, number> = { 'needs-you': 0, failed: 1, working: 2, waiting: 3, unknown: 3, done: 4 };
 
 export function agentState(session: Session): AgentState {
-  if (!session.closed && (session.pending.length || session.status === 'waiting_approval' || session.status === 'waiting_input')) return 'needs-you';
-  if (session.fault) return 'failed';
-  if (!session.closed && (session.busy || session.agents.some(runningChild) || session.status === 'running' || session.status === 'starting')) return 'working';
+  const state = sessionWork(session);
+  if (state === 'needs-input') return 'needs-you';
+  if (state === 'queued') return 'waiting';
+  if (state === 'working' || state === 'waiting' || state === 'unknown' || state === 'failed') return state;
   return 'done';
 }
 

@@ -18,7 +18,7 @@ try {
   await context.route('https://github.com/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>GitHub fixture sign-in</h1>' }));
   const page = await context.newPage(); page.setDefaultTimeout(10_000); const errors = []; await collectPageErrors(page, errors);
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace#token=${fixture.token}`);
-  const settings = async () => { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Repositories', exact: true }).click(); await page.getByRole('button',{name:'Connections & folders',exact:true}).first().click(); };
+  const settings = async () => { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Integrations', exact: true }).click(); };
   await settings();
   await expect(page.getByRole('heading', { name: 'Connect with a personal token' })).toBeVisible();
   assert.equal(fixture.mutations.length, 0);
@@ -37,6 +37,7 @@ try {
   assert.equal(fixture.calls.filter(call => call.method === 'BeginGitHubSignIn').length, 1, 'Reload must recover the existing flow');
   fixture.completeGitHub();
   await expect(page.getByText('Connected as fixture-user', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Repositories', exact: true }).click();
   await expect(page.getByRole('heading',{name:'fixture-team',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Remove fixture-team/api from suggestions',exact:true})).toBeVisible();
   assert.equal(fixture.library.length,2,'Discovery does not import repositories');

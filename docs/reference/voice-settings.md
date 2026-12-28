@@ -16,6 +16,24 @@ Shortcuts). The two voice keys are part of your shortcuts.
 | Use Apple's server when needed | Off | Mac only. Off: a language not available on-device does not dictate, and audio never leaves the Mac. On: such a language is sent to Apple while you dictate. |
 | Privacy note | — | Says where audio goes for the engine and language in use. "On-device" only when the engine confirms it. |
 
+## Draft corrections
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Suggest corrections in chat | Off | Shows local word and phrase suggestions for typed and dictated drafts in the conversation composer. Each suggestion needs your approval. |
+
+## Silent dictation
+
+The Runner detects `lazybox-visual-speech` on its PATH. A successful
+`lazybox-visual-speech --visual-speech-check` must print `visual-speech-v1` for the
+wand to appear. Camera access is requested only after **Start camera**.
+These two settings are used only for integration tests.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `LAZYBOX_TEST_SILENT_FRAMES` | Unset | Directory of JPEG frames in filename order, sampled at 25 fps. |
+| `LAZYBOX_TEST_SILENT_EXCERPT` | Unset | Expected phrase in the sample's final draft, ignoring case. |
+
 ## Wispr Flow
 
 Set `LAZYBOX_WISPR_API_KEY` in the Runner environment with a key from the

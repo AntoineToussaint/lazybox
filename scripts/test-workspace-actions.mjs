@@ -96,6 +96,7 @@ try{
  assert.equal(!!scheduled.keepArtifacts,false);assert.equal(scheduled.stopSessions,true);assert.equal(scheduled.discardChanges,true);
  const undoNotice=page.getByText('Workspace moved to Recently deleted',{exact:true});
  await expect(undoNotice).toBeVisible();
+  await expect(page.getByText('Undo here or from Recently deleted within one minute.')).toBeVisible();
  await page.clock.fastForward(4_000);
  await expect(undoNotice).toBeVisible();
  await page.clock.fastForward(1_001);

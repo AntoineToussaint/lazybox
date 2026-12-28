@@ -46,7 +46,7 @@
 @container (max-width:600px){.process-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;row-gap:6px}.process-dot{margin-top:5px}.process-actions{grid-column:2;flex-wrap:wrap}.process-where,.process-facts{white-space:normal}}
 
 
-/* Settings → Runner: process hosting. */
+/* Settings → Runners: process hosting. */
 .runner-hosting{display:grid;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .runner-hosting h3{margin:0;font-size:calc(14px * var(--text-scale));font-weight:600}
 .runner-hosting fieldset{display:grid;gap:8px;margin:0;padding:0;border:0}

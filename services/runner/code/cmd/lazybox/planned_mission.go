@@ -15,7 +15,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const pilotUsage = `lazybox mission status|board|findings [--mission ID]
+const pilotUsage = `Participants inherit their mission ID. Outside a mission, use --mission ID with authorized access.
+To launch a project, the owner chooses Factory → New project. Pilot ls and create require owner access.
+
+lazybox mission status|board|findings [--mission ID]
 lazybox mission tree MEMBER [DIRECTORY] | file MEMBER PATH
 lazybox mission plan put FILE|- | task start|stop|retry TASK | signoff CRITERION --note TEXT
 lazybox mission post [--to TASK|coordinator|all] [--reply SEQ] TEXT
@@ -26,7 +29,8 @@ lazybox mission pilot create|attach|decide|act|post|check|respond FILE|-
 lazybox mission review show --mission MISSION | submit FILE|-
 
 Write commands read a JSON request. Use the same request and operationId when retrying.
-create: requestKey, title, goal, sourceCollectionId, profileId, permission, spendCapMicrousd,
+create: requestKey, title, goal, profileId, permission, spendCapMicrousd,
+        deliverable (local, pull-requests or report), sourceCollectionId or members (optional for report),
         optional consultantProfileId, consultantModel, deliveryReview.
 attach: missionId, operationId, expectedGeneration, artifactId, version.
 decide: missionId, operationId, expectedGeneration, digest, approve, note, exceptions.
@@ -46,12 +50,23 @@ func (c *cli) plannedMission(group string, args []string) error {
 	}
 	verb := args[0]
 	args = args[1:]
-	cl, err := c.dial()
+	if group == "review" && verb != "show" && verb != "submit" {
+		return fail(exitUsage, "use mission review show or submit")
+	}
+	f := c.flags("mission " + group + " " + verb)
+	var mission string
+	var after uint64
+	if verb == "show" || verb == "board" {
+		f.StringVar(&mission, "mission", c.getenv("LAZYBOX_V2_MISSION"), "mission ID")
+		f.Uint64Var(&after, "after", 0, "board cursor")
+	}
+	args, err := c.parse(f, args)
 	if err != nil {
 		return err
 	}
-	if group == "review" && verb != "show" && verb != "submit" {
-		return fail(exitUsage, "use mission review show or submit")
+	cl, err := c.dial()
+	if err != nil {
+		return err
 	}
 	if verb == "ls" {
 		if len(args) != 0 {
@@ -64,29 +79,22 @@ func (c *cli) plannedMission(group string, args []string) error {
 		return c.printProtoJSON(out)
 	}
 	if verb == "show" || verb == "board" {
-		f := c.flags("mission " + group + " " + verb)
-		mission := f.String("mission", c.getenv("LAZYBOX_V2_MISSION"), "mission ID")
-		after := f.Uint64("after", 0, "board cursor")
-		pos, err := c.parse(f, args)
-		if err != nil {
-			return err
-		}
-		if *mission == "" && len(pos) == 1 {
-			*mission = pos[0]
-		} else if len(pos) > 0 {
+		if mission == "" && len(args) == 1 {
+			mission = args[0]
+		} else if len(args) > 0 {
 			return fail(exitUsage, "give one mission ID")
 		}
-		if *mission == "" {
+		if mission == "" {
 			return fail(exitUsage, "give the mission ID")
 		}
 		var out proto.Message
 		switch {
 		case verb == "board":
-			out, err = got(cl.MissionBoardRead(c.ctx, connect.NewRequest(&pb.MissionBoardReadRequest{MissionId: *mission, AfterSequence: *after})))
+			out, err = got(cl.MissionBoardRead(c.ctx, connect.NewRequest(&pb.MissionBoardReadRequest{MissionId: mission, AfterSequence: after})))
 		case group == "review":
-			out, err = got(cl.MissionReviewView(c.ctx, connect.NewRequest(&pb.MissionReviewViewRequest{MissionId: *mission})))
+			out, err = got(cl.MissionReviewView(c.ctx, connect.NewRequest(&pb.MissionReviewViewRequest{MissionId: mission})))
 		default:
-			out, err = got(cl.GetPlannedMission(c.ctx, connect.NewRequest(&pb.GetPlannedMissionRequest{MissionId: *mission})))
+			out, err = got(cl.GetPlannedMission(c.ctx, connect.NewRequest(&pb.GetPlannedMissionRequest{MissionId: mission})))
 		}
 		if err != nil {
 			return err
@@ -163,7 +171,6 @@ func (c *cli) plannedParticipant(args []string) error {
 	concerns := f.String("concerns", "", "worker concerns")
 	deviations := f.String("deviations", "", "deviations from the plan")
 	openOnly := f.Bool("open", false, "show findings without a response")
-	f.Bool("json", true, "print structured output")
 	pos, err := c.parse(f, args[1:])
 	if err != nil {
 		return err

@@ -1,3 +1,5 @@
+import { PullTriggers, conversationPulls } from './PullTriggers';
+import { useLessonReviews } from './useLessonReviews';
 import { humanError } from './human-error';
 import { currentPlan } from './tool-lines';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,16 +14,17 @@ import type { TranscriptMessage } from './transcript-model';
 import './completion.css';
 
 type Props = {
+  workspaceWindow: boolean;
   messages: readonly TranscriptMessage[];
   onContinue?(): void;
   onSession(session: Session): void;
   onChecklist?(): void;
   reveal(id: string): void;
-  session: Session; running: boolean; commands?: number; requestedAt: number;
+  session: Session; running: boolean; commands?: number; queuedCommands?: number; requestedAt: number;
   disconnected: boolean; delivery?: DeliveryOutcome | null;
 };
 
-export function CompletionBar({ onSession, onContinue, onChecklist, messages, reveal, session, running, commands, requestedAt, disconnected, delivery }: Props) {
+export function CompletionBar({ workspaceWindow, onSession, onContinue, onChecklist, messages, reveal, session, running, commands, queuedCommands, requestedAt, disconnected, delivery }: Props) {
   const { api, refresh } = useRunner();
   const follow = session.followThrough;
   const [saving,setSaving] = useState(false);
@@ -49,6 +52,8 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
   }, [expanded, messages]);
   const background = useBackgroundRunning();
   const tracked = useTrackedItems();
+  const pulls = conversationPulls(tracked.links, session);
+  const watching = pulls.reduce((n, link) => n + (link.triggers?.filter(t => t.active).length || 0), 0);
   const { artifacts, loaded, error, reload } = useArtifacts(session.collectionId);
   const list = artifacts.find(a => a.kind === 'todo-list' && a.title === 'Definition of done' &&
     (a.originSessionId === session.id || (session.conversationId && a.originConversationId === session.conversationId)));
@@ -84,7 +89,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
   const missing = loaded && !error && !behind && !list && !disconnected && !delivery;
   const plan = useMemo(() => missing ? currentPlan(messages) : [], [missing, messages]);
   const request = missing && messages.findLast(m => m.type === 'operation_accepted' && !m.origin && m.text.trim());
-  const result = completion({session, tasks, plan, commands, background, running, delivery, links: tracked.links,
+  const result = completion({session, tasks, plan, commands, queuedCommands, background, running, delivery, links: tracked.links,
     trackingError: !!tracked.trackingError || !tracked.loaded, stale: !!list && requestedAt > Number(list.updatedAtUnixMillis),
     unavailable: behind || disconnected || !!error || !loaded || (!!list && !tasks)});
   const progress: typeof result.steps = tasks || delivery ? result.steps : plan;
@@ -94,7 +99,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
     !session.pending.length && !session.queuedMessages.length && !session.fault && !session.recoveryRequired &&
     !['failed','waiting_input','waiting_approval'].includes(session.status);
   const requestPreview = request && 'Your request · ' + request.text.slice(0, 240);
-  const automatic = follow?.enabled && !follow.workspacePaused && !!follow.state && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
+  const automatic = commands === 0 && result.label !== 'Unconfirmed' && follow?.enabled && !follow.workspacePaused && !!follow.state && follow.state !== 'done' && !running && !session.pending.length && !disconnected;
   const hint = automatic ? [follow.reason,follow.nextAction].filter(Boolean).join(' · ') : requestPreview && result.hint === 'No checklist yet' && running ? requestPreview : result.hint;
   const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={automatic && result.tone === 'done' ? 'open' : result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
@@ -103,6 +108,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
       <strong role="status">{automatic && result.label === 'Done' ? 'Unconfirmed' : result.label}</strong>
       {progress.length > 0 && <span className="completion-count">{plan.length > 0 && 'Plan '}{count}/{progress.length}</span>}
       <span className="completion-next">{hint}</span>
+      {watching > 0 && <span className="completion-count">{watching} waiting</span>}
       <span className="completion-toggle" aria-hidden="true">⌄</span>
       {!expanded && !follow?.enabled && result.canContinue && onContinue && <button type="button" className="completion-resume"
         aria-label="Continue remaining work" title="Continue authorized work without answering pending questions"
@@ -116,6 +122,7 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
         <strong>{missing ? plan.length ? 'Agent plan' : 'Work status' : 'Definition of done'}{version ? ' · v' + version : ''}</strong>
         {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
       </div>
+      {pulls.map(link => <PullTriggers key={JSON.stringify([session.id, link.item?.ref?.key, link.item?.pullRequest?.headSha, link.item?.pullRequest?.base])} link={link} session={session}/>)}
       {follow && (follow.enabled || follow.supervised || follow.workspacePaused) && <div className="supervision-summary">
         <strong>{follow.workspacePaused ? 'Workspace supervision paused' : follow.supervised ? 'Supervised workspace' : 'Continue until done'}</strong>
         {follow.enabled && <span>{follow.attempts || 0}/6 extra turns{follow.stalls ? ' · Checking for progress' : ''}</span>}
@@ -168,6 +175,31 @@ export function CompletionBar({ onSession, onContinue, onChecklist, messages, re
           <span>{entry.summary}</span><span aria-hidden="true">↗</span>
         </button>)}
       </div>}
+      {workspaceWindow && !disconnected && session.collectionId && session.agentType?.listed !== false && highlights.some(entry => entry.tone === 'lesson') &&
+        <ReviewLessons session={session}/>}
     </div>}
   </details>;
+}
+
+// One review per conversation, even if several replies highlight a lesson.
+// Only subscribe to the extension while the person is looking at highlights.
+function ReviewLessons({ session }: { session: Session }) {
+  const { available, start } = useLessonReviews();
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState('');
+  if (!available) return null;
+  return <div className="completion-continue">
+    <button type="button" disabled={opening} onClick={async event => {
+      const details = event.currentTarget.closest('details');
+      setOpening(true);
+      setError('');
+      try {
+        await start({ collectionId: session.collectionId, sessionId: session.id });
+        if (details) details.open = false;
+      } catch (failure) {
+        setError(humanError(failure));
+      } finally { setOpening(false); }
+    }}>{opening ? 'Opening…' : 'Review lessons'}</button>
+    {error ? <span role="alert">{error}</span> : <span>Open a Compound Engineering session for this conversation.</span>}
+  </div>;
 }

@@ -11,6 +11,7 @@ export type GrantTone = 'read' | 'act' | 'send';
 export type GrantText = { grant: string; icon: string; title: string; detail: string; tone: GrantTone };
 
 const fixed: Record<string, Omit<GrantText, 'grant'>> = {
+  'recap:conversation': { icon: 'waveform', title: 'Summarize this chat on request', detail: 'Send conversation excerpts and related artifact text to a read-only assistant on the conversation’s account. Uses your subscription and keeps the assistant context in Runner history. If you choose an OpenAI voice, the spoken recap also goes to OpenAI.', tone: 'act' },
   'workspace:instructions': { icon: 'pencil', title: 'Link shared workspace instructions', detail: 'Use the file you configure as AGENTS.md in existing and new workspaces on this Runner. Existing workspace instructions are kept.', tone: 'act' },
   'fill:login': { icon: 'lock', title: 'Fill a login during browser takeover', detail: 'When you choose a 1Password item, fill the focused field on its saved HTTPS site using the Runner’s 1Password CLI.', tone: 'act' },
   'edit:messages': { icon: 'pencil', title: 'Enable editing delivered messages', detail: 'When you edit a Claude or Codex message, stop its current execution and continue the same conversation from your revised prompt, using the current workspace files.', tone: 'act' },
@@ -22,6 +23,8 @@ const fixed: Record<string, Omit<GrantText, 'grant'>> = {
   'read:sessions': { icon: 'history', title: 'See your conversations', detail: 'Titles, workspace, provider, model and status — not their messages', tone: 'read' },
   'read:subagent-names': { icon: 'agent', title: 'See subagent task names', detail: 'Task names can include excerpts from the instructions sent to subagents', tone: 'read' },
   'read:subagent-messages': { icon: 'agent', title: 'Read subagent assignments and reports', detail: 'Captured excerpts of instructions, progress updates and replies for the conversation shown in the panel', tone: 'read' },
+  'read:operations': { icon: 'terminal', title: 'See agent operations', detail: 'Which agent requested a shell operation, its category, timing, result and Devbox health counts. Excludes command arguments and raw output.', tone: 'read' },
+  'read:git': { icon: 'branch', title: 'See Git status', detail: 'Workspace repository names, branches, commit IDs, upstream and change counts', tone: 'read' },
   'read:subagent-files': { icon: 'agent', title: 'See which files agents touch', detail: 'Paths of the files the conversation’s agents read or change, inside its workspace — never their contents', tone: 'read' },
   'read:subagents': { icon: 'agent', title: 'See subagent activity', detail: 'Parent and child relationships, status, timing and token counts for the conversation shown in the panel, and how many background commands it has', tone: 'read' },
   'read:attention': { icon: 'inbox', title: 'See what needs you', detail: 'The Inbox: which conversations wait for you, with the question or the agent’s last line', tone: 'read' },
@@ -33,7 +36,7 @@ const fixed: Record<string, Omit<GrantText, 'grant'>> = {
   'show:github': { icon: 'external', title: 'Open GitHub links', detail: 'Open an issue, pull request or Actions run in the browser', tone: 'act' },
   'show:runtime': { icon: 'play', title: 'Open workspace runtime panels', detail: 'Focus a preview, command log or setup row', tone: 'act' },
   'draft:artifact': { icon: 'artifact', title: 'Suggest a new workspace artifact', detail: 'Open a review dialog for you to save', tone: 'act' },
-  'read:commands': { icon: 'output', title: 'See a conversation’s commands', detail: 'What ran and how it ended — not the output', tone: 'read' },
+  'read:commands': { icon: 'output', title: 'See a conversation’s commands', detail: 'Run titles (may include shell text) and results for the conversation and shared workspace, excluding output', tone: 'read' },
   'read:mission-board': { icon: 'target', title: 'Read mission boards', detail: 'Messages posted to a planned mission', tone: 'read' },
   'read:missions': { icon: 'target', title: 'See your missions', detail: 'Missions, their tasks and status', tone: 'read' },
   'read:usage': { icon: 'chart', title: 'See token use and cost', detail: 'Tokens and dollars by workspace, conversation and model, hour by hour', tone: 'read' },

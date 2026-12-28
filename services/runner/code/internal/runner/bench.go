@@ -37,6 +37,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/linear"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/mcpservers"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
@@ -56,7 +57,7 @@ type Gateway struct {
 	Provider string `json:"provider"`
 }
 type Config struct {
-	// Zero selects bounded defaults (32 agents, 128 commands), never unlimited.
+	// Zero leaves agent count uncapped and selects 128 command slots.
 	MaxLiveAgents   int `json:"maxLiveAgents,omitempty"`
 	MaxLiveCommands int `json:"maxLiveCommands,omitempty"`
 	// CommandMemoryBudget is the memory, in bytes, the Runner's managed
@@ -181,6 +182,7 @@ type Config struct {
 }
 
 type Execution struct {
+	shellActivity             shellActivityLog
 	modelChange               sync.Mutex // Preserve provider acceptance order in history and the model_changed journal.
 	Continuation              sync.Mutex
 	activity                  sync.Mutex
@@ -243,6 +245,7 @@ type Bench struct {
 	Preferences        *preferences.Store
 	// Reviews holds each workspace's inline review comments.
 	Reviews     *reviews.Store
+	Linear      *linear.Provider
 	GitHub      *githubconnection.Manager
 	GitHubAPI   github.API
 	GitHubPulls github.PullRequests
@@ -289,7 +292,7 @@ type Bench struct {
 	ctx          context.Context
 	cancel       context.CancelFunc
 	items        map[string]*Execution
-	opening      int
+	admission    agentAdmission
 	closed       bool
 	pending      map[string]bool
 	starts       sync.WaitGroup
@@ -375,13 +378,10 @@ func New(cfg Config) (*Bench, error) {
 		return nil, errors.New("explicit absolute test state directory required")
 	}
 	if cfg.MaxLiveAgents < 0 || cfg.MaxLiveCommands < 0 {
-		return nil, errors.New("live agent and command limits must not be negative; zero selects bounded defaults")
+		return nil, errors.New("live agent and command limits must not be negative")
 	}
 	if cfg.CommandMemoryBudget < 0 {
 		return nil, errors.New("the command memory budget must not be negative; zero selects half of the machine's memory")
-	}
-	if cfg.MaxLiveAgents == 0 {
-		cfg.MaxLiveAgents = 32
 	}
 	if cfg.MaxLiveCommands == 0 {
 		cfg.MaxLiveCommands = 128
@@ -529,7 +529,7 @@ func New(cfg Config) (*Bench, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &Bench{History: history, archives: map[string]*Execution{}, Config: cfg, profiles: append([]accounts.Profile(nil), cfg.Profiles...), Accounts: accountState, Commands: manager, Attachments: files, Collections: groups, ctx: ctx, cancel: cancel, pending: map[string]bool{}, enrollments: map[string]*Enrollment{}, items: map[string]*Execution{}, agentKey: agentKey, hosting: hosts, Adapters: map[string]agent.Adapter{"codex": codex.Adapter{Binary: cfg.CodexBinary}, "claude": claude.Adapter{Worker: cfg.Worker, Binary: claudeProgram(cfg), Node: cfg.Node}}}
+	b := &Bench{admission: newAgentAdmission(), History: history, archives: map[string]*Execution{}, Config: cfg, profiles: append([]accounts.Profile(nil), cfg.Profiles...), Accounts: accountState, Commands: manager, Attachments: files, Collections: groups, ctx: ctx, cancel: cancel, pending: map[string]bool{}, enrollments: map[string]*Enrollment{}, items: map[string]*Execution{}, agentKey: agentKey, hosting: hosts, Adapters: map[string]agent.Adapter{"codex": codex.Adapter{Binary: cfg.CodexBinary}, "claude": claude.Adapter{Worker: cfg.Worker, Binary: claudeProgram(cfg), Node: cfg.Node}}}
 	// Without it agents still work; what their commands leave running is then
 	// only found by the inventory (escaped processes), not stopped.
 	if b.toolShell, err = toolshell.Install(cfg.State); err != nil {
@@ -565,6 +565,9 @@ func New(cfg Config) (*Bench, error) {
 		client := github.New()
 		b.GitHubAPI, b.GitHubPulls, b.GitHubIssues = client, client, client
 		b.GitHub, err = githubconnection.New(privateStore, b.GitHubAPI)
+	}
+	if err == nil {
+		b.Linear, err = linear.Open(filepath.Join(cfg.State, "connections"))
 	}
 	if err == nil && cfg.GitHubApp != nil {
 		_, err = b.GitHub.Configure(*cfg.GitHubApp)
@@ -683,6 +686,7 @@ func New(cfg Config) (*Bench, error) {
 	}
 	// Every workspace's repositories, once: a broken one is shown before
 	// anyone works in it (workspace_health.go).
+	b.watchFinished()
 	b.CheckWorkspaceHealth("")
 	return b, nil
 }
@@ -784,14 +788,22 @@ func (b *Bench) List() []*Execution {
 }
 
 func (b *Bench) Open(profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous string) (*Execution, error) {
-	return b.open(profile, cwd, resume, options, gatewayID, workID, previous, "", agent.Coding, "", false)
+	return b.OpenContext(b.ctx, profile, cwd, resume, options, gatewayID, workID, previous)
+}
+
+func (b *Bench) OpenContext(ctx context.Context, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous string) (*Execution, error) {
+	return b.open(ctx, profile, cwd, resume, options, gatewayID, workID, previous, "", agent.Coding, "", false)
 }
 
 func (b *Bench) OpenCollection(profile, collectionID, resume string, options accounts.Options, gatewayID, previous string) (*Execution, error) {
+	return b.OpenCollectionContext(b.ctx, profile, collectionID, resume, options, gatewayID, previous)
+}
+
+func (b *Bench) OpenCollectionContext(ctx context.Context, profile, collectionID, resume string, options accounts.Options, gatewayID, previous string) (*Execution, error) {
 	if collectionID == "" {
 		return nil, errors.New("collection id required")
 	}
-	return b.open(profile, "", resume, options, gatewayID, "", previous, collectionID, agent.Coding, "", false)
+	return b.open(ctx, profile, "", resume, options, gatewayID, "", previous, collectionID, agent.Coding, "", false)
 }
 
 // OpenReviewer starts a reviewer in the workspace it reviews (agent.Reviewer):
@@ -800,18 +812,26 @@ func (b *Bench) OpenReviewer(profile, collectionID string, options accounts.Opti
 	if collectionID == "" {
 		return nil, errors.New("collection id required")
 	}
-	return b.open(profile, "", "", options, "", "", "", collectionID, agent.Reviewer, "", false)
+	return b.open(b.ctx, profile, "", "", options, "", "", "", collectionID, agent.Reviewer, "", false)
 }
 
 // OpenEmptyWorkspace starts a coding session in a new Runner-owned directory.
 // Closing the session retains its files; no Git repository is initialized.
 func (b *Bench) OpenEmptyWorkspace(profile string, options accounts.Options, gatewayID string) (*Execution, error) {
-	return b.open(profile, "", "", options, gatewayID, "", "", "", agent.Coding, "", true)
+	return b.OpenEmptyWorkspaceContext(b.ctx, profile, options, gatewayID)
+}
+
+func (b *Bench) OpenEmptyWorkspaceContext(ctx context.Context, profile string, options accounts.Options, gatewayID string) (*Execution, error) {
+	return b.open(ctx, profile, "", "", options, gatewayID, "", "", "", agent.Coding, "", true)
 }
 
 // OpenCompanion binds the selected revision before opening a provider. Older
 // clients without a revision still use OpenAssistant with a textual reference.
 func (b *Bench) OpenCompanion(profile, workspace, id string, version uint32, reference string, options accounts.Options, gateway string) (*Execution, error) {
+	return b.OpenCompanionContext(b.ctx, profile, workspace, id, version, reference, options, gateway)
+}
+
+func (b *Bench) OpenCompanionContext(ctx context.Context, profile, workspace, id string, version uint32, reference string, options accounts.Options, gateway string) (*Execution, error) {
 	if version == 0 || id == "" || len(reference) > 128<<10 {
 		return nil, errors.New("artifact companion requires a pinned revision and context up to 128 KiB")
 	}
@@ -819,7 +839,7 @@ func (b *Bench) OpenCompanion(profile, workspace, id string, version uint32, ref
 		return nil, err
 	}
 	pin := &sessionstore.ArtifactPin{ID: id, Version: version}
-	return b.openWithID(commands.ID(), pin, profile, "", "", options, gateway, "", "", workspace, agent.Artifact, reference, false)
+	return b.openWithID(ctx, nil, commands.ID(), &assistantOrigin{pin: pin}, profile, "", "", options, gateway, "", "", workspace, agent.Artifact, reference, false)
 }
 
 // CompanionSource supplies document data with the user's opening message,
@@ -855,11 +875,26 @@ func (b *Bench) CompanionSource(e *Execution) (string, error) {
 // OpenAssistant starts an artifact companion in its workspace, or a bounded
 // application assistant with read-only permissions.
 func (b *Bench) OpenAssistant(profile, purpose, contextText string, options accounts.Options, gatewayID string, workspace ...string) (*Execution, error) {
+	return b.OpenAssistantContext(b.ctx, profile, purpose, contextText, options, gatewayID, workspace...)
+}
+
+func (b *Bench) OpenAssistantContext(ctx context.Context, profile, purpose, contextText string, options accounts.Options, gatewayID string, workspace ...string) (*Execution, error) {
+	return b.openAssistant(ctx, nil, profile, purpose, contextText, options, gatewayID, workspace...)
+}
+
+// An assistant can be bound to an artifact version or to the account and
+// gateway of the conversation that supplied its evidence.
+type assistantOrigin struct {
+	pin    *sessionstore.ArtifactPin
+	source *Execution
+}
+
+func (b *Bench) openAssistant(ctx context.Context, source *Execution, profile, purpose, contextText string, options accounts.Options, gatewayID string, workspace ...string) (*Execution, error) {
 	if purpose == agent.Artifact {
 		if len(workspace) == 0 || workspace[0] == "" || len(contextText) > 128<<10 {
 			return nil, errors.New("artifact companion requires a workspace and context up to 128 KiB")
 		}
-		return b.open(profile, "", "", options, gatewayID, "", "", workspace[0], purpose, contextText, false)
+		return b.open(ctx, profile, "", "", options, gatewayID, "", "", workspace[0], purpose, contextText, false)
 	}
 	if !agent.IsAssistant(purpose) || len(contextText) > 128<<10 {
 		return nil, errors.New("assistant purpose must be help, planning, or summary; context max 128 KiB")
@@ -882,38 +917,28 @@ func (b *Bench) OpenAssistant(profile, purpose, contextText string, options acco
 	if len(workspace) > 0 {
 		collectionID = workspace[0]
 	}
-	return b.open(profile, cwd, "", options, gatewayID, "", "", collectionID, purpose, contextText, false)
+	return b.openWithID(ctx, nil, commands.ID(), &assistantOrigin{source: source}, profile, cwd, "", options, gatewayID, "", "", collectionID, purpose, contextText, false)
 }
 
-func (b *Bench) open(profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
+func (b *Bench) open(ctx context.Context, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
 	id := commands.ID()
 	if len(fork) > 0 {
 		id = fork[0].id
 	}
-	return b.openWithID(id, nil, profile, cwd, resume, options, gatewayID, workID, previous, collectionID, purpose, suppliedContext, emptyWorkspace, fork...)
+	return b.openWithID(ctx, nil, id, nil, profile, cwd, resume, options, gatewayID, workID, previous, collectionID, purpose, suppliedContext, emptyWorkspace, fork...)
 }
 
-func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
+func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, origin *assistantOrigin, profile, cwd, resume string, options accounts.Options, gatewayID, workID, previous, collectionID, purpose, suppliedContext string, emptyWorkspace bool, fork ...conversationFork) (*Execution, error) {
 	if err := b.ReloadProfiles(); err != nil {
 		return nil, err
 	}
-	b.mu.Lock()
-	activeCount := 0
-	for _, item := range b.items {
-		snapshot := item.Engine.Snapshot()
-		if !snapshot.Closed || snapshot.Fault == "native_exit_unconfirmed" {
-			activeCount++
-		}
+	if err := b.reserveAgent(ctx, id); err != nil {
+		return nil, err
 	}
-	if b.closed || activeCount+b.opening >= b.Config.MaxLiveAgents {
-		b.mu.Unlock()
-		return nil, errors.New("runner closed or execution capacity exhausted")
+	defer func() { b.mu.Lock(); delete(b.pending, id); b.mu.Unlock(); b.starts.Done() }()
+	if markStarted != nil {
+		markStarted()
 	}
-	b.opening++
-	b.pending[id] = true
-	b.starts.Add(1)
-	b.mu.Unlock()
-	defer func() { b.mu.Lock(); b.opening--; delete(b.pending, id); b.mu.Unlock(); b.starts.Done() }()
 	contextText := suppliedContext
 	var parent *sessionstore.Record
 	if previous != "" {
@@ -968,6 +993,17 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 			contextText += "\n" + workspaceContext
 		}
 	}
+	if origin == nil {
+		origin = &assistantOrigin{}
+	}
+	if source := origin.source; source != nil {
+		// Choose the active subscription after reloading the registry. A
+		// summary must not rotate the supplied evidence onto another one.
+		profile = source.Engine.Snapshot().Profile
+		gatewayID = firstOf(source.Saved.GatewayID, "direct")
+		options.NoRotation = true
+		options.RotationProfiles = nil
+	}
 	var selected accounts.Profile
 	for _, p := range b.Profiles() {
 		if p.ID == profile {
@@ -977,6 +1013,11 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 	}
 	if selected.ID == "" {
 		return nil, errors.New("unknown account profile")
+	}
+	if source := origin.source; source != nil {
+		if err := b.validateSavedRoute(selected, &source.Saved); err != nil {
+			return nil, err
+		}
 	}
 	if len(fork) > 0 && (selected.Provider != fork[0].provider || !sameAccount(selected, fork[0].profileBinding)) {
 		return nil, errors.New("source conversation profile is no longer available")
@@ -1142,7 +1183,7 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 		conversationID = parent.ConversationID
 	}
 	adapter := b.sessionAdapter(e, selected, options, conversationID)
-	record := sessionstore.Record{ID: id, Companion: pin, ConversationID: conversationID, Previous: previous, WorkID: workID, CollectionID: collectionID, Cwd: cwd, Purpose: purpose, Context: contextText, ProfileID: profile, Provider: selected.Provider, ProfileBinding: profileBinding(selected), Options: options, GatewayID: b.GatewayID(e), Title: filepath.Base(cwd), CreatedAt: time.Now().UTC(), Snapshot: engine.Snapshot{ID: id, Profile: profile, Purpose: purpose, Reference: resume}}
+	record := sessionstore.Record{ID: id, Companion: origin.pin, ConversationID: conversationID, Previous: previous, WorkID: workID, CollectionID: collectionID, Cwd: cwd, Purpose: purpose, Context: contextText, ProfileID: profile, Provider: selected.Provider, ProfileBinding: profileBinding(selected), Options: options, GatewayID: b.GatewayID(e), Title: filepath.Base(cwd), CreatedAt: time.Now().UTC(), Snapshot: engine.Snapshot{ID: id, Profile: profile, Purpose: purpose, Reference: resume}}
 	if parent != nil {
 		// A successor continues the conversation, including updates it already
 		// received: it has the briefing its predecessor had.
@@ -1231,9 +1272,10 @@ func (b *Bench) openWithID(id string, pin *sessionstore.ArtifactPin, profile, cw
 	if b.closed {
 		b.mu.Unlock()
 		eng.Close()
-		return nil, errors.New("runner closed during session startup")
+		return nil, errRunnerStopping
 	}
 	b.items[id] = e
+	delete(b.pending, id)
 	b.mu.Unlock()
 	if parent == nil {
 		if previous == "" && resume == "" {
@@ -1423,6 +1465,7 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 		return "", agent.ErrUnsupported
 	}
 	var p struct {
+		AgentRead            bool     `json:"agentRead"`
 		AgentInput           bool     `json:"agentInput"`
 		Input                string   `json:"input"`
 		Action               string   `json:"action"`
@@ -1449,7 +1492,7 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 	}
 	var value any
 	if p.Action == agent.InteractiveCommandAction {
-		v, err := b.requestTerminalHandoff(ctx, e, p.Argv, p.Cwd, pinnedEnv, p.AgentInput)
+		v, err := b.requestTerminalHandoff(ctx, e, p.Argv, p.Cwd, pinnedEnv, p.AgentInput, p.AgentRead)
 		if err != nil {
 			return "", err
 		}

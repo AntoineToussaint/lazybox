@@ -1,12 +1,12 @@
 import type { AgentEvent } from '@lazybox/protocol';
 import { requestSummary } from '../attention';
 import { onQuietMicrophoneRequest, type Speaker } from './voice-floor';
-import { cloudVoices } from './cloud-speech';
+import { useInstalledVoices, VoiceOptions } from './VoiceOptions';
 import { useEffect, useRef, useState } from 'react';
-import type { SpeechVoice, ViewStateStore } from '@lazybox/platform';
+import type { ViewStateStore } from '@lazybox/platform';
 import { useRunner } from '../RunnerContext';
 import { speakableText } from './voice-model';
-import { cancelDictation, readAloud, startDictation, pendingSpeechKey, synthesizer, yieldQuietTalk, workspaceVoice, saveWorkspaceVoice, useVoicePreferences, useVoiceState } from './voice-session';
+import { cancelDictation, readAloud, startDictation, pendingSpeechKey, yieldQuietTalk, workspaceVoice, saveWorkspaceVoice, useVoicePreferences, useVoiceState } from './voice-session';
 import { wisprRecognizer } from './wispr-recognizer';
 
 export function TalkControls({ pending, speaker, sessionID, workspace, store, busy, send, exit, expanded, expand, reply, ended }: {
@@ -18,8 +18,7 @@ export function TalkControls({ pending, speaker, sessionID, workspace, store, bu
   const { api } = useRunner();
   const [preferences, savePreferences] = useVoicePreferences(store);
   const voice = useVoiceState();
-  const [voices, setVoices] = useState<SpeechVoice[]>([]);
-  useEffect(() => { void synthesizer()?.voices().then(setVoices, () => setVoices([])); }, []);
+  const voices = useInstalledVoices();
   const selectedVoice = workspaceVoice(store, workspace);
   const talkBack = preferences.talkBack ?? (preferences.readReplies !== 'off');
   const requestID = pending?.requestId;
@@ -96,10 +95,7 @@ export function TalkControls({ pending, speaker, sessionID, workspace, store, bu
       }}/> Talk back</label>
       {talkBack && workspace && <label>Workspace voice <select value={selectedVoice} onChange={event => saveWorkspaceVoice(store, workspace, event.target.value)}>
         <option value="">Use default voice</option>
-        {voices.map(option => <option key={option.id} value={option.id}>{option.name} · {option.language}</option>)}
-        <optgroup label="OpenAI · AI-generated · sends reply text">
-          {cloudVoices.map(name => <option key={name} value={'openai:' + name}>{name}</option>)}
-        </optgroup>
+        <VoiceOptions voices={voices} selected={selectedVoice}/>
       </select></label>}
       <button type="button" onClick={expand}>{expanded ? 'Hide history' : 'Show history'}</button>
       <button type="button" onClick={exit}>End Talk</button>

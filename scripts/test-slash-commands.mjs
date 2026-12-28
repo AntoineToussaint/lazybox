@@ -262,6 +262,28 @@ try{
  await page.keyboard.press('Enter');
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/deploy now');
  await expect(message).toHaveValue('');
+ // A previously used /review-pr should not crowd out the much closer /review.
+ const beforeSuggestion=applies().length;
+ // A menu reflow under a stationary mouse can replay a move at the same coordinates.
+ await page.mouse.move(1,1);
+ for(const query of ['/revw','/review'.replace('ie','ei')]){
+  await message.fill(query);
+  await expect(menu.getByRole('option',{selected:true})).toContainText(/\/review(?!-)/);
+  if(query==='/revw'){
+   const provider=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+   // A touch elsewhere must not change the remembered mouse coordinates.
+   await message.dispatchEvent('pointerdown',{clientX:20,clientY:20,pointerType:'touch'});
+   for(const type of ['pointermove','mousemove'])await provider.dispatchEvent(type,{clientX:1,clientY:1,pointerType:'mouse'});
+  }
+  await message.press('Tab');
+  await expect(message).toHaveValue('/review ');
+ }
+ await message.fill('/revw');
+ const hovered=menu.locator('[data-group="provider"]').filter({hasText:'/review-pr'});
+ await hovered.hover();
+ await expect(hovered).toHaveAttribute('aria-selected','true');
+ await page.mouse.move(1,1);
+ assert.equal(applies().length,beforeSuggestion);
  // An unselected fuzzy match must not turn the typed input into a different command.
  await message.fill('/mdl');
  await expect(menu.getByRole('option').filter({ hasText: '/model' })).toBeVisible();
@@ -484,9 +506,10 @@ try{
  await page.reload();
  await expect(codexMessage).toBeEnabled();
  const chooseWhileRunning=async model=>{
-   await codexMessage.click();
-   await page.keyboard.type('/model '+model);
-   await page.keyboard.press('Enter');
+   // Replace any draft restored after reload or retained after a failed model switch.
+   await codexMessage.fill('/model '+model);
+   await expect(codexMessage).toHaveValue('/model '+model);
+   await codexMessage.press('Enter');
  };
  const choice=codexChat.getByRole('group',{name:'Model change during a turn'});
  await page.route('**/Apply',route=>route.fulfill({json:{delivery:'failed',error:'Model unavailable on this subscription'}}),{times:1});
@@ -551,11 +574,58 @@ try{
  await expect(modelGroup.getByRole('button',{name:'Default',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
 
+ // Clear cuts at the first prompt in place. Only /new opens another conversation.
+ const opens=()=>f.mutations.filter(m=>m.method==='OpenSession').length;
+ const beforeClear=opens();
+ for(const [provider,command] of [['codex','/clear'],['claude','/clean']]){
+  const id='reset-'+provider;
+  const reads=f.holdCommandReads(id);
+  const build={id:id+'-build',sessionId:id,title:'Fixture build',mode:'managed',done:false};
+  f.commands.push(build);
+  f.sessions.push({...structuredClone(f.sessions[0]),id,conversationId:id,title:id,provider,profileId:provider+'-default',closed:false,busy:false,status:'ready',pending:[]});
+  const stream=f.openEvents(id);
+  stream.push({type:'command_catalog',providerDataJson:data(catalog)});
+  for(const prompt of ['First reset prompt','Second reset prompt']){
+   stream.push({type:'operation_accepted',operationId:prompt,text:prompt});
+   stream.push({type:'message_delta',text:'Received '+prompt});
+   stream.push({type:'turn_ended',status:'completed'});
+  }
+  await go(`${base}/?view=workspace&collection=alpha&session=${id}#token=${f.token}`);
+  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
+  await page.getByText(id,{exact:true}).first().click();
+  await expect(chat).toContainText('Second reset prompt');
+  await message.fill('/clear'.slice(0, -1));
+  const clear=menu.getByRole('option').filter({hasText:'/clear'});
+  await expect(clear).toContainText('Wait for command status');
+  reads.release();
+  await expect(clear).toContainText('stop running commands');
+  await expect(clear).toBeDisabled();
+  build.done=true;
+  await expect(clear).toBeEnabled();
+  await message.press('Enter');
+  await expect(message).toHaveValue('/clear ');
+  assert.ok(!f.mutations.some(m=>m.method==='RewindSession'&&m.body.sessionId===id));
+  await message.fill(command);
+  await message.press('Enter');
+  await expect.poll(()=>f.mutations.find(m=>m.method==='RewindSession'&&m.body.sessionId===id)?.body.beforePromptCursor).toBe('2');
+  await expect(chat).not.toContainText('First reset prompt');
+  await expect(chat).not.toContainText('Second reset prompt');
+  await expect(message).toBeEnabled();
+  assert.equal(opens(),beforeClear);
+  await message.fill('After reset');
+  await message.press('Enter');
+  await expect.poll(()=>applies().at(-1)?.body.sessionId).toMatch(new RegExp('^'+id+'-rewound-'));
+ }
+ await expect(message).toHaveValue('');
+ await message.fill('/new');await message.press('Enter');
+ await expect.poll(opens).toBe(beforeClear+1);
+
  // Vim: in insert mode the menu works and Esc closes it first; normal mode keeps its keys.
  await go(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Shortcuts'}).click();
  await page.getByRole('switch',{name:'Vim editing in the message box'}).check();
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button', { name: 'Work', exact: true }).click();
+ await page.getByRole('tab',{name:'Fix the flaky login test',exact:true}).click();
  await message.click();const chip=chat.locator('.vim-mode-chip');await expect(chip).toHaveText('INSERT');
  await page.keyboard.type('/perm');await expect(menu).toBeVisible();
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(chip).toHaveText('INSERT','the first Esc only closes the menu');

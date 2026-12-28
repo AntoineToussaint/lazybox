@@ -51,7 +51,7 @@ export function HostingSummary({ hosting }: { hosting?: ProcessHosting }) {
   const tmux = hosting.selected === 'tmux';
   const problem = tmux ? hosting.fallback || (hosting.tmuxProblem ? `tmux is selected, but ${hosting.tmuxProblem}. New processes run in session hosts until it is available.` : '') : '';
   return <>
-    <p className="processes-hosting">New processes run in <strong>{tmux ? 'tmux' : 'session hosts'}</strong>{tmux && hosting.tmuxVersion ? ` (${hosting.tmuxVersion})` : ''}. Change this in Settings → Runner.</p>
+    <p className="processes-hosting">New processes run in <strong>{tmux ? 'tmux' : 'session hosts'}</strong>{tmux && hosting.tmuxVersion ? ` (${hosting.tmuxVersion})` : ''}. Change this in Settings → Runners.</p>
     {problem && <p className="processes-notice tone-warn" role="status"><Icon name="alert" size={14}/> {problem}</p>}
   </>;
 }

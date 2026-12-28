@@ -122,3 +122,71 @@ func TestAutoPilotBackgroundDispatch(t *testing.T) {
 		})
 	}
 }
+
+func TestPullTriggerOnlyWakesForRequestedWork(t *testing.T) {
+	for _, action := range []string{"review", "fix", "checks", "merged", "superseded"} {
+		t.Run(action, func(t *testing.T) {
+			f := newItemsFixture(t)
+			ctx := t.Context()
+			f.checkoutPushed(t, "test/watch")
+			sha := runGit(t, f.worktree, "rev-parse", "HEAD")
+			provider := &pilotGitHub{Client: github.NewAt(f.github.URL)}
+			f.bench.GitHubItems = provider
+			f.github.Update(func(s *githubtest.Server) {
+				s.Pulls["team/api"] = []*githubtest.PR{{Number: 7, Head: "test/watch", Base: "main", HeadSHA: sha, State: "open", CreatedAt: time.Now()}}
+				s.Checks[sha] = []githubtest.Check{{ID: 2, Name: "build", Status: "in_progress"}}
+			})
+			f.bench.TrackItems(ctx)
+			l := f.links(t)["team/api#7"]
+			req := &pb.SetPullTriggerRequest{CollectionId: f.mine.Id, SessionId: f.session.ID, Ref: l.Item.Ref, ExpectedHead: sha, ExpectedBase: "main", Action: action}
+			if action == "superseded" {
+				req.Action = "merge"
+				req.Method = "merge"
+			}
+			if _, err := f.client.SetPullTrigger(bearer(timeout(t), ownerToken), req); err != nil {
+				t.Fatal(err)
+			}
+			f.bench.TrackItems(ctx)
+			if !f.links(t)["team/api#7"].Triggers[0].Active {
+				t.Fatal("premature dispatch")
+			}
+			provider.comments = []string{"review-comment-1"}
+			f.github.Update(func(s *githubtest.Server) {
+				pr := s.Pulls["team/api"][0]
+				switch action {
+				case "merged":
+					pr.State = "closed"
+					pr.Merged = true
+				case "superseded":
+					pr.HeadSHA = strings.Repeat("b", 40)
+					pr.MergeableState = "clean"
+					s.Checks[pr.HeadSHA] = []githubtest.Check{{Name: "build", Status: "completed", Conclusion: "success"}}
+				default:
+					s.Checks[sha] = []githubtest.Check{{ID: 2, Name: "build", Status: "completed", Conclusion: "failure"}}
+				}
+			})
+			f.bench.TrackItems(ctx)
+			row := f.links(t)["team/api#7"].Triggers[0]
+			if row.Active {
+				t.Fatalf("still waiting: %v", row)
+			}
+			if action == "review" || action == "fix" {
+				if !strings.Contains(row.Status, "requested") {
+					t.Fatal(row)
+				}
+				op := f.applied(t)
+				if !strings.Contains(op.Text, sha) || strings.Contains(op.Text, "review-comment-1") != (action == "review") {
+					t.Fatal(op.Text)
+				}
+			} else if row.Status != map[string]string{"checks": "Checks failed", "merged": "Merged", "superseded": "Stopped · PR revision or target changed"}[action] {
+				t.Fatal(row)
+			}
+			f.bench.TrackItems(ctx)
+			select {
+			case op := <-f.agent.Applied:
+				t.Fatalf("unexpected agent turn %v", op)
+			default:
+			}
+		})
+	}
+}

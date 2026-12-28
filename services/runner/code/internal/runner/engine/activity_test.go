@@ -95,6 +95,13 @@ func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
 	if a.Brief != "Review the input format." || a.Outcome != "The format is compatible." || a.Detail != "" {
 		t.Fatalf("finished excerpts: %+v", a)
 	}
+	e.observe(agent.Event{Type: "turn_started", AgentID: "claude-tool:scout"})
+	for _, part := range []string{"Checking ", "the lexer"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: "claude-tool:scout", Text: part})
+	}
+	if next := e.state.Agents["claude-tool:scout"]; next.ResponseTail != "Checking the lexer" || next.Outcome != "" {
+		t.Fatalf("follow-up progress: %+v", next)
+	}
 	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:long", Status: "running",
 		Data: data(map[string]string{"prompt": strings.Repeat("é", briefRunes+1000)})})
 	if brief := e.state.Agents["claude-tool:long"].Brief; utf8.RuneCountInString(brief) != briefRunes+1 || !strings.HasSuffix(brief, "…") {
@@ -378,6 +385,62 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 	}
 }
 
+// A provider that loses track of an agent reports it unknown. That is news of
+// one that was at work, never of one that ended: Codex unloads the thread of
+// a finished sub-agent, which used to turn "finished" into "not reported".
+func TestAnEndedAgentIsNotReportedUnknown(t *testing.T) {
+	cases := []struct {
+		id       string
+		reported []string
+		want     agent.Status
+	}{
+		{"finished then unloaded", []string{"done", "unknown"}, agent.Done},
+		{"failed then unloaded", []string{"failed", "unknown"}, agent.Failed},
+		{"stopped then unloaded", []string{"stopped", "unknown"}, agent.Stopped},
+		{"interrupted then unloaded", []string{"interrupted", "unknown"}, agent.Interrupted},
+		{"finished then a status of a later version", []string{"done", "archived"}, agent.Done},
+		{"lost while at work", []string{"running", "unknown"}, agent.Unknown},
+		{"a status of a later version while at work", []string{"running", "archived"}, agent.Unknown},
+		{"given more work after it finished", []string{"done", "unknown", "running"}, agent.Running},
+		// The main agent's own reports follow the same rule.
+		{"root", []string{"done", "unknown"}, agent.Done},
+	}
+	e, s := bench(t, true)
+	for _, c := range cases {
+		for _, status := range c.reported {
+			s.Events <- agent.Event{Type: "agent_status", AgentID: c.id, Status: status}
+		}
+	}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	agents := e.Snapshot().Agents
+	for _, c := range cases {
+		if got, known := agents[c.id]; !known || got.Status != c.want {
+			t.Errorf("%s (reported %v): got %q (known: %v), want %q", c.id, c.reported, got.Status, known, c.want)
+		}
+	}
+}
+
+// The spawner of a sub-agent is named when it is announced. The emitters put
+// the main agent on its other events (text, usage, each Codex notification),
+// which used to move a sub-agent's sub-agent under the main agent.
+func TestASubagentsLaterEventsDoNotMoveItUnderTheMainAgent(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "child", Status: "running"}
+	s.Events <- agent.Event{Type: "message_delta", AgentID: "grandchild", ParentAgentID: "root", Text: "working"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "grandchild", ParentAgentID: "root", Status: "running"}
+	// Its own events may come first: the announcement then says who spawned it.
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "root", Status: "running"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "early", ParentAgentID: "child"}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	agents := e.Snapshot().Agents
+	if agents["child"].ParentID != "root" || agents["grandchild"].ParentID != "child" || agents["early"].ParentID != "child" {
+		t.Fatalf("lineage: child under %q, grandchild under %q, early under %q", agents["child"].ParentID, agents["grandchild"].ParentID, agents["early"].ParentID)
+	}
+}
+
 // A Claude worker from before the fix (agents outlive the Runner) may still
 // announce a backgrounded command's call as a forked run: it is no agent.
 // The command's own task, and a forked Skill, are.
@@ -484,5 +547,39 @@ func TestRepairFinishedRootSnapshot(t *testing.T) {
 	s.ReconcileActivity()
 	if s.Agents["root"].Status != agent.Running {
 		t.Fatal("hid a new turn before its start timestamp arrived")
+	}
+}
+
+func TestChildStreamLeavesProgressIntactWhenAToolStarts(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "agent_status", AgentID: id, Status: "running", Data: json.RawMessage(`{"summary":"Checking tests"}`)})
+	e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: "Looking at config"})
+	if got := e.state.Agents[id].Detail; got != "Checking tests" {
+		t.Errorf("prose replaced provider progress: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Grep"})
+	if a := e.state.Agents[id]; a.Phase != "tool" || a.Tool != "Grep" || a.ResponseTail != "" || a.Detail != "Checking tests" {
+		t.Fatalf("unexpected tool activity: %+v", a)
+	}
+}
+
+func TestChildStreamRetainsNewestRunesUntilTheNextStep(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	const id = "codex:child"
+	e.observe(agent.Event{Type: "turn_started", AgentID: id})
+	for _, part := range []string{strings.Repeat("界", 450), "new", "est"} {
+		e.observe(agent.Event{Type: "message_delta", AgentID: id, Text: part})
+	}
+	if got := e.state.Agents[id].ResponseTail; got != strings.Repeat("界", agent.ActivitySummaryRunes-6)+"newest" {
+		t.Fatalf("unexpected response tail: %q", got)
+	}
+	e.observe(agent.Event{Type: "activity", AgentID: id, Status: "tool", Name: "Bash"})
+	if a := e.state.Agents[id]; a.ResponseTail != "" || a.Detail != "" {
+		t.Fatalf("prose survived tool start: %+v", a)
 	}
 }

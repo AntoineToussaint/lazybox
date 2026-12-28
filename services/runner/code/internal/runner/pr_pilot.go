@@ -42,6 +42,11 @@ func (b *Bench) ConfigurePilot(p items.Pilot, pause bool) (items.Pilot, error) {
 	if link.Deleted || link.Item.PR == nil || link.Item.RawState != "open" || link.Item.PR.Head != p.Branch || p.Session == "" || (!p.CI && !p.Comments && len(p.Reviewers) == 0) {
 		return p, errors.New("Auto Pilot needs an open PR, a source conversation and a selected action")
 	}
+	for _, t := range link.Triggers {
+		if t.Active && (p.CI && t.Action == "fix" || p.Comments && t.Action == "review") {
+			return p, errors.New("cancel the matching one-time trigger first")
+		}
+	}
 	for _, name := range p.Reviewers {
 		if !pilotReviewer.MatchString(name) {
 			return p, errors.New("invalid GitHub reviewer")

@@ -1,3 +1,4 @@
+import { withCommands } from './agent-status';
 import { nextSendDecision } from './next-send';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
@@ -66,10 +67,10 @@ import { conversationHandoffItems } from './handoff';
 import { contextMenu } from './ContextMenu';
 import { ResumeBar, TranscriptNotice } from './SessionNotices';
 import { useSubagentHost } from './SubagentHost';
-import { LiveBar } from './LiveBar';
+import { LiveBar, ActiveRuns } from './LiveBar';
 import { QueuedMessages, queueTurnRunning, useQueuedDelivery } from './QueuedMessages';
 import { SubagentContext } from './subagent-view';
-import { BackgroundWorkButton, SubagentAttention } from './SubagentTray';
+import { BackgroundWorkButton, DelegationOverview, SubagentAttention } from './SubagentTray';
 import { SubagentPanel } from './SubagentPanel';
 import { ConversationHandoff, type HandoffMessage, type OpenHandoffConversation } from './ConversationHandoff';
 import type { PanelTitle } from './PanelRegistry';
@@ -84,7 +85,7 @@ import { ContinueElsewhereDialog, SubscriptionControls } from './SubscriptionSwi
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
-import { faultSentence, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
+import { faultSentence, runningSubagents, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
 import { ACTIVITY_LABELS, ResponseDetailStore, CurrentChatContext, useConversationActivity } from './activity-detail';
 import { bindings, displayBinding, useActions } from './actions';
 import { CodeRunContext, CodeRuns, type RunActions } from './code-runs';
@@ -93,6 +94,8 @@ import { showMenuNotice } from './ContextMenu';
 import { useSlashCommands } from './useSlashCommands';
 import { showToast } from './toasts';
 import { useReadAloudReplies, latestAgentReply } from './voice/useReadAloudReplies';
+import { CatchMeUp } from './voice/CatchMeUp';
+import { extensionHasGrant } from './extension-grants';
 import { TalkControls } from './voice/TalkControls';
 import { speakableText } from './voice/voice-model';
 import { dictating, readAloud, voiceState, workspaceVoice } from './voice/voice-session';
@@ -114,6 +117,7 @@ export type AgentWindowProps = {
   emptyWorkspace?: boolean;
   initialSessionId?: string;
   collectionId?: string;
+  collectionName?: string;
   embedded?: boolean;
   showCommands?: boolean;
   allowStart?: boolean;
@@ -162,7 +166,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -223,7 +227,11 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const voiceWorkspace = session?.collectionId || collectionId;
   const replyVoice = () => workspaceVoice(viewState, voiceWorkspace);
   const workspace = useSessionWorkspace(api, session?.collectionId || collectionId, !!info, revision);
-  const speaker = workspaceSpeaker(info?.runnerId, voiceWorkspace, workspace?.id === voiceWorkspace ? workspace.name : '');
+  // Workspace details refresh independently of the chat. Keep the list's
+  // name available during that gap, only for the same workspace.
+  const workspaceName = workspace?.id === voiceWorkspace ? workspace.name
+    : voiceWorkspace === collectionId ? collectionName : '';
+  const speaker = workspaceSpeaker(info?.runnerId, voiceWorkspace, workspaceName);
   const { recent: events, messages: conversation, status: stream } = transcript;
   const scroll = useChatScroll(transcript.reader, conversation, session?.pending.length, shown);
   const { jumpToLatest } = scroll;
@@ -238,7 +246,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   // A failed refresh of the session is current state, not an event: the next
   // successful refresh clears it (a Runner restart must not leave a stale alarm).
   const [refreshError, setRefreshError] = useState('');
-  const deletion = useDeleteConversation();
+  const deletion = useDeleteConversation(sessionID);
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
   // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
   const [continuingElsewhere, setContinuingElsewhere] = useState(false);
@@ -252,7 +260,10 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const fileInput = useRef<HTMLInputElement>(null);
   const canResumeOnSend = !!session?.closed && !session.resumeBlocked && !session.recoveryRequired && !!session.providerReference && !!session.capabilities?.resume;
   const [permissionRestarting, setPermissionRestarting] = useState(false);
-  const canCompose = !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
+  const [clearing, setClearing] = useState(false);
+  const activeSession = useRef(sessionID);
+  activeSession.current = sessionID;
+  const canCompose = !clearing && !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
   const canAttach = !!session?.capabilities?.files && !!info?.attachmentLimits && canCompose && !sending;
   const boxes = useComposerAttachments({ draft: { message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft }, limits: info?.attachmentLimits, canAttach, textarea: composer, sessionID, onError: setError });
   // At a subscription limit a message waits and is sent once the conversation continues.
@@ -517,7 +528,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
-  const live = useLiveStatus(session, events, liveOptions);
+  const live = useLiveStatus(withCommands(session, activeCommands), events, liveOptions);
   // The shortcut uses Steer on capable active turns and Send now otherwise.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
   const queued = useMemo(() => queuedMessages(session?.queuedMessages, transcript), [session?.queuedMessages, transcript.pending, transcript.messages, transcript.canceled]);
@@ -886,7 +897,15 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   } : undefined;
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
+  const firstTurn = conversation.find(m => m.type === 'operation_accepted' && !m.origin);
+  const clearBlocked = transcript.loading || transcript.partial || transcript.error || disconnected || refreshError
+    ? 'Wait for the full conversation to load'
+    : activeCommands == null ? 'Wait for command status before clearing context'
+    : workingTurn || sending || !canCompose || queued.length || session?.pending.length || runningSubagents(session).length || activeCommands.length
+    ? 'Finish pending work and stop running commands before clearing context'
+    : !firstTurn ? 'There are no messages to clear' : undefined;
   const slash = useSlashCommands({
+    clearBlocked,
     costDashboard: !!extensions.value?.extensions.some(extension => extension.id === 'cost-dashboard'),
     api, viewState, enabled: mode === 'agent' && !!sessionID, session, sessionID, agentName, provider, catalog: transcript.catalog,
     model: selectedModel || transcript.reportedModel || session?.model || '', conversation, shellBlock: !!codeRuns && !!lastShellBlock, detail: activity.detail,
@@ -904,6 +923,28 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
       },
       interrupt: () => void interrupt(), setPermission, switchSubscription: () => setSwitchingSubscription(true), adopt, giveBrowser: () => void giveBrowser(),
       clear: async () => {
+        if (!session || !firstTurn || clearBlocked) throw new Error(clearBlocked || 'No conversation to clear');
+        setClearing(true);
+        try {
+          // An edit at the very first prompt opens a fresh native agent in this
+          // conversation. Recheck activity because rewind can stop the old agent.
+          const [{ session: current }, { commands }] = await Promise.all([
+            api.getSession({ sessionId: sessionID }, { timeoutMs: 8000 }),
+            api.listCommands({ sessionId: sessionID }, { timeoutMs: 8000 }),
+          ]);
+          if (activeSession.current !== sessionID || !lifetime.current) return;
+          if (!current || current.id !== sessionID || current.closed || current.busy || current.pending.length || current.queuedMessages.length || runningSubagents(current).length ||
+              commands.some(c => c.sessionId === sessionID && !c.done)) {
+            throw new Error('Conversation changed or work is still running. Check the conversation before clearing context.');
+          }
+          const { session: next } = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(firstTurn.id) }, { timeoutMs: 90_000 });
+          if (activeSession.current !== sessionID || !lifetime.current) return;
+          if (!next) throw new Error('Runner did not return the cleared conversation');
+          adopt(next);
+          showToast({ tone: 'info', title: 'Agent context cleared', body: 'Same conversation. Workspace files are unchanged.' });
+        } finally { setClearing(false); }
+      },
+      newConversation: async () => {
         if (!session) return;
         await openFreshConversation(session, session.profileId);
         showToast({ tone: 'info', title: 'New conversation', body: 'The previous one is kept in this workspace.' });
@@ -943,14 +984,14 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const canRequestProgress = session && canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length;
-  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={session} messages={conversation} reveal={scroll.revealMessage}
+  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar workspaceWindow={embedded} key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={session} messages={conversation} reveal={scroll.revealMessage}
     onContinue={canRequestProgress
       ? () => { void send(undefined, 'Continue the remaining work already authorized by my latest instructions. Leave pending decisions and approvals untouched. Verify each outcome and update the Definition of done. Stop only when complete or when nothing else can proceed.'); }
       : undefined}
     onChecklist={canRequestProgress
       ? () => { void send(undefined, 'Create or update the Definition of done checklist for my latest work request. List 2–5 concrete, verifiable outcomes specific to that request. Mark only verified results done. Only update the checklist, without taking further actions or granting any approvals.'); }
       : undefined}
-    running={workingTurn || sending} commands={activeCommands} delivery={delivery} disconnected={disconnected || !!refreshError}
+    running={workingTurn || sending} commands={activeCommands?.length} queuedCommands={activeCommands?.filter(c => c.queued).length} delivery={delivery} disconnected={disconnected || !!refreshError || activeCommands === null}
     requestedAt={conversation.findLast(m => m.type === 'operation_accepted' && !m.origin)?.at || 0}/>;
   const stats: HeaderStats = { background: <BackgroundWorkButton/>, usage: <TelemetryPanel messages={transcript.messages} executionId={sessionID} conversationId={session?.conversationId} compact/>, tools: <ToolActivity sessionId={sessionID} events={transcript.activity} truncated={transcript.activityTruncated}/>,
     artifacts: session?.collectionId ? <ArtifactsChip collectionId={session.collectionId} sessionId={sessionID} conversationId={session.conversationId} title={realTitle}/> : undefined };
@@ -959,7 +1000,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   </button>;
   const lifecycle = <SessionLifecycleButton session={session} allowStart={allowStart} onNewSession={newSession} onClose={() => void close()}/>;
 
-  return <main className={'agent-window' + (embedded ? ' embedded-chat' : '') + (drop.dragging ? ' file-drag-active' : '')} {...drop.handlers} onFocusCapture={activity.mark} onPointerDownCapture={activity.mark}>
+  return <main data-session-id={sessionID} className={'agent-window' + (embedded ? ' embedded-chat' : '') + (drop.dragging ? ' file-drag-active' : '')} {...drop.handlers} onFocusCapture={activity.mark} onPointerDownCapture={activity.mark}>
     {!embedded && <LeaderMenu hint={keyboardHint}/>}
     {snippetsOpen && <SnippetPicker activeReviewer={uncertainSend ? undefined : chatReview.running?.reviewerLabel} workspace={session?.collectionId || collectionId} store={viewState} canSend={canCompose && !sending && !message.trim() && !files.length && !missingFiles.length}
       onClose={() => { setSnippetsOpen(false); composer.current?.focus(); }}
@@ -995,7 +1036,10 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
           {!embedded && completion}
-          {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
+          {shown && !assistant && !talking && session?.id === sessionID && extensions.value?.extensions.some(ext => extensionHasGrant(ext, 'recap:conversation')) &&
+            <CatchMeUp key={JSON.stringify([speaker.id, sessionID])} sessionId={sessionID} workspace={voiceWorkspace} speaker={speaker} store={viewState}/>}
+          <DelegationOverview key={`delegation:${sessionID}`}/>
+          {talking && <TalkControls key={`talk:${sessionID}`} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
@@ -1049,7 +1093,8 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
             {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
               onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>}
           {!compactTalk && delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
-          {!compactTalk && !transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
+          {!compactTalk && !transcript.error && <ActiveRuns api={api} commands={activeCommands} disconnected={disconnected} onOpen={openCommand} session={session} live={live}/>}
+          {!compactTalk && !transcript.error && <LiveBar commands={activeCommands || undefined} onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}
           {!compactTalk && !transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
           {!compactTalk && visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>
@@ -1080,7 +1125,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
               recall.reset(); setMessage(text); sendAttempt.current = null; persistDraft(text, files, missingFiles);
               requestAnimationFrame(() => composer.current?.focus());
             }}/>}
-          {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
+          {!talking && <Composer correctionContext={{ workspace: workspaceName, title: realTitle, messages: conversation }} workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" aria-label="Talk" title="Talk" disabled={sending || restoring || !!uncertainSend || draftToSend()}
               onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}><Icon name="waveform" size={17}/><span>Talk</span></button>}
             limited={limited} message={sending ? followUpText : message} files={files} attachments={boxes} missingFiles={missingFiles} uncertainSend={uncertainSend} handedOver={handedOver}

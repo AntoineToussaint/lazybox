@@ -12,9 +12,7 @@ import (
 // A fast provider can finish before the start receipt is persisted and
 // visible to the turn hook. Reconcile that turn after linking the peer.
 func (b *Bench) checkFastReply(e *Execution, id string) {
-	if !e.Engine.Snapshot().Busy {
-		go b.returnPeerResult(e, "conversation-start-"+id)
-	}
+	go b.returnPeerResult(e, "conversation-start-"+id)
 }
 
 func (b *Bench) returnPeerResult(e *Execution, operation string) {
@@ -26,11 +24,17 @@ func (b *Bench) returnPeerResult(e *Execution, operation string) {
 	s.mu.Lock()
 	var request ConversationStart
 	for _, r := range s.items {
-		if r.ReturnPending && r.StartedConversation == peer && r.StartedWorkspace == e.CollectionID &&
-			s.now().Sub(r.ResolvedAt) < conversationStartRetention {
-			request = *r
-			break
+		if !r.ReturnPending || r.StartedConversation != peer || r.StartedWorkspace != e.CollectionID ||
+			s.now().Sub(r.ResolvedAt) >= conversationStartRetention {
+			continue
 		}
+		// Only the initial brief can return a manual retry. A follow-up
+		// must match its operation, never a queued personal message.
+		if (r.Peer != nil || strings.HasPrefix(operation, "conversation-start-")) && operation != "conversation-start-"+r.ID {
+			continue
+		}
+		request = *r
+		break
 	}
 	s.mu.Unlock()
 	if request.ID == "" {

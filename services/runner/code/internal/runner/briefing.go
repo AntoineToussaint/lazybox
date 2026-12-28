@@ -51,6 +51,10 @@ type builtinBriefing struct {
 
 const supervisionUpdate = "Continue independent, authorized work without routine check-ins. In Definition of done, use dependsOn (row IDs), blockedBy (wait reason), evidence (result) and head (full PR SHA). Run plain CI watches with lazybox run --background -- lazybox items wait NUMBER --head FULL_SHA. Respect approvals and ask for consequential decisions."
 
+const delegationBriefing = "Give sub-agents a short task title and purpose. Ask them to report progress and blockers. Summarize each result and next step in the parent chat."
+
+const closeOthersBriefing = "When asked to close the other conversations here, write “Review closing other conversations” alone on a line without quotes or punctuation. Lazybox offers a preview for the person to end and archive the selected chats while keeping this one. Only the person can confirm. Never claim they closed from the offer alone."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -71,6 +75,9 @@ var builtinBriefings = []builtinBriefing{
 		{version: 15, since: "For file delivery", note: fileDeliveryBriefing},
 		{version: 16, since: "Highlight consequential changes", note: highlightBriefing},
 		{version: 17, since: "Before stopping, check every requested outcome", note: followThroughBriefing},
+		{version: 18, since: "Use **Lesson learned**", note: lessonHighlightBriefing},
+		{version: 19, since: "Use **Blocker**", note: blockerHighlightBriefing},
+		{version: 20, since: "agentRead", note: interactiveBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -84,6 +91,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 9, since: "lazybox wait ID", note: "A test run, a check or a build is waited for even when it opens a port. For a command that was moved to the background, never poll with a sleep loop: `lazybox wait ID` blocks until it ends, prints its result and exits with its status; if you do not wait, Lazybox sends you its result when it ends."},
 		{version: 10, since: "Start long PR and CI watches", note: "Start long PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`. Let the Runner deliver completion so the conversation stays available."},
 		{version: 11, since: "lazybox items wait NUMBER", note: "Wait for a pull request's CI with `lazybox run --background -- lazybox items wait NUMBER` instead of `gh pr checks --watch`: it waits for the checks of the commit you pushed (this checkout's HEAD, or `--head SHA`), never the previous head's, and exits 0 when they pass, 1 with the failing checks listed, 5 on timeout."},
+		{version: 12, since: "lazybox items notify NUMBER", note: notificationBriefing},
 	}},
 	{id: "documents", text: documentsBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox artifact put", note: "Publish plans, specs and reports you write for the person as Lazybox artifacts: `lazybox artifact put <file|-> --title \"…\" --kind plan|spec|report|notes|other`, and each revision as a new version with `--id ID`."},
@@ -101,10 +109,18 @@ var builtinBriefings = []builtinBriefing{
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
-		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
-		{version: 3, since: "pass --repo OWNER/NAME", note: "Use --workspace new --repo OWNER/NAME for a specific repo. Omit --repo to inherit current repos."},
-		{version: 4, since: "Give peers scope", note: peerBriefing},
+		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start with any agent (Claude, Codex, …): `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "--workspace new inherits repos unless given --repo OWNER/NAME."},
+		{version: 4, since: "Give peers scope", note: "Give peers scope, files and done criteria. Use handoff notes."},
 		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
+		{version: 6, since: "lazybox conversation peers", note: followUpBriefing},
+		{version: 7, since: "For a review peer here", note: reviewPeerBriefing},
+	}},
+	{id: "delegation", text: "## Delegating to sub-agents\n" + delegationBriefing, changes: []briefingChange{
+		{version: 1, since: "Give sub-agents a short task title", note: delegationBriefing},
+	}},
+	{id: "close-others", text: "## Closing other conversations\n" + closeOthersBriefing, changes: []briefingChange{
+		{version: 1, since: "Review closing other conversations", note: closeOthersBriefing},
 	}},
 }
 

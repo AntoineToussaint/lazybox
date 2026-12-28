@@ -188,13 +188,23 @@ updates and YOLO are unchanged: the first always asks, the second never does.
 `Session.status` and `Session.agents` expose provider-derived activity.
 `done` means a completed turn; `closed` means the conversation was ended.
 Root completion does not finish active children or clear their questions.
-Lost streams yield `unknown`. Activity is bounded to 256 nodes with explicit
+Lost streams yield `unknown` for the main agent and for every sub-agent
+still at work; a sub-agent that ended keeps how it ended. A provider that
+reports an agent `unknown`, or with a status this Runner does not know, never
+replaces how an agent that ended said it ended (Codex unloads the thread of a
+sub-agent that finished). Activity is bounded to 256 nodes with explicit
 truncation: past it the sub-agent that ended longest ago makes room (never
 the root, never one still at work), so a conversation that starts more than
 256 sub-agents and commands still tracks every later one. The Claude worker
 bounds the tasks it remembers the same way. Child text stays out of the main conversation and child native IDs
 cannot replace the root resume reference. Claude task/bookend/membership
-signals and Codex collaboration/thread signals are normalized in their adapters.
+signals and Codex collaboration, sub-agent activity and thread signals are
+normalized in their adapters. The event that announces a sub-agent names who
+spawned it; the main agent named on its later events (the Codex adapter and
+the Claude worker both put it there, and the journal and stored usage keep
+it) is the conversation they belong to and moves it nowhere. The rotation
+layer counts a sub-agent as running from its announcement to the end of its
+turn, and an announcement that arrives after that end starts nothing.
 Not every native child relationship is exposed by every provider version;
 unknown parents remain attached to the root rather than guessed from text.
 
@@ -251,7 +261,7 @@ restores the existing composer and shows its error.
 
 `ProviderReceipt` distinguishes actual provider acknowledgement from a successful local pipe write. Where a provider has no explicit acknowledgement, expose that weaker status. The generic engine durably records acceptance and result under its own operation ID.
 
-`AgentEvent` is a typed union of session/turn lifecycle, message deltas, tool activity, questions, approvals, request resolution, usage where available, and failures. Provider identifiers remain attached. A sub-agent's own messages and tool activity carry its agent id (Claude: `claude-tool:<spawning tool_use id>`, Codex: `codex:<thread id>`, both prefixed `attempt-N:` by the rotation layer); its `agent_status` events carry, in their data, the spawning call's `toolUseId`, its brief (`prompt`), and where the provider reports them progress `usage` (tokens, tool uses, duration), a one-line `summary`, and the final outcome. `Receive` has one owner in the engine; several viewers subscribe to the resulting journal rather than racing to consume the provider stream.
+`AgentEvent` is a typed union of session/turn lifecycle, message deltas, tool activity, questions, approvals, request resolution, usage where available, and failures. Provider identifiers remain attached. A sub-agent's own messages and tool activity carry its agent id (Claude: `claude-tool:<spawning tool_use id>`, Codex: `codex:<thread id>`, both prefixed `attempt-N:` by the rotation layer); its `agent_status` events carry, in their data, the spawning call's `toolUseId`, its brief (`prompt`), and where the provider reports them progress `usage` (tokens, tool uses, duration), a one-line `summary`, and the final outcome. Codex's newer multi-agent runtime announces a sub-agent by its task name alone (the last segment of its agent path) and reports no brief for it. `Receive` has one owner in the engine; several viewers subscribe to the resulting journal rather than racing to consume the provider stream.
 
 `Close` closes the adapter connection and owned resources according to a documented provider lifecycle. Interrupting a turn, terminating an owned process, and releasing an attachment are distinct operations with conformance coverage. The final API must make those effects explicit.
 
@@ -262,6 +272,8 @@ restores the existing composer and shows its error.
 **Claude:** evaluate the Agent SDK's streaming-input interface. If the supported SDK requires TypeScript or Python, use a small Runner-supervised worker speaking a typed local protocol to the Go adapter. Keep orchestration and journals in Go. A new unsupported reimplementation of an SDK's private wire protocol is not an assumed shortcut.
 
 Both adapters run the same conformance cases. Capability reporting permits differences such as mid-turn steering or pending-request restoration without silently simulating them. Adapter code should be small because shared mechanics have one owner; no percentage-of-generic-code target overrides correctness.
+
+`AgentActivity.activity_summary` is an optional display excerpt of a child’s progress or reported outcome, capped at 220 characters plus an ellipsis. Clients fall back to the phase or status when the field is empty. The journal keeps the provider’s original reports.
 
 Managed command calls appear in the tool transcript and console. Late command lifecycle events do not create sub-agent cards. A sub-agent has one card: when a provider task reported under its own ID later names the call that spawned it, the client merges the two entries and keeps the spawn's card.
 

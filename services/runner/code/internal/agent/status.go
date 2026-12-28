@@ -25,6 +25,9 @@ const (
 	Switching       Status = "switching_profile"
 )
 
+// ActivitySummaryRunes bounds the text in one sidebar row.
+const ActivitySummaryRunes = 220
+
 type Activity struct {
 	ID             string    `json:"id"`
 	ParentID       string    `json:"parentId,omitempty"`
@@ -56,6 +59,9 @@ type Activity struct {
 	// Detail is the sub-agent's latest progress line while it works, as a
 	// bounded excerpt. An outcome report clears it.
 	Detail string `json:"detail,omitempty"`
+	// ResponseTail is the newest prose in the current responding phase.
+	// Keep it separate from provider-reported progress in Detail.
+	ResponseTail string `json:"responseTail,omitempty"`
 	// Outcome quotes what the sub-agent reported when its run ended, as a
 	// bounded excerpt; empty when the provider reports none.
 	Outcome string `json:"outcome,omitempty"`

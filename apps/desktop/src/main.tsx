@@ -153,7 +153,7 @@ const desktopVoice: VoiceHost = {
     voices: () => invoke<SpeechVoice[]>('speech_voices'),
     async speak(text, { voice, rate }) {
       const mine = ++speaking;
-      await invoke<void>('speech_speak', { options: { text, voice, rate } });
+      if (await invoke<boolean>('speech_speak', { options: { text, voice, rate } })) return;
       // The synthesizer reports no end here: watch it until it stops (or another reading takes over).
       let started = false;
       for (let waited = 0; mine === speaking; waited += 250) {
@@ -233,6 +233,8 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     chooseRepositoryFolder: () => invoke<string | null>('choose_repository_folder'),
     chooseRepositoryFolders: () => invoke<string[]>('choose_repository_folders'),
     openSignIn: url => invoke<void>('open_sign_in', { url }),
+    openIncognitoSignIn: /Macintosh/.test(navigator.userAgent)
+      ? url => invoke<void>('open_sign_in', { url, incognito: true }) : undefined,
     copySignInCode: code => invoke<void>('copy_sign_in_code', { code }),
     openChat: target => invoke<void>('open_chat', target),
     dockChat: panelId => invoke<void>('dock_chat', { panelId }),

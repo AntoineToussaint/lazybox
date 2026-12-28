@@ -16,7 +16,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 )
 
-const deletionGrace = 5 * time.Minute
+const deletionGrace = time.Minute
 
 type PendingDeletion struct {
 	ID, WorkspaceID, SessionID, ConversationID, Title string

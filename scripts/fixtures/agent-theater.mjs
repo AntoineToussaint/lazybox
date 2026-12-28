@@ -17,3 +17,15 @@ export function theaterAgents(now = Date.now()) {
     };
   });
 }
+
+export function theaterOperations(child, now = Date.now()) {
+  return [
+    ['root', 'git', 'git status', 'completed'],
+    [child, 'local', 'npm dev', 'requested'],
+    ['root', 'delivery', 'gh pr', 'completed'],
+    [child, 'devbox', 'devbox status', 'completed', 'Platform namespace · 2 of 3 workloads ready'],
+    [child, 'run', 'go test', 'failed'],
+  ].map(([agentId, station, label, state, observation], i) => ({
+    agentId, station, label, state, observation, sequence: i + 1, atUnixMillis: now - (5 - i) * 10000,
+  }));
+}

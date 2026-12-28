@@ -38,6 +38,10 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
+ const cycle=page.getByTitle('Cycle conversation activity detail').first();
+ await expect(cycle).toBeVisible();
+ for(let i=0;i<3 && (await cycle.innerText()).trim()!=='Quiet';i++) await cycle.click();
+ await expect(cycle).toHaveText('Quiet');
  // The step, with the actual command, where it runs, and for how long.
  await expect(bar.locator('.live-activity')).toHaveText('Running a command · 5m 21s');
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
@@ -160,7 +164,7 @@ try{
  live({type:'tool_activity',data:{type:'tool_call',id:'toolu_read',status:'completed',output:'ok'}});
  live({type:'tool_activity',data:{type:'tool_call',id:'toolu_dev',name:'Bash',status:'running',input:{command:'lazybox run -- npm run dev'}}});
  const devOutput='VITE v6 ready in 412 ms\n  ➜  Local: http://localhost:5173/\n';
- f.commands.push({id:'cmd-dev',sessionId:session.id,title:'npm run dev',argv:['npm','run','dev'],mode:'pipe',done:false,canBackground:true,ports:[5173],offset:String(devOutput.length),output:devOutput});
+ f.commands.push({id:'cmd-dev',sessionId:session.id,startedAtUnixMillis:String(now-180000),title:'npm run dev',argv:['npm','run','dev'],mode:'pipe',done:false,canBackground:true,ports:[5173],offset:String(devOutput.length),output:devOutput});
  const move=bar.getByRole('button',{name:'Move to background'});
  await expect(move).toBeVisible({timeout:5000});
  await expect(bar.getByRole('button',{name:'Less output'})).toHaveAttribute('aria-expanded','true');
@@ -216,6 +220,31 @@ try{
  // The "Moved to the background" notice may outlive the turn by a few seconds; the bar itself leaves.
  await expect(chat.locator('.live-bar:not([data-only="notice"])')).toHaveCount(0);
  live({type:'request_resolved',requestId:'late-tool'});
+ const runs = chat.getByRole('region',{name:'Conversation commands'});
+ f.commands.push({id:'cmd-ci',sessionId:session.id,title:'lazybox items wait 721',argv:['lazybox','items','wait','721'],mode:'pipe',done:false,background:true,ports:[],startedAtUnixMillis:String(now-120000)});
+ await expect(runs).toContainText('npm run dev');
+ await expect(runs).toContainText('Waiting on CI');
+ await expect(chat.locator('.chat-status')).toHaveText('2 commands running');
+ await expect(runs.locator('time').last()).toBeVisible();
+ await page.route('**/ListCommands', route=>route.fulfill({status:503,json:{code:'unavailable',message:'fixture unavailable'}}));
+ await expect(chat.getByText('Command status unavailable',{exact:true})).toBeVisible();
+ await expect(runs).toHaveCount(0);
+ await page.unroute('**/ListCommands');
+ await expect(runs).toContainText('Waiting on CI');
+ // Runner map iteration can return the same commands in reverse on the next poll.
+ const runNames = runs.locator('.live-bar-row code');
+ await expect(runNames).toHaveText(['npm run dev', 'lazybox items wait 721']);
+ const ci = f.commands.at(-1);
+ f.commands.reverse();
+ ci.queued='Waiting for memory';
+ await expect(runs).toContainText('Queued · Waiting for memory');
+ await expect(chat.locator('.chat-status')).toHaveText('1 command running · 1 command queued');
+ await expect(runNames).toHaveText(['npm run dev', 'lazybox items wait 721']);
+ f.commands.reverse();
+ await runs.getByRole('button',{name:'Stop lazybox items wait 721'}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('cmd-ci');
+ for(const c of f.commands) if(c.sessionId===session.id) c.done=true;
+ await expect(runs).toHaveCount(0);
  await expect(chat.locator('.chat-status')).toHaveText('Turn done');
  await expect(chat.locator('.live-activity[data-tone="busy"]')).toHaveCount(0);
  // A turn ending is not delivery. A merged PR, pending CI and a manual
@@ -238,6 +267,14 @@ try{
  const pull = (key,category) => ({collectionId:next.collectionId,sessionId:next.id,role:'delivers',
    item:{kind:'pull_request',ref:{provider:'github',key},state:{category},pullRequest:{checks:'success',mergeable:true}}});
  const links = [pull('org/fastapi#153','merged'),pull('org/cli#1473','open')];
+ Object.assign(links[1].item.pullRequest,{headSha:'a'.repeat(40),base:'main',head:'feature'});
+ const changes=[];
+ await page.route('**/SetPullTrigger', async route=>{
+   const body=route.request().postDataJSON();
+   changes.push(body);
+   links[1].triggers=[{id:'grant-1',action:body.action,active:!body.cancel,status:body.cancel?'Cancelled':'Waiting',headSha:body.expectedHead,method:body.method}];
+   await route.fulfill({json:links[1]});
+ });
  await page.route('**/ListLinks', route=>route.fulfill({json:{links}}));
  await page.route('**/GetDeliveryOutcome', route=>route.fulfill({status:400,json:{code:'failed_precondition',message:'no delivery contract'}}));
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=${next.collectionId}&session=${next.id}#token=${f.token}`);
@@ -256,6 +293,20 @@ try{
  await expect(progress.locator('li')).toHaveCount(0);
  await expect(progress.locator('summary button')).toBeVisible();
  await progress.locator('summary strong').click();
+ const add=progress.getByLabel('Add trigger for org/cli#1473');
+ await add.selectOption('merge');
+ await expect(progress).toContainText('Automatically merge aaaaaaaa into main');
+ assert.equal(changes.length,0);
+ await progress.getByLabel('Merge method').selectOption('merge');
+ await progress.getByRole('button',{name:'Authorize automatic merge'}).click();
+ await expect(progress.locator('summary')).toContainText('1 waiting');
+ assert.equal(changes[0].expectedHead,'a'.repeat(40));
+ assert.equal(changes[0].expectedBase,'main');
+ assert.equal(changes[0].method,'merge');
+ assert.equal(changes[0].sessionId,next.id);
+ await progress.getByRole('button',{name:'Cancel Merge when green'}).click();
+ await expect(progress).toContainText('Cancelled');
+ assert.equal(changes[1].previousId,'grant-1');
  await expect(progress.locator('.completion-track span')).toHaveCount(4);
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
  const remainingOnly=progress.getByRole('button',{name:'Remaining only'});

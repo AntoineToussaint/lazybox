@@ -241,10 +241,14 @@ a client could reuse. Lazybox never reads the code
 
 A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
 starts the provider's sign-in for that subscription and names the address to
-use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
-another browser profile): a browser already signed in to another account uses that
-account, and the address Lazybox passes is only a hint
-(`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
+use (`AddSubscriptionRequest.profile_id`, enrollment `sign_in_again`).
+For renewals and additional managed accounts with the same provider, Settings
+waits for a browser choice. On Mac, **Open Chrome Incognito** asks Google
+Chrome to open the validated provider URL in Incognito. If launching fails,
+Settings leaves the choice to the person. **Open sign-in page** uses the
+default browser. **Copy link** supports other private windows and profiles
+for browser sign-in. A device code still goes on the provider's device page.
+Lazybox cannot see which account a browser will authorize in advance. The
 provider signs in inside the subscription's own private folder, so its ID,
 name, settings and the conversations on it stay. Cancelling, failing
 or timing out never removes the subscription or its folder. The Runner:

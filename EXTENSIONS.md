@@ -53,7 +53,9 @@ person read.
 | `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, activity-tree truncation, and how many background commands that bounded activity holds (a number, never their names or output) | `ListSubagentActivity` for one conversation |
 | `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
-| `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
+| `read:operations` | workspace ID and recent provider-reported shell requests with agent ID, fixed labels, whole-call results, timestamps and optional Devbox inspection counts, without arguments or raw output | Adds operations to `ListSubagentActivity` only with `read:subagents` |
+| `read:git` | local branch, commit ID, upstream and change counts by repository | `ListWorkspaceGitSummaries` for one workspace without line counts, branch registration or pull request lookup. The bridge selects the focused workspace. |
+| `read:commands` | conversation and shared workspace runs with titles (can include shell text), state and exit code, excluding output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |
 | `read:releases` | failures and approvals for deployments in workspace repositories | `ListReleaseWatch` |
@@ -95,7 +97,7 @@ Runner acts on them itself.
 `models:<https address>` is not a bridge grant either: it is the address of a
 [model catalog](#model-catalog), which the Runner downloads itself.
 
-The Runner also implements two optional workflows. Know Me (the `clone-me`
+The Runner also implements optional workflows. Know Me (the `clone-me`
 extension; its id, grant and state file keep their old names so installs and
 approvals keep working) uses `answer:preferences` to hold the person's coding
 preferences, learn them from conversations and, while *Answer routine
@@ -111,6 +113,8 @@ a pull request, or into their Know Me profile), edits or rejects each. Their
 assistants use the configured provider account. These grants expose
 no history or files to extension JavaScript. See the [catalog and workflow
 reference](docs/reference/extensions.md#catalog-listings-and-background-workflows).
+
+**Lesson learned** marks a verified discovery about missing or unclear repository guidance. A highlight alone starts no review and changes no instructions. With the extension enabled, **Review lessons** in Conversation highlights opens the existing review flow for the conversation. Both interactive and archive reviews check suggestions in the available excerpts against supporting evidence and the nearest `AGENTS.md`. Reviews can also find unmarked lessons. The usual acceptance and rejection controls still apply.
 
 **Learning in the conversation: "Remember?"** While Lessons or Know Me is on,
 a lasting rule the person states in a message they type, or a correction of
@@ -281,6 +285,34 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Review closed work for lessons, then accept each proposed instruction edit as a pull request from Settings → Learning. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
+
+## Catch Me Up
+
+Install **Catch Me Up** and approve `recap:conversation` to enable the
+[spoken recap](docs/guides/voice.md#catch-me-up) in a conversation. The
+host displays the controls. The grant gives sandboxed panels no new methods.
+
+The owner-only `RecapConversation` operation uses the selected session’s
+opening request, recent conversation excerpts, current status, pending
+requests and bounded text from its checklist and up to four other
+artifacts. It skips retired and HTML documents and revisions attributed
+to another conversation. A separate read-only assistant uses the conversation’s
+profile and gateway. The Runner retains assistant context in history.
+The host sends `duration_seconds` of 10, 30 or 60. The assistant writes only
+that length. The Runner validates and returns just the corresponding
+`short`, `medium` or `long` field. The open chat keeps one revision and
+script per duration. On replay the Runner checks approval and the digest
+of the prompt and evidence before allowing reuse. A matching revision
+returns no text. Omitting the duration or sending zero preserves the
+three-script response for older clients. With an older Runner the host
+can reuse all three scripts under their shared revision.
+
+The optional `attitude` field supplies up to 1,200 characters of quoted
+tone guidance (240 on older Runners). A change affects the revision.
+The narrator reacts to a detail in the recap and can use a fictional
+comparison when it fits. An empty attitude keeps the neutral prompt.
+The conversation subscription receives this guidance
+and the Runner may retain it in assistant history.
 
 ## Workspace instructions
 

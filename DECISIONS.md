@@ -345,4 +345,16 @@ The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/run
 - **Compatibility:** additive. Events journaled before it have no `files`; a Runner or client from before it ignores the key. A Claude worker started before it outlives the Runner upgrade and states none, so that conversation's map stays empty until its agent restarts.
 - **Reopen if:** a reader needs what a call actually did (state the outcome on the completed event), or the files of one call exceed the bounds.
 
+### Recover literal read requests from unknown Codex scripts
+
+2026-12-21. Codex can collapse a mixed script such as `pwd; cat README.md` to one unknown action. In the [recorded investigation](RUNTIME_EVIDENCE.md#2026-12-17--codex-01774-most-command-lines-state-no-file), this happened for 15 of 18 command lines.
+
+The Codex adapter alone handles this case. At the start of a `commandExecution` with exactly one `unknown` action it parses the action's command using the Runner's existing `mvdan.cc/sh/v3/syntax` parser. Provider-stated reads and changes retain their existing meaning. Claude's shell does not supply a reliable per-call directory and ACP agents report their own locations. Neither changes.
+
+- Only simple input operands of the [documented readers](docs/guides/extensions.md#agent-theater) qualify. Skip unsupported options, searches, substitutions and file expansions. A command can fail or be skipped by the shell. The touch describes the request.
+- Keep the read loop independent of the filesystem. Checking existence would follow links, risk blocking the agent and give different answers after a delay. Treat paths lexically under the item's absolute working directory. Follow a literal `cd` only for the right side of `&&`. Skip uncertain relative paths. This assumes standard command meanings and ordinary shell settings.
+- Skip scripts over 16 KiB. Limit collected operands to the existing file count and path bounds before `agent.ToolFiles` deduplicates them. More reads can displace older touches from the 256-entry ring sooner. The transport still applies the conversation root and the existing file grant.
+
+This is a **stopgap**. [Codex's multi-file report](https://github.com/openai/codex/issues/50244) covers one cause of missing reads. The mixed-command case also needs Codex to retain recognized actions alongside unknown ones. Remove the fallback when the provider supplies these reads.
+
 [Extension contract](EXTENSIONS.md#grants)

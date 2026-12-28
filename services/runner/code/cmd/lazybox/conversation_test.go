@@ -85,6 +85,20 @@ func TestAnAgentStartsAConversationThePersonApproves(t *testing.T) {
 		t.Fatal("a peer in the same workspace works elsewhere")
 	}
 
+	listed := r.cli(env, "", "conversation", "peers")
+	if listed.code != 0 || !strings.Contains(listed.stdout, "Review all modules") {
+		t.Fatalf("listing: %+v", listed)
+	}
+	startID := strings.Fields(listed.stdout)[0]
+	follow := r.cli(env, "Ask Claude for a second opinion.", "conversation", "ask", "--no-wait", startID, "-")
+	pending := r.pendingStart(asker.Id)
+	if follow.code != 0 || pending == nil || !strings.Contains(follow.stdout, "send a follow-up") {
+		t.Fatalf("ask: %+v", follow)
+	}
+	if result := r.cli(r.owner(), "", "approve", pending.RequestId); result.code != 0 || !strings.Contains(result.stdout, "Sent follow-up") {
+		t.Fatalf("confirm: %+v", result)
+	}
+
 	// Declined: exit 4 with the reason, read from stdin this time.
 	go func() {
 		done <- r.cli(env, "Rewrite the parser from scratch.", "conversation", "new", "--title", "Rewrite the parser", "--brief", "-", "--timeout", "15s")
@@ -264,8 +278,21 @@ func TestFullAccessStartsConversationWithoutApproval(t *testing.T) {
 	}
 	id := opened.Session.Id
 	env := agentEnv(t, <-r.provider.opened, id)
-	out := r.cli(env, "", "conversation", "new", "--title", "Roadmap review", "--brief", "Review the roadmap", "--no-wait")
-	if out.code != 0 || !strings.Contains(out.stdout, "Started Roadmap review (conversation ") || !strings.Contains(out.stdout, "From starter ") || strings.Contains(out.stdout, "approved") || r.pendingStart(id) != nil {
+	out := r.cli(env, "", "conversation", "new", "--title", "Review · Roadmap", "--brief", "Review the roadmap", "--no-wait")
+	if out.code != 0 || !strings.Contains(out.stdout, "Started Review · Roadmap (conversation ") || !strings.Contains(out.stdout, "From starter ") || strings.Contains(out.stdout, "approved") || r.pendingStart(id) != nil {
 		t.Fatalf("expected direct handoff: %+v", out)
 	}
+	history, err := r.service.ListHistory(t.Context(), &pb.ListHistoryRequest{CollectionId: &r.collection.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, peer := range history.Sessions {
+		if peer.Title == "Review · Roadmap" {
+			if peer.GetLineage().GetRole() != "review-peer" || peer.Lineage.ParentConversationId != opened.Session.ConversationId || peer.Purpose == "reviewer" {
+				t.Fatalf("unexpected review peer: %v", peer)
+			}
+			return
+		}
+	}
+	t.Fatal("review peer missing from workspace history")
 }

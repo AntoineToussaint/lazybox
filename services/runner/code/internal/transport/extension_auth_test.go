@@ -332,6 +332,59 @@ grants: [read:subagents, read:subagent-messages]
 
 // File paths are their own approval. They are served relative to the
 // conversation's working directory, and a file outside it is never named.
+func TestOperationsRequireIndependentAccess(t *testing.T) {
+	f := newPowerFixture(t, "")
+	basic := installExtension(t, f, "basic", `name: Basic
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:commands, read:workspaces]
+`)
+	observer := installExtension(t, f, "observer", `name: Observer
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:operations, read:git]
+`)
+	ctx, limited := bearer(timeout(t), observer.Credential), bearer(timeout(t), basic.Credential)
+	f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", AgentKind: "local_agent", Status: "running"}
+	req := &pb.SessionRequest{SessionId: f.session}
+	f.fake.Session.Events <- agent.Event{Type: "turn_started"}
+	f.fake.Session.Events <- agent.Event{Type: "tool_activity", AgentID: "child", Data: json.RawMessage(`{"type":"tool_call","id":"cmd","name":"Bash","status":"running","input":{"command":"git push secret"}}`)}
+	f.fake.Session.Events <- agent.Event{Type: "tool_activity", AgentID: "child", Data: json.RawMessage(`{"type":"tool_call","id":"cmd","name":"Bash","status":"failed","output":"secret"}`)}
+	defer func() {
+		if t.Failed() {
+			got, err := f.client.ListSubagentActivity(ctx, req)
+			t.Logf("got %v error %v", got, err)
+		}
+	}()
+	until(t, "the panel did not see the child shell failure", func() bool {
+		got, err := f.client.ListSubagentActivity(ctx, req)
+		if err != nil || len(got.Operations) != 1 {
+			return false
+		}
+		op := got.Operations[0]
+		return len(got.Agents) == 1 && op.AgentId == got.Agents[0].Id && strings.HasSuffix(op.AgentId, ":child") && op.Sequence > 0 && op.AtUnixMillis > 0 && op.State == "failed" && op.Label == "git push" && op.Station == "git" && !strings.Contains(op.String(), "secret")
+	})
+	if got, err := f.client.ListSubagentActivity(limited, req); err != nil || len(got.Operations) != 0 {
+		t.Fatalf("unapproved operations: %v %v", got, err)
+	}
+	one := &pb.WorkspaceGitSummariesRequest{CollectionIds: []string{f.workspace.Id}}
+	if _, err := f.client.ListWorkspaceGitSummaries(limited, one); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("unapproved git: %v", err)
+	}
+	for _, r := range []*pb.WorkspaceGitSummariesRequest{{}, {CollectionIds: []string{""}}, {CollectionIds: []string{"a", "b"}}, {CollectionIds: one.CollectionIds, Changes: true}} {
+		if _, err := f.client.ListWorkspaceGitSummaries(ctx, r); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("unexpected git request: %v %v", r, err)
+		}
+	}
+	got, err := f.client.ListWorkspaceGitSummaries(ctx, one)
+	if err != nil || len(got.Workspaces) != 1 || got.Workspaces[0].CollectionId != f.workspace.Id || len(got.Workspaces[0].Repositories) == 0 {
+		t.Fatalf("git summary: %v %v", got, err)
+	}
+	for _, repo := range got.Workspaces[0].Repositories {
+		if repo.GithubRepository != "" || repo.PullRequest != nil || repo.Changes != nil || repo.Error != "" && repo.Error != "Unavailable" {
+			t.Fatalf("unexpected data: %v", repo)
+		}
+	}
+}
+
 func TestSubagentFilesNeedTheirOwnApproval(t *testing.T) {
 	f := newPowerFixture(t, "")
 	req := &pb.SessionRequest{SessionId: f.session}

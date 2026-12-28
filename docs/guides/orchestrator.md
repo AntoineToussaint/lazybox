@@ -51,7 +51,7 @@ link and the command returns the handoff details.
 New workspaces, narrower permissions, planning mode and managed project
 assignments still require your approval. In those cases a card appears in chat:
 
-> **Claude wants to start a conversation: Review all modules**
+> **Claude wants to start a conversation: Review · All modules**
 > the brief's first lines (or the artifact that holds it, with **Open**) ·
 > **Workspace:** this one, shared with 2 running conversations · **Agent:**
 > Claude · Opus 5.5
@@ -77,7 +77,7 @@ The conversation it starts is a **peer**, not a sub-agent. It has its own
 tab and its own row in the Agents list, runs at the asking conversation's
 permission, and answers to you. Its first message is the brief, plus a line
 saying which conversation asked for it and why. The asking conversation
-shows one line, **Started “Review all modules”**, with **Open**, or
+shows one line, **Started “Review · All modules”**, with **Open**, or
 **You declined starting “…”**.
 
 The first successful peer reply wakes the requesting agent once, or queues
@@ -92,11 +92,23 @@ doesn't certify completion. Closing the starter stops delivery.
 Every agent is told about this command in its briefing:
 
 ```text
-lazybox conversation new --title "Review all modules" --brief "What to do, done when, boundaries"
+lazybox conversation new --title "Review · All modules" --brief "What to do, done when, boundaries"
                          [--brief - | --brief-artifact ID] [--workspace same|new [--start-from B]]
                          [--provider claude|codex|…] [--profile ID] [--model M] [--reason "why"]
                          [--timeout 90s] [--no-wait]
 ```
+
+For an independent review chat in the same workspace, start the title with
+`Review · ` followed by the topic. Lazybox groups it in **Reviews** under the
+conversation that started it. You can also rename an existing peer this way.
+The workspace count includes nested peers. Native reviews and linked PR
+reviews count with their author. A folded workspace can feature a
+peer that needs your input. A peer with its own native reviews stays at the
+top level so its reviewers remain visible.
+A model name alone does not identify a review. The peer keeps its normal
+permissions. For a read-only reviewer with selectable findings, choose
+**Review** in the conversation header. `lazybox ask reviewer` contacts an
+existing reviewer.
 
 For Codex, `--model astra-6.3` and `--model "Astra 6.3"` resolve to
 `gpt-6.3-astra` when the catalog lists that model. An exact catalog ID takes
@@ -136,6 +148,31 @@ these codes:
 
 If the agent no longer waits, your answer reaches it as a note in its
 conversation.
+
+## Ask the original conversation for follow-up work
+
+The starter can return to a peer it opened, even in another workspace. For
+example, ask the implementation agent to start a Claude review in its own
+workspace and report the findings. Use the start ID from the first command.
+
+```sh
+lazybox conversation peers
+lazybox conversation ask START_ID "Ask Claude to review your PR here and report the findings."
+```
+
+The list shows each original title, conversation ID and workspace ID. The
+Runner keeps a routing reference after the seven-day receipt expires. A
+renamed workspace or a newer chat in it does not change the destination.
+Ended, archived or deleted peers cannot receive follow-ups.
+
+Choose **Send follow-up** or **Deny** on the card. Even Full access asks
+before sending a new message to an existing peer. An older client cannot
+confirm the destination. The peer keeps its own agent and permissions.
+If it is busy, the message queues. The command waits for approval, and the
+successful reply to that message returns separately. Use `--no-wait` before
+the start ID to return immediately, or `-` as the message to read stdin.
+Keep using the original handoff notes for longer results. A reply never
+grants permission to merge or release.
 
 ## How the two conversations coordinate
 

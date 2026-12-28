@@ -17,6 +17,7 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0
 	github.com/rs/cors v1.11.1
 	github.com/tailscale/hujson v0.0.0-20261208193648-91791f591629
+	go.ate.dev/substrate v1.0.1
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0

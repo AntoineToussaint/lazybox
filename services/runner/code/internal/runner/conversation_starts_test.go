@@ -11,6 +11,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
 )
 
 // startFixture is requestFixture's workspace and agent, with the asking
@@ -117,8 +118,14 @@ func TestAnAgentAsksThePersonToStartAConversation(t *testing.T) {
 		t.Fatalf("peer: workspace %s permission %q model %q", e.CollectionID, e.Options.Permission, e.Options.Model)
 	}
 	// A peer, not a child: no lineage.
-	if _, child := f.b.LineageOf(ctx, e); child {
+	if _, child := f.b.LineageOf(e, started.StartedTitle); child {
 		t.Fatal("a peer conversation has a parent")
+	}
+	if line, ok := f.b.LineageOf(e, "Review · Fable preview"); !ok || line.Role != "review-peer" || line.Parent != conversationOf(f.agent) {
+		t.Fatalf("review peer placement: %+v, %t", line, ok)
+	}
+	if _, ok := f.b.LineageOf(f.agent, "Review · Fable preview"); ok {
+		t.Fatal("a title alone invented a parent")
 	}
 	got := <-waited
 	if got.State != StartStarted || !got.Told {
@@ -337,5 +344,145 @@ func TestPeerResultAfterQuotaRetry(t *testing.T) {
 	f.b.returnPeerResult(e, "retry")
 	if f.agent.Engine.Snapshot().Queued != 0 {
 		t.Fatal("duplicate reply queued")
+	}
+}
+
+func TestPeerFollowUp(t *testing.T) {
+	f, asker := startFixture(t)
+	ctx := t.Context()
+	original := f.askStart(t, ConversationStartAsk{Title: "Runner", Brief: "Implement", Workspace: "new"})
+	approved, err := f.b.AnswerConversationStart(ctx, original.ID, ConversationStartAnswer{Decision: "start"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.b.WaitConversationStart(ctx, original.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	peer := f.fake.Session
+	appliedOp(t, peer, "conversation-start-"+original.ID)
+	finish := func(text string) {
+		peer.Events <- agent.Event{Type: "turn_started"}
+		peer.Events <- agent.Event{Type: "message_delta", Text: text}
+		peer.Events <- agent.Event{Type: "turn_ended", Status: "completed", SessionID: "thread"}
+	}
+	finish("implemented")
+	appliedOp(t, asker, "conversation-result-"+original.ID)
+	target, err := f.b.Get(approved.StartedSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.b.ConversationPeers("missing"); err == nil {
+		t.Fatal("unknown starter accepted")
+	}
+	peers, err := f.b.ConversationPeers(f.agent.ID)
+	if err != nil || len(peers) != 1 || peers[0].StartID != original.ID || peers[0].Workspace == f.workspace.ID {
+		t.Fatalf("peers %v: %v", peers, err)
+	}
+	ask := ConversationStartAsk{Workspace: "follow-up", PeerStartID: original.ID, Brief: "Ask Claude to review this PR"}
+	ask.Session = target.ID
+	if _, err = f.b.RequestConversationStart(ctx, ask); err == nil {
+		t.Fatal("unrelated conversation used the reference")
+	}
+	before := len(f.b.List())
+	request := f.askStart(t, ask)
+	if request.State != StartPending || request.Peer == nil || request.Peer.Conversation != approved.StartedConversation {
+		t.Fatal(request)
+	}
+	if again := f.askStart(t, ask); again.ID != request.ID {
+		t.Fatal("duplicate pending message")
+	}
+	for _, bad := range []ConversationStartAnswer{{Decision: "start"}, {Decision: "start", ConfirmPeerStartID: "other"}, {Decision: "start", ConfirmPeerStartID: original.ID, Workspace: "new"}} {
+		if _, err = f.b.AnswerConversationStart(ctx, request.ID, bad); err == nil {
+			t.Fatal("unconfirmed or edited message")
+		}
+	}
+	store := f.b.conversationStarts
+	store.mu.Lock()
+	store.starting[request.ID] = true
+	store.mu.Unlock()
+	if _, err = f.b.AnswerConversationStart(ctx, request.ID, ConversationStartAnswer{Decision: "decline"}); err == nil {
+		t.Fatal("declined a follow-up during delivery")
+	}
+	store.mu.Lock()
+	delete(store.starting, request.ID)
+	store.mu.Unlock()
+	sent, err := f.b.AnswerConversationStart(ctx, request.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: original.ID})
+	if err != nil || sent.StartedSession != target.ID || len(f.b.List()) != before {
+		t.Fatalf("wrong peer %+v %v", sent, err)
+	}
+	if _, err = f.b.WaitConversationStart(ctx, request.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	op := appliedOp(t, peer, "conversation-start-"+request.ID)
+	if op.Origin == nil || op.Origin.Conversation != conversationOf(f.agent) || !strings.Contains(op.Text, ask.Brief) {
+		t.Fatal(op)
+	}
+	f.b.returnPeerResult(target, "conversation-start-"+original.ID)
+	finish("Claude review ready")
+	until(t, "follow-up reply", func() bool { r, _ := f.b.conversationStarts.get(request.ID); return !r.ReturnPending })
+	if got := f.agent.Engine.Snapshot().Queued; got != 1 {
+		t.Fatalf("expected exactly one queued follow-up reply, got %d", got)
+	}
+	peers, err = f.b.ConversationPeers(f.agent.ID)
+	if err != nil || len(peers) != 1 {
+		t.Fatalf("follow-up duplicated peer: %v %v", peers, err)
+	}
+}
+
+func TestPeerLinkOutlivesReceipt(t *testing.T) {
+	path := t.TempDir() + "/starts.json"
+	s, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := s.now().Add(-conversationStartRetention - time.Hour)
+	start := &ConversationStart{ID: "start-original", Conversation: "starter", Workspace: "A", StartedConversation: "peer", StartedWorkspace: "B", StartedSession: "session", StartedTitle: "Review", State: StartStarted, Brief: "private", ResolvedAt: old}
+	s.items[start.ID] = start
+	s.items["ask"] = &ConversationStart{ID: "ask", Peer: &PeerLink{StartID: start.ID}, State: StartStarted, ResolvedAt: old, StartedConversation: "peer"}
+	if err = s.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Bench{conversationStarts: restored}
+	if _, ok := b.LineageOf(&Execution{ID: "peer", CollectionID: "B"}, "Review · Fable preview"); ok {
+		t.Fatal("a cross-workspace peer gained a local parent")
+	}
+	got, err := restored.get(start.ID)
+	if err != nil || got.link() != start.link() || !got.peerOf("starter", "A") || got.Brief != "" || len(restored.items) != 1 {
+		t.Fatalf("routing reference %+v, %v", got, err)
+	}
+}
+
+func TestReviewPeerIndexOnRestartAndAuthorWithReviews(t *testing.T) {
+	path := t.TempDir() + "/starts.json"
+	s, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.items["original"] = &ConversationStart{ID: "original", Conversation: "starter", Workspace: "A", StartedWorkspace: "A", StartedConversation: "peer", State: StartStarted}
+	if err := s.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openConversationStarts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := reviews.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Bench{conversationStarts: restored, Reviews: store}
+	e := &Execution{ID: "peer", CollectionID: "A"}
+	if line, ok := b.LineageOf(e, "Review · Changes"); !ok || line.Parent != "starter" {
+		t.Fatalf("lost restored routing: %+v", line)
+	}
+	if _, err = store.CreateRun("A", reviews.Run{SourceSession: "peer", ReviewerSession: "child"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.LineageOf(e, "Review · Changes"); ok {
+		t.Fatal("a reviewer would be hidden beyond the single level of nesting")
 	}
 }

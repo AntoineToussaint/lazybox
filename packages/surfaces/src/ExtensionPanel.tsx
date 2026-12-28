@@ -190,13 +190,17 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       if (done.state === 'failed') throw new BridgeRefusal('failed', done.error || 'The window could not do that');
       return done;
     };
-    const focusedActivity = async () => {
+    const focused = () => {
       const { target: { sessionId, collectionId }, runnerId } = current.current;
-      const activity = sessionId ? await client.listSubagentActivity({ sessionId }) : undefined;
       const stillFocused = () => livePanel.current === session && current.current.runnerId === runnerId &&
         current.current.target.sessionId === sessionId && current.current.target.collectionId === collectionId;
+      return { sessionId, collectionId, stillFocused };
+    };
+    const focusedActivity = async () => {
+      const { sessionId, collectionId, stillFocused } = focused();
+      const activity = sessionId ? await client.listSubagentActivity({ sessionId }) : undefined;
       if (!stillFocused()) throw new BridgeRefusal('unavailable', 'The selected conversation changed');
-      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], touches: activity?.touches || [], backgroundCommands: activity?.backgroundCommands || 0, mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
+      return { sessionId, collectionId, stillFocused, operations: activity?.operations || [], agents: activity?.agents || [], touches: activity?.touches || [], backgroundCommands: activity?.backgroundCommands || 0, mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
     };
     const showConversation = async (sessionId: string, collectionId?: string) =>
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
@@ -217,6 +221,17 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         if (!url) throw new BridgeRefusal('bad-request', 'Choose a GitHub issue, pull request or Actions run');
         await openInBrowser(url);
         return { shown: true };
+      },
+      'git.focused': async () => {
+        const { collectionId, stillFocused } = focused();
+        if (!collectionId) throw new BridgeRefusal('unavailable', 'Select a workspace');
+        const result = await client.listWorkspaceGitSummaries({ collectionIds: [collectionId] });
+        const workspace = result.workspaces.find(w => w.collectionId === collectionId);
+        if (!workspace || !stillFocused()) throw new BridgeRefusal('unavailable', 'Workspace unavailable');
+        return { workspaceId: collectionId, repositories: workspace.repositories.map(r => ({
+          member: r.member, branch: r.branch, head: r.head, upstream: r.upstream, ahead: r.ahead, behind: r.behind,
+          dirty: r.dirty, dirtyTruncated: r.dirtyTruncated, unavailable: !!r.error,
+        })) };
       },
       'runtime.read': async params => {
         const runtime = await client.getWorkspaceRuntime({ collectionId: stringParam(params, 'workspaceId') });
@@ -245,8 +260,10 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         } else throw new BridgeRefusal('bad-request', 'That runtime target is unavailable');
         return { shown: true };
       },
-      'releases.list': async () => {
-        const { items, truncated } = await client.listReleaseWatch({}, { timeoutMs: 40_000 });
+      'releases.list': async params => {
+        const workspaceId = typeof params.workspaceId === 'string' ? stringParam(params, 'workspaceId') : undefined;
+        const { items: all, truncated } = await client.listReleaseWatch({}, { timeoutMs: 40_000 });
+        const items = workspaceId ? all.filter(item => item.workspaceIds.includes(workspaceId)) : all;
         return { items: items.slice(0, 100).map(({ id, repository, environment, reason, url }) => ({ id, repository, environment, reason, url })), truncated: truncated || items.length > 100 };
       },
       'pulls.list': async params => {
@@ -285,12 +302,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         return projectConversations((await client.listHistory({ limit, ...(workspaceId ? { collectionId: workspaceId } : {}) })).sessions, collectionsRef.current, workspaceId, params.planOnly === true);
       },
       'subagents.focused': async () => {
-        const { sessionId, agents, touches, backgroundCommands, mainStatus, truncated } = await focusedActivity();
+        const { sessionId, collectionId, operations, agents, touches, backgroundCommands, mainStatus, truncated } = await focusedActivity();
         // Mirror the Runner's independent name and message approvals.
         const names = session.grants.includes('read:subagent-names');
         const messages = session.grants.includes('read:subagent-messages');
         const files = session.grants.includes('read:subagent-files');
+        const activity = session.grants.includes('read:operations');
         return { sessionId, mainStatus, truncated, backgroundCommands,
+          workspaceId: activity ? collectionId : '',
+          operations: activity ? operations.map(op => ({ sequence: Number(op.sequence), at: Number(op.atUnixMillis),
+            agentId: op.agentId, station: op.station, label: op.label, state: op.state, observation: op.observation })) : [],
           touches: files ? touches.map(t => ({ sequence: Number(t.sequence), path: t.path, agentId: t.agentId, kind: t.kind, at: Number(t.atUnixMillis) })) : [],
           agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
           agentType: a.agentType, phase: a.phase, tool: a.tool, tokens: Number(a.tokens), toolUses: Number(a.toolUses),

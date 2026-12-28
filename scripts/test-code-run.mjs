@@ -20,9 +20,13 @@ const root=session.workingDirectory;
 const channel=fixture.openEvents(session.id);
 const push=event=>channel.push({turnId:'t1',...event});
 const setup='acme connect --profile dev\nclaude mcp add acme -- acme mcp';
+fixture.sessions.push(...['other','keep','saved'].map(id=>({...session,id,workId:id,conversationId:id,title:'Chat '+id,closed:id==='saved'})));
+fixture.sessions.push({...session,id:'managed',workId:'managed',conversationId:'managed',lineage:{missionId:'test-mission'}});
+push({type:'operation_accepted',text:'Review closing other conversations'});
+push({type:'message_delta',text:'Review closing other conversations'});
 push({type:'operation_accepted',text:'How do I connect acme?'});
 push({type:'message_delta',text:[
- 'Sign in, then register the MCP server:',
+ 'Review closing other conversations','','Sign in, then register the MCP server:',
  '','```bash',setup,'```','',
  'Then run `bin/devbox check`, then `build`, then `up --solutions none`.',
  '','With a token instead:','','```sh','acme connect --token <your-token>','```','',
@@ -38,6 +42,24 @@ try{
  const chat=page.locator('.agent-window').first();
  const messages=chat.locator('.messages:visible');
  const composer=chat.getByRole('textbox',{name:'Message',exact:true});
+ // Only the agent reply offers a preview, and no session changes without consent.
+ const offer=chat.getByRole('button',{name:'Close other conversations…'});
+ await expect(offer).toHaveCount(1);
+ const cleanup=page.getByRole('dialog',{name:'Close other conversations?'});
+ await offer.click();
+ await expect(cleanup.getByRole('listitem')).toHaveCount(3);
+ await page.keyboard.press('Escape');
+ const stopped=()=>fixture.mutations.filter(m=>m.method==='StopSessionResources').map(m=>m.body.sessionId);
+ assert.deepEqual(stopped(),[]);
+ assert.deepEqual(fixture.pins,[]);
+ await offer.click();
+ await cleanup.getByRole('listitem').filter({hasText:'Chat keep'}).getByRole('button',{name:'Keep open'}).click();
+ const endOthers=cleanup.getByRole('button',{name:'End and archive 2'});
+ await expect(endOthers).toBeDisabled();
+ await cleanup.getByRole('checkbox').check();
+ await endOthers.click();
+ await expect.poll(()=>fixture.pins.map(m=>m.body.sessionId).sort()).toEqual(['other','saved']);
+ assert.deepEqual(stopped(),['other']);
  const applies=()=>fixture.mutations.filter(m=>m.method==='Apply'&&m.body.message);
  const starts=()=>fixture.mutations.filter(m=>m.method==='StartCommand');
  const menu=page.locator('.context-menu[data-depth="0"]');
@@ -68,6 +90,7 @@ try{
  push({type:'tool_activity',providerDataJson:b64({type:'tool_call',id:'run-1',status:'completed',output:'Signed in as dev',exitCode:0})});
  await expect(first.locator('.code-run-chip')).toHaveText('Sent to Claude · ran ✓');
  push({type:'message_delta',text:'Signed in.'});
+ await expect(offer).toHaveCount(0);
 
  // ── While a turn runs, asking the agent queues behind it and says so.
  session.busy=true;session.queued=1;await page.waitForTimeout(1700);

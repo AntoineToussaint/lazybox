@@ -134,3 +134,16 @@
 .conversation-reviews-unread{width:6px;height:6px;margin-inline-start:6px;border-radius:50%;background:var(--accent)}
 .conversation-reviews[data-unread=failed] .conversation-reviews-unread{background:var(--danger,var(--warn-strong))}
 .conversation-reviews[open] .conversation-reviews-unread{display:none}
+
+/* Tint the link itself so selection, hover and keyboard focus stay distinct. */
+.workspace-shell .conversation-row .conversation-link:has(.session-mark .live-indicator[data-tone=busy]),
+.workspace-shell .agents-group li[data-state=working]>.agent-row{
+  background-image:linear-gradient(100deg,color-mix(in srgb,var(--attention-working) 16%,transparent),color-mix(in srgb,var(--attention-working) 5%,transparent));
+}
+.agent-mark>.live-indicator[data-tone=busy],
+.conversation-link .session-mark .live-indicator[data-tone=busy]{
+  --live-size:14px;
+  border:2px solid var(--attention-working);
+  border-right-color:color-mix(in srgb,var(--attention-working) 22%,transparent);
+  background:radial-gradient(circle,var(--attention-working) 2px,transparent 2.5px);
+}

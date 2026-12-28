@@ -6,7 +6,7 @@ import type { Collection, Item, ItemDetail } from '@lazybox/protocol';
 type ItemRef = { provider: string; key: string };
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
-import { ITEM_SCOPES, itemNoun, itemRepository, nextScope, providerName, quotedTitle, stateTone, updatedAgo, type ItemScope, type QuotedItem } from './item-context';
+import { ITEM_SCOPES, itemNoun, itemRepository, linearReference, nextScope, providerName, quotedTitle, stateTone, updatedAgo, type ItemScope, type QuotedItem } from './item-context';
 import './work-items.css';
 
 /**
@@ -28,6 +28,7 @@ function StateDot({ category, label }: { category?: string; label?: string }) {
 const details = new Map<string, { at: number; value: Promise<ItemDetail> }>();
 const DETAIL_TTL = 5 * 60_000;
 function readDetail(api: RunnerClient, ref: ItemRef, fresh = false): Promise<ItemDetail> {
+  if (ref.provider === 'linear') return api.getItem({ ref, comments: 0 }, { timeoutMs: 25_000 });
   const key = refKey(ref), cached = details.get(key);
   if (cached && !fresh && Date.now() - cached.at < DETAIL_TTL) return cached.value;
   const value = api.getItem({ ref, comments: 0 }, { timeoutMs: 25_000 });
@@ -110,21 +111,35 @@ export function ItemSource({ refValue, detail, error, loading, withoutComments, 
 export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onClose(): void }) {
   const { api } = useRunner();
   const [query, setQuery] = useState(''), [scope, setScope] = useState<ItemScope>('mine');
-  const [result, setResult] = useState<{ items: Item[]; error: string; loading: boolean }>({ items: [], error: '', loading: true });
+  const [result, setResult] = useState<{ items: Item[]; error: string; loading: boolean; next?: string }>({ items: [], error: '', loading: true });
+  const [linearMode, setLinearMode] = useState(false);
+  const [linearScope, setLinearScope] = useState<'mine' | 'all'>();
+  const [pages, setPages] = useState<string[]>([]);
+  const cursor = pages.at(-1) || '';
+  const exact = linearReference(query);
+  const linear = linearMode || exact || /^https?:\/\/linear\.app\//i.test(query.trim());
+  const searchScope = linear ? linearScope ?? (query.trim() ? 'all' : 'mine') : scope;
+  const switchProvider = (toLinear: boolean) => {
+    setLinearMode(toLinear);
+    setLinearScope(undefined);
+    setQuery('');
+    setPages([]);
+    input.current?.focus();
+  };
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   useEffect(() => { input.current?.focus(); }, []);
   useEffect(() => {
     const control = new AbortController();
-    setResult(current => ({ ...current, loading: true, error: '' }));
+    setResult({ items: [], loading: true, error: '' });
     const timer = setTimeout(() => {
-      api.searchItems({ provider: 'github', query, scope, cursor: '' }, { signal: control.signal, timeoutMs: 25_000 })
-        .then(page => { if (!control.signal.aborted) { setResult({ items: page.items, error: '', loading: false }); setActive(0); } },
+      api.searchItems({ provider: linear ? 'linear' : 'github', query, scope: searchScope, cursor }, { signal: control.signal, timeoutMs: 25_000 })
+        .then(page => { if (!control.signal.aborted) { setResult({ items: page.items, next: page.next, error: '', loading: false }); setActive(0); } },
           error => { if (!control.signal.aborted) setResult({ items: [], error: failure(error), loading: false }); });
     }, query ? 250 : 0);
     return () => { control.abort(); clearTimeout(timer); };
-  }, [api, query, scope]);
+  }, [api, query, searchScope, linear, cursor]);
   useEffect(() => { document.getElementById(`${id}-item-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const items = result.items;
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -134,29 +149,37 @@ export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onCl
       case 'ArrowUp': event.preventDefault(); setActive(a => items.length ? (a - 1 + items.length) % items.length : 0); return;
       case 'Enter': event.preventDefault(); event.stopPropagation(); if (items[active]) onPick(items[active]); return;
       case 'Escape': event.preventDefault(); event.stopPropagation(); onClose(); return;
-      case 'Tab': event.preventDefault(); setScope(s => nextScope(s, event.shiftKey ? -1 : 1)); return;
+      case 'Tab': if (linear) return; event.preventDefault(); setScope(s => nextScope(s, event.shiftKey ? -1 : 1)); return;
     }
   };
-  const label = ITEM_SCOPES.find(s => s.id === scope)!.label;
-  const empty = result.loading ? 'Searching…' : result.error ? result.error : scope === 'all' && !query.trim() ? 'Type to search every issue you can read on GitHub' : query ? `No open issue matches “${query}”` : scope === 'mine' ? 'No open issue is assigned to you. Tab looks wider.' : 'No open issue involves you.';
+  const label = linear ? 'Linear' : ITEM_SCOPES.find(s => s.id === scope)!.label;
+  const empty = result.loading ? 'Searching…' : result.error ? result.error : linear ? (query.trim() ? 'No matching Linear issues' : searchScope === 'mine' ? 'No open Linear issues assigned to you.' : 'No open Linear issues.') : scope === 'all' && !query.trim() ? 'Type to search every issue you can read on GitHub' : query ? `No open issue matches “${query}”` : scope === 'mine' ? 'No open issue is assigned to you. Tab looks wider.' : 'No open issue involves you.';
   return <div className="item-picker" role="dialog" aria-label="Start from an issue" onMouseDown={event => { if (event.target !== input.current) event.preventDefault(); }}>
     <div className="item-picker-search">
       <Icon name="search" size={13}/>
       <input ref={input} role="combobox" aria-expanded="true" aria-controls={`${id}-items`} aria-activedescendant={items.length ? `${id}-item-${active}` : undefined} aria-label="Search issues" autoComplete="off" spellCheck={false}
-        placeholder="Search issues, or paste a link…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
+        placeholder={linear ? "Search titles, enter PAY-42 or paste a link" : "Search GitHub or paste an issue link…"} value={query} onChange={event => { setQuery(event.target.value); setPages([]); }} onKeyDown={keys} onBlur={event => { if (!event.currentTarget.closest('.item-picker')?.contains(event.relatedTarget as Node | null)) onClose(); }}/>
     </div>
-    <div className="item-picker-scopes" role="tablist" aria-label="Which issues">
+    {linear ? <div className="item-picker-scopes">
+      {exact ? 'Linear issue' : (['mine', 'all'] as const).map(value =>
+        <button type="button" key={value} aria-pressed={searchScope === value}
+          onClick={() => { setLinearScope(value); setPages([]); input.current?.focus(); }}>
+          {value === 'mine' ? 'Assigned to me' : 'All Linear'}
+        </button>)}
+      <button type="button" onClick={() => switchProvider(false)}>Back to GitHub</button>
+    </div> : <div className="item-picker-scopes" role="tablist" aria-label="Which issues">
       {ITEM_SCOPES.map(s => <button key={s.id} type="button" role="tab" tabIndex={-1} aria-selected={s.id === scope} onClick={() => { setScope(s.id); input.current?.focus(); }}>{s.label}</button>)}
+      <button type="button" onClick={() => switchProvider(true)}>Linear</button>
       <small aria-hidden="true"><kbd>Tab</kbd> {label === 'All of GitHub' ? 'back to yours' : 'wider'}</small>
-    </div>
+    </div>}
     <ul className="item-picker-list" id={`${id}-items`} role="listbox" aria-label={`Issues · ${label}`} aria-busy={result.loading || undefined}>
       {items.map((item, index) => {
         const key = item.ref?.key || '';
         return <li key={key} id={`${id}-item-${index}`} role="option" aria-selected={index === active} className={index === active ? 'active' : undefined}
           onPointerMove={() => setActive(index)} onClick={() => onPick(item)}>
           <StateDot category={item.state?.category} label={item.state?.label}/>
-          <span className="item-picker-repo">{itemRepository(key)}</span>
-          <span className="item-picker-number">#{key.split('#').pop()}</span>
+          <span className="item-picker-repo">{linear ? 'Linear' : itemRepository(key)}</span>
+          <span className="item-picker-number">{linear ? key.split('/').pop() : '#'+key.split('#').pop()}</span>
           <span className="item-picker-title">{item.title}</span>
           <span className="item-picker-labels">{item.labels.slice(0, 3).map(name => <span key={name}>{name}</span>)}</span>
           <small className="item-picker-time" title={item.updatedAtUnixMillis ? new Date(Number(item.updatedAtUnixMillis)).toLocaleString() : undefined}>{updatedAgo(Number(item.updatedAtUnixMillis))}</small>
@@ -164,6 +187,10 @@ export function ItemPicker({ onPick, onClose }: { onPick(item: Item): void; onCl
       })}
       {!items.length && <li className="item-picker-empty" aria-disabled="true" role={result.error ? 'alert' : undefined}>{empty}</li>}
     </ul>
+    {linear && (pages.length > 0 || result.next) && <div className="item-picker-scopes">
+      <button type="button" disabled={!pages.length} onClick={() => setPages(pages.slice(0, -1))}>Previous page</button>
+      <button type="button" disabled={!result.next} onClick={() => { if (result.next) setPages([...pages, result.next]); }}>Next page</button>
+    </div>}
     <p className="item-picker-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>↵</kbd> start from it · <kbd>Esc</kbd> close</p>
   </div>;
 }
@@ -215,14 +242,15 @@ export function QuotedItemChip({ item }: { item: QuotedItem }) {
 export function ItemOriginChip({ workspace, snapshot }: { workspace?: Collection; snapshot?: Item }) {
   const { api } = useRunner();
   const origin = snapshot?.ref ?? workspace?.origin;
-  const [liveItem, setItem] = useState<Item>();
-  const item = snapshot ?? (liveItem?.ref && origin && refKey(liveItem.ref) === refKey(origin) ? liveItem : undefined);
+  const [live, setLive] = useState<{ requested: string; item?: Item }>();
   const key = origin ? refKey(origin) : '';
+  // Match the request, since Linear can return the current key for a previous one.
+  const item = snapshot ?? (live?.requested === key ? live.item : undefined);
   useEffect(() => {
-    setItem(undefined);
+    setLive(undefined);
     if (!origin?.key || snapshot) return;
     let alive = true;
-    readDetail(api, origin).then(detail => { if (alive) setItem(detail.item); }, () => { /* the key alone */ });
+    readDetail(api, origin).then(detail => { if (alive) setLive({ requested: key, item: detail.item }); }, () => { /* the key alone */ });
     return () => { alive = false; };
   }, [api, key, !!snapshot]);
   if (!origin?.key) return null;
@@ -230,7 +258,7 @@ export function ItemOriginChip({ workspace, snapshot }: { workspace?: Collection
   const tip = [`Started from ${origin.key}`, item?.title, item?.state?.label].filter(Boolean).join(' · ');
   const body = <>
     <Icon name="issue" size={12}/>
-    <span className="item-origin-key">{origin.key}</span>
+    <span className="item-origin-key">{item?.ref?.key || origin.key}</span>
     {item && <span className="item-origin-title">{item.title}</span>}
     {item?.state && <StateDot category={item.state.category} label={item.state.label}/>}
   </>;

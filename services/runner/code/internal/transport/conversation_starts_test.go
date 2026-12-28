@@ -19,6 +19,11 @@ func TestAgentAsksToStartAConversationButNeverStartsOne(t *testing.T) {
 	other, _, otherToken := f.open(t)
 	agent, owner, stranger := bearer(ctx, myToken), bearer(ctx, ownerToken), bearer(ctx, otherToken)
 
+	if _, err := f.client.ListConversationPeers(agent, &pb.ListConversationPeersRequest{SessionId: mine.ID}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.client.ListConversationPeers(stranger, &pb.ListConversationPeersRequest{SessionId: mine.ID})
+	expectCode(t, "listing someone else's peers", err, codes.PermissionDenied)
 	request, err := f.client.RequestConversationStart(agent, &pb.RequestConversationStartRequest{SessionId: mine.ID, Title: "Review the modules", Brief: "Each module: findings."})
 	if err != nil || request.State != "pending" || request.SessionId != mine.ID {
 		t.Fatalf("request: %+v %v", request, err)

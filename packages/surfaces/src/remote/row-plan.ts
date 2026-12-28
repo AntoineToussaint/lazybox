@@ -1,3 +1,4 @@
+import { startRequestOf } from '../conversation-request-model';
 import { providerData } from '@lazybox/client-core';
 import { equals } from '@bufbuild/protobuf';
 import { AgentEventSchema, type AgentEvent, type Session } from '@lazybox/protocol';
@@ -56,7 +57,7 @@ export function rowPlan(row: Attention, respond: boolean): RowPlan {
   if (request.type === 'terminal_handoff') return { kind: 'elsewhere', request, text: 'Review and run the interactive command on your computer.' };
   if (request.type === 'repository_request') return { kind: 'elsewhere', request, text: 'Add the repository or decline on your computer.' };
   if (request.type === 'browser_request') return { kind: 'elsewhere', request, text: 'The agent’s browser waits for you on your computer.' };
-  if (request.type === 'conversation_request') return { kind: 'elsewhere', request, text: 'Open it to start the conversation or deny it.' };
+  if (request.type === 'conversation_request') return { kind: 'elsewhere', request, text: startRequestOf(request).peer ? 'Open the follow-up to send or deny it.' : 'Open it to start the conversation or deny it.' };
   if (request.type === 'profile_proposal') return { kind: 'elsewhere', request, text: 'The agent suggests a profile entry. Add or dismiss it on your computer.' };
   const data = providerData(request.providerDataJson);
   if (request.type === 'question') {

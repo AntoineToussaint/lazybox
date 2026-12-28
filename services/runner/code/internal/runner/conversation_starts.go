@@ -35,7 +35,11 @@ To start another conversation (e.g. the person asks you to), run ` + "`lazybox c
 - To hand work to another agent, including one of a different provider (e.g. Codex), use ` + "`lazybox conversation new --provider codex …`" + ` (` + "`--provider`" + ` takes claude, codex or an ACP agent; ` + "`--model`" + ` and ` + "`--profile`" + ` choose its model and subscription). Your own sub-agent tool only starts copies of yourself.
 - Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.` + "\n- " + peerBriefing
 
-const peerBriefing = "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews."
+const peerBriefing = "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. " + followUpBriefing + "\n- " + reviewPeerBriefing
+
+const reviewPeerBriefing = "For a review peer here use --title \"Review · <topic>\" to group it under Reviews. Peer permissions still apply. Use the chat header’s Review for native findings. lazybox ask reviewer needs an existing review."
+
+const followUpBriefing = "Find the start ID with lazybox conversation peers. Follow up with lazybox conversation ask START_ID MESSAGE. The person approves it and the reply returns here."
 
 // Conversation start request states.
 const (
@@ -71,6 +75,7 @@ var ErrInvalidConversationStart = errors.New("invalid conversation request")
 // ConversationStartAsk is one `lazybox conversation new`.
 type ConversationStartAsk struct {
 	Session, Title, Brief, Artifact, Reason string
+	PeerStartID                             string
 	// Workspace is "same" (default) or "new".
 	Workspace                string
 	Provider, Profile, Model string
@@ -83,6 +88,7 @@ type ConversationStartAsk struct {
 // ConversationStartAnswer is the person's answer: "start" with their edits
 // (empty fields keep the agent's), or "decline" with a reason.
 type ConversationStartAnswer struct {
+	ConfirmPeerStartID                      string
 	Repository, StartFrom                   *string
 	Decision, Reason                        string
 	Title, Brief, Workspace, Profile, Model string
@@ -90,9 +96,10 @@ type ConversationStartAnswer struct {
 
 // ConversationStart is one agent's request that the person start a conversation.
 type ConversationStart struct {
-	ID           string `json:"id"`
-	Session      string `json:"session"`
-	Conversation string `json:"conversation"`
+	Peer         *PeerLink `json:"peer,omitempty"`
+	ID           string    `json:"id"`
+	Session      string    `json:"session"`
+	Conversation string    `json:"conversation"`
 	// Workspace is the asking conversation's; Cwd its directory outside one.
 	Workspace string `json:"workspace,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
@@ -138,10 +145,21 @@ type ConversationStart struct {
 
 // conversationStarts keeps every request, persisted so a request (and an
 // agent waiting on it) outlives a Runner restart.
+// A successful start permanently binds one peer to its original starter.
+// Session views need this small index even while a receipt is being written.
+type peerLocation struct{ workspace, conversation string }
+
+func (s *conversationStarts) indexPeer(r *ConversationStart) {
+	if r.Conversation != "" && r.StartedConversation != r.Conversation && r.StartedWorkspace != "" && r.peerOf(r.Conversation, r.StartedWorkspace) {
+		s.parents.Store(peerLocation{r.StartedWorkspace, r.StartedConversation}, r.Conversation)
+	}
+}
+
 type conversationStarts struct {
-	mu    sync.Mutex
-	path  string
-	items map[string]*ConversationStart
+	parents sync.Map // peerLocation -> starter conversation ID
+	mu      sync.Mutex
+	path    string
+	items   map[string]*ConversationStart
 	// changed is closed and replaced whenever a request changes.
 	changed chan struct{}
 	// waiting counts the agents in WaitConversationStart, per request.
@@ -167,6 +185,7 @@ func openConversationStarts(path string) (*conversationStarts, error) {
 	}
 	for _, r := range saved {
 		s.items[r.ID] = r
+		s.indexPeer(r)
 	}
 	return s, nil
 }
@@ -180,7 +199,19 @@ func (s *conversationStarts) saveLocked() error {
 			continue
 		}
 		if r.State != StartPending && !r.ResolvedAt.IsZero() && r.ResolvedAt.Before(cutoff) {
-			delete(s.items, id)
+			if r.State == StartStarted && r.Peer == nil && r.StartedConversation != "" {
+				// Keep only the routing reference after the receipt expires.
+				link := &ConversationStart{
+					ID: r.ID, Session: r.Session, Conversation: r.Conversation, Workspace: r.Workspace,
+					State: StartStarted, StartedSession: r.StartedSession, StartedConversation: r.StartedConversation,
+					StartedWorkspace: r.StartedWorkspace, StartedTitle: r.StartedTitle,
+					CreatedAt: r.CreatedAt, ResolvedAt: r.ResolvedAt, Told: true,
+				}
+				s.items[id] = link
+				list = append(list, link)
+			} else {
+				delete(s.items, id)
+			}
 			continue
 		}
 		list = append(list, r)
@@ -217,7 +248,7 @@ func (s *conversationStarts) broadcastLocked() {
 
 // expireLocked ends a request the person did not answer in time.
 func (s *conversationStarts) expireLocked(r *ConversationStart) bool {
-	if r.State != StartPending || s.now().Before(r.ExpiresAt) {
+	if r.State != StartPending || s.starting[r.ID] || s.now().Before(r.ExpiresAt) {
 		return false
 	}
 	r.State, r.ResolvedAt = StartExpired, r.ExpiresAt
@@ -369,7 +400,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Title, err = startText(ask.Title, maxStartTitle, "title", true); err != nil {
 		return ConversationStart{}, err
 	}
-	if r.Title == "" {
+	if r.Title == "" && ask.Workspace != "follow-up" {
 		return ConversationStart{}, fmt.Errorf("%w: give the conversation a --title", ErrInvalidConversationStart)
 	}
 	if r.Brief, err = startText(ask.Brief, maxStartBrief, "brief", false); err != nil {
@@ -377,6 +408,12 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	}
 	if r.Reason, err = startText(ask.Reason, maxStartReason, "reason", false); err != nil {
 		return ConversationStart{}, err
+	}
+	if ask.Workspace == "follow-up" {
+		return b.askPeer(r, ask)
+	}
+	if ask.PeerStartID != "" {
+		return ConversationStart{}, fmt.Errorf("%w: peer reference requires a follow-up", ErrInvalidConversationStart)
 	}
 	if r.Mode, err = startMode(ask.Workspace); err != nil {
 		return ConversationStart{}, err
@@ -446,6 +483,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	r.Told, r.ResolvedAt = true, s.now()
 	saved := r
 	s.items[r.ID] = &saved
+	s.indexPeer(&saved)
 	err = s.saveLocked()
 	s.broadcastLocked()
 	s.mu.Unlock()
@@ -469,7 +507,7 @@ func (s *conversationStarts) reserve(r ConversationStart, shared int) (Conversat
 			continue
 		}
 		if other.State == StartPending || other.State == startOpening {
-			if strings.EqualFold(other.Title, r.Title) && other.Mode == r.Mode && other.Repository == r.Repository && other.StartFrom == r.StartFrom {
+			if samePeerRequest(*other, r) && strings.EqualFold(other.Title, r.Title) && other.Mode == r.Mode && other.Repository == r.Repository && other.StartFrom == r.StartFrom {
 				if other.State == startOpening {
 					return ConversationStart{}, errors.New("this conversation is being started")
 				}
@@ -578,13 +616,7 @@ func (b *Bench) WaitConversationStart(ctx context.Context, id string, timeout ti
 // tells the agent why. Either is answered once.
 func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a ConversationStartAnswer) (ConversationStart, error) {
 	switch a.Decision {
-	case "decline":
-		reason, err := startText(a.Reason, maxStartReason, "reason", false)
-		if err != nil {
-			return ConversationStart{}, err
-		}
-		return b.resolveConversationStart(id, func(r *ConversationStart) { r.State, r.DeclineReason = StartDeclined, reason })
-	case "start":
+	case "decline", "start":
 	default:
 		return ConversationStart{}, fmt.Errorf("%w: the decision is start or decline", ErrInvalidConversationStart)
 	}
@@ -613,10 +645,24 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 		delete(s.starting, id)
 		s.mu.Unlock()
 	}()
-	if err := b.editConversationStart(&r, a); err != nil {
-		return ConversationStart{}, err
+	// Claim both decisions before delivery so a second client cannot
+	// decline an approved message while it is being sent.
+	if a.Decision == "decline" {
+		reason, err := startText(a.Reason, maxStartReason, "reason", false)
+		if err != nil {
+			return ConversationStart{}, err
+		}
+		return b.resolveConversationStart(id, func(r *ConversationStart) { r.State, r.DeclineReason = StartDeclined, reason })
 	}
-	started, err := b.startPeer(ctx, r)
+	var started *Execution
+	var err error
+	if r.Peer != nil {
+		started, err = b.sendFollowUp(ctx, r, a)
+	} else if a.ConfirmPeerStartID != "" {
+		return ConversationStart{}, fmt.Errorf("%w: unexpected peer confirmation", ErrInvalidConversationStart)
+	} else if err = b.editConversationStart(&r, a); err == nil {
+		started, err = b.startPeer(ctx, r)
+	}
 	if err != nil {
 		return ConversationStart{}, err
 	}
@@ -747,9 +793,9 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 	var e *Execution
 	var err error
 	if workspace != "" {
-		e, err = b.OpenCollection(r.Profile, workspace, "", options, r.Gateway, "")
+		e, err = b.OpenCollectionContext(ctx, r.Profile, workspace, "", options, r.Gateway, "")
 	} else {
-		e, err = b.Open(r.Profile, r.Cwd, "", options, r.Gateway, "", "")
+		e, err = b.OpenContext(ctx, r.Profile, r.Cwd, "", options, r.Gateway, "", "")
 	}
 	if err != nil {
 		return nil, err
@@ -809,6 +855,7 @@ func (b *Bench) resolveConversationStart(id string, answer func(*ConversationSta
 		s.mu.Unlock()
 		return before, err
 	}
+	s.indexPeer(r)
 	s.broadcastLocked()
 	out := *r
 	s.mu.Unlock()
@@ -852,6 +899,10 @@ func (b *Bench) startNoteLater(id string) {
 func startOutcome(r ConversationStart) (kind, line, note string) {
 	switch r.State {
 	case StartStarted:
+		if r.Peer != nil {
+			line := fmt.Sprintf("Sent follow-up to “%s”", r.Title)
+			return agent.OriginConversationStarted, line, "[Lazybox] " + line + ". Its reply will return here."
+		}
 		if r.Direct {
 			return agent.OriginConversationStarted, fmt.Sprintf("Started “%s” · in this workspace · Full access", r.StartedTitle), ""
 		}
@@ -865,6 +916,9 @@ func startOutcome(r ConversationStart) (kind, line, note string) {
 		why, said := "", ""
 		if r.DeclineReason != "" {
 			why, said = " — “"+r.DeclineReason+"”", " Their reason: "+r.DeclineReason
+		}
+		if r.Peer != nil {
+			return agent.OriginConversationDeclined, "Declined follow-up to “" + r.Title + "”" + why, "[Lazybox] The person declined the follow-up." + said
 		}
 		return agent.OriginConversationDeclined, fmt.Sprintf("You declined starting “%s”%s", r.Title, why),
 			fmt.Sprintf("[Lazybox] The person declined starting the conversation “%s”.%s Do not start it another way; continue here, or ask them how to proceed.", r.Title, said)

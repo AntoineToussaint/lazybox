@@ -45,6 +45,9 @@ func (c *cli) newFromItem(o fromItem) error {
 		return err
 	}
 	item := detail.Item
+	if ref.Provider == "linear" && item.Ref != nil {
+		ref = item.Ref
+	}
 	// Already started? Say where, unless another is asked for.
 	started, err := got(cl.FindItemWorkspaces(c.ctx, connect.NewRequest(&pb.ItemRequest{Ref: ref})))
 	if err != nil {

@@ -148,6 +148,7 @@ export function StartFromPicker({ api, identity, repository, info, current, onIn
           // Its own chip toggles it closed on the click; anywhere else closes it now.
           if (!event.currentTarget.closest('.start-from-picker')?.contains(to) && to?.dataset?.startFrom !== identity) onClose();
         }}/>
+      {current && <button type="button" className="link-button" onClick={() => onPick('')}>Use default branch</button>}
       {asking && <small className="start-from-asking" role="status">Asking origin…</small>}
     </div>
     <ul className="start-from-list" id={`${id}-branches`} role="listbox" aria-label={`Branches of ${repository}`}>

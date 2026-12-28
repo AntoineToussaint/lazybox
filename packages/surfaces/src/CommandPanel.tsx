@@ -7,7 +7,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { Console } from './session-parts';
 import { useRunner } from './RunnerContext';
 import type { ViewTarget } from './workspace-model';
-import { offerToComposer, runOrigin } from './command-runs';
+import { offerToComposer, runningLabel, runOrigin } from './command-runs';
 import { newerRuns, noteConsoleShows, noteConsoleUse, readFollowRuns, writeFollowRuns } from './console-follow';
 import { useFileOpener } from './file-links';
 import { Icon } from './Icons';
@@ -56,14 +56,14 @@ export function CommandPanel({ target, onTarget, viewState, onOpenViewer }: { ta
     {[...commands].reverse().map(command => {
       const at = Number(command.startedAtUnixMillis);
       return <option key={command.id} value={command.id} title={validActivityTime(at) ? exactTime(at) : undefined}>
-        {mark(command)}{command.title} · {runOrigin(command)}{command.done ? 'completed' : 'running'}{validActivityTime(at) ? ` · ${relativeTime(at, now)}` : ''}
+        {mark(command)}{command.title} · {runOrigin(command)}{command.done ? 'completed' : runningLabel(command)}{validActivityTime(at) ? ` · ${relativeTime(at, now)}` : ''}
       </option>;
     })}
   </select></label>;
   // Runs newer than the one shown: offered, never imposed. Show jumps to the newest.
   const newer = newerRuns(commands, selected), newest = newer.at(-1);
-  const offer = newest && <button type="button" className="console-newer" data-running={!newest.done || undefined}
-    aria-label={`${newer.length} newer ${newer.length === 1 ? 'run' : 'runs'}, the newest ${newest.title}${newest.done ? '' : ' (running)'}. Show it`}
+  const offer = newest && <button type="button" className="console-newer" data-running={!newest.done && !newest.queued || undefined}
+    aria-label={`${newer.length} newer ${newer.length === 1 ? 'run' : 'runs'}, the newest ${newest.title}${newest.done ? '' : ' (' + runningLabel(newest) + ')'}. Show it`}
     title={`Show the newest run: ${newest.title}`} onClick={() => choose(newest.id)}>
     <span className="console-newer-count">{newer.length} newer</span><span className="console-newer-title">{newest.title}</span><span className="console-newer-show" aria-hidden="true">↵ Show</span>
   </button>;

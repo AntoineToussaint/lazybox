@@ -1,7 +1,8 @@
+[data-agent-highlight="lesson"]{--highlight-ink:var(--info,var(--accent))}
 [data-agent-highlight="added"]{--highlight-ink:var(--ok)}
 [data-agent-highlight="changed"]{--highlight-ink:var(--accent)}
 [data-agent-highlight="warning"]{--highlight-ink:var(--warn)}
-[data-agent-highlight="breaking"]{--highlight-ink:var(--danger)}
+[data-agent-highlight="blocker"],[data-agent-highlight="breaking"]{--highlight-ink:var(--danger)}
 .rich-content>p[data-agent-highlight]{
   border-inline-start:3px solid var(--highlight-ink);border-radius:4px 10px 10px 4px;
   padding:10px 14px;background:color-mix(in srgb,var(--highlight-ink) 8%,transparent);

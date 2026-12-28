@@ -42,14 +42,14 @@ func TestInteractiveCommandHandsPTYToOwner(t *testing.T) {
 		body string
 		err  error
 	}
-	start := func(after uint64, agentInput bool) (agent.Event, <-chan response) {
+	start := func(after uint64, agentInput, agentRead bool) (agent.Event, <-chan response) {
 		t.Helper()
 		done := make(chan response, 1)
-		args, err := json.Marshal(map[string]any{"action": "interactive", "agentInput": agentInput, "argv": []string{
+		args, err := json.Marshal(map[string]any{"action": "interactive", "agentInput": agentInput, "agentRead": agentRead, "argv": []string{
 			"/bin/sh", "-c", `test -t 0 && test -t 1 && test -z "${LAZYBOX_V2_ENDPOINT+x}" && test "$FIXTURE" = present || exit 1
 printf 'enter code: '
 IFS= read -r line
-test "$line" = fixture && test "$1" = 'literal $(false)' || exit 2
+test "$line" = typedmarker && test "$1" = 'literal $(false)' || exit 2
 exit 23`, "fixture", "literal $(false)",
 		}})
 		if err != nil {
@@ -73,7 +73,7 @@ exit 23`, "fixture", "literal $(false)",
 		}
 		return ev, done
 	}
-	pending, rejected := start(0, false)
+	pending, rejected := start(0, false, false)
 	if ids := b.PendingTerminalHandoffs(e); len(ids) != 1 || ids[0] != pending.RequestID {
 		t.Fatalf("missing terminal approval in session attention: %v", ids)
 	}
@@ -83,30 +83,86 @@ exit 23`, "fixture", "literal $(false)",
 	if len(b.Terminals.List(c.ID)) != 0 {
 		t.Fatal("approval must precede launch")
 	}
-	if _, err := b.DecideTerminalHandoff(pending.RequestID, false, false); err != nil {
+	if _, err := b.DecideTerminalHandoff(pending.RequestID, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-rejected; result.err != nil || result.body != `{"status":"declined"}` {
 		t.Fatalf("declined response: %+v", result)
 	}
-	if _, err := b.DecideTerminalHandoff(pending.RequestID, true, false); !errors.Is(err, os.ErrNotExist) {
+	if _, err := b.DecideTerminalHandoff(pending.RequestID, true, false, false); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("declined request could still launch: %v", err)
 	}
-	pending, accepted := start(2, false)
-	terminal, err := b.DecideTerminalHandoff(pending.RequestID, true, false)
+	pending, accepted := start(2, false, false)
+	terminal, err := b.DecideTerminalHandoff(pending.RequestID, true, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if retried, err := b.DecideTerminalHandoff(pending.RequestID, true, false); err != nil || retried != terminal {
+	if retried, err := b.DecideTerminalHandoff(pending.RequestID, true, false, false); err != nil || retried != terminal {
 		t.Fatalf("retry did not return the same terminal: %v", err)
 	}
 	if ids := b.PendingTerminalHandoffs(e); len(ids) != 0 {
 		t.Fatalf("accepted terminal still requests attention: %v", ids)
 	}
 	id := terminal.Status().ID
-	for _, action := range []string{"interactive_read", "interactive_write"} {
-		if _, err := b.interactiveTerminalIO(ctx, e, action, id, "unexpected", 0); err == nil {
-			t.Fatalf("private terminal permitted %s", action)
+	checkPrivate := func(tid string, responses <-chan response, after uint64) {
+		t.Helper()
+		select {
+		case r := <-responses:
+			if r.err != nil || !strings.Contains(r.body, tid) || !strings.Contains(r.body, "waiting_for_person") {
+				t.Fatalf("launch: %+v", r)
+			}
+		case <-ctx.Done():
+			t.Fatal("private launch blocked on terminal input")
+		}
+		if _, err := b.interactiveTerminalIO(ctx, e, "interactive_write", tid, "unexpected", 0); err == nil {
+			t.Fatal("private write allowed")
+		}
+		if _, err := b.interactiveTerminalIO(ctx, &Execution{ID: "other", CollectionID: c.ID}, "interactive_read", tid, "", 0); err == nil {
+			t.Fatal("foreign read allowed")
+		}
+		term, err := b.Terminals.Get(tid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var offset uint64
+		for term.Status().HandoffPrompt != "enter code:" {
+			data, from, _, err := term.Next(ctx, offset)
+			if err != nil {
+				t.Fatal(err)
+			}
+			offset = from + uint64(len(data))
+		}
+		read := func() map[string]any {
+			r, err := b.interactiveTerminalIO(ctx, e, "interactive_read", tid, "", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := json.Marshal(r)
+			if strings.Contains(string(data), "enter code") || strings.Contains(string(data), "typedmarker") || r.(map[string]any)["output"] != "[private terminal output redacted]" {
+				t.Fatal("private output leaked")
+			}
+			return r.(map[string]any)
+		}
+		if r := read(); r["done"] != false || r["id"] != tid {
+			t.Fatalf("running: %v", r)
+		}
+		if err := term.Write([]byte("typedmarker\n")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := spool.Next(ctx, after); err != nil {
+			t.Fatal(err)
+		}
+		if !term.Status().HandoffInputReceived || term.Status().HandoffPrompt != "" {
+			t.Fatal("echo retained")
+		}
+		r := read()
+		if r["done"] != true || r["exitCode"].(*int) == nil || *r["exitCode"].(*int) != 23 {
+			t.Fatalf("exit: %v", r)
+		}
+		path, _ := r["outputPath"].(string)
+		body, err := os.ReadFile(path)
+		if err != nil || strings.Contains(string(body), "typedmarker") || !strings.Contains(string(body), tid) {
+			t.Fatalf("receipt: %q %v", body, err)
 		}
 	}
 	if _, err := os.Stat(b.TerminalEndpoint(id)); !errors.Is(err, os.ErrNotExist) {
@@ -115,35 +171,14 @@ exit 23`, "fixture", "literal $(false)",
 	if _, _, err := b.TerminalScope(b.terminalToken(id)); err == nil {
 		t.Fatal("handoff credential was accepted")
 	}
-	select {
-	case result := <-accepted:
-		t.Fatalf("tool returned before the user entered input: %+v", result)
-	default:
-	}
-	var output strings.Builder
-	var offset uint64
-	for !strings.Contains(output.String(), "enter code:") {
-		data, from, _, err := terminal.Next(ctx, offset)
-		if err != nil {
-			t.Fatalf("expected interactive prompt, got %q (%v)", output.String(), err)
-		}
-		output.Write(data)
-		offset = from + uint64(len(data))
-	}
-	if err := terminal.Write([]byte("fixture\n")); err != nil {
-		t.Fatal(err)
-	}
-	if result := <-accepted; result.err != nil || result.body != `{"exitCode":23}` {
-		t.Fatalf("expected only the exit status, got %+v", result)
-	}
-
+	checkPrivate(id, accepted, 4)
 	// Older clients see the original argv array and approve only a private terminal.
-	pending, legacy := start(5, true)
+	pending, legacy := start(5, true, false)
 	var argv []string
 	if !pending.TerminalAgentInput || json.Unmarshal(pending.Data, &argv) != nil || len(argv) == 0 {
 		t.Fatal("incompatible handoff proposal")
 	}
-	private, err := b.DecideTerminalHandoff(pending.RequestID, true, false)
+	private, err := b.DecideTerminalHandoff(pending.RequestID, true, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,28 +188,38 @@ exit 23`, "fixture", "literal $(false)",
 	if err := private.SetPersonControls(false); err == nil {
 		t.Fatal("private terminal permitted transfer")
 	}
-	if err := private.Write([]byte("fixture\n")); err != nil {
-		t.Fatal(err)
-	}
-	if result := <-legacy; result.err != nil || result.body != `{"exitCode":23}` {
-		t.Fatalf("private fallback: %+v", result)
-	}
+	checkPrivate(private.Status().ID, legacy, 7)
 	e.Options.Permission = "yolo"
-	running, autoPrivate := start(8, false)
-	private, err = b.Terminals.Get(running.Text)
+	running, autoPrivate := start(8, false, false)
+	checkPrivate(running.Text, autoPrivate, 9)
+	e.Options.Permission = "ask"
+	pending, observer := start(10, false, true)
+	if !pending.TerminalAgentRead || pending.TerminalAgentInput {
+		t.Fatal("wrong sharing proposal")
+	}
+	observed, err := b.DecideTerminalHandoff(pending.RequestID, true, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.interactiveTerminalIO(ctx, e, "interactive_read", running.Text, "", 0); err == nil {
-		t.Fatal("agent could read the private Full Access terminal")
+	if r := <-observer; r.err != nil || !strings.Contains(r.body, "observer") {
+		t.Fatalf("observer: %+v", r)
 	}
-	if err := private.Write([]byte("fixture\n")); err != nil {
+	oid := observed.Status().ID
+	if _, err := b.interactiveTerminalIO(ctx, e, "interactive_write", oid, "wrong", 0); err == nil || observed.SetPersonControls(false) == nil {
+		t.Fatal("observer gained keyboard")
+	}
+	r, err := b.interactiveTerminalIO(ctx, e, "interactive_read", oid, "", 0)
+	if err != nil || !strings.Contains(r.(map[string]any)["output"].(string), "enter code:") {
+		t.Fatalf("observer read %v %v", r, err)
+	}
+	if err := observed.Write([]byte("typedmarker\n")); err != nil {
 		t.Fatal(err)
 	}
-	if result := <-autoPrivate; result.err != nil || result.body != `{"exitCode":23}` {
-		t.Fatalf("private Full Access command: %+v", result)
+	if _, err := spool.Next(ctx, 12); err != nil {
+		t.Fatal(err)
 	}
-	running, shared := start(10, true)
+	e.Options.Permission = "yolo"
+	running, shared := start(13, true, false)
 	terminal, err = b.Terminals.Get(running.Text)
 	if err != nil {
 		t.Fatal(err)
@@ -191,8 +236,8 @@ exit 23`, "fixture", "literal $(false)",
 	if _, err := call(&Execution{ID: "other", CollectionID: c.ID}, "interactive_write", "wrong\n", 0); err == nil {
 		t.Fatal("another execution could type")
 	}
-	output.Reset()
-	offset = 0
+	var output strings.Builder
+	var offset uint64
 	for !strings.Contains(output.String(), "enter code:") {
 		result, err := call(e, "interactive_read", "", offset)
 		if err != nil {
@@ -222,7 +267,7 @@ exit 23`, "fixture", "literal $(false)",
 	}
 	continued := &Execution{ID: "resumed", CollectionID: c.ID}
 	continued.Saved.ConversationID = e.ID
-	if _, err := call(continued, "interactive_write", "fixture\n", 0); err != nil {
+	if _, err := call(continued, "interactive_write", "typedmarker\n", 0); err != nil {
 		t.Fatal(err)
 	}
 	status, err := terminal.Wait(ctx)

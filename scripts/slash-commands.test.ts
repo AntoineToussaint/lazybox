@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {create} from '@bufbuild/protobuf';import {JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
+import {create} from '@bufbuild/protobuf';import {SessionSchema, SnippetSchema, JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
 import { conversationModels, profileModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
 import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,everyLazyboxCommand,nameClaims,typedName,unqualifiedName,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
@@ -366,7 +366,7 @@ test('a contested name runs Lazybox\'s command by default, then the agent\'s, th
  const list=contested();
  assert.equal(findCommand(list,'diff')?.key,'lazybox:diff');
  assert.equal(findCommand(list,'cr')?.key,'provider:cr','no Lazybox command of that name: the agent\'s before the snippet');
- assert.equal(findCommand(list,'new')?.key,'lazybox:clear','an alias is a name too');
+ assert.equal(findCommand(list,'new')?.key,'lazybox:new');
  const byKey=Object.fromEntries(list.map(c=>[c.key,c]));
  assert.deepEqual(byKey['provider:diff'].yields,['diff']);assert.equal(byKey['provider:diff'].badge,'/agent:diff');
  assert.deepEqual(byKey['snippet:diff'].yields,['diff']);assert.equal(byKey['snippet:diff'].badge,'/snippet:diff');
@@ -389,9 +389,9 @@ test('the person\'s choice gives a contested name to another claimant; a choice 
  assert.equal(decideSend('/diff main',list).kind,'provider');
  assert.equal(findCommand(list,'lazybox:diff')?.key,'lazybox:diff','Lazybox\'s is still one qualifier away');
  assert.equal(findCommand(list,'cr')?.key,'snippet:cr');assert.equal(decideSend('/cr',list).kind,'snippet');
- // Only the alias changes hands: /clear is still Lazybox's.
+ // Giving /new to the provider leaves /clear alone.
  assert.equal(findCommand(list,'new')?.key,'provider:new');assert.equal(findCommand(list,'clear')?.key,'lazybox:clear');
- const clear=list.find(c=>c.key==='lazybox:clear')!;assert.deepEqual(clear.yields,['new']);assert.equal(clear.badge,undefined,'its own name still runs it');
+ const clear=list.find(c=>c.key==='lazybox:clear')!;assert.equal(clear.yields,undefined);assert.equal(clear.badge,undefined,'its own name still runs it');
  // No agent command or snippet claims these: Lazybox's keeps them.
  assert.equal(findCommand(list,'model')?.key,'lazybox:model');assert.equal(findCommand(list,'rename')?.key,'lazybox:rename');
  const menu=slashMenu('/diff',list)!;
@@ -428,9 +428,9 @@ test('Enter runs what the typed name means, whatever was used most before: after
  // Given back: the agent's was used most meanwhile, and the name is Lazybox's again.
  const back=slashMenu('/diff',contested(),false,{'provider:diff':{count:9},'lazybox:diff':{count:1}})!;
  assert.equal(back.kind==='commands'&&back.items[back.best].command.key,'lazybox:diff');
- // An alias typed in full is what it means too.
+ // An exact /new still takes precedence over a more frequent provider command.
  const alias=slashMenu('/new',contested(),false,{'provider:new':{count:9}})!;
- assert.equal(alias.kind==='commands'&&alias.items[alias.best].command.key,'lazybox:clear');
+ assert.equal(alias.kind==='commands'&&alias.items[alias.best].command.key,'lazybox:new');
  // A prefix is still a matter of habit.
  const prefix=slashMenu('/di',contested(),false,{'provider:diff':{count:9}})!;
  assert.equal(prefix.kind==='commands'&&prefix.items[prefix.best].command.key,'provider:diff');});
@@ -440,3 +440,108 @@ test('Settings names Lazybox\'s commands of every kind of conversation, each onc
  assert.equal(new Set(every.map(c=>c.key)).size,every.length);
  assert.ok(every.every(c=>!c.disabled&&!c.unsupported));
  assert.ok(!lazyboxCommands(ctx()).some(c=>c.name==='skills'),'a Claude conversation has no /skills');});
+
+test('clear and clean reset the current agent, only new starts another conversation',()=>{
+ for(const provider of ['claude','codex']){
+  const list=lazyboxCommands(ctx({provider,workspace:false}));
+  for(const name of ['clear','clean']){
+   const cmd=findCommand(list,name);
+   assert.equal(cmd?.key,'lazybox:clear');
+   assert.equal(cmd?.disabled,undefined);
+   assert.match(findCommand(lazyboxCommands(ctx({provider,busy:true})),name)?.disabled||'',/turn/);
+  }
+  assert.equal(findCommand(list,'new')?.disabled,'Only in a workspace');
+ }
+});
+
+test('context reset respects other agents, occupied aliases and activity gates',()=>{
+ const agent=mergeCatalog(emptyCatalog(),{commands:[{name:'clear',description:'Clear agent history'},{name:'clean',description:'Clean project'}]});
+ const acp=lazyboxCommands(ctx({provider:'acp:gemini'}));
+ const list=slashCommandList(acp,providerCommands(agent,acp),[]);
+ for(const name of ['/clear','/clean']) assert.equal(decideSend(name,list).kind,'provider');
+ const own=lazyboxCommands(ctx({cleanTaken:true,clearBlocked:'Wait for running commands'}));
+ assert.equal(findCommand(own,'clear')?.disabled,'Wait for running commands');
+ assert.equal(findCommand(own,'clean'),undefined);
+ assert.equal(decideSend('/clean',slashCommandList(own,providerCommands(agent,own),[])).kind,'provider');
+ assert.ok(findCommand(lazyboxCommands(ctx({coding:false})),'clear')?.disabled);
+ assert.ok(findCommand(lazyboxCommands(ctx({live:false})),'clear')?.disabled);
+});
+test('slash suggestions tolerate missing, extra, mistyped and swapped letters without changing what is sent',()=>{
+ const list=all();
+ for(const query of ['revw','review'.replace('ie','ei'),'reviww','reeview','revieew','reviwe','rveiw']){
+  const {items,best}=rankCommands(query,list,{'provider:review-pr':{count:500}});
+  assert.equal(items[best]?.command.key,'lazybox:review',query);
+  assert.deepEqual(decideSend('/'+query,list),{kind:'text'});
+ }
+ assert.deepEqual(rankCommands('revw',list).items.find(i=>i.command.key==='lazybox:review')?.positions,[0,1,2,5]);
+ assert.equal(rankCommands('qzxv',list).items.length,0);
+});
+
+test('usage breaks close matches across groups but cannot override exact names, aliases or strong prefixes',()=>{
+ const list=all();
+ const best=(q:string,key:string,count=5000)=>{
+  const result=rankCommands(q,list,{[key]:{count}});
+  return result.items[result.best]?.command.key;
+ };
+ assert.equal(best('revw','snippet:review',3),'snippet:review');
+ assert.equal(best('reviwe','snippet:review',3),'snippet:review');
+ assert.equal(best('rev','provider:review-pr',1),'provider:review-pr');
+ assert.equal(best('review','provider:review-pr'),'lazybox:review');
+ const extended=[...list,{...list[0],name:'yolotest',key:'provider:yolotest'}];
+ const alias=rankCommands('yolo',extended,{'provider:yolotest':{count:5000}});
+ assert.equal(alias.items[alias.best].command.name,'permissions');
+ const near=rankCommands('yloo',extended);
+ assert.equal(near.items[near.best]?.command.name,'permissions');
+});
+
+import { batchOperation, batchPlan, selectionRange, forConversations, canCloseFrom, closeOthersLine } from '../packages/surfaces/src/conversation-batch';
+
+test('sidebar ranges follow visible order and cannot include a hidden anchor', () => {
+  const rows = ['one','two','three'];
+  assert.deepEqual(selectionRange(rows,'three','one'), rows);
+  assert.deepEqual(selectionRange(rows,'hidden','two'), ['two']);
+  assert.deepEqual(selectionRange(rows,'one','hidden'), []);
+});
+
+test('batch commands respect provider operations and never execute a snippet as a local action', () => {
+  const codex = create(SessionSchema, {provider:'codex'});
+  const claude = create(SessionSchema, {provider:'claude'});
+  const plan = (text: string) => batchPlan(text, [create(SnippetSchema,{key:'pause',body:'/stop'})], [codex,claude]);
+  const compact = plan('/compact');
+  assert.equal(compact.kind,'compact');
+  assert.equal(batchOperation(compact,codex)?.case,'compactContext');
+  assert.deepEqual(batchOperation(compact,claude),{case:'message',value:{text:'/compact',attachments:[]}});
+  assert.equal(plan('/interrupt').kind,'stop');
+  assert.equal(plan('/stop now').kind,'invalid');
+  assert.equal(plan('/model').kind,'invalid');
+  assert.equal(batchPlan('/compact',[],[create(SessionSchema,{provider:'other'})]).kind,'invalid');
+  assert.deepEqual(plan('/snippet:pause'),{kind:'snippet',text:'/stop'});
+  assert.deepEqual(plan('/agent:review-pr 42'),{kind:'provider',text:'/review-pr 42'});
+  assert.deepEqual(plan('/tmp/path'),{kind:'message',text:'/tmp/path'});
+});
+
+test('close others only from a live coding chat and an explicit line outside examples', () => {
+  const chat = create(SessionSchema, {id:'self',collectionId:'workspace',purpose:'coding'});
+  assert.ok(canCloseFrom(chat));
+  for (const changes of [{closed:true},{archivedAtUnixMillis:1n},{purpose:'reviewer'},{historical:true},{recoveryRequired:true}]) {
+    assert.equal(canCloseFrom({...chat,...changes}), false);
+  }
+  const line = 'Review closing other conversations';
+  assert.ok(closeOthersLine('Next\n' + line));
+  assert.ok(!closeOthersLine('> ' + line));
+  assert.ok(!closeOthersLine('~~~text\n' + line + '\n~~~'));
+  assert.ok(!closeOthersLine('````\n```\n' + line));
+});
+
+test('large groups process every chat in order without starting all requests together', async () => {
+  const ids = Array.from({length: 60}, (_, i) => i);
+  let active = 0, peak = 0;
+  const result = await forConversations(ids, async id => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    return id;
+  });
+  assert.deepEqual(result, ids);
+  assert.ok(peak > 1 && peak <= 6);
+});

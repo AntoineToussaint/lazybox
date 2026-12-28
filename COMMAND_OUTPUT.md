@@ -50,7 +50,8 @@ stderr apart. It:
    (see Retention below);
 3. gives the agent a compact view built by
    [gortk](https://github.com/codefly-dev/gortk): a first line with the
-   command and exit status, the output with passing and progress lines
+   command and exit status, a warning on the next line if console publication
+   failed, the output with passing and progress lines
    dropped and secrets masked, what was dropped, and the full-output path
    when anything was dropped or the command failed;
 4. exits with the command's own status;
@@ -186,6 +187,15 @@ lifetime are in [terminals](TERMINALS.md#what-the-shell-may-do-with-the-runner).
 Workspace runs are not counted in telemetry: they reach an agent only if a
 person sends them.
 
+**After the turn.** The conversation keeps a list above the composer of
+its unfinished managed commands, even in Quiet mode. Select a command to
+open its output. Stop acts on that command alone. A queued row shows why
+it has yet to start. Running rows show elapsed time when available. A CI
+watch can keep running while the agent waits. Workspace terminal runs
+stay in the console and do not count toward conversation activity.
+The phone shows all unfinished commands belonging to this conversation
+and offers read-only output. Failed reads show that status is unavailable.
+
 **The console follows runs.** When a command starts in the session being
 viewed, a collapsed "Command output" panel opens on it, without taking focus
 from the composer. Commands that existed before the session was opened never
@@ -203,6 +213,9 @@ holds across commands, and incoming lines leave the composer in place. Each run'
 2.1 KiB of 1.4 MiB (go-test filter)`, with the full-output path to copy. The
 Runner records the same numbers in telemetry (`commands` table, one row per
 run) to measure savings (step 6).
+
+The conversation lists active commands oldest first. New commands appear at
+the bottom so a refresh keeps each **Stop** button beside the same command.
 
 **Reading the output as a log** (`log-lines.ts` reads it, `LogView.tsx`
 shows it, in the docked console, the console window and the live bar's

@@ -239,3 +239,14 @@
   .subagent-card.subagent-flash,.message-flash>.subagent-card{animation:none;box-shadow:0 0 0 2px var(--accent,var(--accent))}
   .subagent-chevron{transition:none}
 }
+
+.delegation-actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid var(--line-subtle)}
+.subagent-panel-body .subagent-step.message .subagent-message p,.subagent-panel-body>.subagent-outcome .subagent-message p{font-size:var(--chat-font-size,14px)!important;line-height:var(--chat-line-height,1.5)!important}
+.subagent-panel-body>.subagent-outcome .subagent-message{padding:6px;overflow-wrap:anywhere}
+.delegation-overview{flex:none;min-width:0;border-bottom:1px solid var(--line-subtle);font-size:calc(12px * var(--text-scale));color:var(--text-secondary)}
+.delegation-overview>summary{padding:6px 14px;cursor:pointer;font-weight:550}
+.delegation-overview>div{overflow:auto;max-height:min(25vh,240px);padding:0 6px 6px}
+.delegation-overview>div>button{display:flex;gap:8px;align-items:center;width:100%;height:auto;background:transparent;border:none;text-align:left;padding:6px 10px;color:inherit}
+.delegation-overview>div>button:hover,.delegation-overview>summary:hover{background:var(--surface-hover)}
+.delegation-overview>div>button>span:nth-child(2){min-width:0;flex:1}
+.delegation-overview small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-subtle);font-size:calc(11px * var(--text-scale))}

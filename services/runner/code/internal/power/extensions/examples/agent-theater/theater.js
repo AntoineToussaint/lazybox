@@ -26,7 +26,13 @@ const collapsed = new Set();
 const motion = createMotion();
 const network = createAgentNetwork(id => select(id, true), motion);
 const lanes = createTimeline(id => select(id, true));
-const footsteps = createFootsteps(id => select(id, true), id => actors.has(id) ? taskName(actors.get(id).agent) : '', motion);
+const agentName = id => actors.has(id) ? taskName(actors.get(id).agent) : '';
+const footsteps = createFootsteps(id => select(id, true), agentName, motion);
+const operations = createOperations(id => {
+  select(id);
+  $('#detail').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  $('#detail').focus({ preventScroll: true });
+}, agentName, motion, network, footsteps);
 let spendSamples = [];
 
 const UNNAMED = 'Unnamed agent · ';
@@ -43,7 +49,7 @@ function markName(label) { return label.startsWith(UNNAMED) ? 'Agent · ' + labe
 // reduced-motion setting; a hidden page never animates.
 function createMotion() {
   const button = document.querySelector('#motion'), reduced = matchMedia('(prefers-reduced-motion: reduce)'), listeners = [];
-  let paused = false;
+  let paused = false, visible = true, quiet = true;
   const update = () => {
     button.textContent = reduced.matches ? 'Reduced motion' : paused ? 'Resume motion' : 'Pause motion';
     button.disabled = reduced.matches;
@@ -52,9 +58,13 @@ function createMotion() {
   };
   button.addEventListener('click', () => { paused = !paused; update(); });
   reduced.addEventListener('change', update);
-  document.addEventListener('visibilitychange', update);
+  const visibility = () => { quiet = true; update(); };
+  lazybox.on('visibility', value => { visible = value; visibility(); });
+  document.addEventListener('visibilitychange', visibility);
   update();
-  return { still: () => paused || reduced.matches || document.hidden, onChange(listener) { listeners.push(listener); } };
+  return { still: () => paused || reduced.matches || document.hidden || !visible,
+    catchUp() { const baseline = quiet; quiet = false; return baseline; },
+    onChange(listener) { listeners.push(listener); } };
 }
 function duration(agent) {
   const active = ['working', 'attention'].includes(phase(agent.status)[2]) && !terminal.has(agent.status);
@@ -241,7 +251,8 @@ function show(next) {
     filter = 'all'; $('#search').value = ''; $('#detail').scrollTop = 0;
     spendSamples = []; lanes.reset();
   }
-  network.observe(next, changed || !!connectionNotice);
+  const quiet = motion.catchUp() || changed || !!connectionNotice;
+  network.observe(next, quiet);
   snapshot = next;
   $('#stage').hidden = !next.sessionId;
   $('#conversation').hidden = !next.sessionId;
@@ -259,7 +270,7 @@ function show(next) {
   if (changed) prioritize();
   if (!actors.has(selectedId)) selectedId = order[0] || '';
   // After the agents are known, so a touch can name who walked.
-  footsteps.observe(next, changed);
+  const touches = footsteps.observe(access.files ? next : {}, changed, quiet);
   // The spend ticker: the agents' reported tokens, and their rise per minute
   // over the last observed minute.
   const total = [...actors.values()].reduce((sum, { agent }) => sum + (agent.tokens || 0), 0);
@@ -271,6 +282,7 @@ function show(next) {
   $('#spend').hidden = !next.sessionId || !total;
   text($('#spend'), formatTokens(total) + ' tokens across agents' + (rise >= 50 ? ' · +' + formatTokens(Math.round(rise)) + '/min' : ''));
   render();
+  operations.observe(next, touches, quiet);
 }
 let actionNotice = '', connectionNotice = '';
 function report(value) { actionNotice = value; refreshNotice(); }
@@ -299,11 +311,13 @@ $('#conversation').addEventListener('click', async () => {
 lazybox.ready.then(hello => {
   access = { names: hello.grants.includes('read:subagent-names'), messages: hello.grants.includes('read:subagent-messages'), files: hello.grants.includes('read:subagent-files') };
   footsteps.access(access.files);
+  operations.access(hello.grants);
   lazybox.every(1000, async () => {
     try { show(await lazybox.subagents.focused()); connectionNotice = ''; refreshNotice(); }
     catch (error) {
       // Keep the last readable snapshot and selection during a temporary loss.
       network.disconnect();
+      operations.disconnect();
       text($('#status'), 'Activity disconnected');
       connectionNotice = error?.code === 'not-granted' ? 'Subagent activity access is not approved. Review access in the panel toolbar.' : 'Updates are unavailable. Showing the last received snapshot; reconnecting…';
       refreshNotice();

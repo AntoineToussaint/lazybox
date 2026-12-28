@@ -1,9 +1,9 @@
 import { agentHighlight } from '../packages/surfaces/src/agent-highlight.ts';
 import { create } from '@bufbuild/protobuf';
-import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
+import { AgentEventSchema, ItemLinkSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
+import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, pullTriggerNotices, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 type Agent = { id?: string; status?: string; updated?: number; ended?: number; lastTurnStatus?: string; parentId?: string };
@@ -43,7 +43,7 @@ test('faults, failed deliveries and provider limits are failures; an unconfirmed
   const limit = deriveAttention(session('s', { fault: 'usage_limit', account: { state: 'exhausted' } }));
   assert.equal(limit.line, 'Subscription limit reached');
   const unconfirmed = deriveAttention(session('s', { closed: true, fault: 'native_exit_unconfirmed', status: 'unknown' }));
-  assert.equal(unconfirmed.state, 'idle');
+  assert.equal(unconfirmed.state, 'unknown');
 });
 
 test('a Runner restart is a failure only when it interrupted a running turn', () => {
@@ -57,7 +57,7 @@ test('a Runner restart is a failure only when it interrupted a running turn', ()
 
 test('working, ready for review until seen, then done', () => {
   assert.equal(deriveAttention(session('s', { busy: true, status: 'running', agents: [{ status: 'running', updated: 3_000 }] })).state, 'working');
-  assert.equal(deriveAttention(session('s', { queued: 1 })).state, 'working');
+  assert.equal(deriveAttention(session('s', { queued: 1 })).state, 'waiting');
   const finished = session('s', { status: 'done', lastMessage: 'Changed three files.\n\n**All tests pass.**', agents: [{ status: 'done', updated: 9_000, ended: 8_000 }] });
   const review = deriveAttention(finished, 7_000);
   assert.equal(review.state, 'review');
@@ -191,10 +191,18 @@ test('a live terminal handoff raises an approval notice once, and clears on expi
 test('only an explicit final change paragraph is a highlight', () => {
   const prefix = 'Checked.\r\n\r\n';
   assert.deepEqual(agentHighlight(prefix + '**API added** GET /orders\n'), {label:'API added',tone:'added',summary:'GET /orders',start:prefix.length});
+  assert.deepEqual(agentHighlight(prefix + '**Lesson learned** Document the fixture reset in AGENTS.md.'), {
+    label:'Lesson learned', tone:'lesson', summary:'Document the fixture reset in AGENTS.md.', start:prefix.length,
+  });
+  for (const label of ['Blocker', 'BLOCKER']) {
+    assert.deepEqual(agentHighlight(prefix + '**' + label + '** Restore registry access.'), {
+      label:'Blocker', tone:'blocker', summary:'Restore registry access.', start:prefix.length,
+    });
+  }
   for (const label of ['Risk','Breaking change','Decision needed','Migration required','API changed']) {
     assert.equal(agentHighlight('**' + label + '** Details')?.label,label);
   }
-  for (const text of ['Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
+  for (const text of ['**Blocker**', '**Blocker** waiting\n\nResolved.', '**Lesson learned**', 'Example\n**Lesson learned** text', '**Lesson learned** text\n\n**Risk**', 'Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
     assert.equal(agentHighlight(text), undefined, text);
   }
 });
@@ -255,9 +263,41 @@ test('Agents shows the Runner wait and next action after review, with approval t
   assert.equal(row.reason,'PR status unavailable');
   assert.equal(row.line,'Verify the current head');
   waiting.followThrough!.reason = 'Checks running · Checks pass on org/api#4';
-  assert.equal(deriveAttention(waiting).state,'working');
+  assert.equal(deriveAttention(waiting).state,'waiting');
   waiting.followThrough!.workspacePaused = true;
   assert.equal(deriveAttention(waiting).state,'review');
   waiting.pending.push(approval);
   assert.equal(deriveAttention(waiting,Date.now()).state,'needs-input');
+});
+
+test('post-turn commands defer review once and queued work never claims a working agent', () => {
+  const row = (state:string, runningCommands:number, queuedCommands:number) => deriveAttention(create(SessionSchema,{
+    id:'s', status:'done', agents:[{id:'root',status:'done',turnEndedAtUnixMillis:5000n}],
+    work:{state, runningCommands, queuedCommands},
+  }));
+  const prefs = {...defaultNotificationPreferences, review:true};
+  let prior = deriveAttention(session('s',{busy:true}));
+  for (const next of [row('waiting',2,0), row('waiting',1,1), row('queued',0,1), row('unknown',0,0)]) {
+    assert.equal(noticeFor(prior,next,prefs,false),undefined);
+    assert.equal(next.state, next.session.work?.state === 'unknown' ? 'unknown' : 'waiting');
+    prior = observeAttention(next,prior);
+  }
+  const idle = row('idle',0,0);
+  assert.equal(noticeFor(prior,idle,prefs,false)?.kind,'review');
+  assert.equal(noticeFor(observeAttention(idle,prior),idle,prefs,false),undefined);
+});
+
+test('one-shot notices survive reconnects and skip waiting and cancelled triggers', () => {
+  const link = create(ItemLinkSchema, {collectionId:'alpha',item:{ref:{key:'org/api#4'}},triggers:[
+    {id:'a',active:true,status:'Waiting'}, {id:'b',status:'Cancelled'},
+    {id:'c',status:'Checks failed',sessionId:'chat',headSha:'abcdef1234'},
+  ]});
+  const saved = new Set<string>();
+  const claim = (key: string) => { if (saved.has(key)) return false; saved.add(key); return true; };
+  const read = () => pullTriggerNotices('runner', [link], new Set(), claim);
+  assert.deepEqual(read().map(n => [n.kind,n.sessionId,n.title,n.body]), [['failed','chat','org/api#4','Checks failed · abcdef12']]);
+  assert.deepEqual(read(), []);
+  link.triggers[0].active = false;
+  link.triggers[0].status = 'Merged';
+  assert.equal(read()[0].kind, 'review');
 });

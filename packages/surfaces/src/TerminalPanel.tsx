@@ -433,8 +433,8 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
     {error && <div className="error" role="alert">{error}</div>}
     {keyboard && !status.done && !terminal.done && <div className="terminal-control">
       <span role="status"><strong>{watching ? 'Agent controls the keyboard' : 'You control the keyboard'}</strong>
-        <small>{keyboard === 'private' ? 'Private terminal · Enter any requested input here.' : 'The agent can read terminal output.'}</small></span>
-      {keyboard !== 'private' && <button disabled={transferring} onClick={() => void transfer()}>{watching ? 'Take control' : 'Return control to agent'}</button>}
+        <small>{keyboard === 'private' ? 'Private terminal · Enter any requested input here.' : keyboard === 'observer' ? 'The agent sees output including echoed input, but cannot type. Do not enter secrets.' : 'The agent can read terminal output.'}</small></span>
+      {keyboard !== 'private' && keyboard !== 'observer' && <button disabled={transferring} onClick={() => void transfer()}>{watching ? 'Take control' : 'Return control to agent'}</button>}
     </div>}
     <div ref={host} className="terminal-host" data-testid="terminal" data-terminal-id={id} onContextMenu={contextMenu('terminal', (): MenuItem[] => {
       const view = xterm.current, selection = view?.getSelection() || '';

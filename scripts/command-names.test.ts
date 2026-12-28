@@ -45,8 +45,8 @@ test('the rows Settings lists: contested names first, each with its claimants in
  // Two agents have a /cr: one claimant, named after both. No Lazybox command of that name: the agents' is the default.
  assert.deepEqual(by.cr.claimants.map(c=>c.owner),['Claude and Gemini CLI']);
  assert.equal(rows.filter(r=>r.name==='cr').length,1);
- // An alias is a name: /new is Lazybox's /clear, and says so.
- assert.match(by.new.claimants[0].description,/\(\/clear\)$/);assert.equal(by.new.claimants[1].owner,'Claude');
+ // An alias is a name: /clean is Lazybox's /clear, and says so.
+ assert.match(by.clean.claimants[0].description,/\(\/clear\)$/);assert.equal(by.new.claimants[1].owner,'Claude');
  assert.equal(by.ship.claimants.length,1);assert.equal(by.ship.runs,'snippet');
  const chosen=Object.fromEntries(nameRows(lazyboxCommands(ctx),agents,snippets,{diff:'snippet',ship:'lazybox',model:'provider'}).map(r=>[r.name,r]));
  assert.equal(chosen.diff.runs,'snippet');assert.equal(chosen.diff.chosen,true);

@@ -107,7 +107,7 @@ did not write, with its licence, and prints each distinct licence text once
 ([`scripts/release/notices.mjs`](scripts/release/notices.mjs), run by every
 build): the npm packages of the desktop app, the phone app and the worker,
 the Go modules linked into the CLI and Runner (and Go itself), the Rust crates
-the desktop app links, Node.js, and the Inter, JetBrains Mono and Newsreader
+the desktop app links, Node.js, the Pico face detector, and the Inter, JetBrains Mono and Newsreader
 fonts with their SIL Open Font License. A component whose licence is not an
 open-source one is listed at the top of the file, in the build's output and in
 `release.json` (`notices.attention`); today that is the Claude Agent SDK and

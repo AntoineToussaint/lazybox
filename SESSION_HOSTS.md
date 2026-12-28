@@ -450,7 +450,7 @@ A daemon becomes worth its cost if hosts must be reachable without any Runner
 
 ## See every hosted process: the Processes panel
 
-**Panels → Processes** (workspace bar) (or **Settings → Runner → Show
+**Panels → Processes** (workspace bar) (or **Settings → Runners → Show
 processes**) lists every process the Runner hosts, whether this Runner holds it
 or not:
 
@@ -512,7 +512,7 @@ it, so switching backends never strands a running process.
 
 ### Choose it
 
-**Settings → Runner → Process hosting**, or in the private Runner configuration:
+**Settings → Runners → Process hosting**, or in the private Runner configuration:
 
 ```json
 { "processes": { "backend": "tmux", "tmux": "/opt/homebrew/bin/tmux", "tmuxConfig": "" } }
@@ -594,7 +594,7 @@ backend never stops an agent from starting.
 | `cd services/runner/code && go test ./internal/sessionhost -run 'Tmux\|Launched\|LocalBackend'` | The backends: tmux keeps the delivery contract (replay, redelivery), shows the traffic in its window, takes a terminal's keys and follows its size; closing a window stops its program; a missing tmux fails clearly. Skipped without tmux | none |
 | `cd services/runner/code && go test ./internal/runner -run 'Processes\|Tmux\|ProcessBackend\|BackendChosen'` | The inventory names every agent, command, terminal and orphan; the sweep stops only the orphan; Stop goes through each owner; tmux chosen but missing still starts and says why; a Settings choice applies to the next process and both backends are re-attached | none |
 | `cd services/runner/code && go test ./internal/transport -run TestProcessRPCs` | Process RPCs refuse agent and terminal credentials | none |
-| `npm run test:processes` (from the repository root) | The Processes panel and Settings → Runner → Process hosting against the fake Runner (Chromium; `TEST_WEBKIT=1` for WebKit) | none |
+| `npm run test:processes` (from the repository root) | The Processes panel and Settings → Runners → Process hosting against the fake Runner (Chromium; `TEST_WEBKIT=1` for WebKit) | none |
 
 The deterministic tests start real processes: a session host, a fake agent or
 a shell command, and a Runner that is itself a re-executed test binary, so it

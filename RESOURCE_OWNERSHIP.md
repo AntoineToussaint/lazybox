@@ -186,13 +186,26 @@ The private Runner JSON configuration accepts:
 }
 ```
 
-Omitted or zero values select the existing bounded defaults: 32 agent executions
-and 128 commands/capture streams. Negative values fail configuration validation.
-There is no unlimited sentinel. Agent admission reserves capacity before provider
-startup; failed admission releases its reservation. Confirmed closure frees a
-slot. Command admission is atomic across concurrent requests. Limits apply to one
-Runner; they are not a distributed Hub budget or a limit on provider-internal
-subagents. Restart is required to adopt changed Runner configuration.
+Omitting `maxLiveAgents` or setting it to zero leaves the agent count uncapped.
+When the kernel reports critical memory pressure, new agent requests wait in
+order, rechecking every second. A cancelled request leaves the queue. After
+ten seconds the caller gets a memory error and can retry. Starts are staggered
+as the pressure clears. Unavailable measurements do not block startup.
+A positive `maxLiveAgents` additionally caps one Runner's live executions,
+including pending starts and agents whose exit is unconfirmed. A rejection
+reports the count and configured limit. Shutdown has its own error.
+A rejected review can retry with the same request key.
+
+Once a minute, the Runner checks for resumable workspace coding sessions
+with a completed current checklist and at least 30 minutes of inactivity.
+It ends the provider and retains the conversation for Resume. It skips
+follow-through, mission work, bound delivery contracts, PR evidence rows,
+pending review work, commands, outstanding requests and active children.
+The engine rechecks its journal position before closing so new work wins.
+
+The command default remains 128 commands/capture streams. Negative values
+fail configuration validation. Limits apply to one Runner and exclude
+provider-internal subagents. Restart to adopt configuration changes.
 
 `commandMemoryBudget` (bytes; omitted or zero: half of the machine's physical
 memory) is the memory the Runner's managed commands may hold between them. A
@@ -247,3 +260,19 @@ Disabling lifetime EOF cleanup reproduces the stranded-process failure.
 The process guard, commands, JSONL and Runner suites run under Go's race detector.
 These tests exercise real local subprocesses with fixture programs. They do not
 qualify live Claude/Codex processes, detached descendants, containers or reboot.
+
+## Conversation activity
+
+Session.work classifies a conversation as working, waiting, queued, idle,
+unknown, failed or needing input. The Runner counts session-owned commands
+separately from provider children and workspace terminal runs. Counts reveal
+no command text. ListCommands remains the source for command details.
+A queued command has no running process yet. A command or server can keep
+the conversation waiting long after the main turn finishes.
+
+The CLI's wait --until idle waits for children, queued inputs and owned
+commands, including persistent servers. To wait for one command instead,
+use lazybox wait with its command ID. An unconfirmed exit cannot certify idle.
+The phone notifier defers review alerts until activity settles. A prompt
+for the person still takes priority. Older Runners omit Session.work and
+clients can only infer activity from the fields they receive.

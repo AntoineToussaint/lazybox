@@ -50,7 +50,7 @@ func collabStatus(status string) string {
 		return "done"
 	case "interrupted":
 		return "interrupted"
-	case "errored":
+	case "errored", "failed":
 		return "failed"
 	case "shutdown":
 		return "stopped"
@@ -87,6 +87,30 @@ func spawnedThread(raw json.RawMessage, root string) (agent.Event, bool) {
 	return agent.Event{
 		Type: "agent_status", AgentID: actorID(p.Thread.ID, root), NativeID: p.Thread.ID,
 		ParentAgentID: actorID(source.SubAgent.Spawn.ParentThreadID, root), AgentKind: "agent", Data: data,
+	}, true
+}
+
+// spawnedAgent is the sub-agent a subAgentActivity item announces as started.
+// Codex's multi-agent v2 says who a sub-agent is nowhere else: no
+// thread/started for it and no spawn call. The item is reported on thread,
+// the one that spawned it (recorded for the main agent's sub-agents), and
+// names the child by its agent path ("/root/reviewer"), whose last segment is
+// the task name its parent chose.
+//
+// Only a start is read. The item's other kinds (interacted, interrupted,
+// completed) go to whichever thread acted and may follow the end of the
+// child's own turn, which already says how it ended.
+func spawnedAgent(raw json.RawMessage, thread, root string) (agent.Event, bool) {
+	var p struct {
+		Item struct{ Type, Kind, AgentThreadID, AgentPath string }
+	}
+	if json.Unmarshal(raw, &p) != nil || p.Item.Type != "subAgentActivity" || p.Item.Kind != "started" || p.Item.AgentThreadID == "" || p.Item.AgentThreadID == root {
+		return agent.Event{}, false
+	}
+	_, task, _ := strings.CutLast(p.Item.AgentPath, "/")
+	return agent.Event{
+		Type: "agent_status", AgentID: actorID(p.Item.AgentThreadID, root), NativeID: p.Item.AgentThreadID,
+		ParentAgentID: actorID(thread, root), AgentKind: "agent", Name: agent.BoundedRunes(task, 120),
 	}, true
 }
 
@@ -150,7 +174,11 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 			ev.Name = briefName(brief)
 		}
 		if state.Message != nil && *state.Message != "" {
-			data["message"] = agent.BoundedRunes(*state.Message, briefLimit)
+			field := "message"
+			if ev.Status == "failed" {
+				field = "error"
+			}
+			data[field] = agent.BoundedRunes(*state.Message, briefLimit)
 		}
 		if len(data) > 0 {
 			ev.Data, _ = json.Marshal(data)

@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"context"
 	"errors"
 	"strings"
 
@@ -25,8 +24,8 @@ func agentError(err error) error {
 }
 
 // sessionLineage is where a conversation sits under another, for the app.
-func (s *Service) sessionLineage(ctx context.Context, e *runner.Execution) *pb.SessionLineage {
-	l, ok := s.Bench.LineageOf(ctx, e)
+func (s *Service) sessionLineage(e *runner.Execution, title string) *pb.SessionLineage {
+	l, ok := s.Bench.LineageOf(e, title)
 	if !ok {
 		return nil
 	}

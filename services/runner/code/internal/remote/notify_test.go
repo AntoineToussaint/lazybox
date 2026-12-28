@@ -454,3 +454,28 @@ func TestNotifierRestartDuringFollowThrough(t *testing.T) {
 	restart()
 	expect("")
 }
+
+func TestNoticeWaitsForOwnedWork(t *testing.T) {
+	f := newNotifier(t)
+	f.phone(t, apple, &devices.PushPreferences{Review: true, NeedsInput: true})
+	s := &pb.Session{Id: "s", Status: "running", Busy: true, Agents: agents("running", 1000, 0)}
+	f.sessions = []*pb.Session{s}
+	f.observe(t)
+	s.Busy = false
+	s.Status = "done"
+	s.Agents = agents("done", 2000, 2000)
+	s.Work = &pb.SessionWork{State: "waiting", RunningCommands: 2}
+	if got := f.observe(t); len(got) > 0 {
+		t.Fatal("premature notice", got)
+	}
+	s.Work = &pb.SessionWork{State: "idle"}
+	if got := f.observe(t); len(got) != 1 || got[0].payload.Kind != "review" {
+		t.Fatal("lost review", got)
+	}
+	s.Work = &pb.SessionWork{State: "queued", QueuedCommands: 1}
+	f.observe(t)
+	s.Work = &pb.SessionWork{State: "idle"}
+	if got := f.observe(t); len(got) > 0 {
+		t.Fatal("duplicate notice", got)
+	}
+}

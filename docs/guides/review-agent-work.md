@@ -279,7 +279,7 @@ the pull request's card. Nothing happens without your click.
 | **Merge** | Squash, merge commit or rebase — offered only when GitHub says the PR is green and mergeable; otherwise the card says why. Merges only the head you see. |
 
 Commit and push work with any git remote. Pull requests need a GitHub
-connection: Settings → Repositories → *Connections & folders* → **Connect with
+connection: Settings → Integrations → GitHub → **Connect with
 a personal token** (a classic token with `repo` scope covers everything; `gh auth
 token` works too).
 

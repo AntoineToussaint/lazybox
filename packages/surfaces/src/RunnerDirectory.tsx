@@ -5,7 +5,7 @@ import { RunnerStateProvider, useRunner, useRunnerState, type RunnerConnection, 
 import { useRunnerListing } from './runner-locator';
 import { useWorkspaceCatalog } from './useWorkspaceCatalog';
 import { AttentionScope, markSeenIn, readSeenText, subscribeAttention, useAttentionHost, useAttentionRoot, useInbox } from './useAttention';
-import { conversationKey, parseSeen, seenMark, type AttentionState } from './attention';
+import { conversationKey, parseSeen, seenMark, attentionOrder } from './attention';
 import { mergeConversations } from './conversation-model';
 import { healthLabel, launchRunner, mergeInboxes, orderRunners, OWN_RUNNER, parseRunnerPreferences, RUNNER_PREFERENCES, runnerHealth, runnerLabel, splitKey, unnoticedRunners, windowChannel, withRunnerShown, type RunnerHealth, type RunnerInbox, type RunnerPreferences, type RunnerRow, type RunnerSummary } from './runner-directory';
 import { PREFERENCE_EVENT, readPreference, writePreference } from './view-state';
@@ -265,7 +265,7 @@ export function useMergedInbox(): RunnerInbox & { multi: boolean; here: string; 
   return { ...merged, multi, here, offline, mark };
 }
 function attentionGroups(rows: RunnerRow[]) {
-  const order: AttentionState[] = ['needs-input', 'failed', 'review', 'working', 'idle'];
+  const order = attentionOrder;
   return order.map(state => ({ state, rows: rows.filter(row => row.state === state) })).filter(group => group.rows.length);
 }
 /** A merged row marked seen up to what it shows. */

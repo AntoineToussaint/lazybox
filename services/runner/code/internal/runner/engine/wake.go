@@ -88,3 +88,27 @@ func (e *Engine) ApplyWake(ctx context.Context, op agent.Operation, sequence uin
 	}
 	return e.applyLocked(ctx, op, fp, false, false)
 }
+
+// CloseIfIdle claims a completed turn under the same lock as Apply. A
+// message, child, approval or provider event since inspection wins the race.
+func (e *Engine) CloseIfIdle(sequence uint64) (bool, error) {
+	if !e.detachMu.TryLock() {
+		return false, nil
+	}
+	defer e.detachMu.Unlock()
+	if !e.opMu.TryLock() {
+		return false, nil
+	}
+	e.mu.Lock()
+	obs := e.wakeLocked()
+	ok := !e.detaching && e.state.Fault == "" && obs.Eligible && obs.Sequence == sequence
+	if ok {
+		e.state.Closed = true
+	}
+	e.mu.Unlock()
+	e.opMu.Unlock()
+	if !ok {
+		return false, nil
+	}
+	return true, e.Close()
+}

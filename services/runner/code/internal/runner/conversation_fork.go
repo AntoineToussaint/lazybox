@@ -124,7 +124,7 @@ func (b *Bench) ForkConversation(ctx context.Context, source, after string, befo
 		}
 		cwd = ""
 	}
-	child, err := b.open(state.Profile, cwd, "", options, b.GatewayID(e), "", "", collection, e.Purpose, "", false, fork)
+	child, err := b.open(ctx, state.Profile, cwd, "", options, b.GatewayID(e), "", "", collection, e.Purpose, "", false, fork)
 	if err != nil && checkpointFiles {
 		return nil, fmt.Errorf("checkpoint workspace %s was created, but the conversation could not start: %w", collection, err)
 	}

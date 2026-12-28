@@ -29,8 +29,9 @@ var errNoPush = status.Error(codes.Unimplemented, "this Runner does not send pus
 // the push notifier observes. It reads no profiles, so it is cheap to poll.
 func (s *Service) Sessions(ctx context.Context) ([]*pb.Session, error) {
 	var out []*pb.Session
+	activity := s.Bench.Commands.ActivityBySession()
 	for _, e := range s.Bench.List() {
-		view, err := s.sessionView(ctx, e)
+		view, err := s.sessionViewWithWork(ctx, e, activity[e.ID])
 		if err != nil {
 			return nil, err
 		}

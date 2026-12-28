@@ -198,7 +198,7 @@ export async function startRunnerFixture(nowMs = Date.now) {
   // shows it again, as zsh's line editor does with typeahead.
   // A line starting `watch ` keeps running until Ctrl+C.
   const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0,refuseRun='',refuseStop='',loseRunReply=false,loseWriteReplies=0;
-  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
+  const terminalStatus=t=>({id:t.id,handoffInputReceived:!!t.input?.length,handoffPrompt:t.handoffPrompt&&!t.input.length?t.handoffPrompt:"",keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
   // As the Runner does: the shell's command-end marks (OSC 133;D;<status>) counted, with the latest status; prompts ready (133;B); idle at the last one.
   const shellMarks=t=>{const text=t.output.toString();const ends=[...text.matchAll(/\x1b\]133;D;(\d+)\x07/g)];const marks=[...text.matchAll(/\x1b\]133;([BCD])/g)];const ready=marks.filter(m=>m[1]==='B').length;
     return {promptMarks:true,...(ends.length?{commandEnds:String(ends.length),lastCommandStatus:Number(ends.at(-1)[1])}:{}),...(ready?{promptsReady:String(ready)}:{}),idle:!t.done&&marks.at(-1)?.[1]==='B'};};
@@ -765,6 +765,14 @@ actions:
       case 'ImportGitHubRepository': { mutations.push({ method, body }); let repo = library.find(item => item.githubId === body.repositoryId); if (!repo) { const remote = githubRepositories.find(item => item.id === body.repositoryId); repo = { id: 'github-' + remote.id, name: remote.name, path: '/fixture/repos/' + remote.id, sourceUrl: remote.htmlUrl, githubId: remote.id,gitIdentity:'github:'+remote.fullName.toLowerCase() }; library.push(repo); } return json({ repository: repo }); }
       case 'ListGitHubItems': return json({ items: [{ id: '501', number: '12', kind: 'issue', title: 'Fix startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/issues/12' }, { id: '502', number: '13', kind: 'pull_request', title: 'Improve startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/pull/13' }], hasMore: false });
       case 'ListSnippets': return json({snippets:[{key:'review',category:'Review',description:'Review this change',body:'Review the current change carefully.',origin:'built-in'},{key:'test',category:'Testing',description:'Run tests',body:'Run the relevant tests.',origin:'global'},{key:'review-pr-ci',category:'Review',description:'Review, prepare PR and follow CI',body:'Start the default reviewer and return to the author for PR and CI.',origin:'workflow'}]});
+      case 'RecapConversation': {
+        mutations.push({ method, body });
+        if (!runner.recap) return error('failed_precondition', 'No conversation messages to recap yet');
+        const field = !runner.legacyRecaps && { 10: 'short', 30: 'medium', 60: 'long' }[body.durationSeconds];
+        const revision = field ? runner.recap.revision + '-' + body.durationSeconds : runner.recap.revision;
+        if (body.knownRevision === revision) return json({ revision });
+        return json(field ? { revision, [field]: runner.recap[field] } : runner.recap);
+      }
       case 'GetTelemetry': return json(telemetry(body));
       case 'ArchiveCollection': {
         const workspace=collections.find(c=>c.id===body.collectionId);
@@ -849,7 +857,7 @@ actions:
         if (method === 'AddLessonToKnowMe') { const p = find(body.key); Object.assign(p, { status: 'applied', appliedTo: 'know-me' }); return json(p); }
         const chosen = (body.keys || []).map(find);
         if (!chosen.length || chosen.some(p => !p || p.scope !== 'repository' || !['pending', 'accepted'].includes(p.status))) return error('invalid_argument', 'invalid lesson decision: these lessons cannot be applied');
-        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit"); }
+        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Integrations to apply lessons as a pull request, or copy the edit"); }
         const number = lessons.nextPull++, branch = `lessons/2026-12-07${number > 1 ? '-' + number : ''}`, url = `https://github.com/team/api/pull/${number}`;
         for (const p of chosen) Object.assign(p, { status: 'applied', appliedTo: 'pull-request', pullRequestUrl: url, pullRequestNumber: String(number), repository: 'team/api', branch, appliedCollectionId: 'lessons-workspace' });
         return json({ collectionId: 'lessons-workspace', member: 'api', branch, repository: 'team/api', pullRequestUrl: url, pullRequestNumber: String(number), commit: 'abc123', proposals: chosen });
@@ -862,6 +870,30 @@ actions:
         const stopping = runner.instanceId; runner.restarts++;
         setTimeout(() => { runner.down = true; setTimeout(() => { runner.instanceId = randomUUID(); runner.down = false; }, runner.restartMs); }, 50);
         return json({ instanceId: stopping });
+      }
+      case 'StreamSilent': {
+        if (device) return error('permission_denied', 'owner only');
+        const id = randomUUID();
+        res.writeHead(200, { 'Content-Type': 'application/connect+json' });
+        res.write(frame({ id }));
+        const capture = runner.capture = {
+          id, context: body.context, batches: [], closed: false,
+          update(value) { res.write(frame({ id, ...value })); },
+          finish() { res.end(stream([{ id, ...runner.silentResult, final: true }])); },
+        };
+        res.once('close', () => { capture.closed = true; });
+        return;
+      }
+      case 'PushSilent': {
+        const capture = runner.capture;
+        if (device || !capture || capture.id !== body.id) return error('permission_denied', 'unknown capture');
+        if (runner.silentError) return error('unavailable', runner.silentError);
+        if (body.frames?.length) {
+          capture.batches.push(body.frames);
+          capture.update({ text: 'run desks' });
+        }
+        if (body.finish) capture.finish();
+        return json({});
       }
       case 'SecondOpinion': {
         if (device) return error('permission_denied', 'owner only');
@@ -879,7 +911,7 @@ actions:
         if (body.syncModelsProfileId && availability.sync) availability.sync(report, body.syncModelsProfileId);
         return json(report);
       }
-      case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
+      case 'Info': return json({ runnerId, silentStreamAvailable: runner.silentStreamAvailable, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
         // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
         const signInTerminal = label => { const t={id:'terminal-'+(++terminalCount),requestKey:'',collectionId:'lazybox-runner',place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+label,cols:80,rows:16,createdAt:nowMs(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()}; terminals.set(t.id,t); terminalOutput(t,"If the browser didn't open, visit:\r\nhttps://claude.ai/oauth/authorize?state=fixture\r\nPaste code here if prompted > "); return t.id; };
@@ -947,7 +979,7 @@ actions:
       }
       case 'PrepareWorkspace': {
        mutations.push({method,body});const values=[];const members=[];
-       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch))return error('failed_precondition',`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`);
+       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch)){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(frame({error:{code:'failed_precondition',message:`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`}},2));return;}
        const rememberStarts=()=>{for(const [identity,branch] of Object.entries(body.startFrom||{})){const old=startFrom.get(identity)||{branch:'',recent:[]};if(!branch||branch==='main')startFrom.set(identity,{branch:'',recent:old.recent});else startFrom.set(identity,{branch,recent:[branch,...old.recent.filter(b=>b!==branch)].slice(0,8)});}};
        for(const identity of body.repositoryIdentities||[]){const choice=catalogEntries().find(r=>r.identity===identity);if(!choice)return error('not_found','Unknown repository identity');
         const changed=replacedRepositories.get(identity);if(changed){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({identity,replaced:{identity,name:choice.name,hasCopy:!!changed.hasCopy}}),frame({error:{code:'failed_precondition',message:`could not prepare ${choice.name}: ${changed.hasCopy?"the repository's history changed on GitHub since Lazybox copied it; replace Lazybox's copy to continue":'on GitHub this name now belongs to another repository than the one Lazybox listed; use the repository GitHub has now to continue'}`}},2)]));return;}
@@ -995,6 +1027,7 @@ actions:
        const asked=JSON.parse(Buffer.from(pending.providerDataJson,'base64').toString());
        for(const s of sessions)s.pending=(s.pending||[]).filter(p=>p.requestId!==body.requestId);
        if(body.decision==='decline'){repositoryRequests.set(body.requestId,{state:'declined',reason:body.reason||''});return json({...asked,state:'declined',declineReason:body.reason||''});}
+       if(asked.peer)return json({...asked,state:'started',startedSessionId:asked.peer.conversationId,startedCollectionId:asked.peer.collectionId,startedTitle:asked.title});
        const mode=body.workspace||asked.workspace||'same';let collection=collections.find(c=>c.id===asked.collectionId);
        if(mode==='new'){const id='created-'+collections.length;collection={...structuredClone(collection),id,name:body.title||asked.title,root:'/fixture/collections/'+id,ownerExecutionId:''};collections.push(collection);}
        const title=body.title||asked.title;const started={id:`started-${sessions.length}`,collectionId:collection.id,workId:collection.id,profileId:body.profileId||asked.profileId,title,capabilities:{files:true},status:'ready',pending:[]};sessions.push(started);
@@ -1039,7 +1072,7 @@ actions:
         const entry = pendingDeletions.get(id) || {
           id, workspaceId: workspace?.id || session.collectionId, sessionId: session?.id,
           workspaceName: owner?.name, repositoryNames: owner?.members.map(member => member.spec.name),
-          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 300_000),
+          title: workspace?.name || session.title, expiresAtUnixMillis: String(nowMs() + 60_000),
         };
         pendingDeletions.set(id, entry);
         mutations.push({method, body});
@@ -1067,7 +1100,8 @@ actions:
         const messages = !extension || extension.grants.includes('read:subagent-messages');
         const touches = !extension || extension.grants.includes('read:subagent-files') ? session.touches || [] : [];
         const backgroundCommands = (session.agents || []).filter(a => ['local_bash', 'command', 'shell', 'bash'].includes(a.kind)).length;
-        return json({ touches, backgroundCommands, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
+        const operations = !extension || extension.grants.includes('read:operations') ? session.operations || [] : [];
+        return json({ operations, touches, backgroundCommands, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
           .map(a => ({ id: a.id, parentId: a.parentId, status: a.status, agentType: a.agentType || '', phase: a.phase || '', tool: a.tool || '', tokens: a.tokens || 0, toolUses: a.toolUses || 0,
             name: names ? a.name : '', brief: messages ? a.brief || '' : '', detail: messages ? a.detail || '' : '', outcome: messages ? a.outcome || '' : '',
             startedAtUnixMillis: a.turnStartedAtUnixMillis, endedAtUnixMillis: a.turnEndedAtUnixMillis })) });
@@ -1143,10 +1177,10 @@ actions:
         const request=channel?.events.find(record=>record.event.type==='terminal_handoff'&&record.event.requestId===body.handoffId)?.event;
         if(!request)return error('not_found','Handoff missing');
         if(!body.accept){channel.push({...request,status:'declined',text:''});return json({});}
-        const t={id:'interactive-'+body.handoffId,keyboardControl:body.allowAgentInput?'agent':'private',collectionId:request.name,place:'interactive-command',cwd:request.text,directory:'',title:'Interactive command',cols:100,rows:30,createdAt:nowMs(),output:Buffer.alloc(0),line:'',ready:true,input:[],resizes:[],done:false,clients:new Set()};
+        const t={id:'interactive-'+body.handoffId,handoffPrompt:"Enter device code:",keyboardControl:body.allowAgentInput?'agent':body.allowAgentRead?'observer':'private' ,collectionId:request.name,place:'interactive-command',cwd:request.text,directory:'',title:'Interactive command',cols:100,rows:30,createdAt:nowMs(),output:Buffer.alloc(0),line:'',ready:true,input:[],resizes:[],done:false,clients:new Set()};
         terminals.set(t.id,t);terminalOutput(t,'Enter device code: ');
         // As the Runner (terminal_handoff.go): the request already said the command; repeated here, it would be a second card.
-        channel.push({...request,status:'running',text:t.id,providerDataJson:''});
+        channel.push({...request,terminalAgentInput:!!body.allowAgentInput,terminalAgentRead:!!body.allowAgentRead,status:'running',text:t.id,providerDataJson:''});
         return json(terminalStatus(t));
       }
       case 'OpenTerminal': {
@@ -1333,7 +1367,7 @@ actions:
         { id: 'discussion', repository: 'acme/web', title: 'Update the deployment notes', reason: 'comment', url: 'https://github.com/acme/web/issues/17', updatedAt: '2026-10-19T09:20:00Z' },
       ] });
       case 'ListReleaseWatch': return json({ items: [
-        { id: 'deploy', environment: 'Production', repository: 'acme/api', reason: 'deployment_approval', url: 'https://github.com/acme/api/actions/runs/123' },
+        { id: 'deploy', workspaceIds: ['alpha'], environment: 'Production', repository: 'acme/api', reason: 'deployment_approval', url: 'https://github.com/acme/api/actions/runs/123' },
       ] });
       case 'ListLinks': {
         // Like the Runner (runner/items.go): the store's links, never GitHub on the request path.

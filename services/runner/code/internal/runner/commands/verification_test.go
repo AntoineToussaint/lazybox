@@ -49,6 +49,9 @@ func TestVerificationIsolation(t *testing.T) {
 		// loopback included, are out of reach.
 		tests = append(tests, netTest{"host loopback", "curl --max-time 1 --silent " + server.URL, false})
 	} else {
+		// A Homebrew Node linked to OpenSSL reads its configuration before
+		// evaluating even a trivial program. Use the verification PATH.
+		tests = append(tests, netTest{"Node startup", `if command -v node >/dev/null; then node -e 'process.exit(0)'; fi`, true})
 		// curl cannot run in the macOS sandbox at all (it reads
 		// /private/etc/ssl): nc, which needs nothing outside it, can.
 		address := strings.TrimPrefix(server.URL, "http://")

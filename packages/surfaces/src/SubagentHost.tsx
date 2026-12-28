@@ -9,6 +9,15 @@ import { PanelShownContext } from './useAttention';
 const showSubagentInstructions = 'lazybox-subagent-instructions';
 type InstructionsTarget = { api: RunnerClient; sessionId: string; agentId: string };
 
+// Navigation can mount the owning chat after the click. Only the latest selection
+// on this Runner should be consumed, and only by the visible destination.
+const pending = new WeakMap<RunnerClient, InstructionsTarget>();
+const selected = 'lazybox-select-subagent';
+export function selectSubagent(target: InstructionsTarget) {
+  pending.set(target.api, target);
+  window.dispatchEvent(new Event(selected));
+}
+
 /** The visible chat that owns the subagent opens its existing native viewer. */
 export function openReportedSubagent(target: InstructionsTarget): boolean {
   return !window.dispatchEvent(new CustomEvent(showSubagentInstructions, { detail: target, cancelable: true }));
@@ -40,8 +49,19 @@ export function useSubagentHost({ api, sessionID, session, index, revealMessage,
       event.preventDefault();
       view.openInstructions(agent.id);
     };
+    const consume = () => {
+      const target = pending.get(api);
+      if (target?.sessionId !== sessionID) return;
+      pending.delete(api);
+      view.open(target.agentId);
+    };
+    consume();
+    window.addEventListener(selected, consume);
     window.addEventListener(showSubagentInstructions, open);
-    return () => window.removeEventListener(showSubagentInstructions, open);
+    return () => {
+      window.removeEventListener(selected, consume);
+      window.removeEventListener(showSubagentInstructions, open);
+    };
   }, [api, sessionID, shown, view]);
   // Read during this render by the cards it mounts; announced once committed.
   // The saved panel and attention state belong to the conversation, which a resume or

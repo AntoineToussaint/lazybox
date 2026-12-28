@@ -278,3 +278,30 @@ func TestPlainCheckWait(t *testing.T) {
 		}
 	}
 }
+
+func TestItemsWaitImmediatelyAfterLink(t *testing.T) {
+	r, env, observe := tracked(t)
+	store := r.bench.WorkItems()
+	link := store.Links(workitems.Filter{})[0]
+	unrelated := workitems.Branch{Workspace: link.Workspace, Member: "other", Repository: "acme/other", Name: "fix/other"}
+	if _, err := store.SeeBranch(unrelated); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CheckedBranch(unrelated, "", context.DeadlineExceeded); err != nil {
+		t.Fatal(err)
+	}
+	if store.Problem(link.Workspace, time.Now()) == "" {
+		t.Fatal("missing unrelated branch error")
+	}
+	// A delivered link exists before its first GitHub read. A short wait
+	// must time out, not report a missing link or fail on the other branch.
+	out := r.cli(env, "", "items", "wait", "1121", "--head", newHead, "--timeout", "100ms")
+	if out.code != exitTimeout {
+		t.Fatalf("before first read: %+v", out)
+	}
+	observe(pullRequestSnapshot(newHead, "success", workitems.Check{Name: "test", Conclusion: "success"}))
+	out = r.cli(env, "", "items", "wait", "1121", "--head", newHead)
+	if out.code != 0 || strings.Contains(out.stderr, "deadline exceeded") {
+		t.Fatalf("observed PR: %+v", out)
+	}
+}

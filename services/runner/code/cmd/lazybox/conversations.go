@@ -18,12 +18,15 @@ const (
 	stateNeedsInput = "needs-input"
 	stateFailed     = "failed"
 	stateWorking    = "working"
+	stateWaiting    = "waiting"
+	stateQueued     = "queued"
+	stateUnknown    = "unknown"
 	stateReview     = "review"
 	stateIdle       = "idle"
 	stateEnded      = "ended"
 )
 
-var stateOrder = map[string]int{stateNeedsInput: 0, stateFailed: 1, stateWorking: 2, stateReview: 3, stateIdle: 4, stateEnded: 5}
+var stateOrder = map[string]int{stateNeedsInput: 0, stateFailed: 1, stateWorking: 2, stateWaiting: 2, stateQueued: 2, stateUnknown: 2, stateReview: 3, stateIdle: 4, stateEnded: 5}
 
 // conversation is one conversation: its newest execution (head) and where it is.
 type conversation struct {
@@ -85,7 +88,25 @@ func state(s *pb.Session, now time.Time) (string, string) {
 	if r != nil && (r.Status == "failed" || r.LastTurnStatus == "failed") && !s.Busy {
 		return stateFailed, "the last turn failed"
 	}
-	if s.Busy || s.Queued > 0 || s.Status == "running" || s.Status == "switching_profile" {
+	w := sessionstate.Current(s)
+	switch w.State {
+	case stateUnknown:
+		return stateUnknown, "activity unconfirmed"
+	case stateWaiting, stateQueued:
+		if w.RunningCommands+w.QueuedCommands > 0 {
+			return w.State, fmt.Sprintf("commands: %d running, %d queued", w.RunningCommands, w.QueuedCommands)
+		}
+		if w.BackgroundShells > 0 {
+			return w.State, "background shell"
+		}
+		if s.Queued > 0 {
+			return w.State, "message queued"
+		}
+		return w.State, s.GetFollowThrough().GetReason()
+	case stateWorking:
+		if !s.Busy && w.RunningChildren > 0 {
+			return stateWorking, "sub-agent working"
+		}
 		if r != nil && r.Phase != "" {
 			if r.Tool != "" {
 				return stateWorking, r.Phase + ": " + r.Tool

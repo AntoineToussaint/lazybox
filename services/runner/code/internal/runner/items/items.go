@@ -176,8 +176,9 @@ func (item Item) ObservationID() string {
 
 // Link ties an item to a workspace.
 type Link struct {
-	Ref       Ref    `json:"ref"`
-	Workspace string `json:"workspace"`
+	Triggers  []Trigger `json:"triggers,omitempty"`
+	Ref       Ref       `json:"ref"`
+	Workspace string    `json:"workspace"`
 	// WorkspaceName is kept for history once the workspace is deleted.
 	WorkspaceName string `json:"workspaceName,omitempty"`
 	Deleted       bool   `json:"deleted,omitempty"`

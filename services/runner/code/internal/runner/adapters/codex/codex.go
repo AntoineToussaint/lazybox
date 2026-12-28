@@ -1031,6 +1031,10 @@ func (s *session) read() {
 				if turn.Turn.Status == "failed" && len(turn.Turn.Error) > 0 && string(turn.Turn.Error) != "null" {
 					failure := ev
 					failure.Type = "failure"
+					var detail struct{ Message string }
+					if json.Unmarshal(turn.Turn.Error, &detail) == nil {
+						failure.Text = agent.BoundedRunes(detail.Message, briefLimit)
+					}
 					failure.Account = errorObservation(turn.Turn.Error)
 					failure.Status = failure.Account.State
 					emit(failure)
@@ -1172,6 +1176,12 @@ func (s *session) read() {
 					return
 				}
 			case "item/started", "item/completed":
+				// A spawn is reported again as its item completes: announced once.
+				if m.Method == "item/started" {
+					if child, ok := spawnedAgent(m.Params, p.ThreadID, root); ok {
+						emit(child)
+					}
+				}
 				for _, activity := range collaborationEvents(m.Params, root) {
 					emit(activity)
 				}

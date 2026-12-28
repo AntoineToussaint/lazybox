@@ -763,3 +763,16 @@ func TestManualReviewInheritsLiveFullAccess(t *testing.T) {
 	}
 
 }
+
+func TestReviewAdmissionCanRetrySameKey(t *testing.T) {
+	f := newReviewFixture(t)
+	req := &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 1, RequestKey: "retry-admission"}
+	f.bench.Config.MaxLiveAgents = 1
+	if _, err := f.client.StartReview(f.owner, req); err == nil || !strings.Contains(err.Error(), "configured agent capacity") || !strings.Contains(err.Error(), "1/1") {
+		t.Fatalf("expected actionable capacity failure, got %v", err)
+	}
+	f.bench.Config.MaxLiveAgents = 0
+	if _, err := f.client.StartReview(f.owner, req); err != nil {
+		t.Fatal(err)
+	}
+}

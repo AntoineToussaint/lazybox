@@ -8,6 +8,7 @@ import type { RequestCardProps } from './RequestCards';
 import { briefPreview, startRequestOf, workspaceWords } from './conversation-request-model';
 import { modelPresentation } from './conversation-model';
 import { agentTitle } from './providers';
+import { useRunnerDirectory, useRunnerIdentity } from './RunnerDirectory';
 import { useRunner } from './RunnerContext';
 import { openRelatedConversation } from './conversation-requests';
 import { showConversation } from './review-client';
@@ -16,7 +17,7 @@ import { humanError } from './human-error';
 
 type RowId = 'start' | 'start-new' | 'start-here' | 'edit' | 'deny';
 type Row = { id: RowId; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
-type Draft = { title: string; brief: string; profile: string; model: string; mode: 'same' | 'new'; repository: string; startFrom: string };
+type Draft = { title: string; brief: string; profile: string; model: string; mode: 'same' | 'new' | 'follow-up'; repository: string; startFrom: string };
 
 function WorkspaceSource({draft, setDraft}: {draft: Draft; setDraft(value: Draft): void}) {
   const { api } = useRunner();
@@ -67,12 +68,14 @@ export function ConversationRequestCard({ request, api, session, onError, positi
   const canBranch = !!view.workspace;
   // Start names where it starts, and the other place is one click away too.
   const rows: Row[] = [
-    view.mode === 'new'
+    view.peer
+      ? { id: 'start', label: 'Send follow-up', detail: 'The original conversation will answer here', key: 'y', tone: 'allow' }
+      : view.mode === 'new'
       ? { id: 'start', label: 'Start in a new workspace', detail: 'Its own branches, as asked', key: 'y', tone: 'allow' }
       : { id: 'start', label: 'Start in this workspace', detail: 'Beside this conversation, as asked', key: 'y', tone: 'allow' },
     ...(!remote && canBranch && view.mode === 'same' ? [{ id: 'start-new', label: 'Start in a new workspace', detail: 'Its own branches, so it does not edit the same files', key: 'w', tone: 'always' } as Row] : []),
     ...(!remote && view.mode === 'new' ? [{ id: 'start-here', label: 'Start in this workspace', detail: 'No new workspace: it works on this one’s files', key: 'h', tone: 'always' } as Row] : []),
-    ...(!remote ? [{ id: 'edit', label: 'Edit…', detail: 'Change the title, brief, agent or workspace first', key: 'e', tone: 'always' } as Row] : []),
+    ...(!remote && !view.peer ? [{ id: 'edit', label: 'Edit…', detail: 'Change the title, brief, agent or workspace first', key: 'e', tone: 'always' } as Row] : []),
     { id: 'deny', label: 'Deny…', detail: `Tell ${agentName} why`, key: 'n', tone: 'deny' },
   ];
 
@@ -82,7 +85,7 @@ export function ConversationRequestCard({ request, api, session, onError, positi
     // Only what the person changed is sent: empty keeps what the agent asked for.
     const changed = (key: keyof Draft) => body[key] !== undefined && String(body[key]).trim() !== String(asked[key]).trim() ? String(body[key]).trim() : '';
     try {
-      const r = await api.answerConversationStart({ requestId: view.id, decision: body.decision, repository: body.repository !== asked.repository ? body.repository : undefined, startFrom: body.startFrom !== asked.startFrom ? body.startFrom : undefined, reason: body.reason || '', title: changed('title'), brief: changed('brief'), workspace: changed('mode'), profileId: changed('profile'), model: changed('model') });
+      const r = await api.answerConversationStart({ requestId: view.id, decision: body.decision, confirmPeerStartId: body.decision === 'start' ? view.peer?.startId : undefined, repository: body.repository !== asked.repository ? body.repository : undefined, startFrom: body.startFrom !== asked.startFrom ? body.startFrom : undefined, reason: body.reason || '', title: changed('title'), brief: changed('brief'), workspace: changed('mode'), profileId: changed('profile'), model: changed('model') });
       after(r.startedTitle, { collectionId: r.startedCollectionId, sessionId: r.startedSessionId });
       setPanel('done');
     } catch (e) {
@@ -97,6 +100,7 @@ export function ConversationRequestCard({ request, api, session, onError, positi
     } finally { busy.current = false; setSending(false); }
   };
   const start = (edits: Partial<Draft> = {}) => answer({ decision: 'start', ...edits }, (title, target) => {
+    if (view.peer) { setDone(`Sent follow-up to ${view.title}`); return; }
     setDone(`Started ${title || view.title} · ${agent} is told`);
     // The new conversation opens as a tab beside this one (or in its own workspace).
     if (remote || !target.sessionId) return;
@@ -133,21 +137,24 @@ export function ConversationRequestCard({ request, api, session, onError, positi
   };
   const keys = !position || position.index === 0;
   const where = workspaceWords(view);
+  const identity = useRunnerIdentity();
+  const directory = useRunnerDirectory();
+  const destination = view.peer && directory?.runners.find(row => row.id === identity.id)?.collections.find(c => c.id === view.peer?.collectionId);
   const agentText = modelPresentation(agentTitle(view.provider, profiles, 'Agent'), view.model).text;
   const preview = briefPreview(view.brief);
   const editProfiles = profiles.some(p => p.id === view.profile) ? profiles : [{ id: view.profile, provider: view.provider, label: '' }, ...profiles];
   const submitEdit = () => { if (draft.title.trim()) void start(draft); };
-  return <article ref={card} tabIndex={-1} className="request start-request-card" aria-label={`Start a conversation: ${view.title}`} onKeyDown={cardKeys}>
-    <CardHead eyebrow="Start a conversation" tool={agentTitle(view.provider, profiles, 'Agent')} position={position}/>
-    <h3>{agent} wants to start a conversation: <strong>{view.title}</strong></h3>
+  return <article ref={card} tabIndex={-1} className="request start-request-card" aria-label={view.peer ? `Follow-up to ${view.title}` : `Start a conversation: ${view.title}`} onKeyDown={cardKeys}>
+    <CardHead eyebrow={view.peer ? 'Follow-up' : 'Start a conversation'} tool={agentTitle(view.provider, profiles, 'Agent')} position={position}/>
+    <h3>{agent} {view.peer ? 'wants to send a follow-up to' : 'wants to start a conversation:'} <strong>{view.title}</strong></h3>
     {view.reason && <p className="repository-reason"><span>Why</span>{view.reason}</p>}
     {view.brief && <div className="start-brief"><p className="start-brief-preview">{preview.text}</p>
       {preview.more && <details className="start-brief-full"><summary>Full brief</summary><pre>{view.brief}</pre></details>}</div>}
     <dl className="repository-facts start-facts">
       {view.artifact && <div data-fact="brief"><dt>Brief</dt><dd><Icon name="artifact" size={13}/><span><strong>{view.artifact.title}</strong><small>Artifact · version {view.artifact.version || 1} ·{' '}
         <button type="button" className="link-button start-open-artifact" aria-label={`Open the artifact ${view.artifact.title}`} onClick={() => openArtifact({ collectionId: view.workspace, artifactId: view.artifact!.id, version: view.artifact!.version || undefined })}>Open</button></small></span></dd></div>}
-      <div data-fact="workspace" data-shared={(view.mode === 'same' && view.sharedWith > 1) || undefined}><dt>Workspace</dt><dd><Icon name={view.mode === 'new' ? 'branch' : 'folder'} size={13}/><span><strong>{where.label}</strong><small>{where.detail}</small></span></dd></div>
-      <div data-fact="agent"><dt>Agent</dt><dd><Icon name="agent" size={13}/><span><strong>{agentText}</strong><small>{view.permission ? `${permissionWords[view.permission] || view.permission} permission, like this conversation` : 'This conversation’s permission'}</small></span></dd></div>
+      <div data-fact="workspace" data-shared={(view.mode === 'same' && view.sharedWith > 1) || undefined}><dt>Workspace</dt><dd><Icon name={view.mode === 'new' ? 'branch' : 'folder'} size={13}/><span><strong>{destination?.name || where.label}</strong><small>{where.detail}</small></span></dd></div>
+      <div data-fact="agent"><dt>Agent</dt><dd><Icon name="agent" size={13}/><span><strong>{agentText}</strong><small>{view.peer ? `Peer permission · ${permissionWords[view.permission] || view.permission || 'Default'}` : view.permission ? `${permissionWords[view.permission] || view.permission} permission, like this conversation` : 'This conversation’s permission'}</small></span></dd></div>
     </dl>
     {panel === 'edit' ? <form className="start-edit" aria-label="Edit before starting" onSubmit={event => { event.preventDefault(); submitEdit(); }}
       onKeyDown={event => {

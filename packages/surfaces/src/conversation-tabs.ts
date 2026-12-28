@@ -73,9 +73,10 @@ export function takeClosed(stack: readonly ClosedTab[], page: string, isOpen: (t
 }
 
 /** The dot before a conversation tab's title: working, needs you, failed, done (a turn ended), or idle. */
-export type TabStatus = { state: 'working' | 'needs-you' | 'failed' | 'done' | 'idle'; label: string };
+export type TabStatus = { state: 'working' | 'needs-you' | 'failed' | 'done' | 'waiting' | 'unknown' | 'idle'; label: string };
 export function tabStatus(state: AttentionState, reason: string): TabStatus {
   switch (state) {
+    case 'waiting': case 'unknown': return { state, label: reason };
     case 'working': return { state: 'working', label: reason || 'Working' };
     case 'needs-input': return { state: 'needs-you', label: reason ? `Needs you: ${reason}` : 'Needs you' };
     case 'failed': return { state: 'failed', label: reason || 'Failed' };

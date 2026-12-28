@@ -141,6 +141,7 @@ func TestBundledExtensionsLoadCleanly(t *testing.T) {
 	examples := ExtensionExamples()
 	categories := map[string]string{
 		"agent-theater": "Mission & Orchestration",
+		"catch-me-up":   "Improve Agent Work",
 		"agent-board":   "Mission & Orchestration", "mission-planning": "Mission & Orchestration",
 		"clone-me": "Improve Agent Work", "compound-engineering": "Improve Agent Work",
 		"subscription-rotation": "Subscription Management", "workspace-instructions": "Improve Agent Work",

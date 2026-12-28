@@ -2,11 +2,16 @@
 // and French, how stretches of speech become text and join a draft, how a
 // spoken query ranks palette items and what it is allowed to run, read-aloud
 // text, preferences, and the voice keys in the keymap.
+import { readFileSync } from 'node:fs';
+import { frameUpload } from '../packages/surfaces/src/frame-upload';
+import { faceScanner } from '../packages/surfaces/src/voice/face-detector';
+import { faceTrack } from '../packages/surfaces/src/voice/face-track';
+import { draftVocabulary, suggestCorrection } from '../packages/surfaces/src/voice/draft-correction';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyResult, applySpokenPunctuation, defaultCommandWords, defaultVoicePreferences, dictationView, elapsed, emptyDictation, joinSpoken, mergeDictation,
-  parseSpokenCommand, parseVoicePreferences, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
+  parseSpokenCommand, parseVoicePreferences, recapVoices, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
 } from '../packages/surfaces/src/voice/voice-model';
 import { workspaceVoice, saveWorkspaceVoice } from '../packages/surfaces/src/voice/voice-session';
 import { replyOfTurn } from '../packages/surfaces/src/voice/useReadAloudReplies';
@@ -15,6 +20,59 @@ import { actionDefinition, displayBinding } from '../packages/surfaces/src/actio
 
 const english: DictationOptions = { language: 'en-US', spokenPunctuation: true, spokenCommands: true, words: defaultCommandWords };
 const french: DictationOptions = { ...english, language: 'fr-FR' };
+
+test('recap menu favors matching Premium narrators and reserves a slot for a saved choice', () => {
+  const voice = (id: string, language = 'en-US', premium = false) => ({ id, name: id, language, premium });
+  const catalog = [voice('Bells'), voice('saved', 'fr-FR'), voice('com.apple.voice.compact.en-US.Samantha'),
+    voice('Daniel', 'en-GB', true), voice('Ava', 'en-US', true), voice('openai:marin')];
+  const menu = (id: string) => recapVoices(catalog, 'en-US', id);
+  assert.deepEqual(menu('').options.map(v => v.name), ['Ava', 'Daniel', 'com.apple.voice.compact.en-US.Samantha']);
+  assert.deepEqual(menu('saved').options.map(v => v.name), ['Ava', 'Daniel', 'saved']);
+  assert.equal(menu('removed').options.length, 2);
+  assert.deepEqual(menu('openai:marin'), menu(''));
+  const browser = ['Albert', 'Bad News', 'Samantha', 'Karen', 'Daniel'].map(name => voice(name));
+  assert.deepEqual(recapVoices(browser, 'en-US', '').options.map(v => v.name), ['Samantha', 'Karen', 'Daniel']);
+});
+
+test('installed voice packs fit the shortlist without becoming the default', () => {
+  const voice = (id: string, premium = false) => ({ id, name: id, language: 'en-US', premium });
+  const system = Array.from({ length: 181 }, (_, i) => voice('system-' + i, i === 0));
+  const packs = [voice('local:glados'), voice('local:vader')];
+  const menu = (id: string) => recapVoices([...system, ...packs], 'en-US', id);
+  assert.deepEqual(menu('').options, [...packs, system[0]]);
+  assert.equal(menu('').preferred, system[0].id);
+  assert.deepEqual(menu('system-12').options, [...packs, system[12]]);
+  assert.deepEqual(menu('local:vader').options, menu('').options);
+  assert.deepEqual(recapVoices(system, 'en-US', 'local:glados').options, system.slice(0, 2));
+  assert.deepEqual(recapVoices([...system, packs[0]], 'fr-FR', '').options[0], packs[0]);
+});
+
+test('three packs stay available alongside the default Premium or saved voice within six rows', () => {
+  const packs = ['glados', 'vader', 'hal'].map(name => ({ id: 'local:' + name, name, language: 'en-US' }));
+  const premium = { id: 'native', name: 'Ava', language: 'en-US', premium: true };
+  const saved = { id: 'saved', name: 'Luc', language: 'fr-FR' };
+  const menu = (choice = '') => recapVoices([premium, saved, ...packs], 'en-US', choice);
+  assert.deepEqual(menu().options, [...packs, premium]);
+  assert.equal(menu().preferred, premium.id);
+  assert.deepEqual(menu('local:hal').options, [...packs, premium]);
+  assert.deepEqual(menu(saved.id).options, [...packs, saved]);
+  assert.deepEqual(menu('missing').options, packs);
+  for (const id of ['', 'saved', 'missing', 'local:hal', 'openai:coral', 'openai:cedar']) {
+    const { options, cloud } = menu(id);
+    assert.deepEqual(options.slice(0, 3), packs);
+    assert.equal(1 + options.length + Number(id === 'missing') + cloud.length, 6);
+    if (id.startsWith('openai:')) assert.ok(cloud.some(name => 'openai:' + name === id));
+  }
+});
+
+test('automatic recap voice needs verified native quality and a matching language', () => {
+  const browser = { id: 'web', name: 'Ava (Premium)', language: 'en-US' };
+  const installed = { id: 'native', name: 'Ava', language: 'en-US', premium: true };
+  assert.equal(recapVoices([browser], 'en-US', '').preferred, '');
+  assert.equal(recapVoices([browser, installed], 'en-GB', '').preferred, 'native');
+  assert.equal(recapVoices([installed], 'fr-FR', '').preferred, '');
+  assert.equal(recapVoices([{ ...installed, id: 'openai:cedar' }], 'en-US', '').preferred, '');
+});
 
 test('a spoken command ends an utterance, in English and in French', () => {
   assert.deepEqual(parseSpokenCommand('Fix the login bug. Send.'), { text: 'Fix the login bug.', command: 'send' });
@@ -215,6 +273,8 @@ test('a reply read aloud: no Markdown, code named, links as words; the summary i
 test('preferences: any saved shape reads safely; defaults never send for you', () => {
   assert.deepEqual(parseVoicePreferences(null), defaultVoicePreferences);
   assert.equal(defaultVoicePreferences.autoSend, false);
+  assert.equal(defaultVoicePreferences.draftCorrections, false);
+  assert.equal(parseVoicePreferences({draftCorrections: true}).draftCorrections, true);
   assert.equal(defaultVoicePreferences.allowServer, false, 'on-device by default');
   const saved = parseVoicePreferences({ engine: 'browser', language: 'fr-FR', keyBehaviour: 'toggle', rate: 9, autoSend: 'yes', words: { send: 'go, Go , ship it', stop: 42 }, readReplies: 'loud', voice: 'com.apple.voice.Thomas' });
   assert.equal(saved.engine, 'browser');
@@ -284,4 +344,107 @@ test('workspace voices persist across windows and stay separate across workspace
   saveWorkspaceVoice(second, 'alpha', '');
   assert.equal(workspaceVoice(first, 'alpha'), '');
   assert.equal(workspaceVoice(first, 'beta'), 'voice-en');
+});
+
+test('local draft corrections use workspace and recent human and agent phrases', () => {
+  const messages = [
+    { id: '1', type: 'operation_accepted', turnId: 'one', text: 'run tests' },
+    { id: '2', type: 'message_delta', turnId: 'one', text: 'Check visualization' },
+    { id: '3', type: 'tool', turnId: 'one', text: 'secretword' },
+  ];
+  const words = draftVocabulary('AcmeCloud', 'Fix deployment', messages);
+  assert.deepEqual(suggestCorrection('Do not run desks.', words),
+    { start: 11, original: 'desks', replacement: 'tests', source: 'Recent conversation' });
+  assert.equal(suggestCorrection('review visualization'.replace('ti', 'it'), words)?.replacement, 'visualization');
+  assert.equal(suggestCorrection('open acmeclod', words)?.replacement, 'AcmeCloud');
+  assert.equal(suggestCorrection('fix deploymment', words)?.replacement, 'deployment');
+  assert.equal(suggestCorrection('open alzybox', words)?.replacement, 'Lazybox');
+  assert.equal(suggestCorrection('do not run desks', draftVocabulary('', '', [])), undefined);
+  assert.equal(suggestCorrection('secretwrod', words), undefined);
+});
+
+test('draft suggestions abstain on tied terms, identifiers, code, commands and large drafts', () => {
+  const words = draftVocabulary('', 'forms forks', []);
+  for (const draft of ['forts', 'forms', 'ALZYBOX', '/ask alzybox', 'src/alzybox.ts', 'alzyBox',
+    'https://alzybox.dev', 'use `alzybox`', '```sh\nrun alzybox\n```', ' '.repeat(2000) + 'alzybox']) {
+    assert.equal(suggestCorrection(draft, words), undefined, draft);
+  }
+});
+
+test('the bundled detector rejects a blank image and invalid model data', () => {
+  const model = readFileSync(new URL('../packages/surfaces/src/voice/pico/facefinder.bin', import.meta.url));
+  const scan = faceScanner(Uint8Array.from(model).buffer);
+  assert.deepEqual(scan(new Uint8Array(256 * 144).fill(128), 256, 144), []);
+  assert.throws(() => faceScanner(new ArrayBuffer(24)), /local face detector/);
+});
+
+test('framing requires three consecutive centered detections and a bounded crop', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 300 };
+  for (const size of [90, 650]) {
+    for (let i = 0; i < 3; i++) assert.equal(track([{ ...face, size }]), undefined);
+  }
+  assert.equal(track([face]), undefined);
+  assert.equal(track([face, { ...face, x: 700 }]), undefined);
+  assert.equal(track([face]), undefined);
+  assert.equal(track([face]), undefined);
+  assert.deepEqual(track([face]), { x: 690, y: 297, size: 540 });
+});
+
+test('tracking smooths motion, skips overlaps and does not jump to a bystander', () => {
+  const track = faceTrack(1920, 1080);
+  const face = { x: 960, y: 540, size: 300 };
+  const other = { ...face, x: 250 };
+  for (let i = 0; i < 3; i++) track([face, other]);
+  const moved = track([other, { ...face, x: 1000 }]);
+  assert.ok(moved && moved.x > 690 && moved.x < 730);
+  assert.equal(track([face, { ...face, x: 1300 }]), undefined);
+  assert.equal(track([]), undefined);
+  for (let i = 0; i < 5; i++) assert.equal(track([{ ...other, x: 730 }]), undefined);
+  assert.ok(track([face]));
+});
+
+test('frame uploads preserve order under pressure and finish once after the last short batch', async () => {
+  const calls: number[][] = [];
+  const gate = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  const upload = frameUpload({
+    signal: new AbortController().signal, batchSize: 2, maxBatch: 3, capacity: 4,
+    fail: finished.reject,
+    async push(frames, finish) {
+      calls.push(frames.map(frame => frame[0]));
+      if (finish) finished.resolve();
+      await gate.promise;
+    },
+  });
+  const enqueue = (...ids: number[]) => upload.enqueue(ids.map(id => Uint8Array.of(id)));
+  assert.ok(enqueue(1));
+  assert.deepEqual(calls, []);
+  assert.ok(enqueue(2));
+  assert.ok(enqueue(3, 4, 5, 6));
+  assert.equal(enqueue(7), false);
+  upload.finish();
+  upload.finish();
+  assert.equal(enqueue(8), false);
+  assert.deepEqual(calls, [[1, 2]]);
+  gate.resolve();
+  await finished.promise;
+  assert.deepEqual(calls, [[1, 2], [3, 4, 5], [6], []]);
+});
+
+test('aborting a frame upload discards queued frames and suppresses late errors', async () => {
+  const control = new AbortController();
+  const gate = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const upload = frameUpload({
+    signal: control.signal, batchSize: 1, maxBatch: 1, capacity: 2,
+    fail: () => calls.push('error'),
+    push: (_, finish) => { calls.push(finish ? 'finish' : 'frame'); return gate.promise; },
+  });
+  upload.enqueue([Uint8Array.of(1), Uint8Array.of(2)]);
+  upload.finish();
+  control.abort();
+  gate.reject(new Error('cancelled'));
+  await Promise.resolve();
+  assert.deepEqual(calls, ['frame']);
 });

@@ -21,11 +21,12 @@ Open **Settings → Repositories → Home checkouts**, or a workspace's
 repositories (the **N repositories** button above the sidebar). Each
 repository shows its home, its branch and how many files you changed, or:
 
-- **Create at `~/lazybox/repos/<owner>/<name>`**: a regular clone of the
-  repository, on its default branch, whose `origin` is the real remote. It is
+- **Create clone** makes a regular clone in the suggested folder below the
+  repository name (by default `~/lazybox/repos/<owner>/<name>`). It checks out the
+  default branch with the real remote as `origin`. It is
   made from Lazybox's own copy on this computer, so it needs no network and
   little disk: Git hard-links the objects it can.
-- **Use an existing folder…**: a checkout of the repository you already have,
+- **Use existing folder…** lets you select a checkout you already have,
   wherever it is. Lazybox checks it is that repository's checkout (its top
   folder), and changes nothing in it.
 

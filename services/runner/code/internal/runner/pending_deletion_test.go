@@ -38,6 +38,7 @@ func TestPendingDeletionSurvivesRestartAndCanBeUndone(t *testing.T) {
 		t.Fatal(err)
 	}
 	workspaceRequest := PendingDeletion{WorkspaceID: workspace.ID, Title: workspace.Name, Discard: true, Stop: true, KeepArtifacts: true}
+	before := time.Now()
 	workspaceDeletion, err := b.ScheduleDeletion(ctx, workspaceRequest)
 	if err != nil {
 		b.Close()
@@ -48,6 +49,11 @@ func TestPendingDeletionSurvivesRestartAndCanBeUndone(t *testing.T) {
 	if err != nil {
 		b.Close()
 		t.Fatal(err)
+	}
+	for _, pending := range []PendingDeletion{workspaceDeletion, conversationDeletion} {
+		if pending.Expires.Before(before.Add(time.Minute)) || pending.Expires.After(time.Now().Add(time.Minute)) {
+			t.Fatalf("expected one minute to undo: %+v", pending)
+		}
 	}
 	if err := b.Close(); err != nil {
 		t.Fatal(err)

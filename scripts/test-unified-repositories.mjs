@@ -8,6 +8,7 @@ import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
 import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
+f.items.linearProblem = "Reconnect Linear";
 Object.assign(f.github, {
   state: "connected",
   authMethod: "personal_token",
@@ -178,13 +179,25 @@ try {
     0,
     "UI must not orchestrate individual imports",
   );
-  await page
-    .getByRole("button", { name: "Connections & folders", exact: true })
-    .first()
-    .click();
+  await expect(page.getByRole("button", { name: "Local folders" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Linear connection" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Integrations", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "GitHub connection" }),
   ).toBeVisible();
+  const linear = page.getByRole("region", { name: "Linear connection" });
+  const apiKey = linear.getByLabel("Linear API key");
+  await expect(linear.getByRole("alert")).toHaveText("Reconnect Linear");
+  await apiKey.fill("invalid");
+  await linear.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linear.getByRole("alert")).toContainText("Linear refused access");
+  await expect(apiKey).toHaveValue("");
+  await apiKey.fill("fixture-key");
+  await linear.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linear).toContainText("Connected to acme");
+  await reviewShot(page, { path: "/tmp/lazybox-integrations.png" });
+  await linear.getByRole("button", { name: "Disconnect Linear" }).click();
+  await expect(apiKey).toHaveValue("");
   await page.setViewportSize({ width: 800, height: 700 });
   assert.equal(
     await page.evaluate(

@@ -27,7 +27,7 @@ flowchart TD
   (`/agent:diff`), and run when chosen from the menu.
 - **The person can give a name to another claimant** in Settings → Shortcuts,
   "Slash commands". The choice is per name, so an alias can change hands
-  while the command keeps its own name (`/new` to a team skill, `/clear`
+  while the command keeps its own name (`/clean` to a team skill, `/clear`
   still Lazybox's). A choice no present command matches changes nothing.
 - **A qualified name always reaches its owner.** `/agent:diff main` sends
   `/diff main` to the agent: the agent only ever sees its own name.

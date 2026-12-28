@@ -16,8 +16,8 @@ Object.assign(session,{title:'Plan the module review',provider:'claude',model:'c
 // Another conversation already works in this workspace: a new one there would share its files.
 fixture.sessions.push({id:'alpha-other',collectionId:'alpha',workId:'alpha',profileId:'claude-default',title:'Fix the parser',capabilities:{files:true},status:'ready',pending:[]});
 // As the Runner lists a waiting request: a pending entry carrying the request.
-const ask=(id,title,{brief='Review every module: list its findings and fix the obvious ones.\nDone when each module has a findings list.\nDo not change public APIs.\nReport per module.',reason='You asked me to in this chat.',workspace='same',sharedWith=2,artifact}={})=>({type:'conversation_request',requestId:id,text:'Start a conversation: '+title,
- providerDataJson:b64({id,sessionId:session.id,conversationId:session.id,collectionId:'alpha',fromTitle:'Plan the module review',title,brief,reason,workspace,provider:'claude',profileId:'claude-default',model:'claude-opus-5-5',permission:'ask',sharedWith,state:'pending',
+const ask=(id,title,{brief='Review every module: list its findings and fix the obvious ones.\nDone when each module has a findings list.\nDo not change public APIs.\nReport per module.',reason='You asked me to in this chat.',workspace='same',sharedWith=2,artifact,peer}={})=>({type:'conversation_request',requestId:id,text:'Start a conversation: '+title,
+ providerDataJson:b64({id,sessionId:session.id,conversationId:session.id,collectionId:'alpha',fromTitle:'Plan the module review',title,brief,reason,workspace,peer,provider:'claude',profileId:'claude-default',model:'claude-opus-5-5',permission:'ask',sharedWith,state:'pending',
   ...(artifact?{briefArtifactId:artifact.id,briefArtifactTitle:artifact.title,briefArtifactVersion:artifact.version}:{}),createdAtUnixMillis:String(Date.now())})});
 const mutations=method=>fixture.mutations.filter(m=>m.method===method).map(m=>m.body);
 session.pending=[ask('start-review','Review all modules')];
@@ -150,6 +150,14 @@ try{
  await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-here',decision:'start',workspace:'same'});
  assert.equal(fixture.repositoryRequests.get('start-here').workspace,'same');
 
+ const sessionCount=fixture.sessions.length;
+ session.pending=[ask('ask-peer','Fix the parser',{workspace:'follow-up',brief:'Ask Claude to review this PR.',peer:{startId:'start-parser',conversationId:'alpha-other',collectionId:'alpha'}})];
+ await expect(card.getByRole('heading')).toContainText('send a follow-up to Fix the parser');
+ await expect(card.locator('[data-fact=workspace]')).toContainText('alpha-other');
+ await expect(card.locator('.decision-row')).toHaveCount(2);
+ await card.getByRole('button',{name:'Send follow-up',exact:true}).click();
+ await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'ask-peer',decision:'start',confirmPeerStartId:'start-parser'});
+ assert.equal(fixture.sessions.length,sessionCount);
  session.pending=[ask('start-recover','Release platform',{workspace:'new'})];
  await page.route('**/AnswerConversationStart', route => route.fulfill({status:412,contentType:'application/json',body:JSON.stringify({code:'failed_precondition',message:'module-directory has no branch main on origin'})}),{times:1});
  await card.getByRole('button',{name:'Start in a new workspace',exact:true}).click();

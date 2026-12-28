@@ -34,3 +34,20 @@ test('an older Runner tracks nothing, and is not asked again', async () => {
   assert.equal(asked, 1);
   leave();
 });
+
+test('the notification host sees grants created while hidden without requesting focused tracking', async t => {
+  const calls: unknown[] = [];
+  const api = { listLinks: async (request: unknown) => { calls.push(request); return {links:[], events:[], trackingError:'', pollSeconds:300}; } };
+  const poll = new TrackedItemsPoll(api as never);
+  const old = Object.getOwnPropertyDescriptor(globalThis,'document');
+  Object.defineProperty(globalThis,'document',{ value: Object.assign(new EventTarget(),{visibilityState:'hidden'}), configurable:true });
+  t.after(() => { if (old) Object.defineProperty(globalThis,'document',old); else Reflect.deleteProperty(globalThis,'document'); });
+  const leave = poll.subscribe(() => {});
+  t.after(leave);
+  assert.equal(calls.length,0);
+  const release = poll.keepNotificationsLive();
+  await poll.load();
+  release();
+  await poll.load();
+  assert.deepEqual(calls,[{all:true,focused:false}]);
+});

@@ -65,7 +65,7 @@ export function SubagentPanel() {
     following.current = !showInstructions;
     if (body.current && showInstructions) body.current.scrollTop = 0;
   }, [agentId, panel, showInstructions]);
-  useLayoutEffect(() => { const node = body.current; if (node && following.current) node.scrollTop = node.scrollHeight; }, [agent?.items, agent?.status, agentId, showInstructions]);
+  useLayoutEffect(() => { const node = body.current; if (node && following.current) node.scrollTop = node.scrollHeight; }, [agent?.items, agent?.status, agent?.result, agentId, showInstructions]);
   if (!view || !panel) return null;
   const close = () => { view.closePanel(); const back = returnFocus.current; if (back instanceof HTMLElement && back.isConnected) back.focus(); };
   if (!agent) return <aside ref={host} className="subagent-panel" data-mode="float" aria-label="Sub-agent"><header ref={header} tabIndex={-1}><span>This sub-agent is no longer in the conversation’s history.</span><button type="button" className="icon-button" aria-label="Close sub-agent panel" onClick={close}><Icon name="close" size={14}/></button></header></aside>;
@@ -145,12 +145,22 @@ export function SubagentPanel() {
       {active && !command && lastUpdate !== undefined && now - lastUpdate >= 60_000 &&
         <span title={new Date(lastUpdate).toLocaleString()}>Last update {elapsedLabel(now - lastUpdate)} ago</span>}
     </div>
+    {!command && <nav className="delegation-actions" aria-label="Sub-agent navigation">
+      <button type="button" className="subagent-link" onClick={() => {
+        if (agent.parentId !== 'root' && view.index.byId[agent.parentId]) view.open(agent.parentId);
+        else close();
+      }}>← Back to parent</button>
+      {view.actions.compose && <button type="button" className="subagent-link" title="Draft a question in the main conversation" onClick={() => {
+        close();
+        view.actions.compose?.(`Please summarize the sub-agent “${title}” (${agent.id}). What was it asked to do, what has it found, and what is next? Include any blockers.`);
+      }}>Ask for update</button>}
+    </nav>}
     {active && agent.progress && <p className="subagent-progress">{agent.progress}</p>}
     <div className="subagent-panel-body" ref={body} tabIndex={0} aria-label={command ? 'Command and output' : 'Sub-agent timeline'} onScroll={event => { const node = event.currentTarget; following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32; }}>
       {command ? <CommandDetails agent={agent} status={status}/> : <>
-        <SubagentPrompt key={`${agent.id}:${panel?.instructionsRequest || 0}`} agent={agent} open={showInstructions}/>
-        <SubagentTimeline agent={agent} status={status} scroller={body}/>
-        {!active && <SubagentOutcome view={view} agent={agent} status={status}/>}
+        <SubagentPrompt key={`${agent.id}:${panel?.instructionsRequest || 0}`} agent={agent} open/>
+        <SubagentTimeline key={agent.id} agent={agent} status={status} scroller={body}/>
+        {!active && <SubagentOutcome transcript view={view} agent={agent} status={status}/>}
       </>}
     </div>
   </aside>;

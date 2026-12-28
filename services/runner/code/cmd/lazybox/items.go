@@ -22,6 +22,7 @@ const itemsUsage = `Usage:
   lazybox items [--workspace W | --all]
   lazybox items linear [--cursor CURSOR]
   lazybox items notify <pull request> --head SHA [--on checks|merged]
+  lazybox items ready <pull request> --head FULL_SHA
   lazybox items wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]`
 
 // looksLikeItemURL tells `lazybox link URL` from `lazybox link` (the CLI on
@@ -134,6 +135,9 @@ func (c *cli) items(args []string) error {
 	}
 	if len(args) > 0 && args[0] == "notify" {
 		return c.itemsNotify(args[1:])
+	}
+	if len(args) > 0 && args[0] == "ready" {
+		return c.itemsReady(args[1:])
 	}
 	if len(args) > 0 && args[0] == "wait" {
 		return c.itemsWait(args[1:])

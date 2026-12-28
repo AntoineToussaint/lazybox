@@ -84,16 +84,16 @@ try {
  await page.getByRole('button',{name:'2 repositories',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Repositories in Alpha feature'});
  const apiRow=dialog.getByRole('listitem',{name:'api home checkout'});
- await expect(apiRow).toContainText('No home checkout');
+ await expect(apiRow.locator('.home-checkout-destination code')).toHaveText('/fixture/home/lazybox/repos/fixture-team/backend');
  await reviewShot(page, {path:`${shots}/home-checkouts-dialog-empty.png`});
- await apiRow.getByRole('button',{name:/^Create at /}).click();
+ await apiRow.getByRole('button',{name:'Create clone',exact:true}).click();
  await expect.poll(()=>mutations('SetRepositoryHome').length).toBe(1);
  assert.deepEqual(mutations('SetRepositoryHome')[0].body,{repositoryId:'backend',action:'create'},'created at the suggested place');
  await expect(apiRow).toContainText('/fixture/home/lazybox/repos/fixture-team/backend');
  await expect(apiRow).toContainText('main · clean');
  // Using an existing folder needs an absolute path; a wrong one is said in words.
  const webRow=dialog.getByRole('listitem',{name:'web home checkout'});
- await webRow.getByRole('button',{name:'Use an existing folder…'}).click();
+ await webRow.getByRole('button',{name:'Use existing folder…'}).click();
  await webRow.getByLabel('Existing checkout of frontend').fill('relative/web');
  await webRow.getByLabel('Existing checkout of frontend').press('Enter');
  await expect(webRow.getByRole('alert')).toContainText('A home checkout needs an absolute path.');
@@ -347,13 +347,25 @@ try {
  assert.ok(![...fixture.terminals.values()].some(t=>t.input.join('').includes('make after-watch')));
 
  // ── Settings → Repositories lists every home with its state.
+ for(const name of ['tools','service-with-a-very-long-repository-name-for-testing-layout']){
+   fixture.library.push({id:name,name,path:'/fixture/repos/'+name,gitIdentity:'github:fixture-team/'+name});
+ }
  await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.getByRole('tab',{name:'Repositories',exact:true}).click();
  const settings=page.locator('.home-checkouts-settings');
  await expect(settings.getByRole('listitem',{name:'backend home checkout'})).toContainText('main · clean');
  await expect(settings.getByRole('listitem',{name:'frontend home checkout'})).toContainText('/fixture/home/src/web');
+ const creates=settings.getByRole('button',{name:'Create clone',exact:true});
+ await expect(creates.first()).toBeVisible();
+ const positions=await creates.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().left));
+ assert.ok(positions.length>=2 && Math.max(...positions)-Math.min(...positions)<1,'clone actions align independently of path length');
  await settings.scrollIntoViewIfNeeded();
  await reviewShot(page, {path:`${shots}/home-checkouts-settings.png`});
+ await page.setViewportSize({width:390,height:844});
+ await expect(creates.first()).toBeVisible();
+ await expect.poll(()=>settings.locator('.home-checkout').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1))).toBe(true);
+ assert.ok(await settings.locator('.home-checkout-destination').evaluateAll(labels=>labels.every(label=>label.clientHeight<=label.querySelector('code').clientHeight+2)),'suggested paths stay on one line');
+ await reviewShot(settings, {path:`${shots}/home-checkouts-narrow.png`});
  await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');
  console.log('home checkouts: set and updated, opened in the shell, an agent\'s login run exactly in its home (the idle shell reused, never sent to the agent), pasted without running, told done, a slow shell waited for (the command shown once, and run), a busy shell left alone, keyboard reachable, listed in Settings');
 } finally {

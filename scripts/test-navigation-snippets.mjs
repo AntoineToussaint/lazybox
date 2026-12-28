@@ -260,6 +260,16 @@ try {
   await expect(alpha.locator(".workspace-agent-more")).toHaveAttribute("title", "3 conversations");
   await expect(page.locator(".workspace-conversations")).toHaveCount(0);
   await reviewShot(page, { path: "/tmp/lazybox-navigation-multiple.png" });
+  // A peer remains an independent conversation when placed in Reviews.
+  f.sessions.push({
+    ...f.sessions[0], id: "peer-review", workId: "peer-review", conversationId: "peer-review",
+    title: "Review · Check approvals", status: "waiting_input",
+    lineage: { role: "review-peer", parentConversationId: "second" },
+  });
+  await page.getByRole("button", { name: "Refresh workspaces" }).click();
+  await expect(alpha.getByRole("button", { name: /^Show the 4 conversations/ })).toBeVisible();
+  await expect(alpha.locator(".workspace-agent-more")).toHaveText("+3");
+  await expect(alpha.locator(".workspace-agent-label")).toHaveText("Review · Check approvals");
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log(
     "PASS unified single conversation, multiple children, icon actions, initial search focus, literal bracket, Vim/tmux navigation, snippet preview/insert/send and saved shortcut settings. Fixture only.",

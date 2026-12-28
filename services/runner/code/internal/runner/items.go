@@ -94,7 +94,7 @@ var ErrLinkRate = fmt.Errorf("this conversation linked %d items in the last minu
 // ErrNotDelivered is a pull request this workspace does not deliver.
 var ErrNotDelivered = errors.New("this workspace does not deliver that pull request")
 
-const connectForTracking = "Connect GitHub in Settings → Repositories to track pull requests"
+const connectForTracking = "Connect GitHub in Settings → Integrations to track pull requests"
 
 func (b *Bench) openItems() error {
 	store, err := workitems.Open(filepath.Join(b.Config.State, "items", "items.json"))
@@ -728,12 +728,8 @@ func (b *Bench) ObservePullRequestLoop(workspace, member, repository string, sta
 // itemToolEvent reads one tool call or result of an agent for the pull
 // requests it names (engine TurnHooks.Tool): a command that opens one
 // delivers the URL it printed; any other recognized URL is a mention.
-func (b *Bench) itemToolEvent(e *Execution, ev agent.Event) {
+func (b *Bench) itemToolEvent(e *Execution, ev agent.Event, call toolCall) {
 	if b.workItems.store == nil || e.CollectionID == "" {
-		return
-	}
-	call, ok := toolCallOf(ev)
-	if !ok {
 		return
 	}
 	t := &b.workItems
@@ -773,6 +769,7 @@ func (b *Bench) itemToolEvent(e *Execution, ev agent.Event) {
 // toolCall is one tool event as the engine reports it: a call's input and
 // its result may come apart, under the same id.
 type toolCall struct {
+	Type   string          `json:"type"`
 	ID     string          `json:"id"`
 	Name   string          `json:"name"`
 	Status string          `json:"status"`

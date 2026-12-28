@@ -50,7 +50,8 @@ stderr apart. It:
    (see Retention below);
 3. gives the agent a compact view built by
    [gortk](https://github.com/codefly-dev/gortk): a first line with the
-   command and exit status, the output with passing and progress lines
+   command and exit status, a warning on the next line if console publication
+   failed, the output with passing and progress lines
    dropped and secrets masked, what was dropped, and the full-output path
    when anything was dropped or the command failed;
 4. exits with the command's own status;

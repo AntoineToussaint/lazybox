@@ -179,7 +179,7 @@ with nothing heard or `QUIET_TASKS` tasks in a row that heard nothing.
 **Why objc2 and not a Swift helper.** The app already binds AppKit and WebKit
 with objc2 (`capture.rs`), at the same crate versions; `objc2-speech`,
 `objc2-avf-audio` and `objc2-av-foundation` are the same generated bindings, so
-voice adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
+Apple speech adds no toolchain (no `swiftc` in `build.rs`, no Swift runtime to bundle,
 no second build system for CI), no process boundary, and no IPC protocol to
 version. A helper executable would also be a second TCC identity: macOS
 attributes microphone access to the *responsible* process, which for a helper
@@ -207,6 +207,55 @@ named by that overlay and checked by `scripts/release/release.test.mjs`.
 **Web panels** are child webviews labelled `viewer-…`: they hold no capability
 (`host::APP_WEBVIEWS`), so they cannot call `voice_*`, and `viewer.rs` denies
 them device permissions. Voice changes neither.
+
+### Optional local speech packs
+
+The Apple Silicon desktop checks the app’s local data directory on startup
+of each picker and on window focus. For the installed app the folder is
+`~/Library/Application Support/ai.lazybox.app/voices`. Dev and validation
+builds use their own bundle identifiers. No pack or Python runtime ships in
+the app. Install only a trusted runtime and verified data files. Never run
+a model repository’s code or unpack a bundled interpreter into this folder.
+
+- **Runtime** — Create a Python 3.12 virtual environment at `runtime` with
+  `runtime/bin/python`, `piper-tts==1.9.2`, `sounddevice==0.5.6` and
+  `numpy<2.4`. For Vader include `setuptools<81` and
+  [MLX RVC 0.1.0](https://github.com/lextoumbourou/mlx-rvc/tree/f26633539f1aa935337d8ca5e96c78784698bd7a)
+  at that revision with MLX ContentVec 0.1.1. Keep these versions together.
+  The adapter uses the model's internal feature and pitch extractors.
+  Tested with MLX and MLX Metal 0.33.0 on macOS 26.6. Those wheels require
+  macOS 26. Older systems need compatible wheels and remain untested.
+- **GLaDOS** — Place the English Piper pair `glados.onnx` and
+  `glados.onnx.json` together. Verify both hashes with the
+  [author’s manifest](https://huggingface.co/dnhkng/glados-models/blob/main/MODEL_SOURCES.json).
+- **HAL 9000** — Install one English Piper pair as `hal.onnx` and
+  `hal.onnx.json`. Use matching files from the same revision of
+  [Campwill’s HAL model](https://huggingface.co/campwill/HAL-9000-Piper-TTS/tree/5ad905a1f42cb33364df9d3856491bca8738b9fa)
+  or the [denoised HAL model](https://github.com/dividebysandwich/piper-voice-models/tree/b9c5f3d1d7b6d0e0f5647ae31dbf13b13b0d3a6f/HAL9000-denoised).
+- **Darth Vader** — Use the [Ryan high](https://huggingface.co/rhasspy/piper-voices/tree/97f2183611472245675bc257b5849a85ad0e853e/en/en_US/ryan/high)
+  pair as `ryan.onnx` and `ryan.onnx.json`,
+  [ContentVec base](https://huggingface.co/lexandstuff/mlx-contentvec/tree/7e77f51a2a74d74d1f810299cecab55d6d970ded)
+  as `contentvec.safetensors` and a matching MLX RVC v2 pair as
+  `vader.safetensors` and `vader.json`. Use the 48 kHz
+  [Darth Vader Ultimate](https://voice-models.com/model/1qeSfpqSVYe)
+  for the film version. The 32 kHz [Vader Immortal](https://voice-models.com/model/1L0qqsPjg3i)
+  pack also works. Both use speaker ID 0. The catalog reads only one pair
+  at a time. Move both old files aside together before switching models.
+  Convert weights separately using restricted loading. The desktop
+  accepts no raw PyTorch checkpoints. Review model and voice rights before
+  use. Ryan’s dataset lists CC BY-NC-SA 4.0.
+
+The existing desktop speech commands start the embedded `local_speech.py`
+in the isolated interpreter. The text arrives on stdin. Piper generates
+speech in memory. For Vader, repeat each 50 Hz feature frame to match the
+100 Hz pitch sequence before conversion. Lower and narrow Ryan’s pitch
+range while keeping unvoiced sounds at zero Hz and using
+[embedding 1 for those frames](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/81eed5e8f68b6bed1789f682fe78cdd324495afc/infer/vc/pipeline.py#L132-L139).
+Vader speaks more slowly with a short pause between sentences. Both
+timings scale with playback speed. The audio lock covers startup and
+playback. Stop, replacement and exit terminate the child. A missing or failed
+pack never triggers paid synthesis. Move its files out and refocus the
+window to remove a voice. Keep the runtime while any pack is installed.
 
 ### Browser: Web Speech
 

@@ -37,9 +37,17 @@ alpha.push({ type: 'turn_ended', turnId: 't0' });
 function fakeSpeech({ recognition = true } = {}) {
   Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
   window.__spoken = [];
+  window.__packs = location.search.includes('collection=beta');
   const synth = {
     current: null,
-    getVoices: () => [{ voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' }],
+    getVoices: () => [
+      ...(window.__packs ? [
+        { voiceURI: 'local:glados', name: 'GLaDOS', lang: 'en-US' },
+        { voiceURI: 'local:hal', name: 'HAL 9000', lang: 'en-US' },
+        { voiceURI: 'local:vader', name: 'Darth Vader', lang: 'en-US' },
+      ] : []),
+      { voiceURI: 'voice-premium', name: 'Ava (Premium)', lang: 'en-US' }, { voiceURI: 'voice-en', name: 'Samantha', lang: 'en-US' }, { voiceURI: 'voice-fr', name: 'Thomas', lang: 'fr-FR' },
+      ...Array.from({ length: 178 }, (_, i) => ({ voiceURI: 'extra-' + i, name: 'Extra ' + i, lang: 'ja-JP' }))],
     speak(u) { window.__spoken.push({ text: u.text, rate: u.rate, voice: u.voice?.voiceURI || '' }); this.current = u; },
     cancel() { const u = this.current; this.current = null; u?.onerror?.(); },
     addEventListener() {}, removeEventListener() {},
@@ -213,6 +221,199 @@ try {
   // A first load from a cold dev server can outlast expect's 5 s: these waits have the page's timeout.
   await expect(message).toBeEnabled({ timeout: 15000 });
 
+  // The opt-in recap never sends a message. Each length has its own revision.
+  const recap = page.getByRole('region', { name: 'Catch Me Up' });
+  await expect(recap).toHaveCount(0);
+  await f.extensions.handle('InstallExampleExtension', { example: 'catch-me-up' });
+  await f.extensions.handle('ApproveExtension', { id: 'catch-me-up', grants: ['recap:conversation'] });
+  f.runner.recap = { revision: 'r1', short: 'API indexing is complete.',
+    medium: 'You wanted a searchable API. The agent indexed the endpoints.',
+    long: 'You asked for an API index. The agent indexed the public endpoints and checked each link. Review the index before publishing.' };
+  const recapCalls = () => f.mutations.filter(m => m.method === 'RecapConversation');
+  await expect(recap).toBeVisible();
+  const recapVoice = recap.getByRole('combobox', { name: 'Recap voice' });
+  await expect(recapVoice.locator('option[value="voice-en"]')).toHaveCount(1);
+  await expect(recapVoice.locator('option')).toHaveCount(6);
+  await expect(recapVoice.locator('option[value^="extra-"]')).toHaveCount(0);
+  // A cloud choice must not linger in another open chat after opting out.
+  const openRecapWindow = async id => {
+    const tab = await context.newPage();
+    await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
+    const picker = tab.getByRole('combobox', { name: 'Recap voice' });
+    await expect(picker).toBeVisible({ timeout: 15000 });
+    return { tab, picker };
+  };
+  const same = await openRecapWindow('alpha'), otherWorkspace = await openRecapWindow('beta');
+  const billing = recap.getByText('OpenAI · sends text · billed', { exact: true });
+  // An inherited workspace preference can refer to another device's voice.
+  const inherit = voice => page.evaluate(id => {
+    const key = 'lazybox:workspace-voice:alpha';
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
+    window.dispatchEvent(new Event('lazybox-preference'));
+  }, voice);
+  const workspaceOption = recapVoice.locator('option[value=""]');
+  await inherit('openai:coral');
+  await expect(workspaceOption).toHaveText('Workspace · OpenAI · coral');
+  await expect(billing).toBeVisible();
+  await inherit('removed');
+  await expect(workspaceOption).toHaveText('Workspace · Voice unavailable');
+  await expect(billing).toHaveCount(0);
+  await inherit('');
+  await expect(workspaceOption).toHaveText('Workspace · System default');
+  await recapVoice.selectOption('openai:marin');
+  await expect(same.picker).toHaveValue('openai:marin');
+  await expect(billing).toBeVisible();
+  await same.picker.selectOption('voice-fr');
+  await expect(recapVoice).toHaveValue('voice-fr');
+  await expect(billing).toHaveCount(0);
+  await expect(otherWorkspace.picker).toHaveValue('');
+  await same.tab.close();
+  async function removeSelectedPack(tab, picker) {
+    const installed = value => tab.evaluate(present => {
+      window.__packs = present;
+      window.dispatchEvent(new Event('focus'));
+    }, value);
+    await installed(true);
+    await picker.selectOption('local:glados', { timeout: 5000 });
+    await installed(false);
+    await expect(picker.locator('option:checked')).toHaveText('Voice unavailable');
+    await picker.selectOption('');
+    await expect(picker).toHaveValue('');
+  }
+  await expect(otherWorkspace.picker.locator('option')).toHaveCount(6);
+  const betaRecap = otherWorkspace.tab.getByRole('region', { name: 'Catch Me Up' });
+  const character = betaRecap.getByRole('checkbox', { name: 'In character' });
+  const edit = betaRecap.getByRole('button', { name: 'Edit attitude' });
+  const prompt = betaRecap.getByRole('textbox', { name: 'Attitude' });
+  // The chat pane can be much narrower than the window when a sidebar is open.
+  async function checkRecapRow(width, state) {
+    await betaRecap.evaluate((bar, w) => { bar.style.width = w + 'px'; }, width);
+    await reviewShot(betaRecap, { path: `.cache/recap-${width}-${state}.jpg`, quality: 90 });
+    const layout = await betaRecap.locator('.recap-actions').evaluate(row => {
+      const centers = Array.from(row.children, child => child.offsetTop + child.offsetHeight / 2);
+      return { spread: Math.max(...centers) - Math.min(...centers), overflow: row.scrollWidth - row.clientWidth };
+    });
+    assert.ok(layout.spread <= 1 && layout.overflow <= 1, `${state} at ${width}px: ${JSON.stringify(layout)}`);
+  }
+  let custom;
+  const narrators = [
+    ['local:glados', 'GLaDOS', /test subject.*Aperture/i],
+    ['local:vader', 'Darth Vader', /subordinate.*Force.*Empire/i],
+    ['local:hal', 'HAL 9000', /mission.*Discovery/i],
+  ];
+  for (const [id, name, perspective] of narrators) {
+    await otherWorkspace.picker.selectOption({ label: name + ' · Local' });
+    await expect(character).not.toBeChecked();
+    await character.check();
+    await edit.click();
+    const suggested = await prompt.inputValue();
+    assert.ok(suggested.includes(name) && suggested.length <= 240, 'preset must also fit an older Runner');
+    const addition = ' Keep the blocker explicit and mention the most relevant verification result.';
+    await prompt.evaluate(el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+    await otherWorkspace.tab.keyboard.insertText(addition);
+    await expect(prompt).toHaveValue(suggested + addition);
+    assert.match(suggested, perspective);
+    if (id === 'local:glados') {
+      const save = betaRecap.getByRole('button', { name: 'Save', exact: true });
+      custom = (suggested + addition).padEnd(1199, 'x') + '🚀';
+      await prompt.fill(custom + '!');
+      await expect(save).toBeDisabled();
+      await expect(betaRecap.getByText('1 over limit')).toBeVisible();
+      await prompt.fill(custom);
+      await expect(betaRecap.getByText(/^0 of 1,?200 characters left$/)).toBeVisible();
+      await expect(save).toBeEnabled();
+    } else {
+      await prompt.fill(suggested);
+    }
+    await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+    if (id === 'local:glados') {
+      await checkRecapRow(740, 'ready');
+      await checkRecapRow(640, 'ready');
+    }
+    await otherWorkspace.tab.getByRole('button', { name: 'Preview recap voice' }).click();
+    await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.voice)).toBe(id);
+    assert.equal(await otherWorkspace.tab.evaluate(() => window.__spoken.at(-1).text), name);
+    if (id === 'local:glados') await checkRecapRow(640, 'preview');
+    await otherWorkspace.tab.getByRole('button', { name: 'Stop preview' }).click();
+  }
+  assert.equal(recapCalls().length, 0);
+  await otherWorkspace.picker.selectOption('local:glados');
+  await expect(character).toBeChecked();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Cancel' }).click();
+  await expect(recapVoice).toHaveValue('voice-fr');
+  const twin = await openRecapWindow('beta');
+  const twinCharacter = twin.tab.getByRole('checkbox', { name: 'In character' });
+  await expect(twinCharacter).toBeChecked();
+  // Disabling the style in a second window stops the superseded reading.
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(true);
+  assert.equal(recapCalls().at(-1).body.attitude, custom);
+  const transcript = betaRecap.getByText(f.runner.recap.short, { exact: true });
+  await expect(transcript).toBeVisible();
+  await checkRecapRow(640, 'reading');
+  await twinCharacter.uncheck();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__speaking())).toBe(false);
+  await expect(character).not.toBeChecked();
+  await expect(transcript).toHaveCount(0);
+  await twin.tab.close();
+  await character.check();
+  await edit.click();
+  await expect(prompt).toHaveValue(custom);
+  await betaRecap.getByRole('button', { name: 'Reset' }).click();
+  await expect(prompt).toHaveValue(/GLaDOS/);
+  const preset = await prompt.inputValue();
+  assert.match(preset, /sarcastic/);
+  await betaRecap.getByRole('button', { name: 'Save', exact: true }).click();
+  const neutralRecap = f.runner.recap;
+  // An older Runner ignores durationSeconds and supplies one shared revision.
+  f.runner.legacyRecaps = true;
+  const styledShort = neutralRecap.medium;
+  f.runner.recap = { ...neutralRecap, revision: 'r2', short: styledShort, medium: neutralRecap.short };
+  await betaRecap.getByRole('button', { name: 'Play 10s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(styledShort);
+  await expect(betaRecap.getByText(styledShort, { exact: true })).toBeVisible();
+  assert.equal(recapCalls().at(-1).body.attitude, preset);
+  await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  await betaRecap.getByRole('button', { name: 'Play 30s recap' }).click();
+  await expect.poll(() => otherWorkspace.tab.evaluate(() => window.__spoken.at(-1)?.text)).toBe(neutralRecap.short);
+  assert.equal(recapCalls().at(-1).body.knownRevision, 'r2');
+  await betaRecap.getByRole('button', { name: 'Stop recap' }).click();
+  f.runner.legacyRecaps = false;
+  f.runner.recap = neutralRecap;
+  await removeSelectedPack(otherWorkspace.tab, otherWorkspace.picker);
+  await otherWorkspace.tab.close();
+  await recap.getByRole('button', { name: 'Preview recap voice' }).click();
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.voice)).toBe('voice-fr');
+  await recap.getByRole('button', { name: 'Stop preview' }).click();
+  await recapVoice.selectOption('voice-en');
+  await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });
+  await expect(recap).toHaveCount(0);
+  await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: true });
+  await expect(recapVoice).toHaveValue('voice-en');
+  assert.equal(recapCalls().length, 3);
+  for (const [label, field, seconds, known] of [
+    ['10s', 'short', 10, ''], ['30s', 'medium', 30, ''], ['10s', 'short', 10, 'r1-10'],
+    ['30s', 'medium', 30, 'r1-30'], ['1 min', 'long', 60, ''],
+  ]) {
+    await recap.getByRole('button', { name: 'Play ' + label + ' recap' }).click();
+    await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toContain(f.runner.recap[field]);
+    assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-en');
+    assert.equal(recapCalls().at(-1).body.sessionId, 'alpha-session');
+    assert.ok(!recapCalls().at(-1).body.attitude);
+    assert.equal(recapCalls().at(-1).body.durationSeconds, seconds);
+    assert.equal(recapCalls().at(-1).body.knownRevision || '', known);
+    if (field === 'medium') await reviewShot(recap, { path: '.cache/voice-recap.jpg', quality: 85 });
+    if (field === 'short') await page.evaluate(() => window.__finishSpeaking());
+    else if (field === 'medium') await recap.getByRole('button', { name: 'Stop recap' }).click();
+    else await f.extensions.handle('SetExtensionEnabled', { id: 'catch-me-up', enabled: false });
+    await expect.poll(() => page.evaluate(() => window.__speaking())).toBe(false);
+  }
+  await expect(recap).toHaveCount(0);
+  assert.deepEqual(sent(), []);
+
   // Silent video goes only to the recognizer. Even "send" is a draft.
   const stoppedCameras = () => page.evaluate(() =>
     window.__cameraTracks.filter(track => track.readyState === 'ended').length);
@@ -285,6 +486,8 @@ try {
   assert.equal(await stoppedCameras(), 1);
   await expect.poll(() => first.closed).toBe(true);
   await expect(message).toHaveValue('Please');
+  // Escape can return focus at offset zero in Chromium. This case appends to the draft.
+  await message.evaluate(box => box.setSelectionRange(box.value.length, box.value.length));
   await capture();
   await expect(silent.getByText('run desks', { exact: false })).toBeVisible();
   await silent.getByText('Stop and transcribe').click();
@@ -751,6 +954,10 @@ try {
   await page.getByRole('tab', { name: 'Voice' }).click();
   await settings.getByLabel('Agent replies').selectOption('summary');
   await settings.getByRole('switch', { name: 'Conversations that need you' }).check();
+  await removeSelectedPack(page, settings.getByLabel('Voice', { exact: true }));
+  await settings.getByRole('button', { name: 'Play a sample' }).click();
+  await expect.poll(() => page.evaluate(() => window.__speaking() && window.__spoken.at(-1)?.voice)).toBe('');
+  await page.evaluate(() => window.__finishSpeaking());
   await settings.getByLabel('Voice', { exact: true }).selectOption('voice-fr');
   await settings.getByRole('button', { name: 'Play a sample' }).click();
   await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toEqual({ text: 'Voici comment Lazybox lira les réponses de vos agents.', rate: 1, voice: 'voice-fr' });
@@ -822,6 +1029,7 @@ try {
   await expect(page.getByLabel('Talk back', {exact:true})).not.toBeChecked();
   await listening();
   await page.getByLabel('Talk back', {exact: true}).check();
+  await removeSelectedPack(page, page.getByLabel('Workspace voice'));
   await page.getByLabel('Workspace voice').selectOption('voice-fr');
   await say('check the tests');
   await expect.poll(() => sent().filter(text => /check the tests/i.test(text)).length).toBe(1);

@@ -16,7 +16,21 @@ check_sources() {
     printf '%s\n' "$urls" | grep -q "/dists/$suite/InRelease" || exit 1
   done
 }
-check_sources
+# Jobs in Azure and AWS each put a regional mirror first. Preserve the
+# image's official alternatives and never empty a regional-only list.
+mirrors=/etc/apt/apt-mirrors.txt
+official='https://archive.ubuntu.com/ubuntu/ priority:2
+https://security.ubuntu.com/ubuntu/ priority:3'
+for host in us-east-1.ec2.archive.ubuntu.com azure.archive.ubuntu.com; do
+  regional_url="http://$host/ubuntu/ priority:1"
+  printf '%s\n' "$regional_url" "$official" > "$mirrors"
+  check_sources
+  [ "$(cat "$mirrors")" = "$official" ] || exit 1
+  printf '%s\n' "$regional_url" > "$mirrors"
+  check_sources
+  [ "$(cat "$mirrors")" = "$regional_url" ] || exit 1
+done
+rm "$mirrors"
 # Some images keep their Ubuntu sources in a separate one-line format file.
 mv /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources
 printf '%s\n' 'deb http://archive.ubuntu.com/ubuntu noble main' \

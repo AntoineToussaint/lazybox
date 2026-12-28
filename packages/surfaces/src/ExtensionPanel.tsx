@@ -1,3 +1,4 @@
+import { DiskPanel } from './DiskPanel';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, createRunnerClient, type RunnerClient } from '@lazybox/client-core';
@@ -117,7 +118,11 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
     {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
+  const legacy = <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
+  if (extension.id === 'disk-cleanup' && panel.id === 'main' && ['enabled', 'review'].includes(extension.state) && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk')) {
+    return <DiskPanel legacy={extension.version.startsWith("3.") ? <p role="status">Update the Lazybox Runner to use Disk Cleanup.</p> : legacy} onManage={() => setChoice({ id: extension.id, panel: '' })}/>;
+  }
+  return legacy;
 }
 
 /** One running panel: its session, its frame and its bridge. */
@@ -141,7 +146,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
   // The ask the person closed the sheet on when the panel had opened it: the panel does not raise it for that ask again.
   const declinedAsk = useRef('');
   const [confirmingClean, setConfirmingClean] = useState(false);
-  const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
+  const cleans = extension.id === 'disk-cleanup' && panelId === 'main' && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
   const runOwner = `${runner.id}/disk-cleanup`;
   const run = useExtensionRun(runOwner, api, cleans || extension.id === 'disk-cleanup' ? 'disk-cleanup' : '', cleanupCommands);
   const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
@@ -190,13 +195,17 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       if (done.state === 'failed') throw new BridgeRefusal('failed', done.error || 'The window could not do that');
       return done;
     };
-    const focusedActivity = async () => {
+    const focused = () => {
       const { target: { sessionId, collectionId }, runnerId } = current.current;
-      const activity = sessionId ? await client.listSubagentActivity({ sessionId }) : undefined;
       const stillFocused = () => livePanel.current === session && current.current.runnerId === runnerId &&
         current.current.target.sessionId === sessionId && current.current.target.collectionId === collectionId;
+      return { sessionId, collectionId, stillFocused };
+    };
+    const focusedActivity = async () => {
+      const { sessionId, collectionId, stillFocused } = focused();
+      const activity = sessionId ? await client.listSubagentActivity({ sessionId }) : undefined;
       if (!stillFocused()) throw new BridgeRefusal('unavailable', 'The selected conversation changed');
-      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], touches: activity?.touches || [], backgroundCommands: activity?.backgroundCommands || 0, mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
+      return { sessionId, collectionId, stillFocused, operations: activity?.operations || [], agents: activity?.agents || [], touches: activity?.touches || [], backgroundCommands: activity?.backgroundCommands || 0, mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
     };
     const showConversation = async (sessionId: string, collectionId?: string) =>
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
@@ -217,6 +226,17 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         if (!url) throw new BridgeRefusal('bad-request', 'Choose a GitHub issue, pull request or Actions run');
         await openInBrowser(url);
         return { shown: true };
+      },
+      'git.focused': async () => {
+        const { collectionId, stillFocused } = focused();
+        if (!collectionId) throw new BridgeRefusal('unavailable', 'Select a workspace');
+        const result = await client.listWorkspaceGitSummaries({ collectionIds: [collectionId] });
+        const workspace = result.workspaces.find(w => w.collectionId === collectionId);
+        if (!workspace || !stillFocused()) throw new BridgeRefusal('unavailable', 'Workspace unavailable');
+        return { workspaceId: collectionId, repositories: workspace.repositories.map(r => ({
+          member: r.member, branch: r.branch, head: r.head, upstream: r.upstream, ahead: r.ahead, behind: r.behind,
+          dirty: r.dirty, dirtyTruncated: r.dirtyTruncated, unavailable: !!r.error,
+        })) };
       },
       'runtime.read': async params => {
         const runtime = await client.getWorkspaceRuntime({ collectionId: stringParam(params, 'workspaceId') });
@@ -245,8 +265,10 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         } else throw new BridgeRefusal('bad-request', 'That runtime target is unavailable');
         return { shown: true };
       },
-      'releases.list': async () => {
-        const { items, truncated } = await client.listReleaseWatch({}, { timeoutMs: 40_000 });
+      'releases.list': async params => {
+        const workspaceId = typeof params.workspaceId === 'string' ? stringParam(params, 'workspaceId') : undefined;
+        const { items: all, truncated } = await client.listReleaseWatch({}, { timeoutMs: 40_000 });
+        const items = workspaceId ? all.filter(item => item.workspaceIds.includes(workspaceId)) : all;
         return { items: items.slice(0, 100).map(({ id, repository, environment, reason, url }) => ({ id, repository, environment, reason, url })), truncated: truncated || items.length > 100 };
       },
       'pulls.list': async params => {
@@ -285,12 +307,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         return projectConversations((await client.listHistory({ limit, ...(workspaceId ? { collectionId: workspaceId } : {}) })).sessions, collectionsRef.current, workspaceId, params.planOnly === true);
       },
       'subagents.focused': async () => {
-        const { sessionId, agents, touches, backgroundCommands, mainStatus, truncated } = await focusedActivity();
+        const { sessionId, collectionId, operations, agents, touches, backgroundCommands, mainStatus, truncated } = await focusedActivity();
         // Mirror the Runner's independent name and message approvals.
         const names = session.grants.includes('read:subagent-names');
         const messages = session.grants.includes('read:subagent-messages');
         const files = session.grants.includes('read:subagent-files');
+        const activity = session.grants.includes('read:operations');
         return { sessionId, mainStatus, truncated, backgroundCommands,
+          workspaceId: activity ? collectionId : '',
+          operations: activity ? operations.map(op => ({ sequence: Number(op.sequence), at: Number(op.atUnixMillis),
+            agentId: op.agentId, station: op.station, label: op.label, state: op.state, observation: op.observation })) : [],
           touches: files ? touches.map(t => ({ sequence: Number(t.sequence), path: t.path, agentId: t.agentId, kind: t.kind, at: Number(t.atUnixMillis) })) : [],
           agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
           agentType: a.agentType, phase: a.phase, tool: a.tool, tokens: Number(a.tokens), toolUses: Number(a.toolUses),
@@ -445,9 +471,9 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
     </div>
     {runs && cleans &&
       <div className="disk-cleanup-actions">
-        <div><strong>Clean Runner storage</strong><p>It runs here, beside your work. Builds and tests running now can fail if their caches are removed.</p></div>
-        <button type="button" className="primary" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
-        <button type="button" className="quiet" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
+        <button type="button" className="primary" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
+        <button type="button" className="quiet" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
+        <p>Removing caches can interrupt active builds and tests.</p>
       </div>}
     {run && (runs && cleans || runActive(run)) && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>

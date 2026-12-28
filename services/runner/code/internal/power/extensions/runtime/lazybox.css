@@ -89,13 +89,6 @@ button:disabled { opacity: .5; cursor: default; }
   .workflow li div { grid-column: 1 / -1; grid-row: auto; margin-top: 4px; }
 }
 
-.disk-report section[aria-label="Disk space"] {
-  padding: clamp(14px, 3vw, 24px);
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.disk-report section h2 { margin: 0; font-size: calc(24px * var(--text-scale)); }
 .disk-report meter { appearance: none; height: 8px; display: block; width: 100%; margin-block: 10px; }
 .disk-report output { font-variant-numeric: tabular-nums; font-weight: 600; }
 
@@ -108,10 +101,37 @@ button:disabled { opacity: .5; cursor: default; }
 .disk-report meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 8px; }
 .disk-report meter::-webkit-meter-optimum-value { border-radius: 8px; }
 
-.disk-report section[aria-label="Current disk space"] h2 { font-size: calc(24px * var(--text-scale)); }
 .disk-report #target-filters { margin-block: 10px; }
 .disk-report #target-filters label { display: inline-flex; align-items: center; gap: 6px; }
 .disk-report #match-count:empty { display: none; }
 .workflow #source-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
 .workflow #source-controls output { flex-basis: 100%; color: var(--text-secondary); }
 .workflow #source-controls[hidden] { display: none; }
+
+/* Disk report. The panel can be a narrow split independently of window size. */
+.disk-report .disk-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 12px;
+}
+.disk-report .disk-stats section {
+  padding: 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-raised); font-variant-numeric: tabular-nums;
+}
+.disk-report .disk-stats section:first-child { background: linear-gradient(120deg, var(--accent-bg), var(--surface-raised)); }
+.disk-report .disk-kicker {
+  display: block; color: var(--text-secondary); font-weight: 600; font-size: calc(11px * var(--text-scale));
+  letter-spacing: .09em; text-transform: uppercase; margin-bottom: 8px;
+}
+.disk-report .disk-stats h2 { margin: 0; font-size: calc(18px * var(--text-scale)); line-height: 1.25; }
+.disk-report .disk-stats section[aria-label="Current disk space"] h2 { font-size: calc(24px * var(--text-scale)); }
+.disk-report .disk-stats p { margin: 8px 0 0; color: var(--text-secondary); }
+.disk-report .disk-warnings { background: var(--warn-bg); color: var(--warn); padding: 10px 14px; margin-top: 14px; border-radius: 8px; overflow-wrap: anywhere; }
+.disk-warnings summary { cursor: pointer; font-weight: 600; }
+.disk-report #target-filters, .disk-results { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+.disk-report #target-filters input[type=search] { margin: 0; flex: 1 1 200px; min-width: 0; }
+.disk-report .disk-results { width: 100%; justify-content: space-between; margin-top: 6px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.disk-results strong { color: var(--accent); }
+.disk-report li progress { grid-column: 1 / -1; width: 100%; height: 5px; border: 0; appearance: none; margin-block: 6px; }
+.disk-report progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+.disk-report progress::-webkit-progress-value { background: var(--chart-3); border-radius: 6px; }
+.disk-report li .disk-note, .disk-report li .disk-issue { grid-column: 1 / -1; font-size: inherit; }
+.disk-report li .disk-issue { color: var(--warn); }

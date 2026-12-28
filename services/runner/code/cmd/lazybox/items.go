@@ -20,6 +20,7 @@ import (
 const itemsUsage = `Usage:
   lazybox link <pull request or issue URL> [--role delivers|mentions] [--workspace W]
   lazybox items [--workspace W | --all]
+  lazybox items linear [--cursor CURSOR]
   lazybox items notify <pull request> --head SHA [--on checks|merged]
   lazybox items wait [<pull request>] [--head SHA] [--timeout 45m] [--merge METHOD [--archive]]`
 
@@ -128,6 +129,9 @@ func (c *cli) linkItem(args []string) error {
 }
 
 func (c *cli) items(args []string) error {
+	if len(args) > 0 && args[0] == "linear" {
+		return c.linearOrigin(args[1:])
+	}
 	if len(args) > 0 && args[0] == "notify" {
 		return c.itemsNotify(args[1:])
 	}
@@ -332,5 +336,42 @@ func (c *cli) itemsNotify(args []string) error {
 		return c.printProtoJSON(updated)
 	}
 	fmt.Fprintf(c.stdout, "Watching %s at %s for %s. Lazybox will notify you once.\n", itemName(link.Item), short(*head), *on)
+	return nil
+}
+
+func (c *cli) linearOrigin(args []string) error {
+	f := c.flags("items linear")
+	cursor := f.String("cursor", "", "next page of child issues")
+	rest, err := c.parse(f, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 0 {
+		return fail(exitUsage, "use lazybox items linear [--cursor CURSOR]")
+	}
+	session := c.getenv("LAZYBOX_V2_SESSION_ID")
+	if session == "" {
+		return fail(exitUsage, "run lazybox items linear in a Lazybox conversation")
+	}
+	cl, err := c.dial()
+	if err != nil {
+		return err
+	}
+	page, err := got(cl.ReadLinearOrigin(c.ctx, connect.NewRequest(&pb.ReadLinearOriginRequest{SessionId: session, Cursor: *cursor})))
+	if err != nil {
+		return cl.explain(err)
+	}
+	if c.json {
+		return c.printProtoJSON(page)
+	}
+	for _, block := range append([]string{page.Context}, page.Children...) {
+		for _, line := range strings.Split(block, "\n") {
+			fmt.Fprintln(c.stdout, printable(line))
+		}
+		fmt.Fprintln(c.stdout)
+	}
+	if page.Next != "" {
+		fmt.Fprintf(c.stdout, "More child issues. Run lazybox items linear --cursor '%s'\n", strings.ReplaceAll(printable(page.Next), "'", "'\\''"))
+	}
 	return nil
 }

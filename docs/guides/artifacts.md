@@ -55,7 +55,9 @@ An artifact lives in its workspace, and you reach it from wherever you are:
 The list shows each artifact's kind, latest version, who made it and when. On the
 page:
 
-- **Document** — the rendered Markdown; Mermaid blocks render as diagrams.
+- **Document** keeps prose in a centered reading layout. Tables, diagrams and
+  code have extra room. **On this page** highlights your section and lets you
+  jump to another one. In narrow windows, open it beside the version details.
 - **Changes** — the diff between the shown version and any earlier one.
 - **History** — every version with its origin (*you*, *the agent*, *file
   changed on disk*) and time.
@@ -78,7 +80,7 @@ The page follows new versions by itself. Rename by double-clicking the title.
   **Create GitHub issue…** in a workspace repository. The desktop app opens
   the system Save dialog for Markdown, HTML, and JSON exports.
 
-Workspace deletion keeps artifacts and their version history by default. Find them under **Artifacts → All workspaces**. Select **Permanently delete workspace artifacts and all their versions** to remove them when the undo period ends. Deleting a conversation keeps its artifacts.
+Workspace deletion keeps artifacts and their version history by default. Find them under **Artifacts → All workspaces**. The deletion preview counts artifacts, including retired ones, and hides the artifact option when there are none. **Check all** covers only the required confirmations. Select **Permanently delete workspace artifacts and all their versions** separately to remove them when the undo period ends. Deleting a conversation keeps its artifacts.
 
 ## Read an HTML artifact
 
@@ -141,6 +143,58 @@ The reader renders sections and ordered content, compares revisions and exports 
 | Other | Summary, sections |
 | TODO list | Ordered items with stable ID, text and status |
 
+### Structure a long document
+
+Start with the decision or result. Give each section a heading that makes
+sense in **On this page**. For example, “Roll back if imports lose rows”
+tells the reader more than “Considerations”. Use a second-level heading for
+each main section and a third-level heading for a topic within it.
+
+Keep one idea per paragraph. Put the main point in its first sentence.
+Move supporting evidence into a separate section when it interrupts the
+argument. Use tables for comparisons and numbered lists for ordered steps.
+
+### Help readers scan a report
+
+The outline tracks reading progress. The reader numbers main Markdown
+sections automatically when there are several and the author has not
+numbered them. Use **bold** for a few key phrases. Put the recommendation
+and any material limitations in the main text.
+
+For a short callout, put a label at the start of a Markdown blockquote.
+Each label has a distinct meaning. The author supplies the claim and its
+evidence. Lazybox does not independently verify it.
+
+| Label | When to use it |
+| --- | --- |
+| `[!FINDING]` | State the most important observation. |
+| `[!RECOMMENDATION]` | Suggest a specific action. |
+| `[!VERIFIED]` | Name a check that passed and what it established. |
+| `[!RISK]` or `[!LIMITATION]` | Identify a possible failure or a limit on the evidence. |
+| `[!BLOCKER]` | Explain what prevents progress. |
+| `[!PRINCIPLE]` | Set a short principle apart as a pull quote. |
+| `[!EVIDENCE]` | Fold optional supporting details. Printed and exported copies open them. |
+
+For a row of metrics or a comparison, start each quoted bullet with a bold
+value or option. The panels stack when space is limited.
+
+```markdown
+> [!METRICS]
+> - **42** checks run
+> - **3 min** rollback time
+
+> [!COMPARISON]
+> - **Before** Inspect the logs by hand.
+> - **After** Replay the failing import.
+
+> [!RECOMMENDATION] Run the replay before expanding the pilot.
+
+> [!EVIDENCE] The test covered two releases and three input formats.
+```
+
+In a structured report, the Evidence section starts expanded. Collapse it
+to skim the findings, or select Evidence in the overview to reopen it.
+
 ### Executive summaries
 
 Start a substantial document with two to four sentences. Give the main result or proposal, why it matters and any decision, blocker or uncertainty. Update the summary with the rest of the revision.
@@ -148,6 +202,23 @@ Start a substantial document with two to four sentences. Give the main result or
 Standard reports, plans, specs and notes (`report.v1`, `plan.v1`, `spec.v1`, `notes.v1`) accept an optional `executiveSummary` string. The reader places it first regardless of field order. Short documents can omit it. Use the existing `summary` in `other.v1`. Specialized schemas such as delivery outcomes and roadmaps retain their own fields. In Markdown or HTML, put an **Executive summary** or **TL;DR** heading near the top. The reader highlights the heading and opening text.
 
 For an existing document, select a version and choose **Artifact actions → Draft TL;DR in chat…**. Review the prompt before sending it. If there is no connected chat, **Copy TL;DR request** copies a prompt with the same pinned revision. The prompt asks for a summary in chat and leaves the saved document unchanged.
+
+### Group related points in a note
+
+In a `notes.v1` document, put a short title (up to 160 characters) and a numbered or bulleted Markdown list in the same entry. The reader groups them in a panel. The title sits beside the list in wide views and above it in narrow views. A numbered prefix such as `01 DESIGN /` gives the panel a separate label.
+
+```json
+{
+  "schema": "notes.v1",
+  "topic": "Pilot outcomes",
+  "entries": [
+    "01 DESIGN / Agree on the release criteria\n\n1. Choose a pilot team.\n2. Define success together.",
+    "Follow up on Friday."
+  ]
+}
+```
+
+Plain entries remain bullets. Existing notes use this layout automatically.
 
 ### Writing a report for review
 

@@ -23,6 +23,35 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-23.4] - 2026-12-23 · Recaps on demand
+
+- **Catch Me Up** Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.
+- **In character** Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.
+
+## [2026-12-23.3] - 2026-12-23 · Recaps in character
+
+- **Compact controls** The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.
+- **Catch Me Up** Turn on In character to hear the whole recap from the perspective of GLaDOS, HAL 9000 or Darth Vader. Each voice has an editable personality. Preview reads the voice name.
+
+## [2026-12-23.2] - 2026-12-23 · Follow an agent at work
+
+- **Agent Theater** Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.
+
+## [2026-12-23.1] - 2026-12-23 · Local recap voices
+
+- **HAL 9000** Install the optional pack on an Apple Silicon Mac to hear HAL alongside GLaDOS and Darth Vader. Catch Me Up keeps all three packs visible and the menu at six choices or fewer.
+- **Darth Vader** Recaps use a lower, steadier pitch and leave a short pause between sentences. Both the original game voice and the optional film voice work with the same menu choice.
+
+## [2026-12-22.2] - 2026-12-22 · Spoken conversation recaps
+
+- **Catch Me Up** Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.
+- **Local voices** On Apple Silicon, installed GLaDOS and Darth Vader packs appear in the short voice menu. Preview and play them on your Mac. New summaries still use your conversation subscription.
+
+## [2026-12-22.1] - 2026-12-22 · Agent Theater operations and file reads
+
+- **Follow agent requests** See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.
+- **Follow reads in a script** When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.
+
 ## [0.1.0-pre.2] - 2026-12-21 · Follow a pull request and take over a terminal
 
 - **Find a waiting terminal** The conversation shows the first prompt and a shortcut back to it when you scroll away. Choose **Show terminal** to type. Your agent can keep working and check the result without seeing private terminal output.

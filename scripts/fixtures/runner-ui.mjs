@@ -765,6 +765,14 @@ actions:
       case 'ImportGitHubRepository': { mutations.push({ method, body }); let repo = library.find(item => item.githubId === body.repositoryId); if (!repo) { const remote = githubRepositories.find(item => item.id === body.repositoryId); repo = { id: 'github-' + remote.id, name: remote.name, path: '/fixture/repos/' + remote.id, sourceUrl: remote.htmlUrl, githubId: remote.id,gitIdentity:'github:'+remote.fullName.toLowerCase() }; library.push(repo); } return json({ repository: repo }); }
       case 'ListGitHubItems': return json({ items: [{ id: '501', number: '12', kind: 'issue', title: 'Fix startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/issues/12' }, { id: '502', number: '13', kind: 'pull_request', title: 'Improve startup', state: 'open', author: 'fixture-user', htmlUrl: 'https://github.com/fixture-team/api/pull/13' }], hasMore: false });
       case 'ListSnippets': return json({snippets:[{key:'review',category:'Review',description:'Review this change',body:'Review the current change carefully.',origin:'built-in'},{key:'test',category:'Testing',description:'Run tests',body:'Run the relevant tests.',origin:'global'},{key:'review-pr-ci',category:'Review',description:'Review, prepare PR and follow CI',body:'Start the default reviewer and return to the author for PR and CI.',origin:'workflow'}]});
+      case 'RecapConversation': {
+        mutations.push({ method, body });
+        if (!runner.recap) return error('failed_precondition', 'No conversation messages to recap yet');
+        const field = !runner.legacyRecaps && { 10: 'short', 30: 'medium', 60: 'long' }[body.durationSeconds];
+        const revision = field ? runner.recap.revision + '-' + body.durationSeconds : runner.recap.revision;
+        if (body.knownRevision === revision) return json({ revision });
+        return json(field ? { revision, [field]: runner.recap[field] } : runner.recap);
+      }
       case 'GetTelemetry': return json(telemetry(body));
       case 'ArchiveCollection': {
         const workspace=collections.find(c=>c.id===body.collectionId);
@@ -849,7 +857,7 @@ actions:
         if (method === 'AddLessonToKnowMe') { const p = find(body.key); Object.assign(p, { status: 'applied', appliedTo: 'know-me' }); return json(p); }
         const chosen = (body.keys || []).map(find);
         if (!chosen.length || chosen.some(p => !p || p.scope !== 'repository' || !['pending', 'accepted'].includes(p.status))) return error('invalid_argument', 'invalid lesson decision: these lessons cannot be applied');
-        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit"); }
+        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Integrations to apply lessons as a pull request, or copy the edit"); }
         const number = lessons.nextPull++, branch = `lessons/2026-12-07${number > 1 ? '-' + number : ''}`, url = `https://github.com/team/api/pull/${number}`;
         for (const p of chosen) Object.assign(p, { status: 'applied', appliedTo: 'pull-request', pullRequestUrl: url, pullRequestNumber: String(number), repository: 'team/api', branch, appliedCollectionId: 'lessons-workspace' });
         return json({ collectionId: 'lessons-workspace', member: 'api', branch, repository: 'team/api', pullRequestUrl: url, pullRequestNumber: String(number), commit: 'abc123', proposals: chosen });
@@ -971,7 +979,7 @@ actions:
       }
       case 'PrepareWorkspace': {
        mutations.push({method,body});const values=[];const members=[];
-       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch))return error('failed_precondition',`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`);
+       for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch)){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(frame({error:{code:'failed_precondition',message:`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`}},2));return;}
        const rememberStarts=()=>{for(const [identity,branch] of Object.entries(body.startFrom||{})){const old=startFrom.get(identity)||{branch:'',recent:[]};if(!branch||branch==='main')startFrom.set(identity,{branch:'',recent:old.recent});else startFrom.set(identity,{branch,recent:[branch,...old.recent.filter(b=>b!==branch)].slice(0,8)});}};
        for(const identity of body.repositoryIdentities||[]){const choice=catalogEntries().find(r=>r.identity===identity);if(!choice)return error('not_found','Unknown repository identity');
         const changed=replacedRepositories.get(identity);if(changed){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({identity,replaced:{identity,name:choice.name,hasCopy:!!changed.hasCopy}}),frame({error:{code:'failed_precondition',message:`could not prepare ${choice.name}: ${changed.hasCopy?"the repository's history changed on GitHub since Lazybox copied it; replace Lazybox's copy to continue":'on GitHub this name now belongs to another repository than the one Lazybox listed; use the repository GitHub has now to continue'}`}},2)]));return;}
@@ -1092,7 +1100,8 @@ actions:
         const messages = !extension || extension.grants.includes('read:subagent-messages');
         const touches = !extension || extension.grants.includes('read:subagent-files') ? session.touches || [] : [];
         const backgroundCommands = (session.agents || []).filter(a => ['local_bash', 'command', 'shell', 'bash'].includes(a.kind)).length;
-        return json({ touches, backgroundCommands, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
+        const operations = !extension || extension.grants.includes('read:operations') ? session.operations || [] : [];
+        return json({ operations, touches, backgroundCommands, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
           .map(a => ({ id: a.id, parentId: a.parentId, status: a.status, agentType: a.agentType || '', phase: a.phase || '', tool: a.tool || '', tokens: a.tokens || 0, toolUses: a.toolUses || 0,
             name: names ? a.name : '', brief: messages ? a.brief || '' : '', detail: messages ? a.detail || '' : '', outcome: messages ? a.outcome || '' : '',
             startedAtUnixMillis: a.turnStartedAtUnixMillis, endedAtUnixMillis: a.turnEndedAtUnixMillis })) });
@@ -1358,7 +1367,7 @@ actions:
         { id: 'discussion', repository: 'acme/web', title: 'Update the deployment notes', reason: 'comment', url: 'https://github.com/acme/web/issues/17', updatedAt: '2026-10-19T09:20:00Z' },
       ] });
       case 'ListReleaseWatch': return json({ items: [
-        { id: 'deploy', environment: 'Production', repository: 'acme/api', reason: 'deployment_approval', url: 'https://github.com/acme/api/actions/runs/123' },
+        { id: 'deploy', workspaceIds: ['alpha'], environment: 'Production', repository: 'acme/api', reason: 'deployment_approval', url: 'https://github.com/acme/api/actions/runs/123' },
       ] });
       case 'ListLinks': {
         // Like the Runner (runner/items.go): the store's links, never GitHub on the request path.

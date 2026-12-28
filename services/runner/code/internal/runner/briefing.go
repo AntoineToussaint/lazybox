@@ -53,6 +53,8 @@ const supervisionUpdate = "Continue independent, authorized work without routine
 
 const delegationBriefing = "Give sub-agents a short task title and purpose. Ask them to report progress and blockers. Summarize each result and next step in the parent chat."
 
+const closeOthersBriefing = "When asked to close the other conversations here, write “Review closing other conversations” alone on a line without quotes or punctuation. Lazybox offers a preview for the person to end and archive the selected chats while keeping this one. Only the person can confirm. Never claim they closed from the offer alone."
+
 // builtinBriefings are the Runner's sections, in the order an agent reads them.
 var builtinBriefings = []builtinBriefing{
 	{id: "workspace", text: workspaceBriefing, changes: []briefingChange{
@@ -76,6 +78,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 18, since: "Use **Lesson learned**", note: lessonHighlightBriefing},
 		{version: 19, since: "Use **Blocker**", note: blockerHighlightBriefing},
 		{version: 20, since: "agentRead", note: interactiveBriefing},
+		{version: 21, since: "Full Access adds a clear repository match", note: repositoryAccessBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -104,17 +107,23 @@ var builtinBriefings = []builtinBriefing{
 		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
 		{version: 11, since: "Lead substantial documents with a short executive summary", note: summaryBriefing},
 		{version: 12, since: "Keep going while a ready step remains", note: supervisionUpdate},
+		{version: 13, since: "For long documents, lead with the recommendation", note: readingBriefing},
+		{version: 14, since: "Use visual emphasis sparingly", note: visualBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
-		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
-		{version: 3, since: "pass --repo OWNER/NAME", note: "Use --workspace new --repo OWNER/NAME for a specific repo. Omit --repo to inherit current repos."},
-		{version: 4, since: "Give peers scope", note: "Give peers scope, file ownership and done criteria. Use the start result’s handoff notes. Direct send is disabled. Ask is for reviews."},
+		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start with any agent (Claude, Codex, …): `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`). Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "--workspace new inherits repos unless given --repo OWNER/NAME."},
+		{version: 4, since: "Give peers scope", note: "Give peers scope, files and done criteria. Use handoff notes."},
 		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
 		{version: 6, since: "lazybox conversation peers", note: followUpBriefing},
+		{version: 7, since: "For a review peer here", note: reviewPeerBriefing},
 	}},
 	{id: "delegation", text: "## Delegating to sub-agents\n" + delegationBriefing, changes: []briefingChange{
 		{version: 1, since: "Give sub-agents a short task title", note: delegationBriefing},
+	}},
+	{id: "close-others", text: "## Closing other conversations\n" + closeOthersBriefing, changes: []briefingChange{
+		{version: 1, since: "Review closing other conversations", note: closeOthersBriefing},
 	}},
 }
 

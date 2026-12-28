@@ -21,6 +21,13 @@ func (s *Service) PreviewWorkspaceDeletion(ctx context.Context, r *pb.Collection
 		return nil, rpcError(err)
 	}
 	w := &pb.WorkspaceDeletionPreview{ActiveSessionIds: p.Active, DirtyRepositories: p.Dirty, DiscardReasons: p.DiscardReasons, FilesOutsideRepositories: p.FilesOutsideRepositories, Blocked: p.Blocked, SupportsKeepArtifacts: true}
+	w.OnlyIgnoredFiles = p.OnlyIgnoredFiles
+	if store, err := s.artifactStore(); err == nil {
+		if items, err := store.List(r.CollectionId); err == nil {
+			count := uint32(len(items))
+			w.ArtifactCount = &count
+		}
+	}
 	for _, repair := range p.Repairs {
 		w.Repairs = append(w.Repairs, &pb.WorkspaceMemberRepair{Repository: repair.Member, Source: repair.Repository, FromBase: repair.FromBase, Reason: repair.Reason, Reclone: repair.Reclone})
 	}

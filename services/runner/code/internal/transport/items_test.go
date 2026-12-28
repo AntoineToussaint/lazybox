@@ -336,6 +336,10 @@ func TestPullRequestReactions(t *testing.T) {
 			_, err := f.client.LinkItem(agentCredential, &pb.LinkItemRequest{SessionId: f.session.ID, CollectionId: f.theirs.Id, Url: "https://github.com/team/api/pull/3"})
 			return err
 		},
+		"read Linear in another session": func() error {
+			_, err := f.client.ReadLinearOrigin(agentCredential, &pb.ReadLinearOriginRequest{SessionId: f.elsewhere.ID})
+			return err
+		},
 		"link as another conversation": func() error {
 			_, err := f.client.LinkItem(agentCredential, &pb.LinkItemRequest{SessionId: f.elsewhere.ID, Url: "https://github.com/team/api/pull/3"})
 			return err

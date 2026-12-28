@@ -760,6 +760,9 @@ const (
 	// RunnerServiceStartLessonReviewProcedure is the fully-qualified name of the RunnerService's
 	// StartLessonReview RPC.
 	RunnerServiceStartLessonReviewProcedure = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	// RunnerServiceRecapConversationProcedure is the fully-qualified name of the RunnerService's
+	// RecapConversation RPC.
+	RunnerServiceRecapConversationProcedure = "/lazybox.bench.v1.RunnerService/RecapConversation"
 	// RunnerServiceListLessonsProcedure is the fully-qualified name of the RunnerService's ListLessons
 	// RPC.
 	RunnerServiceListLessonsProcedure = "/lazybox.bench.v1.RunnerService/ListLessons"
@@ -790,6 +793,9 @@ const (
 	// RunnerServiceAcceptAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
 	// AcceptAboutSuggestions RPC.
 	RunnerServiceAcceptAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
+	// RunnerServiceManageDiskStorageProcedure is the fully-qualified name of the RunnerService's
+	// ManageDiskStorage RPC.
+	RunnerServiceManageDiskStorageProcedure = "/lazybox.bench.v1.RunnerService/ManageDiskStorage"
 	// RunnerServiceListExtensionsProcedure is the fully-qualified name of the RunnerService's
 	// ListExtensions RPC.
 	RunnerServiceListExtensionsProcedure = "/lazybox.bench.v1.RunnerService/ListExtensions"
@@ -877,6 +883,18 @@ const (
 	// RunnerServiceSecondOpinionProcedure is the fully-qualified name of the RunnerService's
 	// SecondOpinion RPC.
 	RunnerServiceSecondOpinionProcedure = "/lazybox.bench.v1.RunnerService/SecondOpinion"
+	// RunnerServiceGetLinearConnectionProcedure is the fully-qualified name of the RunnerService's
+	// GetLinearConnection RPC.
+	RunnerServiceGetLinearConnectionProcedure = "/lazybox.bench.v1.RunnerService/GetLinearConnection"
+	// RunnerServiceConnectLinearProcedure is the fully-qualified name of the RunnerService's
+	// ConnectLinear RPC.
+	RunnerServiceConnectLinearProcedure = "/lazybox.bench.v1.RunnerService/ConnectLinear"
+	// RunnerServiceDisconnectLinearProcedure is the fully-qualified name of the RunnerService's
+	// DisconnectLinear RPC.
+	RunnerServiceDisconnectLinearProcedure = "/lazybox.bench.v1.RunnerService/DisconnectLinear"
+	// RunnerServiceReadLinearOriginProcedure is the fully-qualified name of the RunnerService's
+	// ReadLinearOrigin RPC.
+	RunnerServiceReadLinearOriginProcedure = "/lazybox.bench.v1.RunnerService/ReadLinearOrigin"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -1444,6 +1462,9 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
+	RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -1478,6 +1499,8 @@ type RunnerServiceClient interface {
 	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -1503,12 +1526,11 @@ type RunnerServiceClient interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(context.Context, *connect.Request[gen.ListWorkspaceRepositoriesRequest]) (*connect.Response[gen.WorkspaceRepositories], error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(context.Context, *connect.Request[gen.RequestRepositoryRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
@@ -1563,6 +1585,11 @@ type RunnerServiceClient interface {
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error)
+	GetLinearConnection(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	ConnectLinear(context.Context, *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error)
+	DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -3046,6 +3073,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 			connect.WithClientOptions(opts...),
 		),
+		recapConversation: connect.NewClient[gen.RecapConversationRequest, gen.ConversationRecap](
+			httpClient,
+			baseURL+RunnerServiceRecapConversationProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RecapConversation")),
+			connect.WithClientOptions(opts...),
+		),
 		listLessons: connect.NewClient[gen.ListLessonsRequest, gen.LessonInbox](
 			httpClient,
 			baseURL+RunnerServiceListLessonsProcedure,
@@ -3104,6 +3137,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceAcceptAboutSuggestionsProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+			connect.WithClientOptions(opts...),
+		),
+		manageDiskStorage: connect.NewClient[gen.DiskStorageRequest, gen.DiskStorage](
+			httpClient,
+			baseURL+RunnerServiceManageDiskStorageProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ManageDiskStorage")),
 			connect.WithClientOptions(opts...),
 		),
 		listExtensions: connect.NewClient[gen.ListExtensionsRequest, gen.Extensions](
@@ -3278,6 +3317,30 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceSecondOpinionProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
+			connect.WithClientOptions(opts...),
+		),
+		getLinearConnection: connect.NewClient[gen.GetLinearConnectionRequest, gen.LinearConnection](
+			httpClient,
+			baseURL+RunnerServiceGetLinearConnectionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetLinearConnection")),
+			connect.WithClientOptions(opts...),
+		),
+		connectLinear: connect.NewClient[gen.ConnectLinearRequest, gen.LinearConnection](
+			httpClient,
+			baseURL+RunnerServiceConnectLinearProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ConnectLinear")),
+			connect.WithClientOptions(opts...),
+		),
+		disconnectLinear: connect.NewClient[gen.GetLinearConnectionRequest, gen.LinearConnection](
+			httpClient,
+			baseURL+RunnerServiceDisconnectLinearProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DisconnectLinear")),
+			connect.WithClientOptions(opts...),
+		),
+		readLinearOrigin: connect.NewClient[gen.ReadLinearOriginRequest, gen.LinearOriginPage](
+			httpClient,
+			baseURL+RunnerServiceReadLinearOriginProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReadLinearOrigin")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -3530,6 +3593,7 @@ type runnerServiceClient struct {
 	getConfigFiles               *connect.Client[gen.GetConfigFilesRequest, gen.ConfigFiles]
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
 	startLessonReview            *connect.Client[gen.StartLessonReviewRequest, gen.SessionResponse]
+	recapConversation            *connect.Client[gen.RecapConversationRequest, gen.ConversationRecap]
 	listLessons                  *connect.Client[gen.ListLessonsRequest, gen.LessonInbox]
 	decideLesson                 *connect.Client[gen.DecideLessonRequest, gen.LessonProposal]
 	applyLessons                 *connect.Client[gen.ApplyLessonsRequest, gen.LessonApplication]
@@ -3540,6 +3604,7 @@ type runnerServiceClient struct {
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
 	dismissAboutSuggestions      *connect.Client[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings]
 	acceptAboutSuggestions       *connect.Client[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings]
+	manageDiskStorage            *connect.Client[gen.DiskStorageRequest, gen.DiskStorage]
 	listExtensions               *connect.Client[gen.ListExtensionsRequest, gen.Extensions]
 	approveExtension             *connect.Client[gen.ApproveExtensionRequest, gen.Extensions]
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
@@ -3569,6 +3634,10 @@ type runnerServiceClient struct {
 	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
 	listSubagentActivity         *connect.Client[gen.SessionRequest, gen.ListSubagentActivityResponse]
 	secondOpinion                *connect.Client[gen.SecondOpinionRequest, gen.SecondOpinionResponse]
+	getLinearConnection          *connect.Client[gen.GetLinearConnectionRequest, gen.LinearConnection]
+	connectLinear                *connect.Client[gen.ConnectLinearRequest, gen.LinearConnection]
+	disconnectLinear             *connect.Client[gen.GetLinearConnectionRequest, gen.LinearConnection]
+	readLinearOrigin             *connect.Client[gen.ReadLinearOriginRequest, gen.LinearOriginPage]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -4796,6 +4865,11 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, req *connec
 	return c.startLessonReview.CallUnary(ctx, req)
 }
 
+// RecapConversation calls lazybox.bench.v1.RunnerService.RecapConversation.
+func (c *runnerServiceClient) RecapConversation(ctx context.Context, req *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error) {
+	return c.recapConversation.CallUnary(ctx, req)
+}
+
 // ListLessons calls lazybox.bench.v1.RunnerService.ListLessons.
 func (c *runnerServiceClient) ListLessons(ctx context.Context, req *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
 	return c.listLessons.CallUnary(ctx, req)
@@ -4844,6 +4918,11 @@ func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, req *
 // AcceptAboutSuggestions calls lazybox.bench.v1.RunnerService.AcceptAboutSuggestions.
 func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, req *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
 	return c.acceptAboutSuggestions.CallUnary(ctx, req)
+}
+
+// ManageDiskStorage calls lazybox.bench.v1.RunnerService.ManageDiskStorage.
+func (c *runnerServiceClient) ManageDiskStorage(ctx context.Context, req *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error) {
+	return c.manageDiskStorage.CallUnary(ctx, req)
 }
 
 // ListExtensions calls lazybox.bench.v1.RunnerService.ListExtensions.
@@ -4989,6 +5068,26 @@ func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, req *con
 // SecondOpinion calls lazybox.bench.v1.RunnerService.SecondOpinion.
 func (c *runnerServiceClient) SecondOpinion(ctx context.Context, req *connect.Request[gen.SecondOpinionRequest]) (*connect.ServerStreamForClient[gen.SecondOpinionResponse], error) {
 	return c.secondOpinion.CallServerStream(ctx, req)
+}
+
+// GetLinearConnection calls lazybox.bench.v1.RunnerService.GetLinearConnection.
+func (c *runnerServiceClient) GetLinearConnection(ctx context.Context, req *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return c.getLinearConnection.CallUnary(ctx, req)
+}
+
+// ConnectLinear calls lazybox.bench.v1.RunnerService.ConnectLinear.
+func (c *runnerServiceClient) ConnectLinear(ctx context.Context, req *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return c.connectLinear.CallUnary(ctx, req)
+}
+
+// DisconnectLinear calls lazybox.bench.v1.RunnerService.DisconnectLinear.
+func (c *runnerServiceClient) DisconnectLinear(ctx context.Context, req *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return c.disconnectLinear.CallUnary(ctx, req)
+}
+
+// ReadLinearOrigin calls lazybox.bench.v1.RunnerService.ReadLinearOrigin.
+func (c *runnerServiceClient) ReadLinearOrigin(ctx context.Context, req *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error) {
+	return c.readLinearOrigin.CallUnary(ctx, req)
 }
 
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
@@ -5556,6 +5655,9 @@ type RunnerServiceHandler interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
+	RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -5590,6 +5692,8 @@ type RunnerServiceHandler interface {
 	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -5615,12 +5719,11 @@ type RunnerServiceHandler interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(context.Context, *connect.Request[gen.ListWorkspaceRepositoriesRequest]) (*connect.Response[gen.WorkspaceRepositories], error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(context.Context, *connect.Request[gen.RequestRepositoryRequest]) (*connect.Response[gen.RepositoryRequest], error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(context.Context, *connect.Request[gen.WaitRepositoryRequestRequest]) (*connect.Response[gen.RepositoryRequest], error)
@@ -5675,6 +5778,11 @@ type RunnerServiceHandler interface {
 	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error
+	GetLinearConnection(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	ConnectLinear(context.Context, *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error)
+	DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7154,6 +7262,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceRecapConversationHandler := connect.NewUnaryHandler(
+		RunnerServiceRecapConversationProcedure,
+		svc.RecapConversation,
+		connect.WithSchema(runnerServiceMethods.ByName("RecapConversation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListLessonsHandler := connect.NewUnaryHandler(
 		RunnerServiceListLessonsProcedure,
 		svc.ListLessons,
@@ -7212,6 +7326,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceAcceptAboutSuggestionsProcedure,
 		svc.AcceptAboutSuggestions,
 		connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceManageDiskStorageHandler := connect.NewUnaryHandler(
+		RunnerServiceManageDiskStorageProcedure,
+		svc.ManageDiskStorage,
+		connect.WithSchema(runnerServiceMethods.ByName("ManageDiskStorage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceListExtensionsHandler := connect.NewUnaryHandler(
@@ -7386,6 +7506,30 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceSecondOpinionProcedure,
 		svc.SecondOpinion,
 		connect.WithSchema(runnerServiceMethods.ByName("SecondOpinion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceGetLinearConnectionHandler := connect.NewUnaryHandler(
+		RunnerServiceGetLinearConnectionProcedure,
+		svc.GetLinearConnection,
+		connect.WithSchema(runnerServiceMethods.ByName("GetLinearConnection")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceConnectLinearHandler := connect.NewUnaryHandler(
+		RunnerServiceConnectLinearProcedure,
+		svc.ConnectLinear,
+		connect.WithSchema(runnerServiceMethods.ByName("ConnectLinear")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDisconnectLinearHandler := connect.NewUnaryHandler(
+		RunnerServiceDisconnectLinearProcedure,
+		svc.DisconnectLinear,
+		connect.WithSchema(runnerServiceMethods.ByName("DisconnectLinear")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReadLinearOriginHandler := connect.NewUnaryHandler(
+		RunnerServiceReadLinearOriginProcedure,
+		svc.ReadLinearOrigin,
+		connect.WithSchema(runnerServiceMethods.ByName("ReadLinearOrigin")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -7880,6 +8024,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceUpdateConfigFileHandler.ServeHTTP(w, r)
 		case RunnerServiceStartLessonReviewProcedure:
 			runnerServiceStartLessonReviewHandler.ServeHTTP(w, r)
+		case RunnerServiceRecapConversationProcedure:
+			runnerServiceRecapConversationHandler.ServeHTTP(w, r)
 		case RunnerServiceListLessonsProcedure:
 			runnerServiceListLessonsHandler.ServeHTTP(w, r)
 		case RunnerServiceDecideLessonProcedure:
@@ -7900,6 +8046,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDismissAboutSuggestionsHandler.ServeHTTP(w, r)
 		case RunnerServiceAcceptAboutSuggestionsProcedure:
 			runnerServiceAcceptAboutSuggestionsHandler.ServeHTTP(w, r)
+		case RunnerServiceManageDiskStorageProcedure:
+			runnerServiceManageDiskStorageHandler.ServeHTTP(w, r)
 		case RunnerServiceListExtensionsProcedure:
 			runnerServiceListExtensionsHandler.ServeHTTP(w, r)
 		case RunnerServiceApproveExtensionProcedure:
@@ -7958,6 +8106,14 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceListSubagentActivityHandler.ServeHTTP(w, r)
 		case RunnerServiceSecondOpinionProcedure:
 			runnerServiceSecondOpinionHandler.ServeHTTP(w, r)
+		case RunnerServiceGetLinearConnectionProcedure:
+			runnerServiceGetLinearConnectionHandler.ServeHTTP(w, r)
+		case RunnerServiceConnectLinearProcedure:
+			runnerServiceConnectLinearHandler.ServeHTTP(w, r)
+		case RunnerServiceDisconnectLinearProcedure:
+			runnerServiceDisconnectLinearHandler.ServeHTTP(w, r)
+		case RunnerServiceReadLinearOriginProcedure:
+			runnerServiceReadLinearOriginHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8947,6 +9103,10 @@ func (UnimplementedRunnerServiceHandler) StartLessonReview(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartLessonReview is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) RecapConversation(context.Context, *connect.Request[gen.RecapConversationRequest]) (*connect.Response[gen.ConversationRecap], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RecapConversation is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListLessons is not implemented"))
 }
@@ -8985,6 +9145,10 @@ func (UnimplementedRunnerServiceHandler) DismissAboutSuggestions(context.Context
 
 func (UnimplementedRunnerServiceHandler) AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AcceptAboutSuggestions is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ManageDiskStorage(context.Context, *connect.Request[gen.DiskStorageRequest]) (*connect.Response[gen.DiskStorage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ManageDiskStorage is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {
@@ -9101,4 +9265,20 @@ func (UnimplementedRunnerServiceHandler) ListSubagentActivity(context.Context, *
 
 func (UnimplementedRunnerServiceHandler) SecondOpinion(context.Context, *connect.Request[gen.SecondOpinionRequest], *connect.ServerStream[gen.SecondOpinionResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SecondOpinion is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetLinearConnection(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetLinearConnection is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ConnectLinear(context.Context, *connect.Request[gen.ConnectLinearRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ConnectLinear is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DisconnectLinear(context.Context, *connect.Request[gen.GetLinearConnectionRequest]) (*connect.Response[gen.LinearConnection], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DisconnectLinear is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReadLinearOrigin(context.Context, *connect.Request[gen.ReadLinearOriginRequest]) (*connect.Response[gen.LinearOriginPage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadLinearOrigin is not implemented"))
 }

@@ -1,5 +1,5 @@
 //! Voice (VOICE.md): dictation with the macOS Speech framework, on-device,
-//! and read-aloud with AVSpeechSynthesizer.
+//! and read-aloud with AVSpeechSynthesizer or a local voice pack.
 //!
 //! The page never touches the microphone. It asks the host to start a
 //! recognition; the host opens the microphone (AVAudioEngine) only for that
@@ -12,6 +12,7 @@
 //! are thread-locals there); commands hop to it with `run_on_main_thread`.
 //! The pure layer (permission states, language lists, levels, rates) is
 //! platform-independent and unit-tested.
+use crate::local_speech;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tauri::{AppHandle, Webview};
@@ -523,6 +524,7 @@ pub fn utterance_rate(multiplier: f32, default: f32, min: f32, max: f32) -> f32 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Voice {
+    pub premium: bool,
     pub id: String,
     pub name: String,
     pub language: String,
@@ -634,24 +636,51 @@ pub async fn voice_cancel(app: AppHandle, session: u64) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn speech_voices(app: AppHandle) -> Result<Vec<Voice>, String> {
-    on_main(&app, QUICK, |send| {
+    let mut voices = on_main(&app, QUICK, |send| {
         let _ = send.send(Ok(native::voices()));
     })
-    .await
+    .await?;
+    if let Some(root) = local_speech::directory(&app) {
+        voices.extend(local_speech::available(&root));
+    }
+    Ok(voices)
 }
 
+/// Returns true when playback has already finished. Apple's synthesizer
+/// returns immediately and the caller polls it for completion.
 #[tauri::command]
-pub async fn speech_speak(app: AppHandle, options: SpeakOptions) -> Result<(), String> {
+pub async fn speech_speak(app: AppHandle, options: SpeakOptions) -> Result<bool, String> {
     let options = options.validate()?;
-    on_main(&app, QUICK, move |send| {
-        let _ = send.send(native::speak(&options));
+    let root = local_speech::directory(&app);
+    let playback = on_main(&app, QUICK, move |send| {
+        local_speech::stop();
+        let result = if options.voice.starts_with("local:") {
+            native::stop_speaking();
+            root.ok_or_else(|| "Local voice folder unavailable.".to_string())
+                .and_then(|root| local_speech::start(&root, options))
+                .map(Some)
+        } else {
+            native::speak(&options).map(|_| None)
+        };
+        if let Err(std::sync::mpsc::SendError(Ok(Some(_)))) = send.send(result) {
+            // The caller timed out while waiting for the main thread.
+            local_speech::stop();
+        }
     })
-    .await
+    .await?;
+    if let Some(playback) = playback {
+        tauri::async_runtime::spawn_blocking(move || playback.wait())
+            .await
+            .map_err(|e| e.to_string())??;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 #[tauri::command]
 pub async fn speech_stop(app: AppHandle) -> Result<(), String> {
     on_main(&app, QUICK, |send| {
+        local_speech::stop();
         native::stop_speaking();
         let _ = send.send(Ok(()));
     })
@@ -661,7 +690,7 @@ pub async fn speech_stop(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn speech_speaking(app: AppHandle) -> Result<bool, String> {
     on_main(&app, QUICK, |send| {
-        let _ = send.send(Ok(native::speaking()));
+        let _ = send.send(Ok(local_speech::speaking() || native::speaking()));
     })
     .await
 }
@@ -679,8 +708,9 @@ mod native {
     use objc2_av_foundation::{AVCaptureDevice, AVMediaTypeAudio};
     use objc2_avf_audio::{
         AVAudioEngine, AVAudioPCMBuffer, AVAudioTime, AVSpeechBoundary, AVSpeechSynthesisVoice,
-        AVSpeechSynthesizer, AVSpeechUtterance, AVSpeechUtteranceDefaultSpeechRate,
-        AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceMinimumSpeechRate,
+        AVSpeechSynthesisVoiceQuality, AVSpeechSynthesizer, AVSpeechUtterance,
+        AVSpeechUtteranceDefaultSpeechRate, AVSpeechUtteranceMaximumSpeechRate,
+        AVSpeechUtteranceMinimumSpeechRate,
     };
     use objc2_foundation::{NSError, NSLocale, NSString};
     use objc2_speech::{
@@ -1253,6 +1283,7 @@ mod native {
             .iter()
             .map(|v| unsafe {
                 Voice {
+                    premium: v.quality() == AVSpeechSynthesisVoiceQuality::Premium,
                     id: v.identifier().to_string(),
                     name: v.name().to_string(),
                     language: super::bcp47(&v.language().to_string()).unwrap_or_default(),

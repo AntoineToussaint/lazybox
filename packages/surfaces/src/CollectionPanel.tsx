@@ -1,3 +1,4 @@
+import { endedConversation, useConversationBatch } from './ConversationBatch';
 import { focusWhenShown } from "./focus";
 import { NoteEditor, NoteFilter } from './WorkspaceNote';
 import { useWorkspaceNotes, type Filter, type WorkspaceNote } from './workspace-notes';
@@ -254,7 +255,7 @@ function WorkspaceList({
     if (filter === 'due' || filter === 'unblocked') return view[filter];
     return !view.unblocked && view.note.mark === filter;
   };
-  const deletion = useDeleteConversation();
+  const deletion = useDeleteConversation(target.sessionId);
   // Each workspace lists every conversation under it; a fold keeps one quiet.
   const [folded, setFolded] = useState<string[]>(() => { try { const value: unknown = JSON.parse(readPreference(viewState, "workspaces.folded") || "[]"); return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 256) : []; } catch { return []; } });
   const toggleFold = (id: string) => {
@@ -263,6 +264,9 @@ function WorkspaceList({
     try { writePreference(viewState, "workspaces.folded", JSON.stringify(next)); } catch { /* a convenience */ }
   };
   const panel = useRef<HTMLElement>(null);
+  const batch = useConversationBatch(panel, index.sessions, collections, target.sessionId, id => {
+    if (target.sessionId === id) onTarget({ ...target, sessionId: "", commandId: "" });
+  });
   const [confirmDelete, setConfirmDelete] = useState<Session>();
   useEffect(() => {
     // Let controls, custom bindings and the sidebar's own keymap go first.
@@ -280,7 +284,7 @@ function WorkspaceList({
       if (!row) {
         if (!from.matches(".messages") || from.closest<HTMLElement>(".embedded-chat")?.dataset.sessionId !== target.sessionId) return;
       }
-      if (document.querySelector('dialog[open], [popover]:popover-open, .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
+      if (document.querySelector('dialog[open], [popover]:popover-open:not(.batch-bar), .workspace-actions[open]') || window.getSelection()?.isCollapsed === false) return;
 
       // Only visible rows participate, in their displayed order (folds, filters and reviews included).
       const rows = [...root.querySelectorAll<HTMLButtonElement>(".workspace-link, .conversation-link")]
@@ -289,15 +293,25 @@ function WorkspaceList({
         ?? rows.find(button => button.matches('.workspace-link[aria-current="page"]'));
       const current = row ? from : selected;
       if (!current) return;
+      if (batch.ids.length) {
+        if (event.key === 'Backspace') { event.preventDefault(); return; }
+        if (row) {
+          event.preventDefault();
+          const next = rows[rows.indexOf(current as HTMLButtonElement) + (event.key === 'ArrowDown' ? 1 : -1)];
+          next?.focus();
+          return;
+        }
+        batch.reset();
+      }
       if (event.key === "Backspace") {
         // Even a no-op must not send WebKit back through browser history.
         event.preventDefault();
         // Keyboard focus may have moved without selecting a conversation.
         if (current !== selected || !target.sessionId || event.repeat) return;
         // A folded workspace can feature a different conversation than the open tab.
-        if (current.matches(".workspace-link") && current.dataset.sessionId !== target.sessionId) return;
+        if (current.dataset.sessionId !== target.sessionId) return;
         const session = index.sessions.find(item => item.id === target.sessionId && item.collectionId === target.collectionId);
-        if (!session || !isListed(session)) return;
+        if (!session) return;
         setConfirmDelete(session);
         return;
       }
@@ -378,26 +392,37 @@ function WorkspaceList({
     onError: (body) => showToast({ tone: "failed", title: "Workspaces not reordered", body }),
   });
   const choose = (collection: Collection) => {
-    const { rows } = workspaceConversations(collection.id, index.sessions, tracked.links);
+    const { listed } = workspaceConversations(collection.id, index.sessions, tracked.links);
     // A multi-conversation workspace row leaves the saved tab selection to the layout.
     const sessionId =
-      index.complete && rows.length === 1
-        ? rows[0].id
+      index.complete && listed.length === 1
+        ? listed[0].id
         : target.collectionId === collection.id
           ? target.sessionId
           : "";
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (
-    <section ref={panel} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
+    <section ref={panel} onMouseDownCapture={batch.mouseDown} onClickCapture={batch.capture} onKeyDownCapture={batch.key} className={embedded ? "collection-panel runner-page-workspaces" : "collection-panel"}
       onClick={event => {
         // WebKit leaves button clicks on the page body. Give just the clicked
         // row keyboard focus after its open handler has run.
         if (!event.detail || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
         const link = event.target.closest<HTMLButtonElement>(".workspace-link, .conversation-link");
-        if (link) focusWhenShown(link, { preventScroll: true });
+        if (!link) return;
+        focusWhenShown(link, { preventScroll: true });
+        // Switching workspaces can rebuild the dock and drop focus onto the body.
+        // Only restore the same selected conversation if nothing else took focus.
+        const id = link.dataset.sessionId;
+        if (id) queueMicrotask(() => {
+          if (document.activeElement !== document.body) return;
+          const row = document.querySelector<HTMLElement>(`.collection-panel :is(.workspace-link, .conversation-link)[data-session-id="${CSS.escape(id)}"][aria-current="page"]`);
+          focusWhenShown(row, { preventScroll: true });
+        });
       }}>
+      {batch.bar}
+      {batch.dialog}
       {!embedded && <div className="explorer-heading">
         <span>Workspaces</span>
         <div>
@@ -476,10 +501,11 @@ function WorkspaceList({
       <nav className="collection-list" aria-label="Workspaces" aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown" {...(filter === "all" ? reorder.listProps : {})}>
         <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>
         {reorder.items.filter(matches).map((collection) => {
-          const { rows, reviewsOf } = workspaceConversations(collection.id, index.sessions, tracked.links);
+          const { rows, reviewsOf, listed } = workspaceConversations(collection.id, index.sessions, tracked.links);
           // A workspace's only conversation speaks on its card, unless it has
           // reviews: then it is listed under the card like any author, so each
           // review hangs off the conversation it reviews, not off the workspace.
+          const ended = index.complete ? rows.flatMap(row => [row, ...reviewsOf(row)]).filter(endedConversation) : [];
           const single =
             index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (
@@ -487,10 +513,11 @@ function WorkspaceList({
               <WorkspaceRow
                 note={notes.get(collection.id)}
                 onNote={() => setEditor({ workspace: collection, root, note: notes.get(collection.id)?.note })}
+                batchIds={batch.ids}
                 conversation={single}
-                featured={single || (index.complete ? featuredConversation(rows) : undefined)}
+                featured={single || (index.complete ? featuredConversation(listed) : undefined)}
                 git={rowGit(git.byWorkspace.get(collection.id), rowPull(tracked.links, collection.id, Date.now()))}
-                conversationCount={rows.length}
+                conversationCount={listed.length}
                 onNewConversation={() => onNewConversation ? onNewConversation(collection.id) :
                   onTarget({
                     collectionId: collection.id,
@@ -498,6 +525,7 @@ function WorkspaceList({
                     commandId: "",
                   })
                 }
+                onArchiveEnded={ended.length ? () => batch.archiveEnded(ended) : undefined}
                 onDeleteConversation={() => single && void deletion.remove(single, () => {
                   if (target.sessionId === single.id) onTarget({ ...target, sessionId: "", commandId: "" });
                 })}
@@ -517,13 +545,14 @@ function WorkspaceList({
                 onAdd={() => setAddingTo(collection)}
                 onManage={() => setManaging(collection)}
                 onSaved={refresh}
-                fold={rows.length > 1 ? { folded: folded.includes(collection.id), count: rows.length, toggle: () => toggleFold(collection.id) } : undefined}
-                listedBelow={!single && rows.length === 1}
+                fold={listed.length > 1 ? { folded: folded.includes(collection.id), count: listed.length, toggle: () => toggleFold(collection.id) } : undefined}
+                listedBelow={!single && listed.length === 1}
                 hover={{ sessions: rows, summary: git.byWorkspace.get(collection.id), links: tracked.links, onOpenConversation: (sessionId) => onTarget({ collectionId: collection.id, sessionId, commandId: "" }) }}
               />
-              {!single && rows.length > 0 && (rows.length === 1 || !folded.includes(collection.id)) && (
+              {!single && rows.length > 0 && (listed.length === 1 || !folded.includes(collection.id)) && (
                 <div className="workspace-conversations">
                   <ConversationList
+                    batchIds={batch.ids}
                     order={collection.conversationOrder}
                     arrange={async conversationIds => {
                       await api.arrangeConversations({ collectionId: collection.id, conversationIds }, { timeoutMs: 10000 });
@@ -549,6 +578,7 @@ function WorkspaceList({
         </div>
       )}
       <ConversationList
+        batchIds={batch.ids}
         sessions={index.sessions.filter(isListed)}
         compact
         hideWhenEmpty
@@ -559,13 +589,13 @@ function WorkspaceList({
       {confirmDelete && <ConfirmDialog title="Delete conversation?" label="Delete conversation" closeLabel="Cancel conversation deletion"
         subject={conversationName(confirmDelete)} confirm="Delete" working="Deleting…"
         onClose={() => setConfirmDelete(undefined)}
-        onConfirm={async () => {
-          await deletion.remove(confirmDelete, () => {
+        onConfirm={() => {
+          deletion.remove(confirmDelete, () => {
             if (target.sessionId === confirmDelete.id) onTarget({ ...target, sessionId: "", commandId: "" });
           });
           setConfirmDelete(undefined);
         }}>
-        You can undo this for five minutes. After that, any running processes for this conversation will stop.
+        You can undo this for one minute. After that, any running processes for this conversation will stop.
       </ConfirmDialog>}
       {deletion.ownership}
       {historyOpen && (

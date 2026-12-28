@@ -32,6 +32,8 @@ type changeCounter interface {
 }
 
 func (s *Service) ListWorkspaceGitSummaries(ctx context.Context, r *pb.WorkspaceGitSummariesRequest) (*pb.WorkspaceGitSummaries, error) {
+	who, _ := ctx.Value(principalKey{}).(principal)
+	extension := who.extension != ""
 	manager, err := s.collectionStore()
 	if err != nil {
 		return nil, err
@@ -84,6 +86,14 @@ func (s *Service) ListWorkspaceGitSummaries(ctx context.Context, r *pb.Workspace
 			defer wg.Done()
 			defer func() { <-slots }()
 			row := j.row
+			if extension {
+				// Repository inspection errors can quote paths or command output.
+				defer func() {
+					if row.Error != "" {
+						row.Error = "Unavailable"
+					}
+				}()
+			}
 			path, err := manager.InspectionPath(ctx, j.workspace.ID, j.member.Name)
 			if err != nil {
 				row.Error = err.Error()
@@ -98,6 +108,11 @@ func (s *Service) ListWorkspaceGitSummaries(ctx context.Context, r *pb.Workspace
 			row.Upstream, row.Ahead, row.Behind = state.Upstream, uint32(state.Ahead), uint32(state.Behind)
 			row.DefaultBranch, row.AheadOfDefault, row.BehindDefault = state.Default, uint32(state.AheadOfDefault), uint32(state.BehindOfDefault)
 			row.Dirty, row.DirtyTruncated = uint32(state.Dirty), state.DirtyTruncated
+			// Passive reads must not register branches, request more polling,
+			// or return GitHub data authorized by a separate grant.
+			if extension {
+				return
+			}
 			if counter, ok := git.(changeCounter); ok && r.Changes {
 				// A count that fails leaves the rest of the summary as it is: the card shows none.
 				if changes, err := counter.Changes(ctx, path, state.Default, j.member.BaseCommit); err == nil {

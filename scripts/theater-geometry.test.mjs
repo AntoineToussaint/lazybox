@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../services/runner/code/internal/power/extensions/examples/agent-theater/geometry.js', import.meta.url), 'utf8');
 const { layoutFootsteps, firstFit, folderWordings, pathTail } = new Function(`${source}\nreturn { layoutFootsteps, firstFit, folderWordings, pathTail };`)();
 
-const sizes = [{ w: 900, h: 460 }, { w: 640, h: 460 }, { w: 1400, h: 460 }];
+const sizes = [{ w: 900, h: 460 }, { w: 640, h: 460 }, { w: 1400, h: 460 }, { w: 390, h: 365 }];
 /** Services with the same inner folders: the names that are easiest to confuse. */
 const services = (count, files) => Array.from({ length: count }, (_, s) => ['src/core', 'src/core/handlers', 'tests'].flatMap(folder =>
   Array.from({ length: files }, (_, f) => `backend/services/service_${s}/${folder}/file_${f}.py`))).flat();

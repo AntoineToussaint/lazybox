@@ -41,7 +41,7 @@ func (s *Service) githubConnected() bool {
 	return s.Bench.GitHub != nil && s.Bench.GitHub.Status().State == "connected"
 }
 
-const connectForPullRequests = "Connect GitHub in Settings → Repositories to open and track pull requests"
+const connectForPullRequests = "Connect GitHub in Settings → Integrations to open and track pull requests"
 
 func (s *Service) CommitWorkspaceChanges(ctx context.Context, r *pb.CommitWorkspaceChangesRequest) (*pb.CommitWorkspaceChangesResponse, error) {
 	path, _, err := s.member(ctx, r.CollectionId, r.Member)
@@ -70,7 +70,7 @@ func (s *Service) PushWorkspaceBranch(ctx context.Context, r *pb.PushWorkspaceBr
 	var pushed gitpublish.Pushed
 	if origin.HTTPS {
 		if !s.githubConnected() {
-			return nil, rpcError(errors.New("connect GitHub in Settings → Repositories to push to " + origin.GitHub))
+			return nil, rpcError(errors.New("connect GitHub in Settings → Integrations to push to " + origin.GitHub))
 		}
 		err = s.Bench.GitHub.WithCredential(ctx, func(token string) error {
 			pushed, err = git.Push(ctx, path, token)

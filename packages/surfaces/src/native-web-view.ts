@@ -98,6 +98,16 @@ function sync() {
     if (here && view) observeDocument(doc);
     const found = here ? covers(doc) : [];
     const modal = dragging || doc.documentElement.classList.contains('dock-dragging') || found.some(element => { try { return element.matches('dialog:modal'); } catch { return false; } });
+    // A persistent selection toolbar can move above a native page. Measure
+    // its preferred center even while displaced, so it doesn't oscillate.
+    for (const bar of found.filter(element => element.hasAttribute('data-avoid-web-view'))) {
+      const rect = bar.getBoundingClientRect();
+      const top = (doc.documentElement.clientHeight - rect.height) / 2;
+      const center = { left: rect.left, right: rect.right, top, bottom: top + rect.height };
+      const blocked = list.some(({ element }) => element.checkVisibility?.({ visibilityProperty: true } as CheckVisibilityOptions) !== false &&
+        overlaps(element.getBoundingClientRect(), center));
+      bar.toggleAttribute('data-above-web-view', blocked);
+    }
     const boxes = found.map(element => ({ element, rects: drawn(element) }));
     // Clipped to what is on screen (without scroll bars), measured against the
     // whole viewport: that is the host's app webview (or the panel window's), in points.
@@ -158,6 +168,7 @@ function observeDocument(doc: Document) {
   if (doc !== document) view.addEventListener('pagehide', gone);
   observed.set(doc, () => {
     mutations.disconnect();
+    for (const bar of doc.querySelectorAll('[data-above-web-view]')) bar.removeAttribute('data-above-web-view');
     view.removeEventListener('resize', schedule); doc.removeEventListener('scroll', schedule, true);
     doc.removeEventListener('toggle', toggled, true); doc.removeEventListener('visibilitychange', schedule);
     view.removeEventListener('pagehide', gone);

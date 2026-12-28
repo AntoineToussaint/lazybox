@@ -24,7 +24,7 @@ NEXTEST := cargo nextest run --config-file '$(abspath .config/nextest.toml)' --l
 
 .PHONY: help deps generate check check-go check-workspaces build build-go build-worker build-web test test-real test-browser fmt fmt-check run web
 help:
-	@printf '%s\n' 'make install    Build Lazybox from this clone and install it (make update, make uninstall)' 'make dev        Build and run isolated Lazybox Dev' 'make stage      Build and freeze a Working candidate' 'make promote RELEASE=<id>  Pin a candidate for the next Working launch' 'make working    Run the pinned Working installation' 'make run        Run the Codefly gRPC Runner with temporary ports' 'make desktop    Build and launch the native Tauri agent window' 'make web        Optional browser test client (prints its authenticated URL)' 'make check      Format, vet, typecheck, test, generated-code and workspace checks' 'make check-desktop Native Rust format, tests (the desktop crate and the snippet helper), and clippy' 'make test       Deterministic Go tests' 'make test-outlive  Race-checked tests that agents and commands outlive a Runner restart' 'make stress-go RUN=<test>  Repeat Go tests under GOMAXPROCS=1, -race and CPU load' 'make stress-ui SUITES=<names>  Repeat UI suites, several at once' 'make test-real  Explicit real-provider tests; requires existing provider login' 'make build      Compile the Runner, test CLI, SDK worker, and browser client' 'make browser    Install the Chromium the agent browser runs (BROWSER.md)'
+	@printf '%s\n' 'make install    Build Lazybox from this clone and install it (make update, make uninstall)' 'make dev        Build and run isolated Lazybox Dev' 'make stage      Build and freeze a Working candidate' 'make promote RELEASE=<id>  Pin a candidate for the next Working launch' 'make working    Run the pinned Working installation' 'make run        Run the Codefly gRPC Runner with temporary ports' 'make desktop    Build and launch the native Tauri agent window' 'make web        Optional browser test client (prints its authenticated URL)' 'make check      Format, vet, typecheck, test, generated-code and workspace checks' 'make check-desktop Native Rust format, tests (the desktop crate and the snippet helper), and clippy' 'make test       Deterministic Go tests' 'make test-outlive  Race-checked tests that agents and commands outlive a Runner restart' 'make stress-go RUN=<test>  Repeat Go tests under GOMAXPROCS=1, -race and CPU load' 'make stress-ui SUITES=<names>  Repeat UI suites, several at once' 'make factory-trial  Drive a private Runner through failed delivery, repair and acceptance' 'make test-real  Explicit real-provider tests; requires existing provider login' 'make build      Compile the Runner, test CLI, SDK worker, and browser client' 'make browser    Install the Chromium the agent browser runs (BROWSER.md)'
 
 # The agent browser's Chromium (BROWSER.md): Playwright's own headless build,
 # in Playwright's cache, matched to the pinned playwright-core. Never the
@@ -147,7 +147,7 @@ share-subscriptions:
 relocate:
 	node scripts/relocate-environments.mjs '$(FROM)' '$(TO)'
 test-environments:
-	node --test --test-timeout=30000 scripts/go-test-guard.test.mjs scripts/managed-build.test.mjs scripts/environments.test.mjs scripts/runner-service.test.mjs scripts/runner-restart.test.mjs scripts/release-gates.test.mjs scripts/user-config.test.mjs scripts/release/release.test.mjs scripts/release/install.test.mjs scripts/release/publish-cask.test.mjs scripts/export-check.test.mjs scripts/check-private.test.mjs scripts/rerun-unacquired.test.mjs scripts/relocate-environments.test.mjs scripts/storage.test.mjs
+	node --test --test-timeout=30000 scripts/go-test-guard.test.mjs scripts/managed-build.test.mjs scripts/environments.test.mjs scripts/factory-live.test.mjs scripts/runner-service.test.mjs scripts/runner-restart.test.mjs scripts/release-gates.test.mjs scripts/user-config.test.mjs scripts/release/release.test.mjs scripts/release/install.test.mjs scripts/release/publish-cask.test.mjs scripts/export-check.test.mjs scripts/check-private.test.mjs scripts/rerun-unacquired.test.mjs scripts/relocate-environments.test.mjs scripts/storage.test.mjs
 
 # An installable release (RELEASING.md): dist/$(VERSION)/ with the DMG, the
 # updater archive, latest.json, the cask, notes and checksums. Signs with the
@@ -204,6 +204,13 @@ working-client:
 test-repositories: deps
 	npm run test:repositories
 	npm run test:repository-picker
+
+.PHONY: factory-trial factory-trial-live
+factory-trial: build-go build-worker
+	node scripts/factory-trial.mjs
+
+factory-trial-live: build-go build-worker
+	node scripts/factory-trial.mjs --live-codex
 
 .PHONY: test-dogfood check-dogfood test-real-dogfood test-outlive test-real-outlive
 test-dogfood: deps

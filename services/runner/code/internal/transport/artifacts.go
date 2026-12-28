@@ -404,7 +404,7 @@ func (s *Service) CreateArtifactIssue(ctx context.Context, r *pb.CreateArtifactI
 	}
 	issues, ok := s.Bench.GitHubPulls.(github.Issues)
 	if !ok || !s.githubConnected() {
-		return nil, grpcError(codes.FailedPrecondition, errors.New("connect GitHub in Settings → Repositories to open issues"))
+		return nil, grpcError(codes.FailedPrecondition, errors.New("connect GitHub in Settings → Integrations to open issues"))
 	}
 	path, _, err := s.member(ctx, r.CollectionId, r.Member)
 	if err != nil {

@@ -3,7 +3,7 @@ import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInbox, type Seen } from '../packages/surfaces/src/attention.ts';
-import { dailyBrief, catchUpRows, agentSections, isArchivedAway, sidebarSubagents, matchesFilter, metaLine, visibleRows } from '../packages/surfaces/src/agents-model.ts';
+import { dailyBrief, catchUpRows, agentSections, isArchivedAway, sidebarSubagents, matchesFilter, metaLine, nestByLineage, visibleRows } from '../packages/surfaces/src/agents-model.ts';
 
 type Agent = { kind?: string; activitySummary?: string; id?: string; parentId?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; updated?: number; ended?: number };
 function session(id: string, init: Omit<Partial<Session>, 'agents'> & { agents?: Agent[]; pinned?: number; archived?: number } = {}): Session {
@@ -30,6 +30,14 @@ const sessions = [
   session('archived-asks', { collectionId: 'beta', archived: 50, status: 'waiting_approval', pending: [question] }),
 ];
 const inbox = buildInbox(sessions, { since: 10_000, marks: {} });
+
+test('a review peer remains visible alongside its own reviewer in Agents', () => {
+  const peer = create(SessionSchema, { id: 'peer', lineage: { role: 'review-peer', parentConversationId: 'starter' } });
+  const reviewer = create(SessionSchema, { id: 'reviewer', lineage: { role: 'reviewer', parentConversationId: 'peer' } });
+  const rows = [session('starter'), peer, reviewer].map(session => ({ ...inbox.rows[0], session }));
+  assert.deepEqual(nestByLineage(rows).map(({ row, depth }) => [row.session.id, depth]),
+    [['starter', 0], ['peer', 0], ['reviewer', 1]]);
+});
 
 test('pinned conversations lead, oldest pin first, then the Inbox order', () => {
   const sections = agentSections(inbox, 'priority', workspace);

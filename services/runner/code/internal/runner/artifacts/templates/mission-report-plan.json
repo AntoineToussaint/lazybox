@@ -1,0 +1,25 @@
+{
+  "schema": "mission-plan.v1",
+  "summary": "Identify where a person must intervene and recommend the first change.",
+  "doneWhen": [
+    {
+      "id": "delivery",
+      "text": "The report identifies each intervention, cites the evidence and explains how to verify the proposed change.",
+      "check": {"member": "reports", "argv": ["test", "-s", "delivery.txt"], "timeout": "1m", "inputs": ["@recipe"]},
+      "signoff": "person"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "audit",
+      "title": "Trace the workflow",
+      "kind": "research",
+      "members": [],
+      "dependsOn": [],
+      "brief": "Trace one run from the initial goal to delivery. Cite evidence for each handoff, identify the most costly interruption and propose a repeatable check. Disclose any steps you could not observe.",
+      "doneWhen": [
+        {"id": "evidence", "text": "The report distinguishes observed interruptions from assumptions and cites the sources.", "signoff": "coordinator"}
+      ]
+    }
+  ]
+}

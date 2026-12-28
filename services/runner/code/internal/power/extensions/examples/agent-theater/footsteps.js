@@ -9,7 +9,7 @@
 // decided in geometry.js; this file paints it. The canvas carries a sentence
 // that says what the map shows, and the list under it names the latest touches.
 function createFootsteps(selectAgent, agentName, motion) {
-  const panel = document.querySelector('#atlas');
+  const panel = document.querySelector('#network');
   const canvas = document.querySelector('#atlas-map');
   const ctx = canvas.getContext('2d');
   const list = document.querySelector('#atlas-list');
@@ -18,12 +18,12 @@ function createFootsteps(selectAgent, agentName, motion) {
   const empty = document.querySelector('#atlas-empty');
   const MAX_STARS = 1200, FLARE_MS = 1600, TRAIL_MS = 6000, TRAVEL_MS = 900, STANDING_MS = 180_000;
   const stars = new Map(), walkers = new Map(), hues = new Map();
-  let trails = [], recent = [], lastSeq = -1, selected = '', frame = 0, hover = null, described = null, walks = 0;
+  let trails = [], recent = [], lastSeq = -1, cleared = -1, selected = '', frame = 0, hover = null, described = null, walks = 0;
   let size = { w: 900, h: 460 }, colors = {}, plan = layoutFootsteps([], size), stale = true;
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const readColors = () => { colors = { read: css('--accent') || '#8ab4ff', edit: css('--warn') || '#e8a33d', muted: css('--text-muted') || '#888', text: css('--text') || '#ddd', line: css('--line') || '#333', ground: css('--surface') || '#111' }; };
-  const animating = () => !motion.still() && panel.open;
+  const animating = () => !motion.still() && panel.open && !$('#atlas').hidden;
   const name = id => id === 'root' ? 'Main agent' : agentName(id) || 'An agent';
   const many = (count, one, more = one + 's') => `${count} ${count === 1 ? one : more}`;
   const ago = at => { const s = Math.max(0, Math.round((Date.now() - at) / 1000)); return s < 60 ? s + 's ago' : s < 3600 ? Math.floor(s / 60) + 'm ago' : Math.floor(s / 3600) + 'h ago'; };
@@ -46,28 +46,29 @@ function createFootsteps(selectAgent, agentName, motion) {
     if (!described) describe(null);
   }
   // Agents whose last touch is recent enough to say where they stand.
-  const standing = () => [...walkers].filter(([, star]) => stars.get(star.path) === star && star.x !== undefined && Date.now() - star.at < STANDING_MS);
+  const standing = () => [...walkers].filter(([, { star, at }]) => stars.get(star.path) === star && star.x !== undefined && Date.now() - at < STANDING_MS).map(([id, { star }]) => [id, star]);
   const folded = () => plan.folded ? `${many(plan.folded, 'folder')} ${plan.folded === 1 ? 'is' : 'are'} drawn inside ${plan.folded === 1 ? 'its' : 'their'} parent to fit the map.` : '';
   // What the picture shows, in words: a canvas says nothing by itself.
   function summarize() {
     const here = standing().map(([agentId]) => markName(name(agentId)));
     const summary = !stars.size ? 'No file activity yet.'
-      : `${many(stars.size, 'file')} touched in ${many(plan.groups.length + plan.folded, 'folder')}${plan.root ? ' under ' + plan.root : ''}.${folded() && ' ' + folded()}${here.length ? ' Working here now: ' + here.join(', ') + '.' : ''}`;
+      : `${many(stars.size, 'file')} touched in ${many(plan.groups.length + plan.folded, 'folder')}${plan.root ? ' under ' + plan.root : ''}.${folded() && ' ' + folded()}${here.length ? ' Recent file requests by ' + here.join(', ') + '.' : ''}`;
     if (canvas.getAttribute('aria-label') !== summary) canvas.setAttribute('aria-label', summary);
   }
 
   function reset() {
     stars.clear(); walkers.clear(); hues.clear();
-    trails = []; recent = []; lastSeq = -1; hover = null; walks = 0; stale = true;
+    trails = []; recent = []; lastSeq = cleared = -1; described = null; hover = null; walks = 0; stale = true;
     selection.textContent = '';
     eventLabel.textContent = 'Watching for file activity.';
     empty.hidden = false;
     renderList(); schedule();
   }
 
-  function observe(next, changed) {
+  function observe(next, changed, quiet) {
     if (changed) reset();
-    const touches = next.touches || [];
+    const touches = (next.touches || []).filter(t => t.sequence > cleared);
+    if (quiet) { trails = []; for (const star of stars.values()) star.flare = 0; }
     // A sequence only grows, also across a Runner restart: every one past the last drawn is new.
     const top = touches.at(-1)?.sequence || 0;
     const baseline = lastSeq < 0;
@@ -86,9 +87,9 @@ function createFootsteps(selectAgent, agentName, motion) {
       star.agent = touch.agentId;
       star.kind = touch.kind;
       star.at = touch.at;
-      const from = walkers.get(touch.agentId);
-      walkers.set(touch.agentId, star);
-      if (baseline) continue; // Opening a snapshot is not live traffic.
+      const from = walkers.get(touch.agentId)?.star;
+      walkers.set(touch.agentId, { star, at: touch.at });
+      if (baseline || quiet) continue; // Opening a snapshot is not live traffic.
       latest = touch;
       if (!lively) continue;
       star.flare = now;
@@ -97,13 +98,15 @@ function createFootsteps(selectAgent, agentName, motion) {
     }
     lastSeq = Math.max(lastSeq, top, 0);
     recent = touches.slice(-8).reverse();
-    if (latest) say(eventLabel, `${name(latest.agentId)} ${latest.kind === 'edit' ? 'changed' : 'read'} ${latest.path}`);
+    if (latest) say(eventLabel, `${name(latest.agentId)} ${latest.kind === 'edit' ? 'asked to edit' : 'asked to read'} ${latest.path}`);
+    if (quiet && !baseline) say(eventLabel, 'File activity refreshed.');
     if (baseline && stars.size) say(eventLabel, `${many(stars.size, 'file')} touched before you opened this. New activity will animate.`);
     canvas.dataset.stars = String(stars.size);
     canvas.dataset.walks = String(walks);
     empty.hidden = stars.size > 0;
     renderList();
     schedule();
+    return touches;
   }
 
   function renderList() {
@@ -132,7 +135,7 @@ function createFootsteps(selectAgent, agentName, motion) {
     }
     [...list.children].forEach((item, index) => {
       const touch = recent[index], row = item.firstElementChild;
-      const label = `${name(touch.agentId)} ${touch.kind === 'edit' ? 'changed' : 'read'} it ${ago(touch.at)}`;
+      const label = `${name(touch.agentId)} ${touch.kind === 'edit' ? 'asked to edit' : 'asked to read'} it ${ago(touch.at)}`;
       if (row.lastElementChild.textContent !== label) row.lastElementChild.textContent = label;
       row.setAttribute('aria-label', `${touch.path} — ${label}`);
     });
@@ -143,7 +146,7 @@ function createFootsteps(selectAgent, agentName, motion) {
   // The line under the map: the file pointed at, else what the map leaves out.
   function describe(star) {
     described = star;
-    say(selection, star ? `${star.path} · ${many(star.count, 'touch', 'touches')} · last ${star.kind === 'edit' ? 'changed' : 'read'} by ${name(star.agent)}` : folded());
+    say(selection, star ? `${star.path} · ${many(star.count, 'touch', 'touches')} · last ${star.kind} requested by ${name(star.agent)}` : folded());
   }
 
   function draw() {
@@ -311,6 +314,7 @@ function createFootsteps(selectAgent, agentName, motion) {
   canvas.addEventListener('mouseleave', () => { if (hover) { hover = null; describe(null); schedule(); } });
   canvas.addEventListener('click', event => { const star = nearest(event); if (star) selectAgent(star.agent); });
   document.querySelector('#atlas-clear').addEventListener('click', () => {
+    cleared = lastSeq; recent = []; renderList();
     stars.clear(); trails = []; walkers.clear(); hover = null; stale = true;
     canvas.dataset.stars = '0'; describe(null); empty.hidden = false;
     eventLabel.textContent = 'Map cleared. Watching for file activity.';
@@ -327,7 +331,11 @@ function createFootsteps(selectAgent, agentName, motion) {
     for (const star of stars.values()) star.x = undefined; // a resize is not a drift
     schedule();
   }).observe(canvas);
-  motion.onChange(schedule);
+  motion.onChange(() => {
+    trails = [];
+    for (const star of stars.values()) star.flare = 0;
+    schedule();
+  });
   panel.addEventListener('toggle', schedule);
   // Lazybox decides whether its sheet opens (not twice for one request, and an
   // older app has no such call): either way the person is told where it is.
@@ -337,7 +345,15 @@ function createFootsteps(selectAgent, agentName, motion) {
   readColors();
 
   return {
-    observe,
+    observe, redraw: schedule,
+    anchor(op) {
+      const walker = walkers.get(op.agentId);
+      if (!walker || walker.at > op.at || Date.now() - walker.at >= STANDING_MS) return;
+      const { star } = walker;
+      if (stars.get(star.path) !== star || star.tx === undefined) return;
+      const box = canvas.getBoundingClientRect();
+      return visiblePoint(canvas.parentElement, { x: box.x + star.tx, y: box.y + star.ty, width: 0, height: 0 });
+    },
     select(id) { if (id !== selected) { selected = id; schedule(); } },
     access(granted) { document.querySelector('#atlas-locked').hidden = granted; document.querySelector('#atlas-body').hidden = !granted; },
   };

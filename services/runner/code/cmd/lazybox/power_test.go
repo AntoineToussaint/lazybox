@@ -493,9 +493,12 @@ func TestMissionsVerb(t *testing.T) {
 			t.Fatalf("%v: mission %+v, missions %+v", args, singular, plural)
 		}
 	}
-	for _, noun := range []string{"mission", "missions"} {
+	if out := r.cli(r.owner(), "", "factory", "--help"); out.code != exitOK || !strings.Contains(out.stdout, "mission plan put") {
+		t.Fatalf("Factory help should lead to the planning workflow: %+v", out)
+	}
+	for _, noun := range []string{"mission", "missions", "factory"} {
 		completion := findVerb(noun)
-		for _, sub := range []string{"pilot", "review", "preflight", "quiesce"} {
+		for _, sub := range []string{"pilot", "review", "board", "tree", "file", "preflight", "quiesce"} {
 			if !slices.Contains(completion.Subs, sub) {
 				t.Errorf("%s completion missing %s", noun, sub)
 			}
@@ -710,6 +713,9 @@ func TestAgentCredentialIsDeniedOwnerVerbs(t *testing.T) {
 		t.Fatal("agent has no endpoint")
 	}
 	env := map[string]string{"LAZYBOX_V2_ENDPOINT": endpoint, "LAZYBOX_V2_SESSION_ID": "x"}
+	if out := r.cli(env, "", "stop", "agent", "--end"); out.code != exitDenied || !strings.Contains(out.err.Error(), "Review closing other conversations") {
+		t.Fatalf("missing safe close handoff: %+v", out)
+	}
 	// `ls` lists the agent's own commands (agent_commands_test.go); here the session is not its own.
 	for _, args := range [][]string{{"ls"}, {"send", "agent", "hi"}, {"inbox"}, {"hooks", "runs"}, {"actions"}} {
 		out := r.cli(env, "", args...)
@@ -814,6 +820,31 @@ func TestRunnerConnectionFailurePreservesCause(t *testing.T) {
 		var failure exitError
 		if !errors.As(err, &failure) || failure.code != exitUnavailable || !strings.Contains(err.Error(), cause) {
 			t.Fatalf("explain(%q) = %v", cause, err)
+		}
+	}
+}
+
+func TestRunnerConnectionHintOnlyForBlockedLocalAgentDial(t *testing.T) {
+	for _, tc := range []struct {
+		url    string
+		scoped bool
+		cause  string
+		want   bool
+	}{
+		{"http://127.0.0.1:1234", true, "dial tcp: connect: operation not permitted", true},
+		{"http://[::1]:1234", true, "dial tcp: connect: permission denied", true},
+		{"http://localhost:1234", true, "dial tcp: connection refused", false},
+		{"http://example.org", true, "dial tcp: permission denied", false},
+		{"http://localhost:1234", false, "dial tcp: permission denied", false},
+	} {
+		c := &client{target: target{URL: tc.url, Scoped: tc.scoped}}
+		err := c.explain(connect.NewError(connect.CodeUnavailable, errors.New(tc.cause)))
+		if exitCode(err) != exitUnavailable || !strings.Contains(err.Error(), tc.cause) || strings.Contains(err.Error(), "local Runner access") != tc.want {
+			t.Errorf("%+v: %v", tc, err)
+		}
+		refusal := c.explain(connect.NewError(connect.CodePermissionDenied, errors.New(tc.cause)))
+		if exitCode(refusal) != exitDenied || refusal.Error() != tc.cause {
+			t.Errorf("unexpected advice for a Runner refusal: %v", refusal)
 		}
 	}
 }

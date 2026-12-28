@@ -68,32 +68,67 @@ function leadSentences(list: HastNode) {
   }
 }
 
+// A short lead followed by a list makes a panel. Keep inline Markdown
+// intact, including in a tight list where the lead has no paragraph wrapper.
+function notePanels(list: HastNode) {
+  for (const item of list.children || []) {
+    if (item.tagName !== 'li') continue;
+    const nodes = item.children || [];
+    const at = nodes.findIndex(node => node.tagName === 'ol' || node.tagName === 'ul');
+    if (at < 1) continue;
+    const lead = nodes.slice(0, at).filter(node => node.type !== 'text' || node.value?.trim());
+    const title = lead.length === 1 && /^(p|h[1-6])$/.test(lead[0].tagName || '') ? lead[0] : undefined;
+    if (!title && lead.some(node => node.type !== 'text' && !['strong','em','a','code','del'].includes(node.tagName || ''))) continue;
+    const heading = title ?? { type:'element', tagName:'p', properties:{}, children:nodes.slice(0, at) };
+    const text = textOf(heading).trim();
+    if (!text || text.length > 160) continue;
+    // An optional numbered label like "01 DESIGN / ...".
+    const prefix = /^(\d{1,3}\s+[^/\n]{1,36}?)\s+\/\s+(.+)$/u.exec(text);
+    if (prefix && heading.children?.length === 1 && heading.children[0].type === 'text') {
+      heading.children = [
+        { type:'element', tagName:'span', properties:{className:['note-label']}, children:[{type:'text',value:prefix[1]}] },
+        { type:'text',value:prefix[2] },
+      ];
+    }
+    item.properties = {...item.properties, className:['note-panel']};
+    item.children = [heading, {type:'element', tagName:'div', properties:{className:['note-body']}, children:nodes.slice(at)}];
+  }
+}
+
 function rehypeArtifactSections(sections: ArtifactSection[]) {
   const byLine = new Map(sections.map(section => [section.line, section]));
   return (tree: HastNode) => {
     const grouped: HastNode[] = [];
     let current: HastNode | undefined;
-    let findings = false;
+    let name = '';
     for (const node of tree.children || []) {
       const field = node.tagName === 'h2' && byLine.get(node.position?.start.line ?? 0);
       if (field) {
-        findings = field.field === 'findings';
+        name = field.field;
         current = { type: 'element', tagName: 'section', properties: { className: ['typed-field', 'field-' + field.field], ariaLabel: field.label }, children: [] };
         grouped.push(current);
       }
       if (node.tagName === 'section' && node.properties?.dataFootnotes !== undefined) current = undefined;
-      if (current && findings && node.tagName === 'ul') leadSentences(node);
+      if (current && node.tagName === 'ul') {
+        if (name === 'findings') leadSentences(node);
+        if (name === 'entries') notePanels(node);
+      }
       (current?.children || grouped).push(node);
     }
     tree.children = grouped;
   };
 }
 
-const calloutIcon: Record<CalloutKind, string> = { note: 'notes', tip: 'sparkle', important: 'alert', warning: 'alert', caution: 'alert', decision: 'check' };
+const calloutIcon: Record<CalloutKind, string> = { note: 'notes', tip: 'sparkle', important: 'alert', warning: 'alert', caution: 'alert', decision: 'check',
+  finding:'search', recommendation:'arrowRight', verified:'check', risk:'alert', limitation:'alert', blocker:'cross',
+  evidence:'file-text', principle:'notes', metrics:'chart', comparison:'panels' };
 
 function scrollToId(container: HTMLElement | null, id: string) {
   const target = container?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   if (!target) return;
+  for (const details of container?.querySelectorAll<HTMLDetailsElement>('details.doc-evidence') || []) {
+    if (details.contains(target)) details.open = true;
+  }
   const smooth = document.documentElement.dataset.motion !== 'reduce';
   target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
   if (/^H[1-6]$/.test(target.tagName)) target.focus({ preventScroll: true });
@@ -158,10 +193,15 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
       const classes = [className, isMarked(node) ? 'is-marked' : ''].filter(Boolean).join(' ') || undefined;
       return Tag === 'tr' ? <tr className={classes}>{children}</tr> : Tag === 'li' ? <li className={classes}>{children}</li> : <p className={classes}>{children}</p>;
     };
+    const mainSections = (headings || []).filter(h => h.level === 2 && !isSummaryHeading(h.text));
+    const numbers = new Map<string,string>();
+    if (!sections && mainSections.length > 1 && !mainSections.some(h => /^\d+([.)]|\s)/.test(h.text))) {
+      mainSections.forEach((h,i) => numbers.set(h.id, String(i+1).padStart(2,'0')));
+    }
     const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') => function Heading({ node, children, className }: { node?: HastNodeProp; children?: ReactNode; className?: string }) {
       const entry = node?.position ? byLine.get(node.position.start.line) : undefined;
       if (!entry) return <Tag className={className}>{children}</Tag>;
-      return <Tag data-summary={isSummaryHeading(entry.text) || undefined} id={entry.id} tabIndex={-1} className={`doc-heading${className ? ' ' + className : ''}`}>
+      return <Tag data-section-number={numbers.get(entry.id)} data-summary={isSummaryHeading(entry.text) || undefined} id={entry.id} tabIndex={-1} className={`doc-heading${className ? ' ' + className : ''}`}>
         <a className="doc-anchor" href={`#${entry.id}`} aria-hidden="true" tabIndex={-1} onClick={event => { event.preventDefault(); scrollToId(scroller?.current || null, entry.id); }}>#</a>{children}
       </Tag>;
     };
@@ -180,6 +220,8 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
         const kind = node?.properties?.dataCallout as CalloutKind | undefined;
         if (!kind) return <blockquote>{children}</blockquote>;
         const title = String(node?.properties?.dataCalloutTitle || '');
+        if (kind === 'principle') return <blockquote className="doc-principle">{title && <strong>{title}</strong>}{children}</blockquote>;
+        if (kind === 'evidence') return <details className="doc-evidence"><summary>{title || 'Evidence'}</summary>{children}</details>;
         return <aside className={`doc-callout is-${kind}`} role="note" aria-label={title ? `${calloutLabel[kind]}: ${title}` : calloutLabel[kind]}>
           <div className="doc-callout-head"><span className="doc-callout-icon"><Icon name={calloutIcon[kind]} size={12}/></span><strong>{calloutLabel[kind]}</strong>{title && <span className="doc-callout-title">{title}</span>}</div>
           <div className="doc-callout-body">{children}</div>
@@ -206,11 +248,22 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
       },
       // Do not load external images from an agent's document just by reading it.
       img: ({ alt }) => <span className="content-reference">{alt || 'Image reference'}</span>,
-      section: ({ node, children, className, ...attrs }) => className?.split(' ').includes('field-findings')
-        ? <Findings>{children}</Findings>
-        : (className || '').includes('footnotes') || node?.properties?.dataFootnotes !== undefined ? <section className="doc-footnotes" aria-label="Footnotes">{children}</section> : <section {...attrs} className={className}>{children}</section>,
+      section: ({ node, children, className, ...attrs }) => {
+        const classes = className?.split(' ') || [];
+        if (classes.includes('field-findings')) return <Findings>{children}</Findings>;
+        if (classes.includes('field-evidence')) {
+          const [heading, ...items] = Children.toArray(children);
+          return <section {...attrs} className={className}>
+            <details className="doc-evidence" open><summary>{heading}</summary>{items}</details>
+          </section>;
+        }
+        if (classes.includes('footnotes') || node?.properties?.dataFootnotes !== undefined) {
+          return <section className="doc-footnotes" aria-label="Footnotes">{children}</section>;
+        }
+        return <section {...attrs} className={className}>{children}</section>;
+      },
     };
-  }, [byLine, scroller, marked, markdown, canReviewShell]);
+  }, [byLine, scroller, marked, markdown, canReviewShell, sections, headings]);
   const plugins = useMemo(() => sections ? [rehypeCallouts, () => rehypeArtifactSections(sections)] : [rehypeCallouts], [sections]);
   return <div className="doc-body">
     <Markdown remarkPlugins={[remarkGfm]} remarkRehypeOptions={{ clobberPrefix: idPrefix }} rehypePlugins={plugins} components={components}>{markdown}</Markdown>
@@ -234,6 +287,11 @@ export function useScrollSpy(scroller: RefObject<HTMLElement | null>, ids: strin
     let frame = 0;
     const measure = () => {
       frame = 0;
+      const progress = node.querySelector<HTMLProgressElement>('.doc-reading-progress');
+      if (progress) {
+        const distance = node.scrollHeight - node.clientHeight;
+        progress.value = distance > 0 ? Math.round(100 * node.scrollTop / distance) : 100;
+      }
       const line = node.getBoundingClientRect().top + Math.min(120, node.clientHeight * 0.25);
       let current = ids[0];
       for (const id of ids) {
@@ -248,6 +306,8 @@ export function useScrollSpy(scroller: RefObject<HTMLElement | null>, ids: strin
     measure();
     node.addEventListener('scroll', schedule, { passive: true });
     const resize = new ResizeObserver(schedule); resize.observe(node);
+    const column = node.querySelector('.doc-column');
+    if (column) resize.observe(column);
     return () => { node.removeEventListener('scroll', schedule); resize.disconnect(); cancelAnimationFrame(frame); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scroller, key]);
@@ -258,6 +318,7 @@ export function useScrollSpy(scroller: RefObject<HTMLElement | null>, ids: strin
 export function TableOfContents({ entries, active, scroller, onPick }: { entries: TocEntry[]; active: string; scroller: RefObject<HTMLElement | null>; onPick?(): void }) {
   const top = Math.min(...entries.map(e => e.level));
   return <nav className="doc-toc" aria-label="On this page">
+    <progress className="doc-reading-progress" aria-label="Reading progress" max={100}/>
     <details open><summary className="doc-toc-title">On this page</summary>
     <ol>{entries.map(entry => <li key={entry.id} className={entry.level > top ? 'is-sub' : undefined}>
       <a href={`#${entry.id}`} aria-current={entry.id === active ? 'location' : undefined} onClick={event => { event.preventDefault(); scrollToId(scroller.current, entry.id); onPick?.(); }}>{entry.text}</a>

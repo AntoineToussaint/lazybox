@@ -18,6 +18,7 @@ export const bridgeMethods = {
   'access.review': '',
   'workspaces.list': 'read:workspaces',
   'workspaces.focused': 'read:workspaces',
+  'git.focused': 'read:git',
   'runtime.read': 'read:runtime',
   'github.open': 'show:github',
   'runtime.show': 'show:runtime',

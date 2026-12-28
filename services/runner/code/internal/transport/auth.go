@@ -161,6 +161,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.SetPullTriggerRequest)
 		return ok && r.SessionId == who.session && inOwnWorkspace(agents, who.session, r.CollectionId) && !r.Cancel && r.Method == "" && (r.Action == "checks" || r.Action == "merged")
 	},
+	pb.RunnerService_ReadLinearOrigin_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ReadLinearOriginRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_ListLinks_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListLinksRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session && r.CollectionId == "" && !r.All
@@ -446,6 +450,9 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 // do at all is agentRPCs (above), `lazybox --help` and RESOURCE_OWNERSHIP.md,
 // not a paragraph in every refusal.
 func agentDenial(method string) string {
+	if method == pb.RunnerService_CloseSession_FullMethodName || method == pb.RunnerService_StopSessionResources_FullMethodName {
+		return "refused: ask the person to end a single chat. Only for ALL other chats here, write Review closing other conversations alone on a line in your reply."
+	}
 	name := method[strings.LastIndex(method, "/")+1:]
 	if agentRPCs[method] != nil {
 		return "refused: an agent's " + name + " reaches only its own conversation, commands and workspace"

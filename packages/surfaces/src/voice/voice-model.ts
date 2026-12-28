@@ -7,6 +7,45 @@
  * Nothing here touches a microphone, a DOM or a clock.
  */
 
+import type { SpeechVoice } from '@lazybox/platform';
+
+// Keep the recap menu short even when the OS lists hundreds of voices.
+// A saved choice occupies a slot, including when that voice was removed.
+export function recapVoices(voices: SpeechVoice[], locale: string, choice: string) {
+  const language = locale.split('-')[0];
+  const matches = (v: SpeechVoice) => v.language.split('-')[0] === language;
+  const rank = (v: SpeechVoice) => {
+    // Explicitly installed packs stay visible even on a non-English Mac.
+    if (v.id.startsWith('local:')) return -1;
+    if (!matches(v)) return 6;
+    if (v.premium) return v.language === locale ? 0 : 1;
+    // Browsers may expose names alone. Use a few familiar narrators ahead
+    // of alphabetically early sound effects, never as proof of Premium quality.
+    const narrator = v.id.startsWith('com.apple.voice.') || /^(Ava|Samantha|Daniel|Karen|Moira|Thomas|Amélie)( |$)/.test(v.name);
+    const tier = narrator ? 2 : 4;
+    return v.language === locale ? tier : tier + 1;
+  };
+  const local = voices.filter(v => !v.id.startsWith('openai:')).sort((a, b) => rank(a) - rank(b));
+  const preferred = local.find(v => v.premium && matches(v))?.id ?? '';
+  const selected = choice && !choice.startsWith('openai:') ? choice : '';
+  const options = local.slice(0, 3);
+  // When three packs fill the menu, trade one paid suggestion for the
+  // Premium default or the saved row (including a missing selection).
+  const keep = options.some(v => v.id === selected) ? preferred : selected || preferred;
+  const reserve = !!keep && !options.some(v => v.id === keep);
+  const extra = reserve && options.length === 3 && options.every(v => v.id.startsWith('local:'));
+  if (reserve) {
+    if (!extra) options.splice(2);
+    const saved = local.find(v => v.id === keep);
+    if (saved) options.push(saved);
+  }
+  const alternate = choice === 'openai:coral' ? 'coral' : 'cedar';
+  const cloud = extra
+    ? [choice === 'openai:' + alternate ? alternate : 'marin'] as const
+    : ['marin', alternate] as const;
+  return { preferred, options, cloud };
+}
+
 // ---- Preferences -----------------------------------------------------------
 
 export type EngineChoice = 'auto' | 'system' | 'browser' | 'wispr';

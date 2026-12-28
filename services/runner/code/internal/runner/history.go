@@ -149,11 +149,15 @@ func (b *Bench) successorSource(ctx context.Context, e *Execution) (sessionstore
 			profile = p
 		}
 	}
+	return saved, profile, b.validateSavedRoute(profile, &saved)
+}
+
+func (b *Bench) validateSavedRoute(profile accounts.Profile, saved *sessionstore.Record) error {
 	if profile.ID == "" || profile.Provider != saved.Provider {
-		return saved, profile, errors.New("original account profile is unavailable")
+		return errors.New("original account profile is unavailable")
 	}
-	if !sameAccount(profile, saved.ProfileBindings[state.Profile]) {
-		return saved, profile, errors.New("saved account configuration changed; reconcile before resuming")
+	if !sameAccount(profile, saved.ProfileBindings[profile.ID]) {
+		return errors.New("saved account configuration changed; reconcile before resuming")
 	}
 	if saved.Options.Gateway != nil && saved.GatewayID != "metered" {
 		found := false
@@ -163,10 +167,10 @@ func (b *Bench) successorSource(ctx context.Context, e *Execution) (sessionstore
 			}
 		}
 		if !found {
-			return saved, profile, errors.New("saved gateway configuration changed or is unavailable")
+			return errors.New("saved gateway configuration changed or is unavailable")
 		}
 	}
-	return saved, profile, nil
+	return nil
 }
 
 // succeed starts id's successor: the same provider conversation resumed, or,

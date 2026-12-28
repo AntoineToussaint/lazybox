@@ -24,6 +24,9 @@ const conversationUsage = `Usage:
                            [--workspace same|new [--repo OWNER/NAME] [--start-from BRANCH]] [--provider claude|codex|…]
                            [--profile ID] [--model M] [--reason "why"] [--timeout 90s] [--no-wait]
 
+For a review peer in the same workspace, use --title "Review · <topic>".
+It appears in the starter’s Reviews folder and keeps normal peer permissions.
+Use Review in the chat header for a native reviewer with selectable findings.
 Ask sends a follow-up to the original peer after approval. Its reply returns here.
 Full access starts a peer in this workspace directly. Other starts need one
 click (Start, Edit… or Deny, in this conversation, the Inbox or on their

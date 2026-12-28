@@ -54,7 +54,7 @@ var (
 	ErrInvalidLesson = errors.New("invalid lesson decision")
 	// ErrGitHubNotConnected refuses Apply as PR without a GitHub connection;
 	// the person can copy the edit instead.
-	ErrGitHubNotConnected = errors.New("GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit")
+	ErrGitHubNotConnected = errors.New("GitHub isn't connected: connect it in Settings → Integrations to apply lessons as a pull request, or copy the edit")
 )
 
 // LessonDecision is the person's decision on one proposal, by key.

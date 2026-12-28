@@ -280,12 +280,10 @@ own commands (`lazybox ls`, `lazybox stop ID`: the servers and watchers its
 `lazybox run` moved to the background), its workspace's
 artifacts (`lazybox artifact`), and work with its workspace's repositories:
 `lazybox workspace repos` lists them, and `lazybox workspace request-repo
-<name|owner/repo|path> --reason "…"` asks you to add one it needs instead of
-reaching outside the workspace. The request is a card in its conversation and
-an Inbox row; you add it with one click, pick another or decline
-([workspaces](WORKSPACES.md#when-an-agent-needs-another-repository)). The
-agent can ask, never add. `lazybox deny <request>` declines one from your own
-terminal; adding happens in the app, where its progress shows.
+<name|owner/repo|path> --reason "…"` adds an unambiguous repository directly in Full Access.
+When your input is needed, the request appears in the conversation and Inbox.
+Choose a repository, approve it or decline it. You can also decline from your
+terminal with `lazybox deny <request>`. See [repository requests](WORKSPACES.md#when-an-agent-needs-another-repository).
 
 ## Several Runners
 

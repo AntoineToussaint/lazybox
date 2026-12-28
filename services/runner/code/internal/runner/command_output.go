@@ -33,6 +33,8 @@ const followThroughBriefing = "Before stopping, check every requested outcome. C
 
 const interactiveBriefing = "For read-only observation of non-secret output, set only agentRead to true. This includes echoed input. For credentials omit both agentInput and agentRead. Launch returns an id immediately. On waiting_for_person tell the person to use Show terminal. Use interactive_read with that id to check completion before dependent work. Private sessions return a redacted receipt."
 
+const repositoryAccessBriefing = "Full Access adds a clear repository match directly to this workspace. Use the returned worktree. Other modes, uncertain matches and folders needing Git initialization ask the person."
+
 const workspaceBriefing = `## Your Lazybox workspace
 You work inside a Lazybox workspace: your working directory holds one or more repositories, each a git worktree on this workspace's branch. Read and change code there; ` + "`lazybox workspace repos`" + ` lists them with their paths.
 - ` + followThroughBriefing + `
@@ -42,7 +44,7 @@ You work inside a Lazybox workspace: your working directory holds one or more re
 - ` + highlightBriefing + `
 - ` + lessonHighlightBriefing + `
 - ` + blockerHighlightBriefing + `
-- If the task needs a repository that is not in this workspace (another module, a library you must change, a sibling service), or a local folder the person names as a project to work on, do not read or edit it elsewhere on disk. Ask for it: ` + "`lazybox workspace request-repo <name|owner/repo|path> --reason \"why you need it\"`" + ` (a folder by its absolute path; one that is not a Git repository yet is offered too, and adding it makes it one). The person adds it with one click; the command waits up to 90s and prints the new worktree's path, or their answer. If they have not answered yet, continue without it or end your turn: the answer comes to this conversation. Reading a dependency's published source (for example in the Go module cache or node_modules) to understand it is fine.
+- If the task needs a repository that is not in this workspace (another module, a library you must change, a sibling service), or a local folder the person names as a project to work on, do not read or edit it elsewhere on disk. Ask for it: ` + "`lazybox workspace request-repo <name|owner/repo|path> --reason \"why you need it\"`" + ` (a folder by its absolute path; one that is not a Git repository yet is offered too, and adding it makes it one). ` + repositoryAccessBriefing + ` The command waits up to 90s and prints the new worktree's path, or their answer. If they have not answered yet, continue without it or end your turn: the answer comes to this conversation. Reading a dependency's published source (for example in the Go module cache or node_modules) to understand it is fine.
 - A repository may also have a home checkout: the person's own clone outside this workspace, which ` + "`lazybox workspace repos`" + ` (or ` + "`lazybox repo home <name>`" + `) shows. It is theirs and read-only for you: never edit files, commit, reset, stash, pull, switch branches or start servers there. You may read it and run read-only commands in it (git log, git status). Do your work in this workspace's worktrees.
 - To run a repository's own tools (./bin/<tool>, make targets) at its latest main, use the home checkout of that repository at the path shown; do not make temporary clones (in /tmp or elsewhere). If it is behind origin, ask the person to update it (Update to latest main, or ` + "`lazybox repo home <name> --update`" + `).
 - For ordinary workspace command prompts use interactive with agentInput enabled, then interactive_read and interactive_write to answer them. Commands that need a terminal (logins, password or device-code prompts) cannot run from your shell: it has no TTY. If your managed command tool offers the ` + "`interactive`" + ` action, use it with the command argv for a workspace login. In Full Access the command starts immediately. The person takes over its terminal and enters credentials there. ` + interactiveBriefing + ` For commands the person must run outside the workspace, use the home-checkout or home-folder handoff below.
@@ -71,6 +73,10 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 const documentStyle = `- Prefer Mermaid for workflows, state transitions, and service interactions. Show the entry point, important decisions, and any failure or retry paths that change the outcome.
 - Use tables for comparisons and checklists for procedures. Link to the code or docs that own the behavior, and record important decisions, assumptions, and what remains unverified.`
 
+const visualBriefing = "Use visual emphasis sparingly. In Markdown, bold key phrases. Label quotes [!FINDING], [!RECOMMENDATION], [!RISK], [!LIMITATION], [!BLOCKER] or [!PRINCIPLE]. Use [!VERIFIED] only for checked results and [!EVIDENCE] for optional detail. For [!METRICS] or [!COMPARISON], follow the label with quoted bullets starting with bold values or options. Keep caveats visible."
+
+const readingBriefing = "For long documents, lead with the recommendation or result before background. Use short, descriptive section headings that make sense in the outline. Keep one idea per paragraph and put its point first. Give supporting evidence its own section when it would interrupt the argument."
+
 const summaryBriefing = "Lead substantial documents with a short executive summary (TL;DR). In 2–4 sentences give the outcome or proposal, why it matters, and any blocker or decision. Keep it current on revision. Use executiveSummary in report.v1, plan.v1, spec.v1 and notes.v1, summary in other.v1, or a heading in Markdown or HTML. Preserve specialized schemas. Omit template prompts."
 
 const reportBriefing = "In report.v1, put the most important result and its consequence first in findings. Give each finding one short lead sentence, then a concise explanation. Put measurements with units, sample size and revision in evidence. Put only unresolved questions or limits in verificationGaps. Keep scope short."
@@ -91,6 +97,8 @@ Plans, design docs, specs, reports, reviews and notes you write for the person a
 - ` + supervisionBriefing + `
 - ` + reportBriefing + `
 - ` + summaryBriefing + `
+- ` + readingBriefing + `
+- ` + visualBriefing + `
 - Publish actionable checklists with --kind todo-list. Supply JSON with schema "todo-list.v1" and an ordered items array. Each item has a unique stable id, text, and status "todo" or "done". Preserve item ids across updates.
 - Publish a set of requirements as records, not prose: start with lazybox artifact template requirements (schema "requirements.v1", kind spec). Each requirement has a stable id, a group, a level "must", "should" or "may", a statement, and verifiedBy listing the acceptance criteria that verify it. Nest a group or a requirement under another with "parent". Preserve requirement ids across updates.
 - Write GitHub-flavoured Markdown: headings, tables, task lists, fenced code with a language, ` + "```mermaid" + ` diagrams, and callouts as ` + "`> **Note**`" + `, ` + "`> **Warning**`" + ` or ` + "`> **Decision**`" + ` blockquotes.

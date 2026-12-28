@@ -127,9 +127,9 @@ checked out as its own git worktree, plus every conversation about that work.
 
 1. Press `]] w` (or **New workspace** in the sidebar).
 2. To start empty, select **Start without a repository** at the top, enter a name, and choose **Create workspace**. Otherwise, **find your repositories**. The picker searches everything Lazybox knows:
-   - **A folder of checkouts:** *Connections & folders → choose a folder*.
+   - **A folder of checkouts:** *Local folders → choose a folder*.
      Lazybox scans it once and remembers what it found. No GitHub needed.
-   - **GitHub:** *Connections & folders → Connect with a personal token*. The
+   - **GitHub:** *Settings → Integrations → GitHub → Connect with a personal token*. The
      form links to GitHub with the right scope (`repo`) already set; the output
      of `gh auth token` works too. Nothing is cloned until you create a workspace.
 3. **Select** one or more repositories. **Selected repositories** above the search field shows every choice, even while filtering. Click a selected name to remove it, or its branch control to change the starting branch. Accept or edit the workspace name, then choose

@@ -167,6 +167,9 @@ try{
  await expect(chat.locator('.outgoing-message').filter({hasText:'And the timeout.'})).toHaveCount(0);
  // The status preview is explicitly labelled and distinct from the sent message.
  await expect(chat.locator('.completion-next')).toHaveText('Your request · And the timeout.');
+ // Quoting the earlier reply can scroll away from the live tail. Return to
+ // it before counting the sent message and waiting for the next reply.
+ await chat.locator('.messages').press('End');
  await expect(chat.getByText('And the timeout.',{exact:true})).toHaveCount(1);
  f.runner.journalMessages=false;
  f.sessions[0].applyDelayMs=0;

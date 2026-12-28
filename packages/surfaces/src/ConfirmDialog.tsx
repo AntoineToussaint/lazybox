@@ -15,8 +15,8 @@ export function ConfirmCheckbox({ label, hint, checked, disabled, onChange }: { 
 }
 
 /** What makes this confirmation riskier than usual, with what it asks of the person (a checkbox). */
-export function ConfirmWarning({ title, children }: { title: ReactNode; children?: ReactNode }) {
-  return <section className="confirm-warning">{title && <strong>{title}</strong>}{children}</section>;
+export function ConfirmWarning({ title, children, tone }: { title: ReactNode; tone?: 'info' | 'danger'; children?: ReactNode }) {
+  return <section className="confirm-warning" data-tone={tone}>{title && <strong>{title}</strong>}{children}</section>;
 }
 
 /**

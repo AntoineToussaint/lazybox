@@ -168,6 +168,10 @@ scan:
 			}
 			if os.Getenv("FIXTURE_NATIVE_APPROVAL") != "" {
 				thread := "thread-1"
+				if parent := os.Getenv("FIXTURE_SPAWNER"); parent != "" {
+					thread = "thread-2"
+					send(map[string]any{"method": "item/started", "params": map[string]any{"threadId": parent, "item": map[string]string{"type": "subAgentActivity", "kind": "started", "agentThreadId": thread, "agentPath": "/root/platform_review"}}})
+				}
 				if os.Getenv("FIXTURE_APPROVAL_ENDS") == "subagent" {
 					thread = "thread-2" // a sub-agent's thread asks
 				}
@@ -259,7 +263,11 @@ scan:
 				_ = json.Unmarshal(m.Result.Decision, &decision)
 				send(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": "thread-1", "delta": "decision=" + decision}})
 				if os.Getenv("FIXTURE_SECOND_COMMAND") != "" {
-					send(map[string]any{"id": 44, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "thread-1", "turnId": "turn-1", "command": "ls staging-services"}})
+					thread := "thread-1"
+					if os.Getenv("FIXTURE_SPAWNER") != "" {
+						thread = "thread-2"
+					}
+					send(map[string]any{"id": 44, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": thread, "turnId": "turn-1", "command": "ls staging-services"}})
 					continue
 				}
 				if os.Getenv("FIXTURE_KEEP_TURN") == "" {
@@ -996,6 +1004,114 @@ func TestYOLOManagedCommandDoesNotAskForApproval(t *testing.T) {
 				t.Fatal("managed command did not run")
 			}
 		})
+	}
+}
+
+func TestFullAccessSubagentCommands(t *testing.T) {
+	for _, tc := range []struct {
+		mode, parent string
+		ask          bool
+	}{
+		{"yolo", "thread-1", false},
+		{"ask", "thread-1", true},
+		{"yolo", "other-thread", true},
+	} {
+		t.Run(tc.mode+"/"+tc.parent, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			binary, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := (Adapter{Binary: binary}).Open(ctx, agent.Open{
+				Cwd: t.TempDir(), Permission: tc.mode,
+				Env: append(os.Environ(), "FIXTURE_NATIVE_APPROVAL=1", "FIXTURE_SPAWNER="+tc.parent),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if _, err = s.Apply(ctx, agent.Operation{ID: "go", Kind: agent.Message, Text: "Review changes"}); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				ev, err := s.Receive(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch ev.Type {
+				case "approval":
+					if !tc.ask || ev.AgentID != "codex:thread-2" {
+						t.Fatalf("unexpected approval for %s", ev.AgentID)
+					}
+					return
+				case "turn_ended":
+					t.Fatal("missing command decision")
+				}
+				if ev.Text == "decision=accept" {
+					if tc.ask {
+						t.Fatal("accepted without permission")
+					}
+					return
+				}
+			}
+		})
+	}
+}
+
+func TestFullAccessSubagentAfterReattach(t *testing.T) {
+	t.Setenv("FIXTURE_NATIVE_APPROVAL", "1")
+	t.Setenv("FIXTURE_SPAWNER", "thread-1")
+	t.Setenv("FIXTURE_SECOND_COMMAND", "1")
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := Adapter{Binary: binary}
+	opts := agent.Open{Cwd: t.TempDir(), Permission: "ask", Host: &agent.Hosting{Root: fixtureRoot(t)}}
+	first, err := adapter.Open(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = first.Apply(t.Context(), agent.Operation{ID: "go", Kind: agent.Message, Text: "Review changes"}); err != nil {
+		t.Fatal(err)
+	}
+	pending := receive(t, first, "approval")
+	first.(agent.Committer).Commit(pending)
+	opts.Host.Attach = &agent.Attachment{State: first.(agent.Durable).DurableState(), Reference: first.Reference(), Cursor: pending.Cursor}
+	if err = first.(agent.Detacher).Detach(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := adapter.Open(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if replay := receive(t, again, "approval"); replay.RequestID != pending.RequestID {
+		t.Fatal(replay)
+	}
+	for _, op := range []agent.Operation{
+		{ID: "permission", Kind: agent.Permission, Permission: "yolo"},
+		{ID: "approve", Kind: agent.Approve, RequestID: pending.RequestID, Decision: "accept"},
+	} {
+		if _, err = again.Apply(t.Context(), op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The fixture completes only after receiving a one-time accept on the next command.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for {
+		ev, err := again.Receive(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ev.Type == "approval" {
+			t.Fatal("lost sub-agent membership after reattach")
+		}
+		if ev.Type == "turn_ended" {
+			return
+		}
 	}
 }
 

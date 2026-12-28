@@ -84,7 +84,7 @@ export function serialize(content: DocumentFragment): string {
 export type ReaderTheme = {
   scheme: 'light' | 'dark';
   font: string; display: string; mono: string; size: string; lineHeight: string;
-  /** The reading measure prose keeps to (`76ch`). */
+  /** The reading measure prose keeps to (`57ch`). */
   measure: string;
   text: string; heading: string; muted: string; accent: string; line: string; lineStrong: string; code: string;
   /** The reader's own font faces (bundled), so the document is set in them. */
@@ -99,7 +99,7 @@ export function readerTheme(element: Element): ReaderTheme {
   const font = property(style, '--font-reading', style.fontFamily), display = property(style, '--font-display', font);
   return {
     scheme, font, display, mono: property(style, '--font-mono', 'ui-monospace, monospace'),
-    size: style.fontSize, lineHeight: style.lineHeight, measure: property(style, '--measure', '76ch'),
+    size: style.fontSize, lineHeight: style.lineHeight, measure: property(style, '--measure', '57ch'),
     text: style.color, heading: property(style, '--reader-heading', style.color), muted: property(style, '--text-muted', style.color),
     accent: property(style, '--accent', 'LinkText'), line: property(style, '--line-subtle', 'rgba(127,127,127,.25)'),
     lineStrong: property(style, '--line-strong', 'rgba(127,127,127,.45)'), code: property(style, '--surface-active', 'rgba(127,127,127,.12)'),

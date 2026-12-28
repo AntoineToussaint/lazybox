@@ -127,6 +127,9 @@ func isolateVerification(spec Spec) (Spec, error) {
 		for _, path := range []string{"/System/Library", "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/share", "/bin", "/sbin", "/Library/Developer", "/usr/local/bin", "/usr/local/lib", "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/bin"} {
 			profile += "(allow file-read* file-map-executable (subpath " + strconv.Quote(path) + "))"
 		}
+		// Homebrew Node loads OpenSSL configuration during startup. Grant
+		// only this file, excluding adjacent keys, stores and other settings.
+		profile += `(allow file-read-data (regex #"^/(opt/homebrew|usr/local)/etc/openssl(@[0-9]+)?/openssl[.]cnf$"))`
 		// /usr/bin/git is an xcrun launcher. Resolve Apple's selected Git
 		// before entering Seatbelt, without importing the Runner's credentials
 		// or granting access to the entire Xcode application.

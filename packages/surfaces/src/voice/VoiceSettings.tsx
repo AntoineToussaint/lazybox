@@ -2,13 +2,14 @@ import { humanError } from '../human-error';
 import { useRunner } from '../RunnerContext';
 import { wisprRecognizer } from './wispr-recognizer';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import type { RecognizerLanguage, RecognizerStatus, SpeechVoice, ViewStateStore, VoicePermission } from '@lazybox/platform';
+import type { RecognizerLanguage, RecognizerStatus, ViewStateStore, VoicePermission } from '@lazybox/platform';
 import { bindings, canonicalBinding, canonicalKey, chordFromEvent, displayBinding, isLoneModifier, resolveMod, actionDefinition } from '../actions';
 import { Icon } from '../Icons';
 import { saveKeymap, useKeymap, validateKeymap, type Action } from '../keyboard';
 import { SettingsGroup, SettingsHeader, SettingsRow } from '../settings-parts';
 import { commandIds, commandWordList, defaultCommandWords, type KeyBehaviour, type ReadReplies, type SpokenCommand, type VoicePreferences } from './voice-model';
 import { chosenRecognizer, readAloud, recognizers, setVoiceKeysSuspended, stopReading, synthesizer, useVoicePreferences, useVoiceState } from './voice-session';
+import { useInstalledVoices, VoiceOptions } from './VoiceOptions';
 import './voice.css';
 
 const permissionText: Record<VoicePermission, string> = { granted: 'Allowed', denied: 'Blocked', restricted: 'Restricted', 'not-determined': 'Not asked yet', unsupported: 'Not available' };
@@ -44,7 +45,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
   const all = recognizers(wispr);
   const [status, setStatus] = useState<RecognizerStatus | undefined>();
   const [languages, setLanguages] = useState<RecognizerLanguage[]>([]);
-  const [voices, setVoices] = useState<SpeechVoice[]>([]);
+  const voices = useInstalledVoices();
   const [problem, setProblem] = useState('');
   const [asking, setAsking] = useState(false);
   const voice = useVoiceState();
@@ -54,7 +55,6 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
   };
   useEffect(refresh, [api, recognizer?.id, preferences.language]);
   useEffect(() => { recognizer?.languages().then(setLanguages, () => setLanguages([])); }, [recognizer?.id]);
-  useEffect(() => { synthesizer()?.voices().then(setVoices, () => setVoices([])); }, []);
   // Coming back from System Settings: read the permissions again.
   useEffect(() => { window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); });
 
@@ -153,7 +153,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
         <SettingsRow label="Voice" htmlFor="voice-voice">
           <select id="voice-voice" value={preferences.voice} onChange={e => set({ voice: e.target.value })}>
             <option value="">System default</option>
-            {voices.map(v => <option key={v.id} value={v.id}>{v.name} · {v.language}</option>)}
+            <VoiceOptions voices={voices} selected={preferences.voice} cloud={[]}/>
           </select>
         </SettingsRow>
         <SettingsRow label="Speed" htmlFor="voice-rate">

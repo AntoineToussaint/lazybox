@@ -1,4 +1,5 @@
-import { theaterAgents } from './fixtures/agent-theater.mjs';
+import { checkDiskStorage } from './fixtures/disk-storage.mjs';
+import { theaterAgents, theaterOperations } from './fixtures/agent-theater.mjs';
 import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
 // Extensions panel, the person adds the Agent board example, reads exactly
@@ -132,12 +133,14 @@ async function scenario(browser, scheme, full) {
     await status.selectOption('available');
     await expect(category).toHaveValue('');
     assert.deepEqual(await category.locator('option').allTextContents(), [
-      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management',
+      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management', 'Workspace tools',
     ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
     await expect(catalog.getByRole('listitem', { name: 'Agent Theater', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(7);
+    await expect(catalog.getByRole('listitem', { name: 'Catch Me Up', exact: true })).toBeVisible();
+    await expect(catalog.getByRole('listitem', {name:'Disk Cleanup'})).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(9);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
     await expect(category).toHaveValue(''); // a hidden category must not silently reapply
@@ -584,6 +587,7 @@ async function diskCleanup(browser) {
   await page.getByRole('button', { name: 'Reload the extension' }).click();
   await expect(cleanup.getByText('28.0 GiB available now')).toBeVisible();
   const targets = cleanup.getByRole('listitem');
+  await reviewShot(page, { path: '.cache/extensions-disk.png' });
   await cleanup.getByLabel('At least 1 GiB').check();
   await expect(targets).toHaveCount(1);
   await expect(targets.first()).toContainText('Unused container images');
@@ -591,6 +595,17 @@ async function diskCleanup(browser) {
   await expect(cleanup.getByText('0 of 3 targets shown')).toBeVisible();
   await cleanup.getByLabel('At least 1 GiB').uncheck();
   await expect(targets.first()).toContainText('Build cache');
+  await expect(cleanup.getByText('620.0 MiB measured')).toBeVisible();
+  await expect(targets.first()).toContainText('Packages recompile on the next build.');
+  await cleanup.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(cleanup.getByText('10.6 GiB measured · 1 unknown')).toBeVisible();
+  await cleanup.getByLabel('Unknown size').check();
+  await expect(targets).toHaveCount(1);
+  await expect(targets.first()).toContainText('Measurement timed out');
+  await cleanup.getByText('Scan warnings · 1').click();
+  await expect(cleanup.getByText('Temporary downloads could not be measured.')).toBeVisible();
+  await cleanup.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(targets).toHaveCount(3);
   // Clean Go caches asks in a dialog that names what goes; cancelling starts nothing.
   const started = () => [...f.terminals.values()].filter(t => t.run).at(-1);
   const clean = page.getByRole('button', { name: 'Clean Go caches…' }), review = page.getByRole('button', { name: 'Review all targets…' });
@@ -665,11 +680,11 @@ async function diskCleanup(browser) {
   await expect(run.getByTestId('terminal')).toContainText('finished with 3');
   await expect(message).toBeFocused();
   // A start the Runner refuses stays a failure: the run before it does not take its place.
-  f.refuseRun = 'dev-cleaner is not installed';
+  f.refuseRun = 'Legacy command unavailable';
   await confirmClean();
-  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  await expect(run.getByRole('status')).toHaveText('Failed: Legacy command unavailable');
   await page.waitForTimeout(4500); // past the next look at the Runner's runs
-  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  await expect(run.getByRole('status')).toHaveText('Failed: Legacy command unavailable');
   f.refuseRun = '';
   // Dismissing it also clears the run that ended before it.
   await run.getByRole('button', { name: 'Dismiss' }).click();
@@ -729,6 +744,7 @@ async function diskCleanup(browser) {
   await expect(reviewing.getByTestId('terminal')).toContainText('finished with 0');
   await expect(tabs).toHaveCount(1);
   await other.context().close();
+  await checkDiskStorage(page);
   f.runnerSettings.notices = [];
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors in Disk Cleanup');
@@ -801,6 +817,7 @@ async function agentTheater(browser) {
     providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
   });
   reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  chat.operations = theaterOperations('child-review');
   // A file touched before the panel opens: an ember on the map, never a replayed walk.
   chat.touches = [{ sequence: 1, path: 'api/owner.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 5000 }];
   const page = await browser.newPage();
@@ -826,6 +843,35 @@ async function agentTheater(browser) {
   const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   await expect(theater.locator('#network-map .network-node[data-agent="child-review"]')).toBeVisible();
   await expect(theater.locator('.comet')).toHaveCount(0); // Opening a snapshot is not live traffic.
+  const ops = theater.locator('#ops-list');
+  const station = name => theater.locator('.ops-stations button').filter({ hasText: name });
+  await expect(ops).toContainText('go test');
+  await expect(ops).toContainText('Run tests · Command failed');
+  const headline = theater.locator('#headline');
+  await expect(headline).toContainText('Read …/owner.go');
+  await expect(theater.locator('.flight')).toHaveCount(0);
+  await expect(theater.locator('.ops-stations .arrival')).toHaveCount(0);
+  await expect(station('Local')).toContainText('Setup approval');
+  await expect(station('Devbox')).toContainText('2/3 ready');
+  await station('Devbox').click();
+  await expect(ops).toContainText('2 of 3 workloads ready');
+  await expect(ops).not.toContainText('go test');
+  await station('Git').click();
+  await expect(ops).toContainText(/upstream|ahead/);
+  await station('Local').click();
+  await expect(ops).toContainText('storybook');
+  await expect(ops).toContainText('Needs approval');
+  await expect(station('Delivery')).toContainText('Check alerts');
+  await expect(station('Git')).toContainText('Command finished');
+  await station('Delivery').click();
+  await expect(ops).toContainText('Production');
+  await expect(station('Delivery')).toContainText('Deploy approval');
+  await expect(theater.locator('.flight')).toHaveCount(0); // Workspace alerts have no agent.
+  await station('Tests & runs').click();
+  await expect(ops).toContainText('Managed runs');
+  await expect(ops).toContainText('Agent requests');
+  await expect(ops).toContainText(/No managed runs|Conversation|Workspace/);
+  await theater.locator('#ops-all').click();
   const first = chat.agents.find(a => a.id === 'child-review');
   first.name = 'Check the parser';
   first.brief = 'Review the input format for compatibility.';
@@ -864,6 +910,14 @@ async function agentTheater(browser) {
   await expect(theater.locator('#spend')).toContainText('1.2k tokens across agents');
   // Footsteps: the opening snapshot lit one star without motion; a new touch
   // by the same agent is a live walk from its last file, named in words too.
+  const flight = (id, station) => theater.locator(`.flight[data-agent="${id}"][data-station="${station}"]`);
+  // An earlier call ends after a later request. Its sequence and request time stay put.
+  chat.operations[1].state = 'failed';
+  await expect(headline).toContainText('Check the parser · Start local development');
+  await expect(headline).toContainText('Command failed');
+  await expect(flight('child-review', 'local')).toHaveCount(1);
+  await theater.locator('#show-files').click();
+  await expect(theater.locator('.flight')).toHaveCount(0);
   const atlas = theater.locator('#atlas-map');
   await expect(atlas).toHaveAttribute('data-stars', '1');
   await expect(atlas).toHaveAttribute('data-walks', '0');
@@ -871,11 +925,15 @@ async function agentTheater(browser) {
   chat.touches.push({ sequence: 2, path: 'parser/tokenizer.go', agentId: 'child-review', kind: 'edit', atUnixMillis: Date.now() });
   await expect(atlas).toHaveAttribute('data-stars', '2');
   await expect(atlas).toHaveAttribute('data-walks', '1');
-  await expect(theater.locator('#atlas-event')).toHaveText('Check the parser changed parser/tokenizer.go');
+  await expect(theater.locator('#atlas-event')).toHaveText('Check the parser asked to edit parser/tokenizer.go');
   await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAttribute('data-kind', 'edit');
-  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAccessibleName(/^parser\/tokenizer\.go — Check the parser changed it/);
+  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAccessibleName(/^parser\/tokenizer\.go — Check the parser asked to edit it/);
+  chat.operations.push({ sequence: 6, agentId: 'child-review', atUnixMillis: Date.now(), station: 'run', label: 'go test', state: 'failed' });
+  await expect(headline).toContainText('Run tests');
+  await expect(flight('child-review', 'run')).toHaveCount(1);
+  await expect(station('Tests & runs')).toHaveAttribute('data-tone', 'bad');
   chat.touches.push({ sequence: 3, path: 'README.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
-  await expect(theater.locator('#atlas-event')).toHaveText('Main agent read README.md');
+  await expect(theater.locator('#atlas-event')).toHaveText('Main agent asked to read README.md');
   await expect(atlas).toHaveAttribute('data-walks', '1'); // The main agent's first file starts no walk.
   await theater.locator('#atlas-list .atlas-row[data-agent="child-review"]').first().click();
   await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
@@ -913,6 +971,23 @@ async function agentTheater(browser) {
   chat.touches.push({ sequence: 40, path: 'backend/docs/a-new-folder/with/a/long/path/to/wrap/the/caption/notes.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
   await expect(theater.locator('#atlas-event')).toContainText('a-new-folder');
   assert.equal(await sectionHeight(), still, 'a new touch does not move what is under the map');
+  // A late failure must keep its place in a burst, even when its
+  // original request is older than all the new file activity.
+  chat.operations.push({ sequence: 7, agentId: 'child-review', atUnixMillis: Date.now(), station: 'run', label: 'go test', state: 'requested' });
+  await expect(headline).toContainText('Run tests');
+  await expect(station('Tests & runs')).toContainText('Requested');
+  await expect(station('Tests & runs')).toHaveClass(/arrival/);
+  await expect(station('Tests & runs')).not.toHaveClass(/arrival/); // The request must finish animating before the failure.
+  chat.operations.at(-1).state = 'failed';
+  for (let i = 0; i < 6; i++) chat.touches.push({ sequence: 41 + i, path: 'src/' + i + '.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(headline).toContainText('Command failed');
+  await expect(station('Tests & runs')).toHaveClass(/arrival/);
+  // A second visitor to the same file cannot refresh the first visitor's age.
+  chat.touches.push({ sequence: 47, path: 'shared.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 200000 },
+    { sequence: 48, path: 'shared.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(theater.locator('#atlas-event')).toContainText('shared.go');
+  await expect(atlas).toHaveAccessibleName(/Recent file requests by Main agent\.$/);
+  await theater.locator('#show-agents').click();
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);
@@ -938,9 +1013,23 @@ async function agentTheater(browser) {
   await expect(theater.locator('.comet[data-from="bad-parent"]')).toHaveCount(0);
   chat.agents = chat.agents.filter(agent => agent.id !== 'bad-parent');
   await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(0);
-  await theater.getByRole('button', { name: 'Pause motion', exact: true }).click();
+  // The previous selection scrolled the inspector into view in a nested frame.
+  // Bring the control back before clicking and check the transition itself.
+  const pause = theater.getByRole('button', { name: 'Pause motion', exact: true });
+  await pause.scrollIntoViewIfNeeded();
+  await pause.click();
+  await expect(theater.locator('#motion')).toHaveAttribute('aria-pressed', 'true');
   assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
   first.detail = 'Checking the paused animation still updates progress.';
+  chat.operations.push({ sequence: 8, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label: 'devbox deploy', state: 'requested' });
+  await expect(headline).toContainText('Deploy to Devbox');
+  await expect(headline).toContainText('Requested');
+  await expect(headline).not.toContainText('ready');
+  for (const [label, observation] of [['devbox status', 'Platform namespace · 2 of 3 workloads ready'], ['devbox check', 'HTTPS passed · sign-in untested']]) {
+    chat.operations.push({ sequence: chat.operations.length + 1, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label, state: 'completed', observation });
+    await expect(headline).toContainText(observation);
+  }
+  await expect(theater.locator('.flight, .arrival')).toHaveCount(0);
   await expect(theater.locator('#network-event')).toContainText('Progress updated');
   await expect(theater.locator('.comet')).toHaveCount(0);
   await theater.getByRole('button', { name: 'Resume motion', exact: true }).click();
@@ -1009,9 +1098,30 @@ async function agentTheater(browser) {
   await theater.locator('#network summary').click();
   await theater.locator('#network summary').click();
   assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await theater.locator('#show-files').click();
+  const previousWalks = await atlas.getAttribute('data-walks');
+  chat.touches.push({ sequence: 49, path: 'missed.go', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  chat.operations.find(op => op.sequence === 8).state = 'completed';
   await frame.evaluate(() => { lazybox.subagents.focused = window.restoreConstellationPoll; });
   await expect(theater.locator('#status')).toContainText('live activity');
-  await expect(theater.locator('.comet, .activity-ripple')).toHaveCount(0);
+  await expect(theater.locator('#atlas-list')).toContainText('missed.go');
+  await expect(atlas).toHaveAttribute('data-walks', previousWalks);
+  await expect(theater.locator('.comet, .activity-ripple, .flight, .arrival')).toHaveCount(0);
+  await theater.locator('#show-agents').click();
+  // A longer badge can wrap beneath the icon. Its height must not cancel the incoming flight.
+  const scene = theater.locator('#operations');
+  await scene.evaluate(node => { node.style.width = '820px'; });
+  await expect(theater.locator('#network-map')).toBeVisible();
+  const beforeWrap = await theater.locator('#world').evaluate(node => node.offsetHeight);
+  chat.operations.push({ sequence: 11, agentId: 'root', atUnixMillis: Date.now(), station: 'devbox', label: 'devbox status',
+    state: 'completed', observation: 'Platform namespace · no active workloads observed' });
+  await expect(headline).toContainText('no active workloads observed');
+  await expect.poll(() => theater.locator('#world').evaluate(node => node.offsetHeight)).toBeGreaterThan(beforeWrap);
+  const arrival = flight('root', 'devbox');
+  await expect(arrival).toHaveCount(1);
+  assert.ok(await arrival.evaluate(node => new Promise(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve(node.isConnected))))), 'the same trip survives badge reflow');
+  await scene.evaluate(node => { node.style.width = ''; });
   await selected.focus();
   const before = await frame.locator('.name').allTextContents();
   chat.agents.find(a => a.id === 'review-0').status = 'failed';
@@ -1085,6 +1195,7 @@ async function agentTheater(browser) {
   await theater.getByRole('button', { name: 'Open conversation', exact: true }).click();
   await frame.evaluate(() => { window.theaterOtherSession = true; });
   await expect(theater.locator('#empty')).toContainText('No subagents yet');
+  await expect(ops).not.toContainText('go test');
   await expect(theater.locator('.network-node')).toHaveCount(1);
   await expect(theater.locator('.comet')).toHaveCount(0);
   await expect(theater.locator('#network-event')).toContainText('Earlier work is not replayed');
@@ -1095,9 +1206,14 @@ async function agentTheater(browser) {
   // paths, the section is one sentence and one button, and the button asks
   // Lazybox for its own approval sheet (lazybox.access.review).
   const approved = f.extensions.approvals.get('agent-theater');
-  f.extensions.approvals.set('agent-theater', { ...approved, grants: approved.grants.filter(grant => grant !== 'read:subagent-files') });
+  f.extensions.approvals.set('agent-theater', { ...approved, grants: approved.grants.filter(grant => !['read:subagent-files', 'read:operations'].includes(grant)) });
   const allow = theater.getByRole('button', { name: 'Allow file paths…', exact: true });
-  await expect(allow).toBeVisible({ timeout: 15_000 });
+  await expect(theater.locator('#ops-review')).toBeVisible({ timeout: 15_000 });
+  await theater.locator('#show-files').click();
+  await expect(allow).toBeVisible();
+  await expect(theater.locator('.ops-stations')).not.toBeVisible();
+  await expect(theater.locator('#ops-review')).toBeVisible();
+  await expect(theater.locator('#ops-body')).not.toBeVisible();
   await expect(theater.locator('#atlas-map')).not.toBeVisible();
   await theater.locator('#atlas-locked').scrollIntoViewIfNeeded();
   await reviewShot(page, { path: '.cache/agent-theater-locked.png' });

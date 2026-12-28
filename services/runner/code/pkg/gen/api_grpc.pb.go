@@ -265,6 +265,7 @@ const (
 	RunnerService_GetConfigFiles_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetConfigFiles"
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
 	RunnerService_StartLessonReview_FullMethodName            = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	RunnerService_RecapConversation_FullMethodName            = "/lazybox.bench.v1.RunnerService/RecapConversation"
 	RunnerService_ListLessons_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListLessons"
 	RunnerService_DecideLesson_FullMethodName                 = "/lazybox.bench.v1.RunnerService/DecideLesson"
 	RunnerService_ApplyLessons_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ApplyLessons"
@@ -275,6 +276,7 @@ const (
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
 	RunnerService_DismissAboutSuggestions_FullMethodName      = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
 	RunnerService_AcceptAboutSuggestions_FullMethodName       = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
+	RunnerService_ManageDiskStorage_FullMethodName            = "/lazybox.bench.v1.RunnerService/ManageDiskStorage"
 	RunnerService_ListExtensions_FullMethodName               = "/lazybox.bench.v1.RunnerService/ListExtensions"
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
@@ -304,6 +306,10 @@ const (
 	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 	RunnerService_ListSubagentActivity_FullMethodName         = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
 	RunnerService_SecondOpinion_FullMethodName                = "/lazybox.bench.v1.RunnerService/SecondOpinion"
+	RunnerService_GetLinearConnection_FullMethodName          = "/lazybox.bench.v1.RunnerService/GetLinearConnection"
+	RunnerService_ConnectLinear_FullMethodName                = "/lazybox.bench.v1.RunnerService/ConnectLinear"
+	RunnerService_DisconnectLinear_FullMethodName             = "/lazybox.bench.v1.RunnerService/DisconnectLinear"
+	RunnerService_ReadLinearOrigin_FullMethodName             = "/lazybox.bench.v1.RunnerService/ReadLinearOrigin"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -873,6 +879,9 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
+	RecapConversation(ctx context.Context, in *RecapConversationRequest, opts ...grpc.CallOption) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -907,6 +916,8 @@ type RunnerServiceClient interface {
 	DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(ctx context.Context, in *DiskStorageRequest, opts ...grpc.CallOption) (*DiskStorage, error)
 	ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -932,12 +943,11 @@ type RunnerServiceClient interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(ctx context.Context, in *ListWorkspaceRepositoriesRequest, opts ...grpc.CallOption) (*WorkspaceRepositories, error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(ctx context.Context, in *RequestRepositoryRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(ctx context.Context, in *WaitRepositoryRequestRequest, opts ...grpc.CallOption) (*RepositoryRequest, error)
@@ -992,6 +1002,11 @@ type RunnerServiceClient interface {
 	ListSubagentActivity(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*ListSubagentActivityResponse, error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(ctx context.Context, in *SecondOpinionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SecondOpinionResponse], error)
+	GetLinearConnection(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	ConnectLinear(ctx context.Context, in *ConnectLinearRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	DisconnectLinear(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(ctx context.Context, in *ReadLinearOriginRequest, opts ...grpc.CallOption) (*LinearOriginPage, error)
 }
 
 type runnerServiceClient struct {
@@ -3506,6 +3521,16 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, in *StartLe
 	return out, nil
 }
 
+func (c *runnerServiceClient) RecapConversation(ctx context.Context, in *RecapConversationRequest, opts ...grpc.CallOption) (*ConversationRecap, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConversationRecap)
+	err := c.cc.Invoke(ctx, RunnerService_RecapConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LessonInbox)
@@ -3600,6 +3625,16 @@ func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, in *Ac
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RunnerSettings)
 	err := c.cc.Invoke(ctx, RunnerService_AcceptAboutSuggestions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ManageDiskStorage(ctx context.Context, in *DiskStorageRequest, opts ...grpc.CallOption) (*DiskStorage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DiskStorage)
+	err := c.cc.Invoke(ctx, RunnerService_ManageDiskStorage_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3913,6 +3948,46 @@ func (c *runnerServiceClient) SecondOpinion(ctx context.Context, in *SecondOpini
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RunnerService_SecondOpinionClient = grpc.ServerStreamingClient[SecondOpinionResponse]
+
+func (c *runnerServiceClient) GetLinearConnection(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_GetLinearConnection_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ConnectLinear(ctx context.Context, in *ConnectLinearRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_ConnectLinear_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DisconnectLinear(ctx context.Context, in *GetLinearConnectionRequest, opts ...grpc.CallOption) (*LinearConnection, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearConnection)
+	err := c.cc.Invoke(ctx, RunnerService_DisconnectLinear_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReadLinearOrigin(ctx context.Context, in *ReadLinearOriginRequest, opts ...grpc.CallOption) (*LinearOriginPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinearOriginPage)
+	err := c.cc.Invoke(ctx, RunnerService_ReadLinearOrigin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
@@ -4481,6 +4556,9 @@ type RunnerServiceServer interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
+	// Owner only. Catch Me Up uses the selected conversation's account for
+	// the requested duration. No transcript or playback access for panels.
+	RecapConversation(context.Context, *RecapConversationRequest) (*ConversationRecap, error)
 	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
 	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
 	// ones whose artifacts were kept included, with the person's decision on
@@ -4515,6 +4593,8 @@ type RunnerServiceServer interface {
 	DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error)
 	// Owner only. The person's yes: the proposed entries join their profile.
 	AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error)
+	// Owner only. Disk Cleanup host controls. Requires an approved scan grant.
+	ManageDiskStorage(context.Context, *DiskStorageRequest) (*DiskStorage, error)
 	ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -4540,12 +4620,11 @@ type RunnerServiceServer interface {
 	// Agents ask for a repository instead of reaching outside their workspace
 	// (WORKSPACES.md, "When an agent needs another repository"). An agent
 	// credential may list its own execution's workspace repositories, ask to
-	// add one to that workspace and wait for the person's answer: it can never
-	// add one. Adding is the owner's PrepareWorkspace, with
-	// repository_request_id; declining is DeclineRepositoryRequest.
+	// add one there and wait for an answer. Only the owner may resolve
+	// a pending card via PrepareWorkspace or DeclineRepositoryRequest.
 	ListWorkspaceRepositories(context.Context, *ListWorkspaceRepositoriesRequest) (*WorkspaceRepositories, error)
-	// Matches the query against the repository catalog and records a pending
-	// request on the asking conversation; adds nothing.
+	// Full Access adds an unambiguous repository directly. Otherwise the
+	// request waits for a decision on the asking conversation.
 	RequestRepository(context.Context, *RequestRepositoryRequest) (*RepositoryRequest, error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitRepositoryRequest(context.Context, *WaitRepositoryRequestRequest) (*RepositoryRequest, error)
@@ -4600,6 +4679,11 @@ type RunnerServiceServer interface {
 	ListSubagentActivity(context.Context, *SessionRequest) (*ListSubagentActivityResponse, error)
 	// A tool-free consultation without a workspace conversation or journal.
 	SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error
+	GetLinearConnection(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
+	ConnectLinear(context.Context, *ConnectLinearRequest) (*LinearConnection, error)
+	DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error)
+	// Scoped agent read. The Runner derives the Linear issue from the session workspace.
+	ReadLinearOrigin(context.Context, *ReadLinearOriginRequest) (*LinearOriginPage, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -5345,6 +5429,9 @@ func (UnimplementedRunnerServiceServer) UpdateConfigFile(context.Context, *Updat
 func (UnimplementedRunnerServiceServer) StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartLessonReview not implemented")
 }
+func (UnimplementedRunnerServiceServer) RecapConversation(context.Context, *RecapConversationRequest) (*ConversationRecap, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecapConversation not implemented")
+}
 func (UnimplementedRunnerServiceServer) ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLessons not implemented")
 }
@@ -5374,6 +5461,9 @@ func (UnimplementedRunnerServiceServer) DismissAboutSuggestions(context.Context,
 }
 func (UnimplementedRunnerServiceServer) AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error) {
 	return nil, status.Error(codes.Unimplemented, "method AcceptAboutSuggestions not implemented")
+}
+func (UnimplementedRunnerServiceServer) ManageDiskStorage(context.Context, *DiskStorageRequest) (*DiskStorage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageDiskStorage not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExtensions not implemented")
@@ -5461,6 +5551,18 @@ func (UnimplementedRunnerServiceServer) ListSubagentActivity(context.Context, *S
 }
 func (UnimplementedRunnerServiceServer) SecondOpinion(*SecondOpinionRequest, grpc.ServerStreamingServer[SecondOpinionResponse]) error {
 	return status.Error(codes.Unimplemented, "method SecondOpinion not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetLinearConnection(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLinearConnection not implemented")
+}
+func (UnimplementedRunnerServiceServer) ConnectLinear(context.Context, *ConnectLinearRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConnectLinear not implemented")
+}
+func (UnimplementedRunnerServiceServer) DisconnectLinear(context.Context, *GetLinearConnectionRequest) (*LinearConnection, error) {
+	return nil, status.Error(codes.Unimplemented, "method DisconnectLinear not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadLinearOrigin(context.Context, *ReadLinearOriginRequest) (*LinearOriginPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadLinearOrigin not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -9851,6 +9953,24 @@ func _RunnerService_StartLessonReview_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_RecapConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecapConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RecapConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RecapConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RecapConversation(ctx, req.(*RecapConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListLessonsRequest)
 	if err := dec(in); err != nil {
@@ -10027,6 +10147,24 @@ func _RunnerService_AcceptAboutSuggestions_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).AcceptAboutSuggestions(ctx, req.(*AcceptAboutSuggestionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ManageDiskStorage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiskStorageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ManageDiskStorage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ManageDiskStorage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ManageDiskStorage(ctx, req.(*DiskStorageRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10538,6 +10676,78 @@ func _RunnerService_SecondOpinion_Handler(srv interface{}, stream grpc.ServerStr
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RunnerService_SecondOpinionServer = grpc.ServerStreamingServer[SecondOpinionResponse]
+
+func _RunnerService_GetLinearConnection_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinearConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetLinearConnection(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetLinearConnection_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetLinearConnection(ctx, req.(*GetLinearConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ConnectLinear_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConnectLinearRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ConnectLinear(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ConnectLinear_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ConnectLinear(ctx, req.(*ConnectLinearRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DisconnectLinear_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinearConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DisconnectLinear(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DisconnectLinear_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DisconnectLinear(ctx, req.(*GetLinearConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReadLinearOrigin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadLinearOriginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadLinearOrigin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadLinearOrigin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadLinearOrigin(ctx, req.(*ReadLinearOriginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
 
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
@@ -11503,6 +11713,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_StartLessonReview_Handler,
 		},
 		{
+			MethodName: "RecapConversation",
+			Handler:    _RunnerService_RecapConversation_Handler,
+		},
+		{
 			MethodName: "ListLessons",
 			Handler:    _RunnerService_ListLessons_Handler,
 		},
@@ -11541,6 +11755,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AcceptAboutSuggestions",
 			Handler:    _RunnerService_AcceptAboutSuggestions_Handler,
+		},
+		{
+			MethodName: "ManageDiskStorage",
+			Handler:    _RunnerService_ManageDiskStorage_Handler,
 		},
 		{
 			MethodName: "ListExtensions",
@@ -11649,6 +11867,22 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListSubagentActivity",
 			Handler:    _RunnerService_ListSubagentActivity_Handler,
+		},
+		{
+			MethodName: "GetLinearConnection",
+			Handler:    _RunnerService_GetLinearConnection_Handler,
+		},
+		{
+			MethodName: "ConnectLinear",
+			Handler:    _RunnerService_ConnectLinear_Handler,
+		},
+		{
+			MethodName: "DisconnectLinear",
+			Handler:    _RunnerService_DisconnectLinear_Handler,
+		},
+		{
+			MethodName: "ReadLinearOrigin",
+			Handler:    _RunnerService_ReadLinearOrigin_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

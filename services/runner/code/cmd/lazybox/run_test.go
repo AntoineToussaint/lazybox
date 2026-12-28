@@ -183,3 +183,27 @@ func TestReportExplainsLossAndWhereToFindEverything(t *testing.T) {
 		t.Fatalf("a clean, lossless run should not point at the file: %q", out.String())
 	}
 }
+
+type failedFinishConsole struct{ pipeClient }
+
+func (*failedFinishConsole) FinishPipe(context.Context, *connect.Request[pb.FinishPipeRequest]) (*connect.Response[pb.CommandStatus], error) {
+	return nil, errors.New("finish failed")
+}
+
+func TestRunConsoleFailureBesideExitStatus(t *testing.T) {
+	for name, c := range map[string]console{
+		"registration": &pipeClient{registerError: errors.New("offline")},
+		"stream":       &pipeClient{publishError: errors.New("stream lost")},
+		"finish":       &failedFinishConsole{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := runCommand(t.Context(), c, nil, runOptions{session: "trial", outputDir: t.TempDir()}, []string{"sh", "-c", "echo assertion; exit 3"}, &out, &bytes.Buffer{})
+			lines := strings.Split(out.String(), "\n")
+			var exit processExit
+			if !errors.As(err, &exit) || exit != 3 || len(lines) < 3 || !strings.Contains(lines[0], "exit 3") || !strings.Contains(lines[1], "not shown in the Lazybox console") || lines[2] != "assertion" || strings.Count(out.String(), "not shown in the Lazybox console") != 1 {
+				t.Fatalf("outcome and console state should precede output: %v %q", err, out.String())
+			}
+		})
+	}
+}

@@ -128,7 +128,12 @@ func (b *Bench) watchTurns(e *Execution) {
 	}
 	if !agent.IsAssistant(e.Purpose) {
 		// What its tools print can say it opened a pull request (items.go).
-		hooks.Tool = func(ev agent.Event) { b.itemToolEvent(e, ev) }
+		hooks.Tool = func(ev agent.Event) {
+			if call, ok := toolCallOf(ev); ok {
+				e.shellActivity.observe(ev.AgentID, call)
+				b.itemToolEvent(e, ev, call)
+			}
+		}
 	}
 	if code && b.Checkpoints != nil {
 		hooks.Before = func(op agent.Operation) {

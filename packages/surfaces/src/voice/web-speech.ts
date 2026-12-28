@@ -166,11 +166,12 @@ export function webSynthesizer(): SpeechSynthesizerHost | undefined {
       const mine = ++sequence;
       const voices = voice ? await loaded() : [];
       if (mine !== sequence) return;
+      const chosen = voices.find(v => v.voiceURI === voice);
+      if (!chosen && voice.startsWith('local:')) throw new Error('Open Lazybox on the Mac with this voice pack or choose another voice.');
       await new Promise<void>(resolve => {
         finish = resolve;
         const utterance = new Utterance(text);
         utterance.rate = rate;
-        const chosen = voices.find(v => v.voiceURI === voice);
         if (chosen) { utterance.voice = chosen; utterance.lang = chosen.lang; }
         utterance.onend = () => resolve();
         utterance.onerror = () => resolve();

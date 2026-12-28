@@ -9,6 +9,59 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-23.4',
+    date: '2026-12-23',
+    title: 'Recaps on demand',
+    items: [
+      { title: 'Catch Me Up', body: 'Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.' },
+      { title: 'In character', body: 'Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.' },
+    ],
+  },
+  {
+    id: '2026-12-23.3',
+    date: '2026-12-23',
+    title: 'Recaps in character',
+    items: [
+      { title: 'Compact controls', body: 'The voice picker shrinks to keep Preview and Stop beside the recap lengths in narrower chats.' },
+      { title: 'Catch Me Up', body: 'Turn on In character to hear the whole recap from the perspective of GLaDOS, HAL 9000 or Darth Vader. Each voice has an editable personality. Preview reads the voice name.' },
+    ],
+  },
+  {
+    id: '2026-12-23.2',
+    date: '2026-12-23',
+    title: 'Follow an agent at work',
+    items: [
+      { title: 'Agent Theater', body: 'Follow an agent from a file request to a test, a Git command or a Devbox check. Switch between Activity constellation and Footsteps to see the same operations, with a caption that stays readable when you pause motion.' },
+    ],
+  },
+  {
+    id: '2026-12-23.1',
+    date: '2026-12-23',
+    title: 'Local recap voices',
+    items: [
+      { title: 'HAL 9000', body: 'Install the optional pack on an Apple Silicon Mac to hear HAL alongside GLaDOS and Darth Vader. Catch Me Up keeps all three packs visible and the menu at six choices or fewer.' },
+      { title: 'Darth Vader', body: 'Recaps use a lower, steadier pitch and leave a short pause between sentences. Both the original game voice and the optional film voice work with the same menu choice.' },
+    ],
+  },
+  {
+    id: '2026-12-22.2',
+    date: '2026-12-22',
+    title: 'Spoken conversation recaps',
+    items: [
+      { title: 'Catch Me Up', body: 'Install this extension to hear a 10-second, 30-second or one-minute recap of your goal, what the agent just did and what needs your attention. Preview a voice just for recaps, choose a length in the chat and press **Stop** at any time.' },
+      { title: 'Local voices', body: 'On Apple Silicon, installed GLaDOS and Darth Vader packs appear in the short voice menu. Preview and play them on your Mac. New summaries still use your conversation subscription.' },
+    ],
+  },
+  {
+    id: '2026-12-22.1',
+    date: '2026-12-22',
+    title: 'Agent Theater operations and file reads',
+    items: [
+      { title: 'Follow agent requests', body: 'See which agent ran a shell command, inspect Git and managed runs, open local previews and logs, and check pull requests, deployment alerts and reported Devbox readiness. Choose **Review access** in Agent Theater to enable the new view.' },
+      { title: 'Follow reads in a script', body: 'When Codex groups a whole script like `pwd; cat README.md` under one unknown action, Footsteps can now show the files named in simple read commands. A dot shows what the agent asked to read, even if the command later fails.' },
+    ],
+  },
+  {
     id: '0.1.0-pre.2',
     date: '2026-12-21',
     title: 'Follow a pull request and take over a terminal',

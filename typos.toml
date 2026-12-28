@@ -21,6 +21,9 @@ extend-ignore-re = [
 ]
 
 [default.extend-identifiers]
+# Linear GraphQL StringComparator.nin ("not in") and its Go decoding field.
+nin = "nin"
+Nin = "Nin"
 # The PDF format's own key for a filter's parameters (ISO 32000), in a test PDF.
 DecodeParms = "DecodeParms"
 

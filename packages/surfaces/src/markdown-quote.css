@@ -1,0 +1,27 @@
+/* Callouts. */
+.doc-callout{margin:1.3em 0;padding:12px 14px;border-radius:10px;background:var(--surface-hover);border:1px solid var(--line-subtle);color:var(--reader-text,var(--text-soft))}
+.doc-callout-head{display:flex;align-items:center;flex-wrap:wrap;gap:.45em;margin-bottom:.3em;font-size:max(.7em,11px);line-height:1.4;letter-spacing:.07em;text-transform:uppercase;color:var(--text-subtle)}
+.doc-callout-head strong{font-weight:680}
+.doc-callout-title{text-transform:none;letter-spacing:0;font-size:1.3em;font-weight:600;color:var(--reader-heading,var(--text))}
+.doc-callout-icon{display:inline-flex}
+.doc-callout-body>:last-child{margin-bottom:0}
+.doc-callout-body>:first-child{margin-top:0}
+.doc-callout.is-note{background:var(--info-bg);border-color:var(--info-line-subtle)}.doc-callout.is-note .doc-callout-head{color:var(--info-soft)}
+.doc-callout.is-tip{background:var(--ok-bg);border-color:var(--ok-line-subtle)}.doc-callout.is-tip .doc-callout-head{color:var(--ok-soft)}
+.doc-callout.is-important,.doc-callout.is-decision{background:var(--accent-bg);border-color:var(--accent-line-subtle)}.doc-callout.is-important .doc-callout-head,.doc-callout.is-decision .doc-callout-head{color:var(--accent-soft)}
+.doc-callout.is-warning{background:var(--warn-bg);border-color:var(--warn-line-subtle)}.doc-callout.is-warning .doc-callout-head{color:var(--warn-soft)}
+.doc-callout.is-caution{background:var(--danger-bg);border-color:var(--danger-line-subtle)}.doc-callout.is-caution .doc-callout-head{color:var(--danger-soft)}
+.doc-callout.is-decision{padding:14px 16px}
+.doc-callout.is-decision .doc-callout-body{font-size:1.06em;line-height:1.6;color:var(--reader-heading,var(--text))}
+
+.doc-callout:is(.is-finding,.is-recommendation,.is-verified,.is-risk,.is-limitation,.is-blocker){
+  --signal:var(--info);border:0;border-inline-start:3px solid var(--signal);border-radius:0 7px 7px 0;
+  background:color-mix(in srgb,var(--signal) 7%,transparent)
+}
+.doc-callout.is-recommendation{--signal:var(--accent)}
+.doc-callout.is-verified{--signal:var(--ok)}
+.doc-callout:is(.is-risk,.is-limitation){--signal:var(--warn)}
+.doc-callout.is-blocker{--signal:var(--danger)}
+.doc-callout:is(.is-finding,.is-recommendation,.is-verified,.is-risk,.is-limitation,.is-blocker) .doc-callout-head{color:var(--signal)}
+.doc-callout .doc-callout-head strong{color:inherit}
+.doc-callout.is-finding .doc-callout-body>p:first-child{font-weight:600;color:var(--reader-heading,var(--text))}

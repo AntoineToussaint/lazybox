@@ -19,12 +19,12 @@ export const Markdown = memo(function Markdown({ text, color }: { text: string; 
   return <View style={styles.root}>
     {blocks.map((block, i) => {
       switch (block.kind) {
-        case 'heading': return <Text key={i} selectable style={[styles.body, base, styles.heading, { fontSize: block.level <= 2 ? 19 : 17, color: theme.textStrong }]}><Spans spans={block.spans} theme={theme}/></Text>;
+        case 'heading': return <Text accessibilityRole="header" key={i} selectable style={[styles.body, base, styles.heading, { fontSize: block.level === 1 ? 22 : block.level === 2 ? 19 : 17, lineHeight: block.level === 1 ? 29 : 26, color: theme.textStrong }]}><Spans spans={block.spans} theme={theme}/></Text>;
         case 'item': return <View key={i} style={[styles.item, { paddingLeft: block.depth * space.l }]}>
-          <Text style={[styles.body, { color: theme.muted, minWidth: 18 }]}>{block.marker}</Text>
+          <Text style={[styles.body, { color: theme.accent, fontWeight: '600', minWidth: 18 }]}>{block.marker}</Text>
           <Text selectable style={[styles.body, base, { flex: 1 }]}><Spans spans={block.spans} theme={theme}/></Text>
         </View>;
-        case 'quote': return <View key={i} style={[styles.quote, { borderLeftColor: theme.line }]}><Text selectable style={[styles.body, { color: theme.secondary }]}><Spans spans={block.spans} theme={theme}/></Text></View>;
+        case 'quote': return <View key={i} style={[styles.quote, { borderLeftColor: theme.accent, backgroundColor: theme.accentBg }]}><Text selectable style={[styles.body, { color: theme.secondary }]}><Spans spans={block.spans} theme={theme}/></Text></View>;
         case 'code': return <ScrollView key={i} horizontal style={[styles.code, { backgroundColor: theme.codeBg, borderColor: theme.lineSubtle }]} contentContainerStyle={{ padding: space.m }}>
           <Text selectable style={{ fontFamily: mono, fontSize: 13, lineHeight: 19, color: theme.codeText }}>{block.text}</Text>
         </ScrollView>;
@@ -37,9 +37,9 @@ export const Markdown = memo(function Markdown({ text, color }: { text: string; 
 
 const styles = StyleSheet.create({
   root: { gap: space.s },
-  body: { fontSize: 16, lineHeight: 23 },
-  heading: { fontWeight: '700', marginTop: space.xs },
+  body: { fontSize: 16, lineHeight: 25 },
+  heading: { fontWeight: '700', marginTop: space.s },
   item: { flexDirection: 'row', gap: space.xs },
-  quote: { borderLeftWidth: 3, paddingLeft: space.m },
+  quote: { borderLeftWidth: 3, paddingHorizontal: space.m, paddingVertical: space.s },
   code: { borderRadius: radius.s, borderWidth: StyleSheet.hairlineWidth },
 });

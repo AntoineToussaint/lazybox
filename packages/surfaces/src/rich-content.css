@@ -28,3 +28,19 @@
 .rich-content th,.rich-content td,.rich-content th p,.rich-content td p,.rich-content th code,.rich-content td code{overflow-wrap:break-word;word-break:normal}
 .rich-content th,.rich-content td{min-width:7ch;vertical-align:top}
 .rich-content tr>:first-child{min-width:14ch}
+
+/* Let the chat scale and spacing apply equally to paragraphs, lists and headings. */
+.message.message_delta .rich-content{font-size:var(--chat-font-size,14px);color:var(--text-soft)}
+.message.message_delta .rich-content p{color:inherit}
+.message.message_delta .rich-content>p:not(:last-child){margin-block-end:var(--chat-paragraph-gap,8px)}
+.rich-content :is(h1,h2,h3){letter-spacing:-.018em}
+.rich-content :is(h1,h2,h3):first-child{margin-top:0}
+.rich-content li::marker{color:var(--accent);font-weight:600}
+.rich-content strong{color:var(--text);font-weight:650}
+.rich-content .doc-callout-head strong{color:inherit}
+.rich-content blockquote{color:var(--text-secondary)}
+.rich-content :is(p,li,blockquote) a{text-decoration-thickness:from-font;text-decoration-skip-ink:auto}
+.rich-content th{color:var(--text);font-weight:650}
+.rich-content tbody tr:nth-child(even){background:var(--surface-hover)}
+.rich-content .doc-evidence>summary{cursor:pointer;font-weight:600;color:var(--text-secondary)}
+.rich-content .doc-evidence{margin-block:1em}

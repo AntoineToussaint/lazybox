@@ -116,7 +116,7 @@
 .chat-heading .conversation-name-it{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;margin-left:6px;padding:0 7px;border:1px dashed var(--line-bold);border-radius:11px;background:transparent;color:var(--text-muted);font-size:calc(11px * var(--text-scale));font-weight:400;opacity:.85}
 .chat-heading .conversation-name-it:hover:not(:disabled){border-style:solid;border-color:var(--accent-line);color:var(--text);opacity:1}
 .native-toolbar{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:32px;padding:2px 8px;background:var(--surface-sunken);border-bottom:1px solid var(--line-subtle)}
-.native-toolbar .application-name{margin-right:auto;color:var(--text-faint);font-size:calc(11px * var(--text-scale))}
+.native-toolbar .application-name{margin-right:auto;color:var(--text-subtle);font-size:calc(11px * var(--text-scale))}
 .native-toolbar .icon-button{width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--text-muted)}
 .native-toolbar .icon-button:hover{background:var(--surface-selected);color:var(--text,var(--text))}
 .native-toolbar .workspace-actions>summary{width:26px;height:26px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:6px;color:var(--text-muted)}

@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   iconButton: { minWidth: touch, minHeight: touch, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: space.l, marginVertical: space.s, padding: space.m, borderRadius: radius.m, borderWidth: StyleSheet.hairlineWidth },
   bannerLabel: { fontSize: 14, fontWeight: '600' },
-  bannerDetail: { fontSize: 12, marginTop: 2 },
+  bannerDetail: { fontSize: 14, lineHeight: 21, marginTop: 4 },
   pill: { paddingHorizontal: space.s, paddingVertical: 2, borderRadius: radius.pill },
   pillText: { fontSize: 12, fontWeight: '600' },
   live: { flexDirection: 'row', alignItems: 'center', gap: 6 },

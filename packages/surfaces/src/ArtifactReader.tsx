@@ -1,5 +1,6 @@
+import { MarkdownQuote, rehypeCallouts, textOf, type HastNode, type HastNodeProp } from './MarkdownQuote';
 import { Children, isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import Markdown, { type Components, type ExtraProps } from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isShellLanguage, shellScript } from './code-run';
 import { homeOffers, type HomeTarget } from './home-run';
@@ -8,44 +9,11 @@ import { MermaidDiagram } from './MermaidDiagram';
 import { Icon } from './Icons';
 import type { ArtifactSection } from './artifact-sections';
 import { lineDiff } from './artifact-model';
-import { isSummaryHeading, blockDiff, calloutLabel, cellTone, parseCallout, type BlockChange, type CalloutKind, type TocEntry } from './artifact-reader';
+import { isSummaryHeading, blockDiff, cellTone, type BlockChange, type TocEntry } from './artifact-reader';
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import './artifact-reader.css';
-
-/** The few hast shapes the callout plugin reads and rewrites. */
-type HastNode = { type: string; tagName?: string; position?: { start: { line: number } }; value?: string; properties?: Record<string, unknown>; children?: HastNode[] };
-type HastNodeProp = ExtraProps['node'];
-const textOf = (node: HastNode | HastNodeProp | undefined): string => !node ? '' : node.type === 'text' ? (node as HastNode).value || '' : ((node as HastNode).children || []).map(child => textOf(child)).join('');
-
-/**
- * Blockquotes that open with `[!NOTE]` or a bold label (`**Warning**`,
- * `**Decision:**`) become callouts: the label leaves the text and becomes
- * `data-callout` (and `data-callout-title`) on the blockquote.
- */
-function rehypeCallouts() {
-  const visit = (node: HastNode) => {
-    for (const child of node.children || []) visit(child);
-    if (node.tagName !== 'blockquote') return;
-    const paragraph = node.children?.find(child => child.type === 'element');
-    if (paragraph?.tagName !== 'p' || !paragraph.children?.length) return;
-    const [first, second] = paragraph.children;
-    const start = first.type === 'text' ? first.value || '' : first.tagName === 'strong' ? `**${textOf(first)}**${second?.type === 'text' ? second.value : ''}` : '';
-    const callout = parseCallout(start);
-    if (!callout) return;
-    if (first.type === 'text') first.value = callout.rest;
-    else {
-      paragraph.children.shift();
-      if (second?.type === 'text') second.value = (second.value || '').replace(/^\s*:?\s*/, '');
-    }
-    // A label alone on its first line leaves a line break or nothing behind.
-    while (paragraph.children.length && ((paragraph.children[0].type === 'text' && !paragraph.children[0].value?.trim()) || paragraph.children[0].tagName === 'br')) paragraph.children.shift();
-    if (!paragraph.children.length) node.children = node.children!.filter(child => child !== paragraph);
-    node.properties = { ...node.properties, dataCallout: callout.kind, dataCalloutTitle: callout.title };
-  };
-  return (tree: HastNode) => visit(tree);
-}
 
 // Group schema-defined fields in the existing Markdown tree. Its links,
 // footnotes, diagrams, code controls and source-based heading ids stay intact.
@@ -118,10 +86,6 @@ function rehypeArtifactSections(sections: ArtifactSection[]) {
     tree.children = grouped;
   };
 }
-
-const calloutIcon: Record<CalloutKind, string> = { note: 'notes', tip: 'sparkle', important: 'alert', warning: 'alert', caution: 'alert', decision: 'check',
-  finding:'search', recommendation:'arrowRight', verified:'check', risk:'alert', limitation:'alert', blocker:'cross',
-  evidence:'file-text', principle:'notes', metrics:'chart', comparison:'panels' };
 
 function scrollToId(container: HTMLElement | null, id: string) {
   const target = container?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
@@ -216,17 +180,7 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
       },
       ...(marked ? { tr: markable('tr'), li: markable('li'), p: markable('p') } : {}),
       h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
-      blockquote: ({ node, children }) => {
-        const kind = node?.properties?.dataCallout as CalloutKind | undefined;
-        if (!kind) return <blockquote>{children}</blockquote>;
-        const title = String(node?.properties?.dataCalloutTitle || '');
-        if (kind === 'principle') return <blockquote className="doc-principle">{title && <strong>{title}</strong>}{children}</blockquote>;
-        if (kind === 'evidence') return <details className="doc-evidence"><summary>{title || 'Evidence'}</summary>{children}</details>;
-        return <aside className={`doc-callout is-${kind}`} role="note" aria-label={title ? `${calloutLabel[kind]}: ${title}` : calloutLabel[kind]}>
-          <div className="doc-callout-head"><span className="doc-callout-icon"><Icon name={calloutIcon[kind]} size={12}/></span><strong>{calloutLabel[kind]}</strong>{title && <span className="doc-callout-title">{title}</span>}</div>
-          <div className="doc-callout-body">{children}</div>
-        </aside>;
-      },
+      blockquote: MarkdownQuote,
       table: ({ children }) => <div className="doc-table" role="region" aria-label="Table" tabIndex={0}><table>{children}</table></div>,
       td: ({ node, children, style }) => {
         const tone = cellTone(textOf(node));

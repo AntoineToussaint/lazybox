@@ -18,6 +18,15 @@ label.check-row{flex-direction:row;align-items:flex-start;gap:8px;color:var(--te
 label.check-row>input{margin:2px 0 0}
 label.check-row small{display:block;margin-top:2px}
 h1,h2,h3,p{margin:0}
+/* Shared reading rules for panels, forms, dialogs and Help. */
+:root{--prose-measure:68ch;--description-size:calc(13px * var(--text-scale))}
+:where(h1,h2,h3,h4){text-wrap:balance;overflow-wrap:anywhere}
+:where(p,li,dd){text-wrap:pretty}
+:where(label,small,summary){line-height:1.45}
+:where(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+:where(dialog,[role=dialog]) :where(p,li,dd){overflow-wrap:anywhere}
+:where(dialog,[role=dialog]) > p{max-width:var(--prose-measure);line-height:1.6}
+
 h2{font-size:calc(17px * var(--text-scale));font-weight:600;letter-spacing:-.4px}
 h3{font-size:calc(15px * var(--text-scale))}
 small{color:var(--text-muted);font-size:calc(11px * var(--text-scale));overflow-wrap:anywhere}

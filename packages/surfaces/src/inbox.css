@@ -26,7 +26,7 @@
 .inbox-dialog [data-close-inbox]{width:30px;height:30px;font-size:calc(20px * var(--text-scale));background:transparent;border:0;color:var(--text-muted)}
 /* Starts at its content's height (a zero start lets an engine collapse it in a dialog sized by its content), scrolls once the inbox is at its tallest. */
 .inbox-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 6px 10px}
-.inbox-group h3{display:flex;align-items:center;gap:7px;margin:12px 10px 4px;font-size:calc(10px * var(--text-scale));font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--text-muted)}
+.inbox-group h3{display:flex;align-items:center;gap:7px;margin:12px 10px 4px;font-size:calc(11px * var(--text-scale));font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--text-muted)}
 .inbox-group h3>span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;letter-spacing:0}
 .inbox-group ul{list-style:none;margin:0;padding:0}
 .inbox-item{position:relative;border-radius:8px}
@@ -91,7 +91,7 @@
 .conversation-navigation .conversation-row>.conversation-link:has(.conversation-agent){align-items:flex-start;padding-block:6px!important}
 .conversation-navigation .conversation-row>.conversation-link:has(.conversation-agent)>.conversation-age{margin-top:2px}
 .conversation-row .conversation-link .session-dot.unread{margin-top:0}
-.conversation-age{flex:none;min-width:22px;text-align:right;font-size:calc(10px * var(--text-scale));line-height:calc(18px * var(--text-scale));color:var(--text-faint);font-variant-numeric:tabular-nums}
+.conversation-age{flex:none;min-width:22px;text-align:right;font-size:calc(11px * var(--text-scale));line-height:calc(18px * var(--text-scale));color:var(--text-subtle);font-variant-numeric:tabular-nums}
 .conversation-pinned{flex:none;display:inline-flex;color:var(--accent)}
 .conversation-archived{flex:none;padding:0 5px;border:1px solid var(--line);border-radius:4px;font-size:calc(9.5px * var(--text-scale));line-height:calc(15px * var(--text-scale));color:var(--text-muted)}
 .conversation-row>.conversation-actions{top:50%!important;transform:translateY(-50%);opacity:0}

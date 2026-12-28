@@ -145,6 +145,8 @@ test('stored preferences: valid fields are kept, anything else falls back', () =
 
 test('typography: the person wins over the theme, the theme over the density preset', () => {
   const theme = { ...BUILTIN_BY_ID.get('dark')!, typography: { chatLineHeight: 1.6, chatFontSize: 15 } };
+  assert.equal(effectiveTypography(DEFAULT_PREFERENCES).chatMaxWidth, 80);
+  assert.equal(effectiveTypography({ ...DEFAULT_PREFERENCES, typography: { chatMaxWidth: 0 } }).chatMaxWidth, 0);
   assert.equal(effectiveTypography(DEFAULT_PREFERENCES).chatLineHeight, 1.5);
   assert.equal(effectiveTypography({ ...DEFAULT_PREFERENCES, typography: { density: 'compact' } }).chatLineHeight, 1.35);
   assert.equal(effectiveTypography({ ...DEFAULT_PREFERENCES, typography: { density: 'relaxed' } }).chatParagraphGap, 12);

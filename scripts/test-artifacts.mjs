@@ -348,10 +348,10 @@ try{
   return {text:box(article.querySelector('.doc-body > p')).width,title:parseFloat(getComputedStyle(title).fontSize),titleTop:box(title).top-toolbar.bottom,rail:getComputedStyle(rail).display==='none'?0:box(rail).width,overflow:scroller.scrollWidth-scroller.clientWidth,pageOverflow:document.documentElement.scrollWidth-innerWidth};
  });
  const wide=await layout();
- assert.ok(wide.text>=660,`a ${wide.text}px text column at 1000 px`);
- assert.ok(wide.title>=38&&wide.title<=48,`a ${wide.title}px title`);
+ assert.ok(wide.text>=580&&wide.text<=650,`a ${wide.text}px text column at 1000 px`);
+ assert.ok(wide.title>=34&&wide.title<=40,`a ${wide.title}px title`);
  assert.ok(wide.titleTop>=34&&wide.titleTop<=58,`the title ${wide.titleTop}px under the toolbar`);
- assert.ok(wide.rail>0&&wide.rail<=200,`a ${wide.rail}px outline`);
+ assert.ok(wide.rail>=200&&wide.rail<=254,`a ${wide.rail}px outline`);
  await expect(reportPage.getByRole('navigation',{name:'On this page'})).toBeVisible();
  await expect(reportPage.locator('.doc-contents-menu')).toBeHidden();
  const sideOutline = reportPage.getByRole('navigation', {name:'On this page'});
@@ -365,12 +365,12 @@ try{
    wide: article.querySelector('.doc-body > .mermaid-block, .doc-body > .doc-table, .doc-body > .code-block')?.getBoundingClientRect().width,
  }));
  assert.ok(widths.wide > widths.prose, 'wide blocks use space beyond the prose measure');
- // Below 900 px of reader the outline is a toggle, and the text takes its room.
+ // Below 900 px the outline is a toggle and prose keeps the same line length.
  await reader.setViewportSize({width:820,height:800});
  await expect(reportPage.getByRole('navigation',{name:'On this page'})).toBeHidden();
  // The window's own artifact list leaves the page's side a moment after the resize (it follows a media query
  // from an effect), so the column is read once it has its room rather than in the same instant.
- await expect.poll(async()=>(await layout()).text,{message:`the text column without the outline (${wide.text}px beside it)`}).toBeGreaterThanOrEqual(820-2*50);
+ await expect.poll(async()=>(await layout()).text,{message:`the text column without the outline (${wide.text}px beside it)`}).toBeCloseTo(wide.text,0);
  const narrow=await layout();
  assert.equal(narrow.rail,0);
  await reportPage.locator('.doc-contents-menu > summary').click();

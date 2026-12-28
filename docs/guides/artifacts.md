@@ -55,7 +55,9 @@ An artifact lives in its workspace, and you reach it from wherever you are:
 The list shows each artifact's kind, latest version, who made it and when. On the
 page:
 
-- **Document** — the rendered Markdown; Mermaid blocks render as diagrams.
+- **Document** keeps prose in a centered reading layout. Tables, diagrams and
+  code have extra room. **On this page** highlights your section and lets you
+  jump to another one. In narrow windows, open it beside the version details.
 - **Changes** — the diff between the shown version and any earlier one.
 - **History** — every version with its origin (*you*, *the agent*, *file
   changed on disk*) and time.
@@ -140,6 +142,17 @@ The reader renders sections and ordered content, compares revisions and exports 
 | Notes | Topic, entries |
 | Other | Summary, sections |
 | TODO list | Ordered items with stable ID, text and status |
+
+### Structure a long document
+
+Start with the decision or result. Give each section a heading that makes
+sense in **On this page**. For example, “Roll back if imports lose rows”
+tells the reader more than “Considerations”. Use a second-level heading for
+each main section and a third-level heading for a topic within it.
+
+Keep one idea per paragraph. Put the main point in its first sentence.
+Move supporting evidence into a separate section when it interrupts the
+argument. Use tables for comparisons and numbered lists for ordered steps.
 
 ### Executive summaries
 

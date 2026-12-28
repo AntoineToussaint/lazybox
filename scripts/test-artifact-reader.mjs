@@ -85,6 +85,33 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
+  // Long Markdown report with a summary, a quotation and a deep outline.
+  const strategy = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,kind:'report',format:'markdown',
+    title:'Release strategy for moving from a pilot to a verified rollout',
+    content:['**Engineering strategy · December 2026**', '## TL;DR',
+      'Start with one customer and verify the fix against their exact release. Use the same test to decide which other releases can safely take the change.',
+      '> Every rollout needs a way back to a known working version.',
+      '## Reproduce the failure before changing code',
+      'A customer reports an incorrect total after importing a spreadsheet. The test should capture the failing input, the software version and the expected result so the next engineer can repeat it.',
+      '| Release | Test result | Decision |','| --- | --- | --- |','| Stable | Passed | Deploy |','| Preview | Failed | Investigate |',
+      '### Check the imported data','Compare the rows with the original spreadsheet.',
+      '## Decide which releases can take the fix','Review the test history before deploying.',
+      '## Keep a record of the rollout','Record the version and result.'].join('\n\n').replaceAll('|\n\n|','|\n|')});
+  await page.setViewportSize({width:1800,height:960});
+  await page.goto(standalone.replace(doc.id,strategy.id));
+  await expect(page.locator('.doc-heading[data-summary]')).toBeVisible();
+  await page.evaluate(()=>document.fonts.ready);
+  const layout = await page.locator('.doc-layout').evaluate(el=>{
+    const box=s=>el.querySelector(s).getBoundingClientRect();
+    const prose=box('.doc-body>p'), rail=box('.doc-toc-rail'), title=box('.doc-title');
+    const outer=el.getBoundingClientRect();
+    return {gap:rail.left-prose.right, imbalance:Math.abs(prose.left-outer.left-(outer.right-rail.right)),
+      titleHeight:title.height, prose:prose.width, table:box('.doc-table').width};
+  });
+  assert.ok(layout.gap>0 && layout.gap<180 && layout.imbalance<4,JSON.stringify(layout));
+  assert.ok(layout.table>layout.prose && layout.titleHeight<140, JSON.stringify(layout));
+  await reviewShot(page.locator('.doc-layout'),{path:'.cache/artifact-strategy.png'});
+  await page.setViewportSize({width:1440,height:900});
   const notesSource = JSON.stringify({schema:'notes.v1', topic:'What does the pilot deliver?',
     executiveSummary:'Run a ten-day pilot to see where teams lose time and which checks they can reuse.',
     entries:[
@@ -571,7 +598,7 @@ try {
   await expect(article.getByLabel('Version', { exact: true })).toHaveValue('2');
   // The reading column keeps a readable measure, in the bundled reading face.
   const measure = await article.locator('.doc-body > p').first().evaluate(p => ({ width: p.getBoundingClientRect().width, size: parseFloat(getComputedStyle(p).fontSize), font: getComputedStyle(p).fontFamily }));
-  assert.ok(measure.width / measure.size >= 40 && measure.width / measure.size <= 50, `measure of ${measure.width / measure.size}em`);
+  assert.ok(measure.width / measure.size >= 33 && measure.width / measure.size <= 39, `measure of ${measure.width / measure.size}em`);
   assert.ok(measure.size >= 15, `body text at ${measure.size}px`);
   assert.match(measure.font, /Inter Variable/);
   await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Inter Variable"') && document.fonts.check('40px "Newsreader Variable"'))).toBe(true);

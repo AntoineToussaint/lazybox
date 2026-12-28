@@ -33,6 +33,9 @@ const pass = async () => ({ status: 'passed', exitCode: 0 });
 test('current catalog admits every npm test and includes previously omitted continuity gates', async () => {
   const catalog = await loadGateCatalog(fileURLToPath(new URL('..', import.meta.url)));
   for (const id of ['resume-continuity', 'chat-scroll', 'sidebar-polish', 'navigation-snippets', 'activity-review', 'activity-presentation', 'startup']) assert.ok(catalog.gates.some(gate => gate.id === id), id);
+  // Keep the WebKit scenarios independently bounded and include every suite in CI.
+  const extensions = selectGates(catalog, 'ui').filter(gate => gate.args[0] === 'scripts/test-extensions.mjs');
+  assert.deepEqual(extensions.map(gate => gate.args[1]).sort(), ['disk', 'panels', 'theater']);
   assert.equal(catalog.external[0].script, 'test:browser');
   assert.equal(selectGates(catalog, 'release').length, catalog.gates.length);
   assert.ok(selectGates(catalog, 'ui').every(gate => gate.scope === 'ui'));

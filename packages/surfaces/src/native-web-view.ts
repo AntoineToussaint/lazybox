@@ -58,7 +58,11 @@ function clipsOf(element: Element): Box[] {
     if (style.display === 'contents' || style.display === 'inline') continue;
     // Inside its borders and scroll bars, where its content shows.
     const box = node.getBoundingClientRect(), left = box.left + node.clientLeft, top = box.top + node.clientTop;
-    clips.push({ left, top, right: left + node.clientWidth, bottom: top + node.clientHeight });
+    // client sizes round to whole pixels. Subtract the border and scrollbar
+    // insets from the fractional edges so zoomed panels keep their full area.
+    const rightInset = node.offsetWidth - node.clientWidth - node.clientLeft;
+    const bottomInset = node.offsetHeight - node.clientHeight - node.clientTop;
+    clips.push({ left, top, right: box.right - rightInset, bottom: box.bottom - bottomInset });
   }
   return clips;
 }

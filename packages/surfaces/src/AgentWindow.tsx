@@ -1118,7 +1118,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
           {!talking && purpose === 'coding' && canCompose && session?.collectionId && (provider === 'claude' || provider === 'codex') &&
             <TaskNotes key={`TaskNotes:${sessionID}`} collectionId={session.collectionId} task={transcript.tasks?.names[0]} messages={conversation}
               disabled={!draftReady || !!uncertainSend || workingTurn} onInsert={text => addToDraft(text, 'Workspace note added. Review it before sending.')}/>}
-          {!talking && !assistant && transcript.tasks && canCompose && <TaskPicker activity={transcript.tasks}
+          {!talking && !assistant && transcript.tasks && canCompose && <TaskPicker key={`picker:${sessionID}`} activity={transcript.tasks}
             used={transcript.reportedContext?.used} disabled={!draftReady || !!uncertainSend || workingTurn}
             onPick={name => {
               const text = 'Task: ' + name + '\n' + message.replace(/^\s*task:[^\n]*(?:\n|$)/i, '');

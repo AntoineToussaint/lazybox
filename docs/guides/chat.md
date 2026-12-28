@@ -207,6 +207,10 @@ restart”. Let each answer finish. The Runner compares words and paths locally.
 Ties, weak matches and the most recent task add nothing. A match can be wrong
 or stale. Check the current files before acting on an old result.
 
+Preview and Recall skip requests beginning with “Compare” or “Please compare”
+so a comparison does not replace the answer for a task it mentions.
+Acknowledgments such as “Yes, continue” do not consume a slot.
+
 The Preview and Recall index holds up to 32 tasks in one live execution. It skips requests over
 1,024 bytes, slash commands, attachments and suspected secrets. The answer
 excerpt uses the last 512 bytes at most. Filtering cannot detect every
@@ -270,7 +274,10 @@ third resumes the first. “Yes, continue” stays in the current history.
 The local rule recognizes inspect, investigate, debug, fix, update, implement,
 review, refactor and explain followed by two to five distinct keywords.
 It ignores an initial “please” and “the” before the subject. An exact subject
-returns to a task. A subject with no shared keywords starts a task. Partial
+returns to a task. Short questions such as “Which tests cover parser migration?”
+and instructions like “Inspect colors in the sidebar” can return to an existing
+task. Those forms never create tasks. A new subject with no shared keywords
+starts a task. Partial
 overlap, attachments, multiline requests, suspected secrets and messages with
 extra Runner context skip inference. Short unrelated phrases can still split
 one task, and paraphrases can miss. Use **Task:** to make a choice explicit.
@@ -282,6 +289,28 @@ inspect automatic choices and the latest provider-reported context usage.
 The time in milliseconds measures the last successful switch, including
 provider startup and closing the old session. It excludes model response time.
 The count starts over when a new first task is named.
+
+### Evaluate task routing
+
+Open **Memory dashboard** above the composer after naming a task. It shows
+up to 64 recent visits. Each row covers the time from naming, starting or
+resuming a task until the next switch. Mean switch time excludes the initial
+name and visits without timing data. Context is the last reported token
+count for that visit. The bars compare snapshots, so they cannot tell you
+how many tokens a different mode would have used or billed.
+
+Rate automatic choices **Correct** or **Wrong task** to tally mistakes in
+the current view. Ratings disappear when the picker unmounts or the page
+reloads. A message that stayed put produces no new visit, so count missed
+switches separately. Use explicit names for work with overlapping terms.
+
+The **memory-qa** log compares all five modes on two cohorts of 30 coding
+tasks in mixed and oldest-first order. Each run has 180 synthetic messages
+and includes returns after 58 intervening messages. The labelled control
+adds explicit task names. Compare mixed histories, missed returns, opens,
+wrong matches and simulated transcript bytes together. The replay exercises
+the local rules and excludes model answers beyond fixed stand-ins, tools,
+billing and network latency.
 
 ### Share a task across workspace chats
 

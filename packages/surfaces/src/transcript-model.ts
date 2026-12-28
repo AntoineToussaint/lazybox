@@ -59,7 +59,16 @@ function reviewNote(data: Record<string, unknown>, finished: boolean): ReviewNot
   return { review: text('review'), workspace: text('workspace'), reviewerSession: text('reviewerSession'), reviewerLabel: text('reviewerLabel') || 'Reviewer', scopeLabel: text('scopeLabel'), blockers: count('blockers'), majors: count('majors'), minors: count('minors'), nits: count('nits'), finished, ...(state ? { state } : {}) };
 }
 /** `requests`: what each question or approval asked, to say how it was answered. */
+export type TaskVisit = {
+  id: string;
+  name: string;
+  action: 'Named' | 'Started' | 'Resumed';
+  automatic: boolean;
+  elapsedMs?: number;
+  context?: number;
+};
 export type TaskActivity = {
+  visits: TaskVisit[];
   names: string[];
   switches: number;
   inferred: number;
@@ -278,6 +287,11 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
       const used = event.type === 'context' ? data.used : data.tokenUsage?.last?.totalTokens;
       const capacity = event.type === 'context' ? data.capacity : data.tokenUsage?.modelContextWindow;
       if (typeof used === 'number' && Number.isFinite(used) && used >= 0) {
+        // A context event is a snapshot, not an increment in billed tokens.
+        if (next.tasks) {
+          const [current, ...older] = next.tasks.visits;
+          next.tasks = { ...next.tasks, visits: [{ ...current, context: used }, ...older] };
+        }
         next.reportedContext = { used, capacity: typeof capacity === 'number' && capacity > 0 ? capacity : undefined };
       }
       if (typeof model === 'string' && model.trim()) {
@@ -455,12 +469,19 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     if ((event.type === 'task_named' || event.type === 'task_session') && event.text) {
       const last = event.type === 'task_named' ? undefined : next.tasks;
       const { inferred, elapsedMs } = providerData(event.providerDataJson);
+      const visit: TaskVisit = {
+        id: record.cursor.toString(), name: event.text, automatic: inferred === true,
+        action: event.type === 'task_named' ? 'Named' : event.status === 'task_resumed' ? 'Resumed' : 'Started',
+        elapsedMs: event.type === 'task_session' && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 ? elapsedMs : undefined,
+        context: event.type === 'task_named' ? next.reportedContext?.used : undefined,
+      };
       next.tasks = {
+        visits: [visit, ...(last?.visits ?? []).slice(0, 63)],
         names: [event.text, ...(last?.names ?? []).filter(name => name !== event.text)].slice(0, 32),
         switches: (last?.switches ?? 0) + Number(event.type === 'task_session'),
         inferred: (last?.inferred ?? 0) + Number(inferred === true),
         automatic: inferred === true,
-        elapsedMs: typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : undefined,
+        elapsedMs: visit.elapsedMs,
       };
       if (event.type === 'task_session') next.reportedContext = undefined;
     }

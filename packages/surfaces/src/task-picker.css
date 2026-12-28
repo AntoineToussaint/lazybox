@@ -5,3 +5,17 @@
 .task-picker details div { margin-top:4px; }
 .task-notes { align-self:flex-start; font-size:calc(12px * var(--text-scale)); }
 .task-note-editor { resize:vertical; min-height:6em; padding:10px; font:inherit; color:var(--text); border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-sunken); }
+.memory-dashboard { width:min(660px,calc(100vw - 28px)); max-height:80vh; overflow:auto; font-variant-numeric:tabular-nums; }
+.memory-dashboard header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.memory-dashboard h2,.memory-dashboard dd { margin:0; }
+.memory-dashboard p,.memory-dashboard small,.memory-dashboard dt { color:var(--text-subtle); }
+.memory-dashboard dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(126px,1fr)); gap:8px; }
+.memory-dashboard dl div { background:var(--surface-sunken); border:1px solid var(--line); border-radius:8px; padding:10px; }
+.memory-dashboard dd { font-size:1.3em; font-weight:600; margin-top:4px; }
+.memory-table { overflow:auto; max-height:40vh; }
+.memory-dashboard table { width:100%; border-collapse:collapse; text-align:left; }
+.memory-dashboard th,.memory-dashboard td { padding:8px 5px; border-bottom:1px solid var(--line); }
+.memory-dashboard th[scope=row] { min-width:9ch; overflow-wrap:anywhere; }
+.memory-dashboard small,.memory-dashboard meter { display:block; margin-top:3px; font-weight:400; }
+.memory-dashboard meter { width:100%; min-width:60px; }
+.memory-dashboard thead { position:sticky; top:0; background:var(--surface-sunken); }

@@ -23,7 +23,12 @@ export function typedFieldDocument(fields: Record<string, unknown>) {
     const value = fields[field];
     if (report && (value === undefined || (Array.isArray(value) && !value.length))) continue;
     if (typeof value !== 'string' && !Array.isArray(value)) return;
-    const part = field === 'steps' && Array.isArray(value)
+    // A note entry owns its continuation lines, including blank lines,
+    // lists and fenced code. Keep each inside its own Markdown list item.
+    const part = notes && field === 'entries' && Array.isArray(value) && value.every(item => typeof item === 'string')
+      && value.some(item => /[\r\n]/.test(item))
+      ? '## ' + label + '\n\n' + value.map(item => '- ' + item.replace(/\r\n?|\n/g, '\n  ')).join('\n\n')
+      : field === 'steps' && Array.isArray(value)
       ? '## ' + label + '\n\n' + value.map((step, i) => `${i + 1}. ${step}`).join('\n')
       : structuredMarkdown({ [field]: value });
     sections.push({ field, label, line, ...(report && Array.isArray(value) ? {count:value.length} : {}) });

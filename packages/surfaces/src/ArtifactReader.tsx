@@ -68,21 +68,51 @@ function leadSentences(list: HastNode) {
   }
 }
 
+// A short lead followed by a list makes a panel. Keep inline Markdown
+// intact, including in a tight list where the lead has no paragraph wrapper.
+function notePanels(list: HastNode) {
+  for (const item of list.children || []) {
+    if (item.tagName !== 'li') continue;
+    const nodes = item.children || [];
+    const at = nodes.findIndex(node => node.tagName === 'ol' || node.tagName === 'ul');
+    if (at < 1) continue;
+    const lead = nodes.slice(0, at).filter(node => node.type !== 'text' || node.value?.trim());
+    const title = lead.length === 1 && /^(p|h[1-6])$/.test(lead[0].tagName || '') ? lead[0] : undefined;
+    if (!title && lead.some(node => node.type !== 'text' && !['strong','em','a','code','del'].includes(node.tagName || ''))) continue;
+    const heading = title ?? { type:'element', tagName:'p', properties:{}, children:nodes.slice(0, at) };
+    const text = textOf(heading).trim();
+    if (!text || text.length > 160) continue;
+    // An optional numbered label like "01 DESIGN / ...".
+    const prefix = /^(\d{1,3}\s+[^/\n]{1,36}?)\s+\/\s+(.+)$/u.exec(text);
+    if (prefix && heading.children?.length === 1 && heading.children[0].type === 'text') {
+      heading.children = [
+        { type:'element', tagName:'span', properties:{className:['note-label']}, children:[{type:'text',value:prefix[1]}] },
+        { type:'text',value:prefix[2] },
+      ];
+    }
+    item.properties = {...item.properties, className:['note-panel']};
+    item.children = [heading, {type:'element', tagName:'div', properties:{className:['note-body']}, children:nodes.slice(at)}];
+  }
+}
+
 function rehypeArtifactSections(sections: ArtifactSection[]) {
   const byLine = new Map(sections.map(section => [section.line, section]));
   return (tree: HastNode) => {
     const grouped: HastNode[] = [];
     let current: HastNode | undefined;
-    let findings = false;
+    let name = '';
     for (const node of tree.children || []) {
       const field = node.tagName === 'h2' && byLine.get(node.position?.start.line ?? 0);
       if (field) {
-        findings = field.field === 'findings';
+        name = field.field;
         current = { type: 'element', tagName: 'section', properties: { className: ['typed-field', 'field-' + field.field], ariaLabel: field.label }, children: [] };
         grouped.push(current);
       }
       if (node.tagName === 'section' && node.properties?.dataFootnotes !== undefined) current = undefined;
-      if (current && findings && node.tagName === 'ul') leadSentences(node);
+      if (current && node.tagName === 'ul') {
+        if (name === 'findings') leadSentences(node);
+        if (name === 'entries') notePanels(node);
+      }
       (current?.children || grouped).push(node);
     }
     tree.children = grouped;

@@ -85,6 +85,42 @@ try {
   // The system print dialog is stubbed: the print sheet stays for the print media checks.
   await context.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
+  const notesSource = JSON.stringify({schema:'notes.v1', topic:'What does the pilot deliver?',
+    executiveSummary:'Run a ten-day pilot to see where teams lose time and which checks they can reuse.',
+    entries:[
+      '01 BUILD IT / A platform shaped by its builders\n\n1. Choose an internal customer.\n2. Agree on the [release criteria](https://example.org/release).\n3. Give the platform team ownership of recovery.',
+      '02 RUN IT / More reliable agents\n1. Test the handoff.\n2. Keep the **regression test**.',
+      '03 USE IT / More time for engineering\n\n1. Share test results.\n2. Automate status reports.',
+      'Follow up on Friday.'
+    ]});
+  const pilot = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,title:'Pilot outcomes',kind:'notes',format:'json',content:notesSource});
+  await page.goto(standalone.replace(doc.id,pilot.id));
+  const entries = page.locator('.field-entries');
+  await expect(entries).toContainText('Follow up on Friday.');
+  const panels = entries.locator('.note-panel');
+  await expect(panels).toHaveCount(3);
+  await expect(panels.first().locator('ol > li')).toHaveCount(3);
+  await expect(panels.first().getByRole('link',{name:'release criteria'})).toBeVisible();
+  await expect(panels.nth(1).locator('ol strong')).toHaveText('regression test');
+  await expect(entries.locator(':scope > ol')).toHaveCount(0);
+  const columns = () => panels.first().evaluate(el => {
+    const label=el.querySelector('p').getBoundingClientRect(), body=el.querySelector('ol').getBoundingClientRect();
+    return body.left >= label.right ? 'beside' : body.top >= label.bottom ? 'below' : 'overlap';
+  });
+  await expect.poll(columns).toBe('beside');
+  await reviewShot(page.locator('.doc-body').first(),{path:'.cache/notes-panels.png'});
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(columns).toBe('below');
+  await expect.poll(()=>entries.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.setViewportSize({width:1440,height:900});
+  await expect(panels.first().locator('.note-label')).toHaveText('01 BUILD IT');
+  for (const title of ['### Verify delivery', '**Verify delivery**']) {
+    fixture.artifacts.agentPut({collectionId:'alpha',sessionId:session.id,artifactId:pilot.id,
+      content:JSON.stringify({schema:'notes.v1',topic:'Single entry',entries:[title+'\n- Check results.\n- Share the report.']})});
+    await page.reload();
+    await expect(panels.locator(title.startsWith('#') ? 'h3' : 'p strong')).toContainText('Verify delivery');
+    await expect(panels.locator('ul>li')).toHaveCount(2);
+  }
   const replaySource = JSON.stringify({schema:'report.v1',
     executiveSummary:'Live requests stayed responsive during the replay. **Production capacity remains unverified.**',
     scope:'Local synthetic traffic on the main branch. No customer data or external services.',

@@ -354,3 +354,25 @@ html[data-motion=reduce] .doc-anchor,html[data-motion=reduce] .doc-toc li a{tran
 .doc-body>.doc-heading[data-summary]+:is(p,ol,ul){
   border-inline-start:3px solid var(--accent);padding-inline-start:1.5em;color:var(--reader-heading)
 }
+
+/* Notes use the available reading column, including in a narrow dock. */
+.doc-body>.typed-field:is(.field-topic,.field-entries){padding:0;border:0}
+.doc-body>.field-topic>h2,.doc-body>.field-entries>h2{font-size:.8em;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.doc-body>.field-topic>p:first-of-type{font-size:1.35em;line-height:1.32;font-weight:620;letter-spacing:-.02em;color:var(--reader-heading)}
+.doc-body .field-entries{container:note-entries / inline-size}
+.doc-body .field-entries>ul:has(>.note-panel){padding:0}
+.doc-body .field-entries>ul:has(>.note-panel)>li:not(.note-panel){margin-inline-start:1.4em}
+.doc-body .field-entries>ul>li.note-panel{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.85em;margin:0 0 1em;padding:1.1em 1.2em;
+  border:1px solid var(--line);border-radius:10px;background:var(--surface-raised);break-inside:avoid
+}
+.doc-body .note-panel>:is(p,h1,h2,h3,h4,h5,h6){margin:0;font-size:1.08em;line-height:1.36;color:var(--reader-heading);font-weight:610;letter-spacing:-.015em;text-wrap:balance}
+.doc-body .note-label{display:block;color:var(--accent);font:650 .73em/1.4 var(--font-reading);letter-spacing:.09em;margin-bottom:.65em}
+.doc-body .note-body{min-width:0;font-size:.95em;line-height:1.5}
+.doc-body .note-body>:last-child,.doc-body .note-body> :is(ol,ul)>li:last-child{margin-bottom:0}
+.doc-body .note-body>:first-child,.doc-body .note-body> :is(ol,ul)>li:first-child{margin-top:0}
+.doc-body .note-body>ol>li::marker{color:var(--accent)}
+@container note-entries (min-width:36em){
+  .doc-body .field-entries>ul>li.note-panel{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1.25em}
+  .doc-body .note-body{border-inline-start:1px solid var(--line);padding-inline-start:1.25em}
+}

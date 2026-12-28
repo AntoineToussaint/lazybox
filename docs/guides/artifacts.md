@@ -149,6 +149,23 @@ Standard reports, plans, specs and notes (`report.v1`, `plan.v1`, `spec.v1`, `no
 
 For an existing document, select a version and choose **Artifact actions → Draft TL;DR in chat…**. Review the prompt before sending it. If there is no connected chat, **Copy TL;DR request** copies a prompt with the same pinned revision. The prompt asks for a summary in chat and leaves the saved document unchanged.
 
+### Group related points in a note
+
+In a `notes.v1` document, put a short title (up to 160 characters) and a numbered or bulleted Markdown list in the same entry. The reader groups them in a panel. The title sits beside the list in wide views and above it in narrow views. A numbered prefix such as `01 DESIGN /` gives the panel a separate label.
+
+```json
+{
+  "schema": "notes.v1",
+  "topic": "Pilot outcomes",
+  "entries": [
+    "01 DESIGN / Agree on the release criteria\n\n1. Choose a pilot team.\n2. Define success together.",
+    "Follow up on Friday."
+  ]
+}
+```
+
+Plain entries remain bullets. Existing notes use this layout automatically.
+
 ### Writing a report for review
 
 Use the report template for decisions or measurements. Lead with the most important result and why it matters. Give each finding a short opening sentence. Keep sample sizes, units and source revisions in evidence. Put outstanding limits in verification gaps. Scope describes what you examined.

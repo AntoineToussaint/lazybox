@@ -183,7 +183,8 @@ func Clear(ctx context.Context, items []Candidate, threshold uint32) (string, er
 	var failures []error
 	for _, item := range items {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			failures = append(failures, ctx.Err())
+			break
 		}
 		if current.Disk.Free >= int64(threshold)<<30 && threshold != 0 {
 			break
@@ -202,9 +203,13 @@ func Clear(ctx context.Context, items []Candidate, threshold uint32) (string, er
 		} else {
 			cleared++
 		}
+		interrupted := err != nil && ctx.Err() != nil
 		current, err = volume(home)
 		if err != nil {
-			return "", err
+			return fmt.Sprintf("Cleared %d of %d selected · Free space unavailable · %v", cleared, len(items), err), errors.Join(append(failures, err)...)
+		}
+		if interrupted {
+			break
 		}
 	}
 	message := fmt.Sprintf("Cleared %d of %d selected · %+.2f GiB net free space", cleared, len(items), float64(current.Disk.Free-before.Disk.Free)/(1<<30))

@@ -216,7 +216,7 @@ func (e *Extensions) startDiskScan(ctx context.Context, scan func(context.Contex
 	if !e.snap.diskScanEnabled() || e.storage.cancel != nil {
 		return nil
 	}
-	scanCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	scanCtx, cancel := context.WithTimeout(ctx, 3*storagePhaseLimit+time.Minute)
 	run := &diskScanRun{cancel: cancel, result: make(chan diskOutcome, 1)}
 	e.diskScan = run
 	go func() {

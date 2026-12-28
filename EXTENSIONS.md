@@ -809,7 +809,10 @@ blocks. Shared files and concurrent writes can affect the actual space freed.
 
 - **Caches** ranks measured targets by size. Check the rebuild notes and paths,
   select rows and confirm **Review…**. A review expires after 30 minutes or
-  another scan. Changing a cache root invalidates the selection. Scan again to retry.
+  another scan. Closing the panel leaves confirmed cleanup running. Reopening
+  it waits for the result. Scanning, deletion and remeasurement each have
+  15 minutes. If cleanup stops early, the dashboard records the incomplete
+  result and requests a fresh scan if remeasurement fails. Changing a cache root invalidates the selection. Scan again to retry.
 - **Explore** reads sizes under Home on demand. Click a folder to descend.
   Only the largest 200 immediate subdirectories are shown. The home scan can
   take several minutes. Inaccessible data can make totals incomplete.

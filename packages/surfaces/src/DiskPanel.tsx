@@ -102,7 +102,7 @@ function Storage({ legacy, onManage }: { legacy: ReactNode; onManage(): void }) 
       const next = await api.manageDiskStorage({ action, directory,
         keys: action === 'clean' ? selected : action === 'policy' && !disable ? allowed : [],
         scannedAt: data?.scannedAt, thresholdGib: action === 'policy' && !disable ? Number(limit) : 0,
-      }, { signal: control.signal, timeoutMs: 910000 });
+      }, { signal: control.signal, timeoutMs: action === 'clean' || action === 'status' ? 1810000 : 910000 });
       if (control.signal.aborted) return;
       if (!next.supported) { setFallback(true); return; }
       setData(next);
@@ -130,7 +130,7 @@ function Storage({ legacy, onManage }: { legacy: ReactNode; onManage(): void }) 
   // A cancelled first scan stays cancelled until the person retries it.
   const tried = useRef(false);
   useEffect(() => {
-    if (!tried.current && data && !data.scannedAt && !busy) {
+    if (!tried.current && data && !data.scannedAt && !data.lastResult && !busy) {
       tried.current = true;
       void request('scan');
     }
@@ -220,7 +220,7 @@ function Storage({ legacy, onManage }: { legacy: ReactNode; onManage(): void }) 
       kept="Projects, downloaded Go modules and unselected caches stay in place."
       warning="Removal can interrupt builds and tests. Cleared files cannot be restored."
       onClose={() => setConfirm(undefined)} onConfirm={() => request(confirm)}>
-      {confirm === 'policy' ? 'Lazybox may clear these caches without asking again, even with this panel closed. ' : 'Clear the contents of these caches. '}
+      {confirm === 'policy' ? 'Lazybox may clear these caches without asking again, even with this panel closed. ' : 'Cleanup continues if you close this panel. Clear the contents of these caches. '}
       {planned.map(i => i.label).join(', ')}
     </ConfirmDialog>}
   </div>;

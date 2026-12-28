@@ -43,8 +43,19 @@ type StorageView struct {
 	Warning     string
 }
 
+type storageOps struct {
+	measure func(context.Context) diskcleanup.Result
+	clear   func(context.Context, []diskCandidate, uint32) (string, error)
+}
+
+func nativeStorage() storageOps { return storageOps{diskcleanup.Measure, diskcleanup.Clear} }
+
+const storagePhaseLimit = 15 * time.Minute
+
 type storageHost struct {
-	cancel context.CancelFunc
+	cleaning chan struct{}
+	revoked  bool
+	cancel   context.CancelFunc
 }
 
 func (s ExtensionsSnapshot) storageAllowed() bool {
@@ -57,6 +68,7 @@ func (e *Extensions) storagePath() string {
 
 func (e *Extensions) revokeStorageLocked() {
 	if e.storage.cancel != nil {
+		e.storage.revoked = true
 		e.storage.cancel()
 	}
 	// Approval never survives removal and reinstallation.
@@ -100,7 +112,7 @@ func (e *Extensions) scheduledStorage(ctx context.Context) diskResult {
 	if !e.Snapshot().storageAllowed() {
 		return runDiskScan(ctx)
 	}
-	view, err := e.manageStorage(ctx, StorageRequest{Action: "scan"}, true)
+	view, err := e.manageStorage(ctx, StorageRequest{Action: "scan"}, true, nativeStorage())
 	if err != nil {
 		return diskResult{Error: err.Error()}
 	}
@@ -110,12 +122,23 @@ func (e *Extensions) scheduledStorage(ctx context.Context) diskResult {
 // ManageStorage runs owner controls outside the sandbox. Only the scheduler
 // can request automation. Changing the policy never initiates a deletion.
 func (e *Extensions) ManageStorage(ctx context.Context, r StorageRequest) (StorageView, error) {
-	return e.manageStorage(ctx, r, false)
+	return e.manageStorage(ctx, r, false, nativeStorage())
 }
 
-func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, scheduled bool) (StorageView, error) {
+func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, scheduled bool, ops storageOps) (StorageView, error) {
 	var view StorageView
 	e.mu.Lock()
+	// A reopened panel must not offer the pre-clean inventory while files change.
+	for r.Action == "status" && e.storage.cleaning != nil {
+		done := e.storage.cleaning
+		e.mu.Unlock()
+		select {
+		case <-parent.Done():
+			return view, parent.Err()
+		case <-done:
+		}
+		e.mu.Lock()
+	}
 	if !e.snap.storageAllowed() {
 		e.mu.Unlock()
 		return view, errors.New("Approve Disk Cleanup in Extensions first.")
@@ -146,10 +169,29 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 		}
 		return view, nil
 	}
-	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
-	e.storage.cancel = cancel
+	if err := parent.Err(); err != nil {
+		e.mu.Unlock()
+		return view, err
+	}
+	// A confirmed manual cleanup belongs to the Runner once accepted. Reads
+	// still follow their requesting panel, and scheduled work follows shutdown.
+	if r.Action == "clean" {
+		parent = context.WithoutCancel(parent)
+	}
+	task, stop := context.WithCancel(parent)
+	e.storage.cancel = stop
 	e.mu.Unlock()
-	defer func() { cancel(); e.mu.Lock(); e.storage.cancel = nil; e.mu.Unlock() }()
+	defer func() {
+		stop()
+		e.mu.Lock()
+		if e.storage.cleaning != nil {
+			close(e.storage.cleaning)
+		}
+		e.storage = storageHost{}
+		e.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(task, storagePhaseLimit)
+	defer cancel()
 	state := &view.StorageState
 	switch r.Action {
 	case "explore":
@@ -179,7 +221,7 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 		state.Threshold = r.Threshold
 	case "scan", "clean":
 		if r.Action == "scan" {
-			result := diskcleanup.Measure(ctx)
+			result := ops.measure(ctx)
 			if result.Error != "" {
 				return view, errors.New(result.Error)
 			}
@@ -201,18 +243,15 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 				return view, err
 			}
 			if len(chosen) > 0 {
-				message, clearErr := diskcleanup.Clear(ctx, chosen, threshold)
-				if clearErr != nil && message == "" {
-					message = clearErr.Error()
+				e.mu.Lock()
+				if ctx.Err() != nil {
+					e.mu.Unlock()
+					return StorageView{}, ctx.Err()
 				}
-				state.LastResult = time.Now().UTC().Format("Jan 2 15:04 UTC") + " · " + message
-				refreshed := diskcleanup.Measure(ctx)
-				if refreshed.Error == "" {
-					state.record(refreshed)
-				} else {
-					state.Report = refreshed
-					state.LastResult += " · " + refreshed.Error
-				}
+				e.storage.cleaning = make(chan struct{})
+				e.mu.Unlock()
+				cancel()
+				state.clearAndRefresh(task, ops, chosen, threshold)
 			}
 		}
 	default:
@@ -223,7 +262,9 @@ func (e *Extensions) manageStorage(parent context.Context, r StorageRequest, sch
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if ctx.Err() != nil || !e.snap.storageAllowed() || approval != e.approvals["disk-cleanup"].ApprovedAt {
+	// A deadline may interrupt deletion or refresh. Keep its outcome unless
+	// the owner withdrew permission, even if they approved again meanwhile.
+	if e.storage.revoked || (e.storage.cleaning == nil && ctx.Err() != nil) || !e.snap.storageAllowed() || approval != e.approvals["disk-cleanup"].ApprovedAt {
 		return StorageView{}, errors.New("Storage task cancelled.")
 	}
 	if r.Action != "explore" {
@@ -249,4 +290,30 @@ func (s *StorageState) updatePressure() {
 	if scan.Pressure == "normal" && scan.Disk.Free < int64(s.Threshold)<<30 {
 		scan.Pressure = "tight"
 	}
+}
+
+func (s *StorageState) clearAndRefresh(task context.Context, ops storageOps, chosen []diskCandidate, threshold uint32) {
+	clearCtx, endClear := context.WithTimeout(task, storagePhaseLimit)
+	message, err := ops.clear(clearCtx, chosen, threshold)
+	endClear()
+	if err != nil {
+		if message == "" {
+			message = err.Error()
+		}
+		message = "Cleanup incomplete · " + message
+	}
+	s.LastResult = time.Now().UTC().Format("Jan 2 15:04 UTC") + " · " + message
+	refreshCtx, endRefresh := context.WithTimeout(task, storagePhaseLimit)
+	defer endRefresh()
+	refreshed := ops.measure(refreshCtx)
+	if refreshed.Error == "" && refreshCtx.Err() != nil {
+		refreshed = diskcleanup.Result{Error: refreshCtx.Err().Error()}
+	}
+	if refreshed.Error != "" {
+		// Never reuse selection keys from a scan taken before a partial removal.
+		s.Report = diskcleanup.Result{Error: refreshed.Error}
+		s.LastResult += " · Refresh failed · " + refreshed.Error + ". Scan again."
+		return
+	}
+	s.record(refreshed)
 }

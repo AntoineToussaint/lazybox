@@ -38,6 +38,7 @@ export async function checkDiskStorage(page) {
   await expect(panel.getByRole('checkbox',{name:/Go build cache/})).toBeChecked();
   await reviewShot(page, { path: '.cache/disk-caches.png' });
   await panel.getByRole('button',{name:'Review…'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Cleanup continues if you close this panel.');
   await page.getByRole('dialog').getByText('Cancel').click();
   assert.equal(writes.length,0);
   await panel.getByRole('button',{name:'Review…'}).click();

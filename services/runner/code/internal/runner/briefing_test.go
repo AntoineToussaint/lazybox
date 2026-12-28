@@ -27,7 +27,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 	}{
 		"workspace":     {21, "4e4fdcf35cdbda34"},
 		"run":           {12, "9b20f29ecc12d392"},
-		"documents":     {13, "e8bb5b2260c8f965"},
+		"documents":     {14, "73f884395b355218"},
 		"conversations": {7, "5327bfc38a91fde1"},
 		"delegation":    {1, "f957d0da2e410d5e"},
 		"close-others":  {1, "129c932c51f46f1c"},
@@ -361,7 +361,7 @@ func TestDefinitionOfDoneReachesNewAndExistingConversations(t *testing.T) {
 	versions["documents"] = "8"
 	fresh := e.Saved.Context
 	asIfStartedBefore(t, b, e, fresh, versions)
-	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || !strings.Contains(fresh, readingBriefing) || !strings.Contains(fresh, supervisionBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing+"\n- "+supervisionUpdate+"\n- "+readingBriefing {
+	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || !strings.Contains(fresh, readingBriefing) || !strings.Contains(fresh, visualBriefing) || !strings.Contains(fresh, supervisionBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing+"\n- "+supervisionUpdate+"\n- "+readingBriefing+"\n- "+visualBriefing {
 		t.Fatalf("missing checklist guidance: %q", update.Text)
 	}
 }

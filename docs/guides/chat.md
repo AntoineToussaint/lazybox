@@ -1087,6 +1087,26 @@ In the sub-agent panel, the timer shows elapsed run time. After a minute without
 
 If the provider stops responding during a turn, the chat reports any background work still running. With an empty composer, choose **Continue from here** to ask the agent to check existing commands and results before finishing the task. Once the Runner accepts the continuation, the button shows a delivery confirmation while the chat waits for updated turn status. You can also send your own follow-up.
 
+## Explore diagrams and tables
+
+In a Markdown conversation, review, preview or artifact, choose **Open full
+screen** on a Mermaid diagram. Drag or use the arrow keys to move, pinch or
+press **+** and **−** to zoom. Choose **Width** for the horizontal span,
+**0** for the whole diagram or **1** for actual size. Click the minimap to
+move around a large drawing. **Esc** returns to the document.
+
+Hover over a flowchart node to trace its immediate connections where Mermaid
+provides the geometry. Wide horizontal flowcharts offer **Vertical layout**
+in full screen. This redraws the view only. **Copy source** keeps the original
+Mermaid text. Copy the current rendering as SVG or a PNG image.
+
+Use **Expand table** for a larger view with sticky column headers. **Copy table**
+copies tab-separated cells for a spreadsheet. **Export CSV** saves the rows
+to a file. Formula-like cells are prefixed with an apostrophe for safety.
+
+In artifacts, choose **Compact**, **Comfortable** or **Wide** near the title.
+The setting applies to existing documents in the same window.
+
 ## Draw and annotate
 
 <video controls playsinline preload="none" aria-label="Demo: annotate an upload diagram and attach it to an agent draft" src="/demos/annotate-diagram.mp4" poster="/demos/annotate-diagram.webp" style="width:100%;height:auto"></video>

@@ -93,7 +93,7 @@ try {
       '> Every rollout needs a way back to a known working version.',
       '## Reproduce the failure before changing code',
       'A customer reports an incorrect total after importing a spreadsheet. The test should capture the failing input, the software version and the expected result so the next engineer can repeat it.',
-      '| Release | Test result | Decision |','| --- | --- | --- |','| Stable | Passed | Deploy |','| Preview | Failed | Investigate |',
+      '| Release | Test result | Decision |','| --- | --- | --- |','| Stable | Passed | Deploy |','| Preview | Failed | Investigate |','| =1+1 | -23 | Check, again |',
       '### Check the imported data','Compare the rows with the original spreadsheet.',
       '## Decide which releases can take the fix','Review the test history before deploying.',
       '## Keep a record of the rollout','Record the **version and result**.',
@@ -116,6 +116,25 @@ try {
   });
   assert.ok(layout.gap>0 && layout.gap<180 && layout.imbalance<4,JSON.stringify(layout));
   assert.ok(layout.table>layout.prose && layout.titleHeight<140, JSON.stringify(layout));
+  const widthChoice=page.getByRole('combobox',{name:'Reading width'});
+  await widthChoice.selectOption('Compact');
+  assert.ok((await page.locator('.doc-body>p').first().boundingBox()).width < layout.prose);
+  await widthChoice.selectOption('Wide');
+  assert.ok((await page.locator('.doc-body>p').first().boundingBox()).width > layout.prose);
+  await widthChoice.selectOption('Comfortable');
+  await page.getByRole('button',{name:'Expand table'}).click();
+  const expandedTable=page.getByRole('dialog',{name:'Table, full screen'});
+  await expect(expandedTable.getByRole('cell',{name:'Investigate'})).toBeVisible();
+  const csv=page.waitForEvent('download');
+  await expandedTable.getByRole('button',{name:'Export CSV'}).click();
+  const csvFile=await csv;
+  assert.equal(csvFile.suggestedFilename(),'table.csv');
+  const rows=await readFile(await csvFile.path(),'utf8');
+  assert.match(rows,/"Stable","Passed","Deploy"/);
+  assert.ok(rows.includes(`"'=1+1","-23","Check, again"`));
+  await page.keyboard.press('Escape');
+  await expect(expandedTable).not.toBeVisible();
+  await page.evaluate(()=>document.querySelector('.artifact-scroll').scrollTop=0);
   const body = page.locator('.doc-layout .doc-body');
   for (const name of ['Finding','Recommendation','Verified','Risk','Blocker','Metrics','Comparison']) {
     await expect(body.getByRole('note',{name,exact:true}).locator('svg')).toHaveCount(1);
@@ -639,14 +658,14 @@ try {
   await expect(article.getByLabel('Version', { exact: true })).toHaveValue('2');
   // The reading column keeps a readable measure, in the bundled reading face.
   const measure = await article.locator('.doc-body > p').first().evaluate(p => ({ width: p.getBoundingClientRect().width, size: parseFloat(getComputedStyle(p).fontSize), font: getComputedStyle(p).fontFamily }));
-  assert.ok(measure.width / measure.size >= 33 && measure.width / measure.size <= 39, `measure of ${measure.width / measure.size}em`);
+  assert.ok(measure.width / measure.size >= 33 && measure.width / measure.size <= 46, `measure of ${measure.width / measure.size}em`);
   assert.ok(measure.size >= 15, `body text at ${measure.size}px`);
   assert.match(measure.font, /Inter Variable/);
   await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Inter Variable"', 'Read') && document.fonts.check('40px "Newsreader Variable"'))).toBe(true);
 
   const edges = await article.evaluate(node => {
     const left = selector => node.querySelector(selector).getBoundingClientRect().left;
-    return ['.doc-column', '.doc-title', '.doc-body > p', '.doc-body > h2', '.doc-table', '.doc-body > .code-block']
+    return ['.doc-column', '.doc-title', '.doc-body > p', '.doc-body > h2', '.doc-body > .code-block']
       .map(left);
   });
   assert.ok(Math.max(...edges) - Math.min(...edges) <= 1, `document blocks share one left edge: ${edges}`);

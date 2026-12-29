@@ -2666,6 +2666,7 @@ fn artifact_export_format(filename: &str) -> Result<(&'static str, &'static str)
         "md" => Ok(("Markdown", "md")),
         "html" => Ok(("HTML", "html")),
         "json" => Ok(("JSON", "json")),
+        "csv" => Ok(("CSV", "csv")),
         _ => Err("Unsupported artifact export format".into()),
     }
 }
@@ -2685,7 +2686,12 @@ mod artifact_export_tests {
 
     #[test]
     fn filters_export_formats_and_rejects_paths_as_default_names() {
-        for name in ["project-plan.md", "project-plan.html", "project-plan.json"] {
+        for name in [
+            "project-plan.md",
+            "project-plan.html",
+            "project-plan.json",
+            "table.csv",
+        ] {
             assert!(artifact_export_format(name).is_ok(), "{name}");
         }
         for name in ["../plan.md", "/tmp/plan.md", "plan", "plan.sh", ".md"] {

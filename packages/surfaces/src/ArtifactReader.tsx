@@ -1,3 +1,4 @@
+import { FigureTable } from './FigureTable';
 import { MarkdownQuote, rehypeCallouts, textOf, type HastNode, type HastNodeProp } from './MarkdownQuote';
 import { Children, isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import Markdown, { type Components } from 'react-markdown';
@@ -181,7 +182,7 @@ export const DocumentBody = memo(function DocumentBody({ markdown, sections, hea
       ...(marked ? { tr: markable('tr'), li: markable('li'), p: markable('p') } : {}),
       h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
       blockquote: MarkdownQuote,
-      table: ({ children }) => <div className="doc-table" role="region" aria-label="Table" tabIndex={0}><table>{children}</table></div>,
+      table: FigureTable,
       td: ({ node, children, style }) => {
         const tone = cellTone(textOf(node));
         return <td style={style}>{tone ? <span className={`doc-pill tone-${tone}`}>{children}</span> : children}</td>;

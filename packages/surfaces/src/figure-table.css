@@ -1,0 +1,11 @@
+.figure-table{min-width:0;margin:1.2em 0 1.6em}
+.figure-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;padding:4px;color:var(--text-muted);font:calc(12px * var(--text-scale))/1.4 var(--font-ui)}
+.figure-tools button{display:inline-flex;align-items:center;min-height:28px;padding:4px 8px;color:var(--text-secondary);background:transparent;border:0;border-radius:5px;font:inherit}
+.figure-tools button:hover{color:var(--text);background:var(--surface-hover)}
+.figure-table .doc-table{margin:0;max-width:100%;overflow:auto;max-height:min(70vh,640px)}
+.figure-table .doc-table table{display:table;overflow:visible;width:100%;margin:0;border-collapse:separate;border-spacing:0;table-layout:auto}
+.figure-table .doc-table thead th{position:sticky;top:0;background:var(--surface-raised);z-index:1}
+.figure-table .doc-table tbody tr:hover td{background:var(--surface-active)}
+.figure-table .table-fullscreen{padding:clamp(8px,2vw,32px);box-sizing:border-box;background:var(--surface)}
+.figure-table .table-fullscreen .doc-table{max-height:none;min-height:0;overscroll-behavior:contain}
+@media print{.figure-tools,.figure-table dialog{display:none}.figure-table .doc-table{max-height:none;overflow:visible}}

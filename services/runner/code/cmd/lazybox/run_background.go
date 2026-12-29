@@ -461,7 +461,7 @@ func backgroundReport(h handoff, why string, tail []byte, publishErr error) stri
 	case h.Console != "" && publishErr == nil:
 		fmt.Fprintf(&b, "[lazybox] the output streams to the Lazybox console. Stop it: lazybox stop %s · your commands: lazybox ls\n", h.Console)
 		if !h.Workspace {
-			fmt.Fprintf(&b, "[lazybox] if it ends by itself you are told its result; to block until then: lazybox wait %s (never a sleep loop)\n", h.Console)
+			b.WriteString("[lazybox] When this command exits on its own, Lazybox automatically sends the result to this conversation. Continue independent work or return control to the person. Unless explicitly asked, do not block or poll. Resume dependent work after checking the result.\n")
 		}
 	case h.Console != "":
 		fmt.Fprintf(&b, "[lazybox] not shown in the Lazybox console: %v. Stop it: lazybox stop %s\n", publishErr, h.Console)

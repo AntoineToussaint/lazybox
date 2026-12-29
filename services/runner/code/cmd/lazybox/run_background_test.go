@@ -449,7 +449,7 @@ func TestRunWaitsForATestRunThatListensOnAPort(t *testing.T) {
 // A command with no telling name that listens is still moved (it may be a
 // server). When it ends by itself, its exit is recorded with the compact
 // view the call would have printed, for `lazybox wait` and for the Runner to
-// tell the agent; and the report says how to wait without polling.
+// tell the agent; and the report leaves the conversation free for the callback.
 func TestABackgroundRunThatEndsRecordsTheResultItsAgentNeverGot(t *testing.T) {
 	r, client, address := startFakeRunner(t)
 	var stdout bytes.Buffer
@@ -458,8 +458,8 @@ func TestABackgroundRunThatEndsRecordsTheResultItsAgentNeverGot(t *testing.T) {
 	if err != nil || !strings.Contains(stdout.String(), "running in the background as command cmd-1") {
 		t.Fatalf("%v %q", err, stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "lazybox wait cmd-1") || !strings.Contains(stdout.String(), "never a sleep loop") {
-		t.Fatalf("the report does not say how to wait: %q", stdout.String())
+	if strings.Contains(stdout.String(), "lazybox wait") || !strings.Contains(stdout.String(), "automatically") || !strings.Contains(stdout.String(), "do not block") {
+		t.Fatalf("expected nonblocking completion guidance: %q", stdout.String())
 	}
 	eventually(t, "the command's own exit", func() bool { return r.finish() != nil })
 	finished := r.finish()

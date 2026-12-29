@@ -165,9 +165,14 @@ neither of which is polling:
 
 A command that was stopped on request (`lazybox stop`, Stop in Lazybox), one
 a `lazybox wait` is blocked on, and a run that never left the foreground are
-not announced: their result already has a reader. The background report
-names `lazybox wait ID`, so an agent that expected the command to end knows
-what to run.
+not announced: their result already has a reader. The background report tells the agent to leave the conversation available.
+
+For long non-interactive tasks such as provisioning, start with
+`lazybox run --background -- bin/devbox up --new --solutions none`.
+The command ID confirms launch only. Continue independent work or end the
+turn. Check the completion message before starting dependent work. Reserve
+`lazybox wait ID` for an explicit blocking wait. Delivery checks using
+`--check` or `--needs` still require a foreground result.
 
 `cmd | lazybox log` is unchanged for agents: a transparent tee for output from
 a producer lazybox did not start. It cannot know the exit status, so `run` is

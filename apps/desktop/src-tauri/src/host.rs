@@ -53,8 +53,6 @@ pub const APP_WEBVIEWS: [&str; 7] = [
     "web-*",
 ];
 
-const DETACHED_WEBVIEWS: [&str; 5] = ["console-*", "chat-*", "artifact-*", "mission-*", "web-*"];
-
 /// How long a requested restart may take before the window stops following
 /// the locator to a new origin (Dev may rebuild the Runner first).
 const RESTART_FOLLOW: Duration = Duration::from_secs(300);
@@ -298,13 +296,6 @@ pub fn start(
     }
     restore.sort();
     let allowed = serde_json::json!({ "url": format!("{}{RPC_PATH}*", connection.url) });
-    // Detached title bars keep a close button when full screen hides the
-    // system controls. Only the app pages, never embedded sites, can use it.
-    app.add_capability(
-        CapabilityBuilder::new("detached-window-close")
-            .webviews(DETACHED_WEBVIEWS)
-            .permission("core:window:allow-close"),
-    )?;
     app.add_capability(
         CapabilityBuilder::new("local-runner")
             .webviews(APP_WEBVIEWS)
@@ -753,6 +744,30 @@ pub fn open_web_window(
     })?;
     open_surface(&app, &label, false, Some(window.label()))
 }
+/// The target comes from the calling app page, never a label supplied by JS.
+#[tauri::command]
+pub fn close_detached_window(window: Webview) -> Result<(), String> {
+    let owner = window.window();
+    close_detached(window.label(), owner.label(), || {
+        owner.close().map_err(|error| error.to_string())
+    })
+}
+
+fn close_detached(
+    caller: &str,
+    owner: &str,
+    close: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if caller != owner
+        || !is_app_window(caller)
+        || is_workspace_window(caller)
+        || caller == crate::release::SETUP_LABEL
+    {
+        return Err("Only a detached app page can close its own window".into());
+    }
+    close()
+}
+
 /// A detached Web panel goes back: its page opens in a Web panel of the main
 /// window, and its own window closes.
 #[tauri::command]
@@ -2272,12 +2287,33 @@ mod tests {
     }
 
     #[test]
-    fn only_detached_app_pages_get_the_close_button_permission() {
-        let detached = APP_WEBVIEWS
-            .into_iter()
-            .filter(|label| !matches!(*label, "main" | "workspace-*"))
-            .collect::<Vec<_>>();
-        assert_eq!(detached, DETACHED_WEBVIEWS);
+    fn only_detached_app_pages_can_close_their_own_window() {
+        assert!(!include_str!("host.rs").contains(&["core:window:", "allow-close"].concat()));
+        for label in ["artifact-a", "chat-c", "console-x", "mission-m", "web-w"] {
+            let mut calls = 0;
+            close_detached(label, label, || {
+                calls += 1;
+                Ok(())
+            })
+            .expect("close own window");
+            assert_eq!(calls, 1);
+            for other in ["main", "workspace-w", "chat-other"] {
+                assert!(close_detached(label, other, || panic!("closed another window")).is_err());
+            }
+        }
+        for label in [
+            "main",
+            "workspace-a",
+            "viewer-x",
+            "popout-x",
+            crate::release::SETUP_LABEL,
+        ] {
+            assert!(close_detached(label, label, || panic!("unexpected close")).is_err());
+        }
+        assert_eq!(
+            close_detached("chat-c", "chat-c", || Err("failed".into())),
+            Err("failed".into())
+        );
     }
 
     /// A Web panel's viewer is a child webview inside an app window. Tauri

@@ -50,6 +50,6 @@
 /* The panel header's live title: the page's icon and title. */
 .panel-live-icon{width:14px;height:14px;flex:none;border-radius:3px;object-fit:contain}
 /* A narrow panel keeps the address readable: forward and open-in-browser stay in the ⋯ menu. */
-@container (max-width:420px){.web-zoom,.web-forward,.web-open{display:none!important}}
+@container (max-width:420px){.web-zoom,.web-toolbar .web-forward,.web-toolbar .web-open{display:none!important}}
 .web-window>.web-viewer{flex:1;min-height:0}
 @container (min-width:421px){.web-narrow-only{display:none!important}}

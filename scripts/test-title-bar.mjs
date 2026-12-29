@@ -117,11 +117,17 @@ async function checkHeader(page, { kind, scheme, selector, inset, height }) {
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-full-screen')), true);
   const full = await measure(header);
   assert.ok(px(full.padding) < 24, `${kind}: no room for hidden buttons in full screen (${full.padding})`);
-  if (['chat', 'artifact', 'web'].includes(kind)) {
+  if (['chat', 'artifact', 'web', 'console', 'mission'].includes(kind)) {
     const close = header.getByRole('button', { name: 'Close window', exact: true });
     assert.equal(await close.isVisible(), true, `${kind}: close remains available in full screen`);
     await expect(close).toBeInViewport({ ratio: 1 });
+    const size = page.viewportSize();
+    await page.setViewportSize({ ...size, width: 320 });
+    await expect(close).toBeInViewport({ ratio: 1, timeout: 1500 });
     await close.click();
+    await page.evaluate(() => window.fixtureTitleBar.fullScreen(false));
+    await expect(close).toBeInViewport({ ratio: 1, timeout: 1500 });
+    await page.setViewportSize(size);
     assert.equal(await page.evaluate(() => document.body.dataset.closeRequests), '1', `${kind}: request native close once`);
   }
   if (kind === 'workspace') await reviewShot(page, { path: `.cache/title-bar-${kind}-full-screen-${scheme}.png`, clip: { x: 0, y: 0, width: 1100, height: 96 } });
@@ -232,7 +238,7 @@ try {
     }
 
     // A chat, an artifact and a command console share the window's toolbar.
-    for (const [kind, query] of [['chat', `kind=chat&session=${f.sessions[0].id}`], ['artifact', 'kind=artifact&artifact=missing']]) {
+    for (const [kind, query] of [['chat', `kind=chat&session=${f.sessions[0].id}`], ['artifact', 'kind=artifact&artifact=missing'], ['console', 'kind=console'], ['mission', 'kind=mission']]) {
       const page = await open(query);
       await checkHeader(page, { kind, scheme, selector: '.native-toolbar.window-controls', inset: 85, height: 40 });
       await page.close();

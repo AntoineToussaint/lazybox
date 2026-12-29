@@ -128,6 +128,8 @@
 .chat-heading-meta .subagent-attention-show{min-width:0;overflow:hidden;white-space:nowrap}
 /* A chat's own window leads with the way back (WindowControls.tsx). */
 .native-toolbar .put-back-button{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--accent-solid);border-radius:6px;background:var(--accent-solid);color:var(--on-accent-solid);font-size:calc(11px * var(--text-scale));font-weight:550;white-space:nowrap}
+.window-controls .application-name,.window-controls .put-back-button,.window-controls .put-back-button span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.window-controls .icon-button,.window-controls .put-back-button svg{flex:none}
 .native-toolbar .put-back-button:hover{background:var(--accent-solid-hover);border-color:var(--accent-solid-hover)}
 .native-toolbar .put-back-button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .native-toolbar .window-menu button{display:flex;align-items:center;gap:8px}

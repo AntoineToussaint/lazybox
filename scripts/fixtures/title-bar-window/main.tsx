@@ -11,6 +11,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { AgentWindow, ArtifactWindow, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureTitleBar } from '@lazybox/surfaces';
 import type { TitleBarHost } from '@lazybox/platform';
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { closeDetachedWindow } from '../../../apps/desktop/src/close-window';
 import { FirstRun } from '../../../apps/desktop/src/FirstRun';
 
 const params = new URLSearchParams(location.search);
@@ -61,16 +63,19 @@ if (overlay) {
 }
 
 const noop = () => {};
-const requestClose = async () => {
-  document.body.dataset.closeRequests = String(Number(document.body.dataset.closeRequests || 0) + 1);
-};
+if (['chat', 'artifact', 'console', 'mission', 'web'].includes(kind)) {
+  mockIPC((command, args) => {
+    if (command !== 'close_detached_window' || Object.keys(args || {}).length) throw new Error(command);
+    document.body.dataset.closeRequests = String(Number(document.body.dataset.closeRequests || 0) + 1);
+  });
+}
 function Window() {
   if (kind === 'setup') return <FirstRun/>;
   if (kind === 'workspace') return <Workspace connection={connection} viewState={viewState} host={{ openChat: async () => {}, dockChat: async () => {} }}/>;
-  if (kind === 'web') return <div className="desktop-root"><WebWindow onClose={requestClose} id="web" url="about:blank" viewState={viewState} applicationName="Lazybox Dev" onDock={async () => {}}/></div>;
+  if (kind === 'web') return <div className="desktop-root"><WebWindow onClose={closeDetachedWindow} id="web" url="about:blank" viewState={viewState} applicationName="Lazybox Dev" onDock={async () => {}}/></div>;
   return <div className="desktop-root">
-    <WindowControls onClose={requestClose} applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
-    {kind === 'artifact'
+    <WindowControls onClose={closeDetachedWindow} applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
+    {kind === 'mission' || kind === 'console' ? null : kind === 'artifact'
       ? <ArtifactWindow connection={connection} collectionId="alpha" artifactId={params.get('artifact') || ''}/>
       : <AgentWindow connection={connection} agent="claude" mode="agent" viewState={viewState} collectionId="alpha" allowStart={false} showCommands={false} embedded initialSessionId={params.get('session') || undefined}/>}
   </div>;

@@ -203,6 +203,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             host::open_mission,
             host::dock_chat,
             host::return_chat,
+            host::close_detached_window,
             host::chat_window_open,
             host::reopen_agent,
             host::set_action_menu,

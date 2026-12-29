@@ -117,7 +117,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 3, since: "pass --repo OWNER/NAME", note: "--workspace new inherits repos unless given --repo OWNER/NAME."},
 		{version: 4, since: "Give peers scope", note: "Give peers scope, files and done criteria. Use handoff notes."},
 		{version: 5, since: "Full access starts a peer directly", note: "Full access starts a peer directly here. Other starts need approval."},
-		{version: 6, since: "lazybox conversation peers", note: "Find the start ID with lazybox conversation peers. Follow up with lazybox conversation ask START_ID MESSAGE. The reply returns here."},
+		{version: 6, since: "lazybox conversation peers", note: "lazybox conversation peers lists IDs. lazybox conversation ask START_ID MESSAGE returns replies here."},
 		{version: 7, since: "For a review peer here", note: reviewPeerBriefing},
 		{version: 8, since: "Full access sends follow-ups directly", note: directFollowUpBriefing},
 	}},

@@ -152,13 +152,13 @@ func TestAnOldConversationHearsWhatLazyboxAddedOnceWithItsNextMessage(t *testing
 	if !slices.Equal(u.Sections, []string{"conversations"}) || !u.Features {
 		t.Fatalf("only the changed section: %+v", u)
 	}
-	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "Your own sub-agent tool only starts copies of yourself", "switching this conversation's subscription never changes its provider", "Give peers scope", followUpBriefing, reviewPeerBriefing} {
+	for _, want := range []string{briefingPreamble, "with any agent (Claude, Codex, …)", "lazybox conversation new --provider P --title T --brief-artifact ID", "Full access starts a peer directly", "Your own sub-agent tool only starts copies of yourself", "switching this conversation's subscription never changes its provider", "Give peers scope", "lazybox conversation peers", "lazybox conversation ask START_ID MESSAGE", reviewPeerBriefing, directFollowUpBriefing} {
 		if !strings.Contains(u.Text, want) {
 			t.Fatalf("the update lacks %q:\n%s", want, u.Text)
 		}
 	}
 	if strings.Count(u.Text, "\n- ") != 7 || strings.Contains(u.Text, "##") || strings.Contains(u.Text, "lazybox run") || len(u.Text) > 1050 {
-		t.Fatalf("the delta is one short line, never a re-briefing:\n%s", u.Text)
+		t.Fatalf("the delta stays within the seven-line briefing budget:\n%s", u.Text)
 	}
 
 	got := send(t, b, e, fake, "m1")
@@ -193,7 +193,7 @@ func TestAConversationBehindHearsOnlyTheChangesItMissed(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimPrefix(u.Text, briefingPreamble+"\n"), "\n")
 	// Conversation updates follow the workspace notes, whose count grows with each version.
-	if len(lines) != 26 || !strings.Contains(lines[18], repositoryAccessBriefing) || !strings.Contains(lines[19], "items ready") || !strings.Contains(lines[len(lines)-1], "Review · <topic>") || !strings.Contains(lines[17], "agentRead") || !strings.Contains(lines[len(lines)-2], "conversation ask") || !strings.Contains(lines[16], "**Blocker**") || !strings.Contains(lines[15], "**Lesson learned**") || !strings.Contains(lines[len(lines)-3], "Full access starts a peer directly") || !strings.Contains(lines[13], "**API added**") || !strings.Contains(lines[12], "file delivery") || !strings.Contains(lines[11], "a local folder the person names") || !strings.Contains(lines[10], "lazybox pr-evidence") || !strings.Contains(lines[9], "lazybox profile propose") || !strings.Contains(lines[8], "Full Access") || !strings.Contains(lines[7], "agentInput") || !strings.Contains(lines[6], "blocking question tool") || !strings.Contains(lines[3], "interactive action") || !strings.Contains(lines[4], "repeat the destination") {
+	if len(lines) != 27 || !strings.Contains(lines[18], repositoryAccessBriefing) || !strings.Contains(lines[19], "items ready") || lines[26] != "- "+directFollowUpBriefing || lines[25] != "- "+reviewPeerBriefing || !strings.Contains(lines[17], "agentRead") || !strings.Contains(lines[24], "conversation ask") || !strings.Contains(lines[16], "**Blocker**") || !strings.Contains(lines[15], "**Lesson learned**") || !strings.Contains(lines[23], "Full access starts a peer directly") || !strings.Contains(lines[13], "**API added**") || !strings.Contains(lines[12], "file delivery") || !strings.Contains(lines[11], "a local folder the person names") || !strings.Contains(lines[10], "lazybox pr-evidence") || !strings.Contains(lines[9], "lazybox profile propose") || !strings.Contains(lines[8], "Full Access") || !strings.Contains(lines[7], "agentInput") || !strings.Contains(lines[6], "blocking question tool") || !strings.Contains(lines[3], "interactive action") || !strings.Contains(lines[4], "repeat the destination") {
 		t.Fatalf("workspace versions 3 to 22 and the conversation line, one line each:\n%s", u.Text)
 	}
 	if want := "`\"" + filepath.Join(b.Config.CLIDir, "lazybox") + "\"`"; !strings.Contains(lines[0], want) {

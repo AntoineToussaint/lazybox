@@ -75,7 +75,7 @@ try {
   await expect(output).toContainText('Running in 15.2s');
 
   // Typography: the bundled JetBrains Mono (no code font is set), tabular figures, theme colours.
-  const type = await output.evaluate(async node => { await document.fonts.ready; const style = getComputedStyle(node); return { family: style.fontFamily, numeric: style.fontVariantNumeric, loaded: document.fonts.check(`12px "JetBrains Mono Variable"`) }; });
+  const type = await output.evaluate(async node => { await document.fonts.ready; const style = getComputedStyle(node); return { family: style.fontFamily, numeric: style.fontVariantNumeric, loaded: document.fonts.check(`12px "JetBrains Mono Variable"`, "Log") }; });
   assert.match(type.family, /JetBrains Mono Variable/, 'the console reads in the bundled monospace');
   assert.ok(type.loaded, 'the bundled font is loaded');
   assert.match(type.numeric, /tabular-nums/);

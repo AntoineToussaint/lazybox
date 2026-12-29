@@ -94,6 +94,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 10, since: "Start long PR and CI watches", note: "Start long PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`. Let the Runner deliver completion so the conversation stays available."},
 		{version: 11, since: "lazybox items wait NUMBER", note: "Wait for a pull request's CI with `lazybox run --background -- lazybox items wait NUMBER` instead of `gh pr checks --watch`: it waits for the checks of the commit you pushed (this checkout's HEAD, or `--head SHA`), never the previous head's, and exits 0 when they pass, 1 with the failing checks listed, 5 on timeout."},
 		{version: 12, since: "lazybox items notify NUMBER", note: notificationBriefing},
+		{version: 13, since: "For long non-interactive commands", note: "Use `lazybox run --background -- <command>` for long non-interactive jobs unless blocking is required. After any background handoff, continue independent work or end the turn. Do not immediately wait or poll. Check the result Lazybox sends here before dependent work."},
 	}},
 	{id: "documents", text: documentsBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox artifact put", note: "Publish plans, specs and reports you write for the person as Lazybox artifacts: `lazybox artifact put <file|-> --title \"…\" --kind plan|spec|report|notes|other`, and each revision as a new version with `--id ID`."},

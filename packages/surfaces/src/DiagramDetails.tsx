@@ -11,19 +11,19 @@ function flowGeometry(svg: string) {
     const shape = node.querySelector('rect,foreignObject');
     const width = Number(shape?.getAttribute('width')) || 70;
     const height = Number(shape?.getAttribute('height')) || 40;
-    return [{ x: Number(translate[1]), y: Number(translate[2]), width, height }];
+    const id = node.getAttribute('data-id');
+    if (!id) return [];
+    return [{ id, x: Number(translate[1]), y: Number(translate[2]), width, height }];
   });
-  const edges = [...root.querySelectorAll<SVGPathElement>('path.flowchart-link')].flatMap(path => {
-    const d = path.getAttribute('d');
-    if (!d || !nodes.length || path.closest('[transform]')) return [];
-    // Match endpoints to node boundaries, including diagrams with custom edge IDs.
-    function nearest(point: DOMPoint) {
-      const distance = (node: typeof nodes[number]) => Math.hypot(Math.max(0, Math.abs(point.x-node.x)-node.width/2), Math.max(0, Math.abs(point.y-node.y)-node.height/2));
-      return nodes.reduce((a,b) => distance(a) <= distance(b) ? a : b);
-    }
-    try {
-      return [{ d, from: nearest(path.getPointAtLength(0)), to: nearest(path.getPointAtLength(path.getTotalLength())) }];
-    } catch { return []; }
+  // Mermaid 13 gives each flowchart edge its AST endpoints. Never guess
+  // neighbours by proximity in a densely packed or overlapping layout.
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const edges = [...root.querySelectorAll('g.flowchart-link[data-ast]')].flatMap(edge => {
+    const endpoints = /^e:([^>]+)>([^>]+)$/.exec(edge.getAttribute('data-ast') || '');
+    const d = edge.querySelector('path:not(.marker)')?.getAttribute('d');
+    if (!endpoints || !d || edge.closest('[transform]')) return [];
+    const from = byId.get(endpoints[1]), to = byId.get(endpoints[2]);
+    return from && to ? [{ d, from, to }] : [];
   });
   return { box, nodes, edges };
 }

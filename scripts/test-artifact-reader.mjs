@@ -712,9 +712,11 @@ try {
   await expect(goBlock.locator('header')).toContainText('Go');
   await expect(goBlock.getByRole('button', { name: 'Copy code' })).toHaveCount(1);
   await expect(article.locator('.doc-footnotes')).toContainText('Measured over the four weeks');
-  // The Mermaid diagram renders at once and fits the column.
+  // The Mermaid diagram opens at a readable scale and Fit shows the full drawing.
   const diagram = article.getByRole('img', { name: 'Mermaid diagram' });
   await expect.poll(() => diagram.evaluate(img => img.complete && img.naturalWidth > 0).catch(() => false)).toBe(true);
+  await expect(article.locator('.diagram-explore')).toBeVisible();
+  await article.getByRole('button',{name:'Fit diagram'}).click();
   const fit = await article.locator('.mermaid-block').evaluate(figure => ({ figure: figure.getBoundingClientRect().width, image: figure.querySelector('img').getBoundingClientRect().width }));
   assert.ok(fit.image <= fit.figure + 1, `diagram ${fit.image}px in a ${fit.figure}px column`);
 

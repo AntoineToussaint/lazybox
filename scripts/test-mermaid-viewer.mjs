@@ -152,6 +152,10 @@ try{
  assert.equal(await page.evaluate(()=>document.querySelector('.dock-container')?.scrollTop??0),0,'full screen scrolled the dock');
  // Enter on the focused viewer opens full screen too.
  await viewer.focus();await page.keyboard.press('Enter');await expect(full).toBeVisible();
+ const map=full.getByRole('button',{name:'Recenter diagram'});
+ const startX=await fullImage.evaluate(img=>img.getBoundingClientRect().left);
+ await map.click({position:{x:150,y:14}});
+ await expect.poll(()=>fullImage.evaluate(img=>img.getBoundingClientRect().left)).toBeLessThan(startX-100);
  await full.getByRole('button',{name:'Vertical layout'}).click();
  await expect(full.getByRole('button',{name:'Original layout'})).toBeVisible();
  await expect.poll(()=>fullImage.evaluate(img=>img.height>img.width)).toBe(true);

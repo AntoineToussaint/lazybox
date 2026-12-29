@@ -483,8 +483,8 @@ func (b *Bench) reservePeer(ctx context.Context, r ConversationStart, shared int
 	r, err := s.reserve(r, shared)
 	// Deduplication can find an approval from before Full access. Claim
 	// that exact request so its waiter and delivery keep the original ID.
-	if err == nil && requested.Direct && requested.Peer != nil && r.State == StartPending && requested.Session == r.Session {
-		return b.sendPendingFollowUp(ctx, r)
+	if err == nil && requested.Direct && requested.Peer != nil && r.State == StartPending {
+		return b.sendPendingFollowUp(ctx, r, directFollowUp{session: requested.Session, collect: true})
 	}
 	if err != nil || r.State != startOpening {
 		return r, err
@@ -493,7 +493,7 @@ func (b *Bench) reservePeer(ctx context.Context, r ConversationStart, shared int
 	// lock across it, and never expose an actionable card for this start.
 	var started *Execution
 	if r.Peer != nil {
-		started, err = b.sendFollowUp(ctx, r, ConversationStartAnswer{ConfirmPeerStartID: r.Peer.StartID})
+		started, err = b.sendFollowUp(ctx, &r, ConversationStartAnswer{ConfirmPeerStartID: r.Peer.StartID})
 	} else {
 		started, err = b.startPeer(ctx, r)
 	}
@@ -609,6 +609,12 @@ func (b *Bench) WaitConversationStart(ctx context.Context, id string, timeout ti
 			return r, err
 		}
 		s.mu.Lock()
+		// A decision may have arrived between the read and subscribing.
+		// Never wait on the next notification with an obsolete pending copy.
+		if current := s.items[id]; current != nil && current.State != r.State {
+			s.mu.Unlock()
+			continue
+		}
 		changed := s.changed
 		collected := false
 		if current := s.items[id]; current != nil && (current.State == StartStarted || current.State == StartDeclined) && !current.Told {
@@ -639,10 +645,10 @@ func (b *Bench) WaitConversationStart(ctx context.Context, id string, timeout ti
 // conversation (with the person's edits) and gives it its brief; decline
 // tells the agent why. Either is answered once.
 func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a ConversationStartAnswer) (ConversationStart, error) {
-	return b.answerConversationStart(ctx, id, a, false)
+	return b.answerConversationStart(ctx, id, a, directFollowUp{})
 }
 
-func (b *Bench) answerConversationStart(ctx context.Context, id string, a ConversationStartAnswer, direct bool) (ConversationStart, error) {
+func (b *Bench) answerConversationStart(ctx context.Context, id string, a ConversationStartAnswer, caller directFollowUp) (ConversationStart, error) {
 	switch a.Decision {
 	case "decline", "start":
 	default:
@@ -650,6 +656,20 @@ func (b *Bench) answerConversationStart(ctx context.Context, id string, a Conver
 	}
 	s := b.conversationStarts
 	s.mu.Lock()
+	// Join an in-flight decision instead of asking the caller to retry a
+	// message that may already have reached the peer.
+	for caller.collect && s.starting[id] {
+		changed := s.changed
+		s.mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ConversationStart{}, ctx.Err()
+		case <-b.ctx.Done():
+			return ConversationStart{}, b.ctx.Err()
+		}
+		s.mu.Lock()
+	}
 	current := s.items[id]
 	if current == nil {
 		s.mu.Unlock()
@@ -659,6 +679,9 @@ func (b *Bench) answerConversationStart(ctx context.Context, id string, a Conver
 	if current.State != StartPending {
 		state := current.State
 		s.mu.Unlock()
+		if caller.collect {
+			return b.WaitConversationStart(ctx, id, 0)
+		}
 		return ConversationStart{}, fmt.Errorf("this request was already %s", state)
 	}
 	if s.starting[id] {
@@ -671,6 +694,7 @@ func (b *Bench) answerConversationStart(ctx context.Context, id string, a Conver
 	defer func() {
 		s.mu.Lock()
 		delete(s.starting, id)
+		s.broadcastLocked()
 		s.mu.Unlock()
 	}()
 	// Claim both decisions before delivery so a second client cannot
@@ -685,8 +709,14 @@ func (b *Bench) answerConversationStart(ctx context.Context, id string, a Conver
 	var started *Execution
 	var err error
 	if r.Peer != nil {
-		r.Direct = direct
-		started, err = b.sendFollowUp(ctx, r, a)
+		if caller.session != "" {
+			allowed, err := b.canSendPendingFollowUp(r, caller.session)
+			if err != nil || !allowed {
+				return r, err
+			}
+			r.Direct = true
+		}
+		started, err = b.sendFollowUp(ctx, &r, a)
 	} else if a.ConfirmPeerStartID != "" {
 		return ConversationStart{}, fmt.Errorf("%w: unexpected peer confirmation", ErrInvalidConversationStart)
 	} else if err = b.editConversationStart(&r, a); err == nil {
@@ -696,7 +726,7 @@ func (b *Bench) answerConversationStart(ctx context.Context, id string, a Conver
 		return ConversationStart{}, err
 	}
 	out, err := b.resolveConversationStart(id, func(current *ConversationStart) {
-		current.Direct = r.Direct
+		current.Direct, current.Told, current.Permission = r.Direct, caller.collect, r.Permission
 		current.Repository = r.Repository
 		current.Title, current.Brief, current.Mode, current.StartFrom, current.Profile, current.Provider, current.Model = r.Title, r.Brief, r.Mode, r.StartFrom, r.Profile, r.Provider, r.Model
 		current.markStarted(started)
@@ -889,7 +919,11 @@ func (b *Bench) resolveConversationStart(id string, answer func(*ConversationSta
 	s.broadcastLocked()
 	out := *r
 	s.mu.Unlock()
-	b.startNoteLater(id)
+	if out.Told {
+		b.recordStartLine(out)
+	} else {
+		b.startNoteLater(id)
+	}
 	out.SharedWith = b.liveConversations(out.Workspace)
 	return out, nil
 }

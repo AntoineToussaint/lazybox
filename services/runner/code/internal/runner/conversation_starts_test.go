@@ -508,16 +508,25 @@ func TestReviewPeerIndexOnRestartAndAuthorWithReviews(t *testing.T) {
 }
 
 func TestFullAccessPendingPeerFollowUp(t *testing.T) {
-	for _, transition := range []string{"live", "retry"} {
+	for _, transition := range []string{"live", "retry", "restart", "successor retry", "changed peer", "plan exit", "claimed"} {
 		t.Run(transition, func(t *testing.T) {
 			f, _ := startFixture(t)
 			ctx := t.Context()
-			f.b.Adapters["codex"] = &agenttest.Adapter{LivePermission: true}
-			starter, err := f.b.OpenCollection("codex-default", f.workspace.ID, "", accounts.Options{Permission: "ask"}, "direct", "")
+			adapter := &agenttest.Adapter{LivePermission: true}
+			provider := "codex"
+			options := accounts.Options{Permission: "ask"}
+			if transition == "plan exit" {
+				provider, options.Workflow = "claude", "plan"
+				f.fake = adapter
+			}
+			f.b.Adapters[provider] = adapter
+			starter, err := f.b.OpenCollection(provider+"-default", f.workspace.ID, "", options, "direct", "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			f.agent = starter
+			session := adapter.Session
+			f.b.conversationStarts.grace = time.Hour
 			original := f.askStart(t, ConversationStartAsk{Provider: "claude", Title: "Review · Report", Brief: "Review", Model: "fable-5.2"})
 			peer, err := f.b.AnswerConversationStart(ctx, original.ID, ConversationStartAnswer{Decision: "start"})
 			if err != nil {
@@ -536,21 +545,78 @@ func TestFullAccessPendingPeerFollowUp(t *testing.T) {
 			if pending.State != StartPending {
 				t.Fatal(pending.State)
 			}
-			if transition == "live" {
-				_, err = f.b.SetPermission(ctx, starter, "full", "yolo", "")
-			} else {
-				if err = f.b.remember(ctx, starter, "yolo", false); err == nil {
-					if got := f.askStart(t, ask); got.ID != pending.ID {
-						t.Fatal("retry created another request")
+			wantPermission := pending.Permission
+			switch transition {
+			case "plan exit":
+				session.Events <- agent.Event{Type: "approval", RequestID: "exit", Text: "ExitPlanMode"}
+				var exit string
+				until(t, "plan exit", func() bool {
+					for id := range starter.Engine.Snapshot().Pending {
+						exit = id
 					}
+					return exit != ""
+				})
+				_, err = f.b.SetPermission(ctx, starter, "full", "yolo", exit)
+			case "live", "changed peer":
+				if transition == "changed peer" {
+					wantPermission = "read-only"
+					if err := f.b.remember(ctx, target, wantPermission, false); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := f.b.AnswerConversationStart(ctx, pending.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: original.ID}); err == nil {
+						t.Fatal("accepted outdated manual confirmation")
+					}
+				}
+				_, err = f.b.SetPermission(ctx, starter, "full", "yolo", "")
+			case "restart", "successor retry":
+				session.Events <- agent.Event{Type: "turn_started", TurnID: "t"}
+				session.Events <- agent.Event{Type: "turn_ended", TurnID: "t", Status: "completed", SessionID: "starter-thread"}
+				until(t, "resumable starter", func() bool { return starter.Engine.Snapshot().Reference != "" && !starter.Engine.Snapshot().Busy })
+				if transition == "restart" {
+					_, err = f.b.RestartWithPermission(ctx, starter, "yolo")
+					break
+				}
+				f.agent, err = f.b.RestartWithPermission(ctx, starter, "ask")
+				if err != nil {
+					t.Fatal(err)
+				}
+				fallthrough
+			default:
+				if err := f.b.remember(ctx, f.agent, "yolo", false); err != nil {
+					t.Fatal(err)
+				}
+				if transition == "claimed" {
+					store := f.b.conversationStarts
+					store.mu.Lock()
+					store.starting[pending.ID] = true
+					store.mu.Unlock()
+					cancelled, cancel := context.WithCancel(ctx)
+					cancel()
+					ask.Session = starter.ID
+					if _, err := f.b.RequestConversationStart(cancelled, ask); !errors.Is(err, context.Canceled) {
+						t.Fatalf("retry should wait for current decision: %v", err)
+					}
+					store.mu.Lock()
+					delete(store.starting, pending.ID)
+					store.mu.Unlock()
+				}
+				if got := f.askStart(t, ask); got.ID != pending.ID || !got.Told {
+					t.Fatalf("retry must collect the original receipt once: %s told=%v", got.ID, got.Told)
 				}
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := f.b.GetConversationStart(pending.ID)
-			if err != nil || got.State != StartStarted || !got.Direct || got.StartedSession != target.ID || got.Permission != pending.Permission {
+			if err != nil || got.State != StartStarted || !got.Direct || got.StartedSession != target.ID || got.Permission != wantPermission {
 				t.Fatalf("follow-up state %s, direct %v: %v", got.State, got.Direct, err)
+			}
+			if transition == "claimed" {
+				// A retry reserved the pending card just before another send won.
+				receipt, err := f.b.sendPendingFollowUp(ctx, pending, directFollowUp{session: starter.ID, collect: true})
+				if err != nil || receipt.ID != got.ID || !receipt.Told || receipt.State != StartStarted {
+					t.Fatalf("retry missed concurrent receipt: %v", err)
+				}
 			}
 			op := appliedOp(t, f.fake.Session, "conversation-start-"+pending.ID)
 			if !strings.Contains(op.Text, "Full access follow-up") || !strings.Contains(op.Text, ask.Brief) {

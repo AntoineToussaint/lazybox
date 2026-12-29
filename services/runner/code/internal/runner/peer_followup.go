@@ -69,37 +69,49 @@ func (b *Bench) askPeer(ctx context.Context, r ConversationStart, ask Conversati
 	return b.reservePeer(ctx, r, 0)
 }
 
-// Recheck the starter, not the peer whose settings are on the pending card.
-// The normal answer path claims the card against concurrent sends and denials
-// and checks that the original peer and its permissions are unchanged.
-func (b *Bench) sendPendingFollowUp(ctx context.Context, r ConversationStart) (ConversationStart, error) {
+// A retry collects the receipt immediately. A permission change leaves it
+// for the original waiter or the normal delayed notification.
+type directFollowUp struct {
+	session string
+	collect bool
+}
+
+func (b *Bench) sendPendingFollowUp(ctx context.Context, r ConversationStart, caller directFollowUp) (ConversationStart, error) {
+	return b.answerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: r.Peer.StartID}, caller)
+}
+
+// Recheck the current starter after claiming the card. The original session
+// remains on the request for its waiter and lineage.
+func (b *Bench) canSendPendingFollowUp(r ConversationStart, session string) (bool, error) {
 	starter, err := b.Get(r.Session)
-	if err != nil {
-		return r, err
+	if err == nil {
+		starter, err = b.latest(starter)
 	}
-	starter, err = b.latest(starter)
 	if err != nil {
-		return r, err
+		return false, err
 	}
 	starter.activity.Lock()
 	options := starter.Options
 	starter.activity.Unlock()
-	if starter.Archived || starter.Engine.Snapshot().Closed || r.Peer == nil || r.Peer.Workspace != r.Workspace || starter.CollectionID != r.Workspace ||
-		conversationOf(starter) != r.Conversation || !b.directPeerAllowed(starter, r.Session, options) {
-		return r, nil
-	}
-	return b.answerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: r.Peer.StartID}, true)
+	return !starter.Archived && !starter.Engine.Snapshot().Closed && r.Peer.Workspace == r.Workspace &&
+		starter.CollectionID == r.Workspace && conversationOf(starter) == r.Conversation &&
+		agent.TypeOf(starter.Purpose).Delegates && b.directPeerAllowed(starter, session, options), nil
 }
 
-func (b *Bench) sendFollowUp(ctx context.Context, r ConversationStart, a ConversationStartAnswer) (*Execution, error) {
+func (b *Bench) sendFollowUp(ctx context.Context, r *ConversationStart, a ConversationStartAnswer) (*Execution, error) {
 	if a.ConfirmPeerStartID != r.Peer.StartID || a.Title != "" || a.Brief != "" || a.Profile != "" || a.Model != "" || a.Workspace != "" || a.Repository != nil || a.StartFrom != nil {
 		return nil, fmt.Errorf("%w: confirm the displayed follow-up in an updated Lazybox client", ErrInvalidConversationStart)
 	}
-	link, peer, err := b.followTarget(r, r.Peer.StartID)
+	link, peer, err := b.followTarget(*r, r.Peer.StartID)
 	if err != nil {
 		return nil, err
 	}
 	peer.activity.Lock()
+	// Only a direct send can adopt the current settings. A person must
+	// still confirm the exact snapshot displayed on their card.
+	if r.Direct {
+		r.Profile, r.Provider, r.Model, r.Permission = peer.Profile.ID, peer.Profile.Provider, peer.Options.Model, peer.Options.Permission
+	}
 	changed := peer.Options.Permission != r.Permission || peer.Profile.ID != r.Profile || peer.Options.Model != r.Model
 	peer.activity.Unlock()
 	if changed || link != *r.Peer {

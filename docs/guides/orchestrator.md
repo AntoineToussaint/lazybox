@@ -180,7 +180,10 @@ Ended, archived or deleted peers cannot receive follow-ups.
 
 With **Full access**, the starter can follow up directly with its own peer
 in the same workspace, including a peer doing a review. Switching a running
-conversation to **Full access** also sends eligible pending follow-ups.
+conversation to **Full access** also sends eligible pending follow-ups,
+even if the provider has to restart the session. Approving a plan with
+**Full access** sends eligible follow-ups once the conversation leaves
+plan mode. Direct sends use the peer’s current settings.
 Retrying the same pending message under Full access reuses its request ID.
 A **Sent follow-up** receipt means the peer has the message or it is queued.
 No further approval is needed for that delivery.

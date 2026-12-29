@@ -67,12 +67,16 @@ func (b *Bench) allowWaiting(ctx context.Context, e *Execution, operationID stri
 		}
 		_ = b.PlanApproved(ctx, e, pending[id])
 	}
+	b.allowWaitingFollowUps(ctx, e)
+	b.allowWaitingRepositories(ctx, e)
+}
+
+func (b *Bench) allowWaitingFollowUps(ctx context.Context, e *Execution) {
 	for _, r := range b.PendingConversationStarts(e) {
-		if r.Peer != nil && r.Session == e.ID {
-			_, _ = b.sendPendingFollowUp(ctx, r)
+		if r.Peer != nil {
+			_, _ = b.sendPendingFollowUp(ctx, r, directFollowUp{session: e.ID})
 		}
 	}
-	b.allowWaitingRepositories(ctx, e)
 }
 
 // fullAccessCovers says whether Full access lets request through without
@@ -203,6 +207,9 @@ func (b *Bench) RestartWithPermission(ctx context.Context, e *Execution, mode st
 		return nil, err
 	}
 	_ = b.Record(next, agent.Event{Type: "permission_changed", Text: mode, Status: "restart"})
+	if mode == "yolo" {
+		b.allowWaitingFollowUps(ctx, next)
+	}
 	return next, nil
 }
 

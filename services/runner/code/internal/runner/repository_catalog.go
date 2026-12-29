@@ -129,7 +129,7 @@ func (b *Bench) RepositoryCatalogSnapshot(ctx context.Context, refresh bool) ([]
 // PrepareWorkspace owns source materialization; clients submit stable identities,
 // never temporary UI paths. Successful sources are reused when the request retries.
 func (b *Bench) PrepareWorkspace(ctx context.Context, key, workspaceID, name, branch string, identities []string, progress func(string, string) error) (collections.Collection, error) {
-	return b.prepareWorkspace(ctx, key, workspaceID, name, branch, identities, nil, "", nil, progress)
+	return b.prepareWorkspace(ctx, key, workspaceID, name, branch, identities, nil, nil, nil, progress)
 }
 
 // PrepareWorkspaceFrom is PrepareWorkspace with the branch each repository
@@ -137,17 +137,18 @@ func (b *Bench) PrepareWorkspace(ctx context.Context, key, workspaceID, name, br
 // from its remembered branch, else origin's default; one named is
 // remembered for the next workspace.
 func (b *Bench) PrepareWorkspaceFrom(ctx context.Context, key, workspaceID, name, branch string, identities []string, starts map[string]string, progress func(string, string) error) (collections.Collection, error) {
-	return b.prepareWorkspace(ctx, key, workspaceID, name, branch, identities, starts, "", nil, progress)
+	return b.prepareWorkspace(ctx, key, workspaceID, name, branch, identities, starts, nil, nil, progress)
 }
 
 // AddRequestedRepositories is PrepareWorkspace adding to a workspace in
 // answer to an agent's request (repository_requests.go): once the
 // repositories are added, the request is answered with them and the agent told.
 func (b *Bench) AddRequestedRepositories(ctx context.Context, key, workspaceID, requestID string, identities []string, starts map[string]string, progress func(string, string) error) (collections.Collection, error) {
-	if err := b.checkRepositoryRequest(requestID, workspaceID); err != nil {
+	request, err := b.checkRepositoryRequest(requestID, workspaceID)
+	if err != nil {
 		return collections.Collection{}, err
 	}
-	return b.prepareWorkspace(ctx, key, workspaceID, "", "", identities, starts, requestID, nil, progress)
+	return b.prepareWorkspace(ctx, key, workspaceID, "", "", identities, starts, request, nil, progress)
 }
 
 // CatalogRepository is the Runner repository for a catalog identity, added
@@ -207,7 +208,7 @@ func (b *Bench) materializeRepository(ctx context.Context, id string, row reposi
 	return repo.ID, nil
 }
 
-func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, branch string, identities []string, starts map[string]string, requestID string, origin *collections.Origin, progress func(string, string) error) (collections.Collection, error) {
+func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, branch string, identities []string, starts map[string]string, request *RepositoryRequest, origin *collections.Origin, progress func(string, string) error) (collections.Collection, error) {
 	if b.Collections == nil {
 		return collections.Collection{}, errors.New("workspace storage unavailable")
 	}
@@ -236,6 +237,26 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 	for _, row := range rows {
 		byID[row.Identity] = row
 	}
+	var requestID string
+	var public RepositoryCandidate
+	if request != nil {
+		requestID = request.ID
+		if candidate, ok := request.Match(); ok && candidate.PublicID > 0 {
+			public = candidate
+		} else if !ok && request.State == RequestPending {
+			// Older cards and transient lookup failures have no candidate. Only
+			// allow the exact requested identity on an explicit Add.
+			if name := publicRepositoryName(request.Query); name != "" {
+				id := "github:" + name
+				if _, listed := byID[id]; !listed {
+					public = RepositoryCandidate{Identity: id, Name: name}
+				}
+			}
+		}
+		if public.Identity != "" {
+			byID[public.Identity] = repositorycatalog.Entry{Identity: public.Identity, Name: public.Name, GitHubID: public.PublicID}
+		}
+	}
 	seen := map[string]bool{}
 	for _, id := range identities {
 		if _, ok := byID[id]; !ok {
@@ -253,7 +274,12 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 		if err = progress(id, "Preparing "+row.Name); err != nil {
 			return collections.Collection{}, err
 		}
-		repoID, err := b.materializeRepository(ctx, id, row, progress)
+		var repoID string
+		if public.Identity != "" && public.Identity == id {
+			repoID, err = b.importPublicRepository(ctx, public, progress)
+		} else {
+			repoID, err = b.materializeRepository(ctx, id, row, progress)
+		}
 		if err != nil {
 			return collections.Collection{}, err
 		}

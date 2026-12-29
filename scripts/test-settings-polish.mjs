@@ -77,6 +77,7 @@ try {
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('tab', { name: 'Pricing', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: 'Pricing', exact: true })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Pricing', exact: true })).not.toHaveCSS('box-shadow', 'none');
 
   // Pricing: one table per provider, nothing overlapping, nothing sideways.
   const layout = async width => {

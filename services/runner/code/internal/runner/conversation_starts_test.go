@@ -274,12 +274,28 @@ func TestFullAccessConversationStart(t *testing.T) {
 	if _, err := f.b.AnswerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start"}); err == nil {
 		t.Fatal("a direct start was answerable again")
 	}
+	f.fake.Session.Events <- agent.Event{Type: "turn_started"}
+	f.fake.Session.Events <- agent.Event{Type: "message_delta", Text: "Reviewed"}
+	f.fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed", SessionID: "thread"}
+	until(t, "initial review finished", func() bool { return !peer.Engine.Snapshot().Busy })
+	follow := ConversationStartAsk{Workspace: "follow-up", PeerStartID: r.ID, Brief: "Check the updated draft"}
+	sent := f.askStart(t, follow)
+	if !sent.Direct || sent.State != StartStarted || sent.StartedSession != peer.ID || !sent.ReturnPending || len(f.b.PendingConversationStarts(asker)) != 0 {
+		t.Fatalf("expected a direct follow-up to the same peer: %+v", sent)
+	}
+	message := appliedOp(t, f.fake.Session, "conversation-start-"+sent.ID)
+	if !strings.Contains(message.Text, follow.Brief) || !strings.Contains(message.Text, "Full access") || strings.Contains(message.Text, "Approved") {
+		t.Fatal(message.Text)
+	}
 	ask.Workspace = "new"
 	if got := f.askStart(t, ask); got.State != StartPending {
 		t.Fatal("Full access crossed the workspace boundary")
 	}
 	if err := f.b.remember(ctx, f.agent, "read-only", false); err != nil {
 		t.Fatal(err)
+	}
+	if got := f.askStart(t, follow); got.State != StartPending || got.Direct {
+		t.Fatal("the peer's full access must not authorize the starter")
 	}
 	ask.Workspace = "same"
 	if got := f.askStart(t, ask); got.State != StartPending {

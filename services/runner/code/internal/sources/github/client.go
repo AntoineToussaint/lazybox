@@ -250,7 +250,11 @@ func (c *Client) apiClient(token string) (*sdk.Client, error) {
 		transport = http.DefaultTransport
 	}
 	httpClient.Transport = boundedTransport{transport}
-	return sdk.NewClient(sdk.WithHTTPClient(&httpClient), sdk.WithURLs(&base, &base), sdk.WithAuthToken(token), sdk.WithUserAgent("Lazybox-V2"))
+	opts := []sdk.ClientOptionsFunc{sdk.WithHTTPClient(&httpClient), sdk.WithURLs(&base, &base), sdk.WithUserAgent("Lazybox-V2")}
+	if token != "" {
+		opts = append(opts, sdk.WithAuthToken(token))
+	}
+	return sdk.NewClient(opts...)
 }
 
 type boundedTransport struct{ http.RoundTripper }

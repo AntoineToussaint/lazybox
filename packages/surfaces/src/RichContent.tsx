@@ -1,3 +1,4 @@
+import { rehypeReviewFindings } from './review-disclosures';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
 import { CanSaveHelpSnippet, SaveHelpSnippet } from './SnippetProposal';
@@ -8,6 +9,7 @@ import { preloadEditor } from './editor-loader';
 import { isMac } from './workbench';
 import { Children, isValidElement, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { MermaidDiagram } from './MermaidDiagram';
+import { MarkdownQuote, rehypeCallouts } from './MarkdownQuote';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import './rich-content.css';
@@ -43,6 +45,7 @@ export const CodeBlock=memo(function CodeBlock({text,language='',label,runnable=
 const mermaidSource=(text:string)=><CodeBlock text={text} language="mermaid"/>;
 function codeText(node:ReactNode):string {if(typeof node==='string')return node;if(Array.isArray(node))return node.map(codeText).join('');return '';}
 const components={
+ blockquote: MarkdownQuote,
  pre:({children,node}:{children?:ReactNode;node?:{position?:{start:{offset?:number}}}})=>{
   const child=Children.toArray(children)[0];
   if(!isValidElement<{className?:string;children?:ReactNode}>(child))return <pre>{children}</pre>;
@@ -100,8 +103,8 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
  const programs=useMemo(()=>run?pathProgramsIn(text):[],[run,text]);
  const rawJSON=useMemo(()=>{if(doc||text.length>200000||!/^\s*[\[{]/.test(text))return false;try{JSON.parse(text);return true;}catch{return false;}},[text,doc]);
  const docComponents=useMemo(()=>doc?documentComponents(doc):undefined,[doc]);
- if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} components={{...components,...docComponents}}>{text}</Markdown></div>;
- return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={highlight ? [rehypeHighlight(highlight)] : []} components={{...components,
+ if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeCallouts]} components={{...components,...docComponents}}>{text}</Markdown></div>;
+ return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[...(agentReply ? [rehypeCallouts, rehypeReviewFindings] : []), ...(highlight ? [rehypeHighlight(highlight)] : [])]} components={{...components,
  a:({href,children})=>{
   if (arrangeWindows && href?.startsWith('#lazybox-arrange-')) {
     const choice = href.slice('#lazybox-arrange-'.length);

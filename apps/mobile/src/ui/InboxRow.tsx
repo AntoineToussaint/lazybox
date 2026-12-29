@@ -30,7 +30,7 @@ export const InboxRow = memo(function InboxRow({ row, deferred, handlers }: { ro
           {row.unread && <View style={[styles.unread, { backgroundColor: theme.accent }]} accessibilityLabel="unread"/>}
           <Text style={[styles.title, { color: theme.textStrong }]} numberOfLines={1}>{row.title}</Text>
           {row.pinned && <Icon name="pin.fill" size={11} color={theme.faint}/>}
-          <Text style={[styles.age, { color: theme.faint }]}>{row.age}</Text>
+          <Text style={[styles.age, { color: theme.muted }]}>{row.age}</Text>
         </View>
         {row.meta ? <Text style={[styles.meta, { color: theme.muted }]} numberOfLines={1}>{row.meta}</Text> : null}
         <Text style={[styles.line, { color: theme.secondary }]} numberOfLines={2}>
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 16, fontWeight: '600' },
   age: { fontSize: 13, fontVariant: ['tabular-nums'] },
   meta: { fontSize: 13 },
-  line: { fontSize: 14, lineHeight: 19, marginTop: 2 },
+  line: { fontSize: 14, lineHeight: 21, marginTop: 4 },
   act: { paddingHorizontal: space.m, paddingBottom: space.m, paddingLeft: space.m + 24 + space.m, gap: space.s },
   what: { borderRadius: radius.s, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.m, paddingVertical: space.s },
   code: { fontFamily: mono, fontSize: 13, lineHeight: 18 },

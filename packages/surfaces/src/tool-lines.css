@@ -23,7 +23,7 @@
 .tool-target{color:var(--text-secondary)}
 code.tool-target{font-family:var(--font-mono);font-size:calc(11.5px * var(--code-scale));background:none;padding:0}
 .tool-line[data-state=running] .tool-verb{color:var(--accent)}
-.tool-meta{display:inline-flex;gap:8px;flex:none;color:var(--text-faint);font-size:calc(11px * var(--text-scale));font-variant-numeric:tabular-nums;white-space:nowrap}
+.tool-meta{display:inline-flex;gap:8px;flex:none;color:var(--text-subtle);font-size:calc(11px * var(--text-scale));font-variant-numeric:tabular-nums;white-space:nowrap}
 .tool-meta>span:before{content:'·';margin-right:8px;color:var(--line-bold)}
 .tool-meta [data-tone=failed]{color:var(--danger-soft)}
 .tool-meta ins{color:var(--ok);text-decoration:none}
@@ -41,7 +41,7 @@ code.tool-target{font-family:var(--font-mono);font-size:calc(11.5px * var(--code
 .tool-details-actions{display:flex;gap:6px;flex-wrap:wrap}
 .tool-details-actions button{display:inline-flex;align-items:center;gap:5px}
 .tool-details-actions button:hover,.tool-output-more:hover{color:var(--text);border-color:var(--line-bold);background:var(--surface)}
-.tool-note{color:var(--text-faint)}
+.tool-note{color:var(--text-subtle)}
 .tool-plan{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:calc(12px * var(--text-scale));color:var(--text-secondary)}
 .tool-plan li{display:flex;gap:8px}
 .tool-plan li>span{width:12px;flex:none;color:var(--text-faint);text-align:center}
@@ -69,7 +69,7 @@ code.tool-target{font-family:var(--font-mono);font-size:calc(11.5px * var(--code
 .tool-inline-diff [data-sign=del]{color:var(--diff-del-text);background:var(--diff-del-bg)}
 .tool-inline .tool-plan{padding:6px 10px;background:var(--surface-sunken);border:1px solid var(--line-subtle);border-radius:6px}
 /* Activity detail: Smart's run summaries and Quiet's turn line (ToolLine.tsx). */
-code.tool-target.tool-aside{color:var(--text-faint);margin-left:2px}
+code.tool-target.tool-aside{color:var(--text-subtle);margin-left:2px}
 .tool-summary>.tool-line-row .tool-verb{color:var(--text-tertiary)}
 .tool-summary[data-state=running]>.tool-line-row .tool-verb{color:var(--accent)}
 .tool-summary[data-state=failed]>.tool-line-row .tool-icon{color:var(--danger-soft)}

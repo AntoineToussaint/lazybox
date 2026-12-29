@@ -125,7 +125,9 @@ beside it dictates text into your draft.
   one inside quotes or brackets, as a prompt's configuration writes them,
   stays, and so do indentation and every other character.
 - **Paste a link** to a public web page and it gets a card above the message;
-  the link itself stays in the text. Choose **Show preview** for the page's
+  the link itself stays in the text. GitHub cards show the repository name
+  and, for a pull request or issue, its number. Lazybox reads these details
+  from the URL without contacting GitHub. Choose **Show preview** for the page's
   title and its own sharing image, or the site's icon when it has none. Lazybox
   contacts the site only when you choose it, not when you paste, because
   opening some links (a one-time sign-in or invitation) uses them up. The
@@ -404,7 +406,7 @@ After the notification disappears, use **Recently deleted** before the deadline.
 Backspace never deletes a workspace or chooses a
 conversation hidden inside a folded workspace.
 
-**Delete workspace** skips the file warning for a clean checkout. If only Git-ignored files need confirmation, a blue notice names the affected repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
+**Delete workspace** skips the file warning for a clean checkout. Repositories with only Git-ignored files appear in a blue notice, even when another repository has changes. Older Runners may skip the Git history check for these repositories. Check for local files such as `.env` before confirming because Git cannot restore them. Uncommitted work, files outside repositories and Git history at risk still trigger a red warning.
 
 The time beside a conversation shows its last activity. It stays visible beside the **⋯** menu when you hover, select a row or move through the list with the keyboard.
 
@@ -928,6 +930,8 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   message, with a little space above it. The preview then shows the preceding
   prompt, so another click steps back again. Long answers keep their prompt
   available even when it has scrolled out of the rendered history.
+  In short windows, the preview hides while a question needs an answer so
+  you can see and select a choice.
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Edit a prompt:** click **Edit** on an eligible delivered Claude or Codex message,
   revise it and press Enter. The current execution stops and the same conversation

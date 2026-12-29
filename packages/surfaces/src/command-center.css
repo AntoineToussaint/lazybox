@@ -11,7 +11,7 @@ dialog.command-palette::backdrop,dialog.shortcuts-overlay::backdrop{background:c
 .command-palette-prefixes{display:flex;flex-wrap:wrap;gap:6px;flex:none;padding:8px 12px 2px}
 .command-palette-prefixes button{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 4px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text-tertiary);font-size:calc(11.5px * var(--text-scale));cursor:pointer}
 .command-palette-prefixes button:hover,.command-palette-prefixes button:focus-visible{border-color:var(--focus);color:var(--text)}
-.command-palette-heading{display:block;padding:10px 12px 3px;color:var(--text-faint);font-size:calc(10.5px * var(--text-scale));text-transform:uppercase;letter-spacing:.06em}
+.command-palette-heading{display:block;padding:10px 12px 3px;color:var(--text-subtle);font-size:calc(11px * var(--text-scale));text-transform:uppercase;letter-spacing:.06em}
 .command-palette-results{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding:2px 6px 8px}
 .command-palette-row{display:flex;align-items:center;gap:10px;min-height:34px;padding:5px 10px;border-radius:7px;cursor:pointer;font-size:calc(13px * var(--text-scale))}
 .command-palette-row[aria-selected="true"]{background:var(--accent-bg-strong)}
@@ -19,12 +19,12 @@ dialog.command-palette::backdrop,dialog.shortcuts-overlay::backdrop{background:c
 .command-palette-text{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;white-space:nowrap}
 .command-palette-title{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
 .command-palette-title mark{background:transparent;color:var(--accent-soft);font-weight:700}
-.command-palette-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text-faint);font-size:calc(11.5px * var(--text-scale))}
+.command-palette-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text-subtle);font-size:calc(11.5px * var(--text-scale))}
 .command-palette-current{margin-left:6px;padding:0 6px;border-radius:999px;background:var(--surface-selected);color:var(--text-subtle);font-size:calc(10px * var(--text-scale))}
 .command-palette-keys{display:inline-flex;gap:3px;flex:none}
 .command-palette-kind{flex:none;color:var(--text-disabled);font-size:calc(10.5px * var(--text-scale))}
 .command-palette-empty{margin:0;padding:18px 12px;color:var(--text-muted);font-size:calc(12.5px * var(--text-scale))}
-.command-palette-footer{display:flex;flex-wrap:wrap;gap:6px 14px;flex:none;padding:8px 14px;border-top:1px solid var(--line-subtle);color:var(--text-faint);font-size:calc(11px * var(--text-scale))}
+.command-palette-footer{display:flex;flex-wrap:wrap;gap:6px 14px;flex:none;padding:8px 14px;border-top:1px solid var(--line-subtle);color:var(--text-subtle);font-size:calc(11px * var(--text-scale))}
 .command-palette-footer>span,.command-palette-legend>span{display:inline-flex;align-items:center;gap:4px}
 .command-palette-legend{display:inline-flex;gap:10px;margin-left:auto}
 
@@ -37,7 +37,7 @@ dialog.shortcuts-overlay[open]{display:flex;flex-direction:column}
 .shortcuts-results{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
 .shortcuts-groups{padding:6px 16px 14px;columns:2 340px;column-gap:28px}
 .shortcuts-groups section{break-inside:avoid;padding-top:10px}
-.shortcuts-groups h3{margin:0 0 4px;color:var(--text-faint);font-size:calc(10.5px * var(--text-scale));font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.shortcuts-groups h3{margin:0 0 4px;color:var(--text-subtle);font-size:calc(11px * var(--text-scale));font-weight:600;text-transform:uppercase;letter-spacing:.06em}
 .shortcuts-groups dl{margin:0}
 .shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line-subtle);font-size:calc(12.5px * var(--text-scale))}
 .shortcut-row dt{color:var(--text-soft);min-width:0}

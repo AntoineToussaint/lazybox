@@ -98,7 +98,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const [,settle]=useState(0);
  /** The rendered spacers: the pane's scroll range minus them is the mounted rows. */
  const space=()=>({before:beforeRef.current?.offsetHeight||0,after:afterRef.current?.offsetHeight||0});
- /** Fit height to text length over the measured messages (least squares), once enough more were measured. */
+ /** Fit height to text length over the measured messages (weighted least squares), once enough more were measured. */
  const settleFit=(force=false)=>{
   const view=reader.view,size=view.heights.size;
   if(!force&&size<view.fit.sample*1.25)return;
@@ -106,11 +106,14 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   for(const message of range.current.messages){
    const y=view.heights.get(message.id);if(y===undefined)continue;
    const x=Math.min(message.text?.length||0,TEXT_CAP);
-   n++;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;
+   // Limit the leverage of long, heavily wrapped replies. A single stream
+   // must not determine the estimated height of hundreds of short turns.
+   const weight=1/Math.max(1,x/1024)**2;
+   n+=weight;sx+=weight*x;sy+=weight*y;sxx+=weight*x*x;sxy+=weight*x*y;
   }
   if(!n)return;
   const spread=n*sxx-sx*sx;
-  let perChar=spread>0?Math.max(0,(n*sxy-sx*sy)/spread):0,base=(sy-perChar*sx)/n;
+  let perChar=spread>Number.EPSILON*n*sxx*16?Math.max(0,(n*sxy-sx*sy)/spread):0,base=(sy-perChar*sx)/n;
   // Heights do not go below nothing: without a base, text length alone carries them.
   if(base<0){base=0;perChar=sxx>0?sxy/sxx:0;}
   view.fit={base,perChar,sample:size};setGeometry(value=>value+1);
@@ -383,7 +386,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     // Nothing has scrolled for a moment: a correction kept in the spacer can go into the offset.
     // Still scrolling (a key's or a finger's momentum): it is tried again, never left behind.
     if(!pressed.current&&!gesturing()){settleDebt(pane);releaseRange(pane);}
-    else if(debt.current)queueEdge.current();
+    else if(debt.current||rangeHold.current)queueEdge.current();
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
     const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;
@@ -479,7 +482,12 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    const row=aimed??contentRef.current?.querySelector<HTMLElement>('[data-message-id]'),inside=aimed?landing.current.inside:0,range=landing.current.range;
    landing.current=undefined;prependHeight.current=undefined;
    // Under a held thumb the range stays what it was (rangeHold): first, so placing the row below cannot clamp.
-   if(pressed.current&&!following.current)holdRange(pane,range);
+   // Native scrollbars can land in a spacer without dispatching pointerdown.
+   // Keep that range stable until scrolling settles, just as for a held thumb.
+   if(!following.current&&(pressed.current||!readerScrolling())){
+    holdRange(pane,range);
+    if(!pressed.current)queueEdge.current();
+   }
    if(row&&!following.current){
     const box=row.getBoundingClientRect(),next=row.nextElementSibling?.getBoundingClientRect().top;
     // A message's height runs to the next row's top, as it was measured.
@@ -549,7 +557,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
   // A remainder kept at the top of the range goes once the reader has moved far enough down (settleDebt).
-  if(debt.current>0&&!pane.hasAttribute('data-scroll-settling')&&top>=1)queueEdge.current();
+  if((rangeHold.current||debt.current>0)&&!pane.hasAttribute('data-scroll-settling')&&top>=1)queueEdge.current();
   // During a wheel gesture the rows ahead are mounted a few at a time; the gesture's end brings the page.
   if(wheelDirection.current){if(moved)queueEdge.current();if(nearTop(pane)){wheelPaged.current='up';loadEarlier(pane,canPageAhead('up'),WHEEL_PAGE);}}
   else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));

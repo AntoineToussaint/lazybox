@@ -93,7 +93,8 @@ Standard reviews send findings to the author conversation automatically, includi
 - **Send** them with your own comments, as above: the author receives each
   finding exactly as filed.
 - The author's conversation shows the review while it runs, then what it
-  found, with **Open review**. When it ends with findings you have not sent,
+  found. Expand a finding in the original chat to read its full explanation.
+  Choose **Open review** to triage it. When it ends with findings you have not sent,
   **Send N findings to Claude** sends them directly to the author and preserves your draft.
 - **The reviewer closes when its work is handed on.** The workspace sidebar shows the reviewer
   indented beneath the conversation that requested it. Select that row to open

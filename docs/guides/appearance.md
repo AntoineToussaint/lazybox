@@ -6,6 +6,11 @@ every window, and is kept on this device.
 
 ![Settings → Appearance: System, Light or Dark, a theme for each, your own themes, accent colour and minimum contrast](../images/appearance.webp)
 
+In chat and Help, labeled quotes such as warnings and decisions use the same
+icons, headings and theme colors as artifacts. These styles apply when you
+open existing messages. Settings groups and the active tab use stronger
+labels and a selection bar so you can find your place without relying on color.
+
 ## Light, dark, or your system
 
 **Settings → Appearance → Appearance:** *System* follows your computer's light
@@ -33,7 +38,7 @@ The command palette's *Switch between light and dark* flips it in one go.
 | Density | Appearance | Compact, comfortable or relaxed rows; also sets chat spacing. |
 | Motion | Appearance | *System*, or *Reduce* to turn off animations and smooth scrolling. |
 | Zoom | `⌘=` `⌘−` `⌘0` (View menu) | The desktop app, every window, 50–200 %, kept across launches. In a browser, use its own zoom. |
-| Chat text | Chat | Size, line spacing, paragraph spacing, and a line-width cap for wide windows, with a live sample. |
+| Chat text | Chat | Size, line spacing, paragraph spacing, and a line-width cap with a live sample. Chat defaults to 80 characters. Choose **Full width** to use the whole pane. |
 | How much of the agent's work the chat shows | Chat | Quiet or Verbose — see [Activity detail](activity-detail.md). |
 | Diffs side by side or unified | `s` in Changes | Remembered for every window. |
 | Word wrap in the editor | `⌥Z` | Prose wraps by default, code does not. |

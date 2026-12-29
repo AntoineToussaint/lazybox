@@ -2,7 +2,7 @@
 .dockview-theme-lazybox {
   /* The theme's scheme, from :root: native controls (checkboxes, scrollbars) follow light and dark. */
   --dv-paneview-active-outline-color: var(--accent-solid-hover);
-  --dv-tabs-and-actions-container-font-size: calc(11px * var(--text-scale));
+  --dv-tabs-and-actions-container-font-size: calc(12px * var(--text-scale));
   --dv-tabs-and-actions-container-height: 32px;
   --dv-drag-over-background-color: color-mix(in srgb,var(--accent-solid-hover) 22%,transparent);
   --dv-drag-over-border-color: var(--accent);
@@ -13,7 +13,7 @@
   --dv-floating-box-shadow: 0 18px 48px color-mix(in srgb,var(--shadow) calc(55% * var(--shadow-strength)),transparent), 0 2px 10px color-mix(in srgb,var(--shadow) calc(35% * var(--shadow-strength)),transparent);
   --dv-floating-border: 1px solid var(--line-strong);
   --dv-overlay-z-index: 30;
-  --dv-tab-font-size: calc(11px * var(--text-scale));
+  --dv-tab-font-size: calc(12px * var(--text-scale));
   --dv-border-radius: 6px;
   --dv-tab-margin: 0;
   --dv-sash-color: transparent;
@@ -38,10 +38,10 @@
   --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-tab-divider-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--text);
-  --dv-activegroup-hiddenpanel-tab-color: var(--text-muted);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-tertiary);
   --dv-inactivegroup-visiblepanel-tab-color: var(--text-tertiary);
-  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-faint);
-  --dv-separator-border: var(--line-subtle);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-subtle);
+  --dv-separator-border: var(--line);
   --dv-paneview-header-border-color: var(--line-subtle);
 }
 .dock-layout{position:relative;flex:1;min-height:0;min-width:0;display:flex;overflow:hidden}

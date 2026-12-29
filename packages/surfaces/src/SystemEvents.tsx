@@ -13,7 +13,7 @@ import { copyText } from './ContextMenu';
 import type { FileLink } from './file-reference';
 import type { OpenModifiers } from './file-links';
 import type { TranscriptMessage } from './transcript-model';
-import { connectionLine, NOTICE_ICONS, restartTitle, systemEventView, type RunnerNotice } from './system-events';
+import { peerExcerpt, connectionLine, NOTICE_ICONS, restartTitle, systemEventView, type RunnerNotice } from './system-events';
 import { OpenSender } from './AgentMessages';
 import { actionEnabled, runAction } from './actions';
 import { selectMission } from './navigate-requests';
@@ -23,13 +23,16 @@ type Menu = ((event: MouseEvent<HTMLElement>) => void) | undefined;
 
 /** A message Lazybox wrote to the agent: one line, opened to its text. */
 export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }: { message: TranscriptMessage; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; onContextMenu?: Menu }) {
-  const [open, setOpen] = useState(false);
+  const peer = m.origin?.kind === 'conversation_result' ? peerExcerpt(m.text) : undefined;
+  const review = peer && /^(?:#{1,6} +(?:review |key )?findings\b|\*\*verdict\b)/im.test(peer);
+  const [open, setOpen] = useState(!!review);
+  const interacted = useRef(false);
   const body = useId(), opened = useRef<HTMLDivElement>(null);
   // Opened, its line stays on screen with the text below it, even when the
   // conversation follows its latest message (which grows upward): once that
   // has settled, the line is brought back into view if it left.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !interacted.current) return;
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => opened.current?.parentElement?.querySelector('.system-event-line')?.scrollIntoView({ block: 'nearest' })); });
     return () => cancelAnimationFrame(frame);
   }, [open]);
@@ -38,7 +41,7 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
   return <div className="system-event" data-kind={m.origin!.kind} data-tone={view.tone} data-open={open || undefined} data-message-id={m.id} role="note" aria-label={`${view.kind}: ${view.line}`} onContextMenu={onContextMenu}>
     <div className="system-event-line">
       <button type="button" className="system-event-toggle" aria-expanded={open} aria-controls={body}
-        title={[view.line, view.copy, open ? 'Hide the message' : m.origin?.kind.startsWith('task_') ? 'Show task name' : m.origin?.kind === 'memory_shadow' ? 'Preview local match' : `Show exactly what ${agentName} received`].filter(Boolean).join('\n')} onClick={() => setOpen(value => !value)}>
+        title={[view.line, view.copy, open ? 'Hide the message' : m.origin?.kind.startsWith('task_') ? 'Show task name' : m.origin?.kind === 'memory_shadow' ? 'Preview local match' : `Show exactly what ${agentName} received`].filter(Boolean).join('\n')} onClick={() => { interacted.current = true; setOpen(value => !value); }}>
         <span className="system-event-icon" aria-hidden="true"><Icon name={view.icon} size={12}/></span>
         <span className="system-event-text">{view.line}</span>
         {view.detail && <span className="system-event-detail">{view.detail}</span>}
@@ -52,10 +55,19 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
       {view.copy && <button type="button" className="icon-button system-event-copy" aria-label={`Copy ${copyWhat}`} title={`Copy ${view.copy}`} onClick={() => copyText(view.copy, `Copied ${copyWhat}`)}><Icon name="copy" size={11}/></button>}
     </div>
     {open && <div id={body} ref={opened} className="system-event-body">
-      <p className="system-event-caption"><span>{view.sentBy}</span><button type="button" className="system-event-copy-text" onClick={() => copyText(m.text, 'Copied message')}><Icon name="copy" size={11}/>Copy</button></p>
+      {peer !== undefined && <div className="peer-response">
+        <p className="system-event-caption"><span>Peer reply · Evidence only, no approval granted</span>
+          <button type="button" className="system-event-copy-text" onClick={() => copyText(peer, 'Copied reply')}><Icon name="copy" size={11}/>Copy reply</button></p>
+        {peer.includes('[… excerpt shortened …]') && <p>Shortened reply. Open the peer conversation for the full review.</p>}
+        <RichContent agentReply text={peer} onOpenFile={onOpenFile}/>
+      </div>}
+      {peer !== undefined ? <details className="peer-source"><summary>{view.sentBy}</summary>
+        <button type="button" className="system-event-copy-text" onClick={() => copyText(m.text, 'Copied message')}>Copy original</button>
+        <pre className="system-event-text-sent">{m.text}</pre>
+      </details> : <><p className="system-event-caption"><span>{view.sentBy}</span><button type="button" className="system-event-copy-text" onClick={() => copyText(m.text, 'Copied message')}><Icon name="copy" size={11}/>Copy</button></p>
       {m.origin!.kind === 'review_findings'
         ? <RichContent text={m.text} onOpenFile={onOpenFile}/>
-        : <pre className="system-event-text-sent">{m.text}</pre>}
+        : <pre className="system-event-text-sent">{m.text}</pre>}</>}
       {m.files?.length ? <SentAttachments files={m.files}/> : null}
     </div>}
   </div>;

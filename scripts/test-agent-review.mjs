@@ -232,6 +232,11 @@ try{
  await expect(turnCard).toContainText('Codex reviewed turn 1 · 2 major',{timeout:15000});
  await expect(turnCard).toContainText('No blockers · 2 major open');
  await expect(turnCard).not.toContainText('Clean');
+ const inline=turnCard.locator('.inline-finding');
+ await expect(inline).toHaveCount(2);
+ await inline.locator('summary').filter({hasText:'Wrap the error'}).click();
+ await expect(turnCard.getByText('Say which request failed.',{exact:true})).toBeVisible();
+ await expect(turnCard.getByText('It duplicates the error.',{exact:true})).toBeHidden();
  await expect(turnCard.getByRole('button',{name:'Send 2 findings to Claude'})).toHaveClass(/primary/);
  await expect(turnCard.getByRole('button',{name:'Open review'})).not.toHaveClass(/primary/);
  await reviewShot(page, {path:'.cache/agent-review-majors-open.png'});

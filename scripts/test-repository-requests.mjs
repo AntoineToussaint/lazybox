@@ -159,6 +159,16 @@ try{
  assert.deepEqual(mutations('DismissAboutSuggestions'),[{ids:['about-2']}]);
  assert.ok(!fixture.runnerSettings.aboutYou.communication,'a dismissed proposal was added');
 
+ // An existing request can retry the exact upstream without catalog membership.
+ session.pending=[ask('repo-public','external/Example','Inspect upstream',[])];
+ const prepare=page.waitForRequest(r=>r.url().endsWith('/PrepareWorkspace'));
+ await card.getByRole('button',{name:'Add from GitHub'}).click();
+ const submit=JSON.parse((await prepare).postDataBuffer().subarray(5).toString()); // Connect frame header
+ assert.deepEqual(submit.repositoryIdentities,['github:external/example']);
+ assert.equal(submit.repositoryRequestId,'repo-public');
+ session.pending=[];
+ await expect(card).toHaveCount(0);
+
  // Refresh an old request whose exact repository is now in discovery.
  session.pending=[ask('repo-refresh','acme/tools','New repository',[])];
  const refreshRequest=page.waitForRequest(r=>r.url().endsWith('/GetRepositoryCatalog') && r.postDataJSON()?.refresh);

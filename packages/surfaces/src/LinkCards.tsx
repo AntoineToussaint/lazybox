@@ -52,14 +52,14 @@ function LinkCard({ link, onRemove }: { link: string; onRemove(): void }) {
       if (!controller.signal.aborted) setPreview({ state: 'failed', reason: failure(error) });
     }
   };
-  const { host, path } = linkLabel(link);
-  const title = preview.state === 'ready' && preview.title ? preview.title : host;
+  const { host, path, github } = linkLabel(link);
+  const title = preview.state === 'ready' && preview.title ? preview.title : github?.repository ?? host;
   const picture = image && !broken ? image : undefined;
   const detail = preview.state === 'loading' ? 'Loading preview…' : preview.state === 'failed' ? preview.reason
-    : preview.state === 'ready' ? (!picture ? `${title === host ? '' : `${host} · `}No picture` : title === host ? path : host) : path;
+    : preview.state === 'ready' ? (!picture ? `${title === host ? '' : `${host} · `}No picture` : title === host ? path : host) : github?.detail ?? path;
   return <li ref={card} tabIndex={-1} className="attachment-chip box link-card" data-kind="link" data-state={preview.state} title={link}>
     <span className={`link-card-picture${picture && preview.state === 'ready' && !preview.icon ? ' is-image' : ''}`} aria-hidden="true">
-      {picture ? <img src={picture.thumb} alt="" decoding="async" draggable={false} onError={() => setBroken(true)}/> : <Icon name="globe" size={20}/>}
+      {picture ? <img src={picture.thumb} alt="" decoding="async" draggable={false} onError={() => setBroken(true)}/> : <Icon name={github?.icon ?? 'globe'} size={20}/>}
     </span>
     <span className="attachment-box-text" role="status"><span className="attachment-box-title">{title}</span>{detail && <small>{detail}</small>}</span>
     {preview.state !== 'ready' && <button ref={button} type="button" className="text-button link-card-show" aria-label={`${preview.state === 'failed' ? 'Try again' : 'Show preview'}: ${link}`} title={`Contacts ${host}`}

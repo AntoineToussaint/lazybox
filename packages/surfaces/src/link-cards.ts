@@ -3,6 +3,7 @@
  * here contacts a site: a card asks the Runner for its preview only when the
  * person chooses Show preview.
  */
+import { itemNumber, itemReference, itemRepository } from './item-context';
 import { trimLink } from './terminal-links';
 import { originOf, webPage } from './web-address';
 
@@ -90,8 +91,32 @@ export function shownLinks(remembered: readonly string[], message: string): stri
   return remembered.filter(link => present.has(link)).slice(-MAX_LINK_CARDS);
 }
 
-/** A card's lines before its page has a title: the site, and where on it. */
-export function linkLabel(link: string): { host: string; path: string } {
+type GitHubCard = { repository: string; icon: 'repository' | 'pullRequest' | 'issue'; detail: string };
+
+// These GitHub routes also have two path segments, e.g. /settings/tokens.
+const githubRoutes = new Set(['account', 'apps', 'codespaces', 'collections', 'contact', 'enterprise', 'enterprises',
+  'events', 'explore', 'features', 'issues', 'login', 'marketplace', 'notifications', 'orgs', 'organizations',
+  'pricing', 'pulls', 'search', 'security', 'settings', 'site', 'sponsors', 'topics', 'trending', 'users']);
+
+function githubCard(url: URL): GitHubCard | undefined {
+  if (!/^(www\.)?github\.com$/.test(url.host) || url.username || url.password) return;
+  const [, owner, repo, section] = url.pathname.split('/');
+  if (!owner || !repo || githubRoutes.has(owner.toLowerCase())) return;
+  const item = itemReference(url.href);
+  if (item) {
+    const pull = section.toLowerCase() === 'pull';
+    return { repository: itemRepository(item), icon: pull ? 'pullRequest' : 'issue',
+      detail: `GitHub · ${pull ? 'PR' : 'Issue'} #${itemNumber(item)}` };
+  }
+  if (!/^\/[a-z0-9-]+\/[a-z0-9_.-]+\/?$/i.test(url.pathname)) return;
+  const name = repo.replace(/\.git$/i, '');
+  if (name) return { repository: `${owner}/${name}`, icon: 'repository', detail: 'GitHub · Repository' };
+}
+
+/** Keep the actual host for the preview permission, even on a recognized card. */
+export function linkLabel(link: string): { host: string; path: string; github?: GitHubCard } {
   const url = new URL(link);
-  return { host: url.host, path: url.pathname === '/' ? '' : url.pathname };
+  const github = githubCard(url);
+  const label = { host: url.host, path: url.pathname === '/' ? '' : url.pathname };
+  return github ? { ...label, github } : label;
 }

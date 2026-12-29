@@ -47,6 +47,7 @@ main > header h1 { font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.06; lette
 .print-eyebrow { margin: 0; color: var(--accent); font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase }
 .print-meta { color: var(--muted); font-size: .85rem; margin: 0 }
 .export-layout { display: flex; align-items: flex-start; gap: clamp(24px, 4vw, 56px); padding: clamp(24px, 5vw, 64px) }
+.doc-revision-footer { margin-top:2em; border-top:1px solid var(--line); padding-top:1em; font-size:.85em; color:var(--muted); break-inside:avoid; break-before:avoid }
 .artifact-document { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .artifact-document > :first-child, .artifact-document > :first-child > :first-child { margin-top: 0 }
 .export-outline { flex: 0 0 190px; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; font-size: .84rem; border-left: 2px solid var(--line); padding-left: 14px }

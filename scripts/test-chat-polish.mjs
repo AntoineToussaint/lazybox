@@ -15,7 +15,7 @@ const now=Date.now();
 Object.assign(f.sessions[0],{title:'Fix the flaky login test',provider:'claude',model:'claude-fable-5-1',modelReported:true,busy:true,status:'running',agents:[{id:'root',status:'running',phase:'tool',tool:'Bash',phaseSinceUnixMillis:String(now-12000),turnStartedAtUnixMillis:String(now-40000)}]});
 // A conversation that opened and never ran a turn, titled after its workspace folder.
 Object.assign(f.sessions[1],{title:'beta',provider:'claude',status:'starting',agents:[{id:'root',status:'starting'}]});
-const alpha=f.openEvents('alpha-session');alpha.push({type:'operation_accepted',text:'The login test is flaky, can you find out why?'});alpha.push({type:'message_delta',text:'Let me look at the test and the CI logs.\n\n**API added** `GET /sessions` lists active sessions.'},new Date(now-150_000).toISOString());alpha.push({type:'activity',status:'tool',name:'Bash'});
+const alpha=f.openEvents('alpha-session');alpha.push({type:'operation_accepted',text:'The login test is flaky, can you find out why?'});alpha.push({type:'message_delta',text:'Let me look at the test and the CI logs.\n\n> [!WARNING]\n> Check the `fixture` first.\n\n**API added** `GET /sessions` lists active sessions.'},new Date(now-150_000).toISOString());alpha.push({type:'activity',status:'tool',name:'Bash'});
 const beta=f.openEvents('beta-session');beta.push({type:'runner_reattached'});beta.push({type:'runner_reattached'});
 // Two conversations, each waiting for an approval, to show side by side.
 f.collections.push({id:'delta',name:'approvals',workId:'delta',root:'/fixture/collections/delta',state:'ready',members:[member(2,'delta','feature/approvals')]});
@@ -38,6 +38,10 @@ try{
  await expect(header.locator('.conversation-title')).toContainText('Fix the flaky login test');
  const reply=chat.locator('article.message_delta').filter({hasText:'Let me look at the test'});
  const highlight=reply.locator('p[data-agent-highlight="added"]');
+ const warning=reply.getByRole('note',{name:'Warning'});
+ await expect(warning.locator('code')).toHaveText('fixture');
+ await expect(warning.locator('svg')).toBeVisible();
+ await expect(reply.locator('.rich-content>p').first()).toHaveCSS('margin-bottom','8px');
  await expect(highlight).toBeVisible();
  await expect(highlight.locator('code')).toHaveText('GET /sessions');
  await expect(highlight).toHaveCSS('border-left-width','3px');

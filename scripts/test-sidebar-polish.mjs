@@ -167,8 +167,16 @@ await page.route('**/ScheduleDeletion',async route=>{
   await heldSingle;
   await route.fulfill({status:400,json:{code:'failed_precondition',message:'Fixture refused deletion'}});
 });
-await alpha.click();
+// Undo restores Beta's rows asynchronously. Alpha was selected before Undo.
+// Verify its live target and focus it directly for this rejection scenario.
+// Click-to-focus and unfocused Backspace are exercised separately below.
+await expect(alpha).toHaveAttribute('aria-current','page');
+await expect(alpha).toHaveAttribute('data-session-id','alpha-session');
+await expect(page.locator('.embedded-chat[data-session-id="alpha-session"]')).toBeVisible();
+await alpha.focus();
+await expect(alpha).toBeFocused();
 await page.keyboard.press('Backspace');
+await expect(deletion).toContainText('what is this repo?');
 await deletion.getByRole('button',{name:'Delete',exact:true}).click();
 await expect(deletion).toHaveCount(0,{timeout:2000});
 await expect(row.locator('.workspace-agent-label')).toHaveText('No conversation yet');

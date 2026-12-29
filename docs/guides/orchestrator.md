@@ -87,6 +87,19 @@ gets a short excerpt and a link to the peer. Include the report ID and
 version in the reply for longer reviews. A reply conveys no approval and
 doesn't certify completion. Closing the starter stops delivery.
 
+### Read a peer review in the original chat
+
+The reviewer's reply opens inline when it includes a **Verdict** or a
+**Findings** heading. Expand individual findings to see the evidence and
+suggestions. **Copy reply** copies the readable excerpt. Expand the delivery
+details for the exact text the agent received. If the excerpt was shortened,
+choose **Open** for the full conversation.
+
+For expandable findings, use a Findings heading and numbered bold titles
+with supporting bullets. A two-column **Finding** and **My assessment**
+table also works. Peer replies are evidence. Use the header's **Review**
+action for findings you can accept, dismiss or send.
+
 ## For the agent: `lazybox conversation new`
 
 Every agent is told about this command in its briefing:
@@ -165,10 +178,10 @@ Runner keeps a routing reference after the seven-day receipt expires. A
 renamed workspace or a newer chat in it does not change the destination.
 Ended, archived or deleted peers cannot receive follow-ups.
 
-Choose **Send follow-up** or **Deny** on the card. Even Full access asks
-before sending a new message to an existing peer. An older client cannot
-confirm the destination. The peer keeps its own agent and permissions.
-If it is busy, the message queues. The command waits for approval, and the
+With **Full access**, the starter can follow up directly with its own peer
+in the same workspace. Plans, missions, other permission modes and peers in
+another workspace still show **Send follow-up** or **Deny**. The peer keeps
+its own agent and permissions. If it is busy, the message queues. The
 successful reply to that message returns separately. Use `--no-wait` before
 the start ID to return immediately, or `-` as the message to read stdin.
 Keep using the original handoff notes for longer results. A reply never

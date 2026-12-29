@@ -27,7 +27,7 @@ const conversationUsage = `Usage:
 For a review peer in the same workspace, use --title "Review · <topic>".
 It appears in the starter’s Reviews folder and keeps normal peer permissions.
 Use Review in the chat header for a native reviewer with selectable findings.
-Ask sends a follow-up to the original peer after approval. Its reply returns here.
+Ask follows up directly with a peer here in Full access outside plans and missions. Other follow-ups need approval. Its reply returns here.
 Full access starts a peer in this workspace directly. Other starts need one
 click (Start, Edit… or Deny, in this conversation, the Inbox or on their
 phone). It is a conversation of its own, in this workspace (or, with

@@ -66,3 +66,20 @@ test('a card names the site, then the page', () => {
   assert.deepEqual(linkLabel('https://example.com/'), { host: 'example.com', path: '' });
   assert.deepEqual(linkLabel('https://example.com:8443/docs?token=secret'), { host: 'example.com:8443', path: '/docs' });
 });
+
+test('GitHub cards identify repositories and work items without mistaking account pages or lookalike hosts for repositories', () => {
+  const label = (url: string) => linkLabel(url).github;
+  assert.deepEqual(label('https://github.com/example-org/sample-desktop.git/?token=secret'), {
+    repository: 'example-org/sample-desktop', icon: 'repository', detail: 'GitHub · Repository',
+  });
+  assert.deepEqual(label('https://www.github.com/Team/Example/pull/42/files#diff'), {
+    repository: 'Team/Example', icon: 'pullRequest', detail: 'GitHub · PR #42',
+  });
+  assert.deepEqual(label('https://github.com/Team/Example/issues/17?foo=bar'), {
+    repository: 'Team/Example', icon: 'issue', detail: 'GitHub · Issue #17',
+  });
+  for (const path of ['github.com/settings/tokens', 'github.com/Team', 'github.com/Team/repo/issues',
+    'github.com/Team/repo/pull/0', 'github.com.evil.example/Team/repo', 'github.com:8443/Team/repo']) {
+    assert.equal(label('https://' + path), undefined, path);
+  }
+});

@@ -54,7 +54,7 @@
 .workspace-shell .session-switcher{flex:0 1 220px;min-width:0}
 .workspace-shell .session-switcher select{width:100%;text-overflow:ellipsis}
 .workspace-shell .collection-panel{padding:16px 10px}
-.workspace-shell .explorer-heading{padding:0 8px;margin-bottom:12px;font-size:calc(10px * var(--text-scale));letter-spacing:.8px}
+.workspace-shell .explorer-heading{color:var(--text-tertiary);font-weight:650;padding:0 8px;margin-bottom:12px;font-size:calc(11px * var(--text-scale));letter-spacing:.8px}
 .workspace-shell .workspace-row,.workspace-shell .conversation-row{border-radius:9px}
 .workspace-shell .workspace-link[aria-current]>svg:first-child{color:var(--accent)}
 .workspace-shell .workspace-fold[aria-expanded=false]>svg{transform:rotate(-90deg)}

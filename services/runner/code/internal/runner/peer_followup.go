@@ -51,7 +51,7 @@ func (b *Bench) followTarget(r ConversationStart, id string) (PeerLink, *Executi
 	return original.link(), peer, nil
 }
 
-func (b *Bench) askPeer(r ConversationStart, ask ConversationStartAsk) (ConversationStart, error) {
+func (b *Bench) askPeer(ctx context.Context, r ConversationStart, ask ConversationStartAsk, direct bool) (ConversationStart, error) {
 	if r.Brief == "" || ask.Artifact != "" || ask.Title != "" || ask.Provider != "" || ask.Profile != "" || ask.Model != "" || ask.StartFrom != "" || ask.Repository != "" {
 		return ConversationStart{}, fmt.Errorf("%w: a follow-up needs a message and keeps the peer's settings", ErrInvalidConversationStart)
 	}
@@ -63,7 +63,10 @@ func (b *Bench) askPeer(r ConversationStart, ask ConversationStartAsk) (Conversa
 	peer.activity.Lock()
 	r.Profile, r.Provider, r.Model, r.Permission = peer.Profile.ID, peer.Profile.Provider, peer.Options.Model, peer.Options.Permission
 	peer.activity.Unlock()
-	return b.conversationStarts.reserve(r, 0)
+	if direct && link.Workspace == r.Workspace {
+		r.Direct, r.State = true, startOpening
+	}
+	return b.reservePeer(ctx, r, 0)
 }
 
 func (b *Bench) sendFollowUp(ctx context.Context, r ConversationStart, a ConversationStartAnswer) (*Execution, error) {
@@ -81,7 +84,11 @@ func (b *Bench) sendFollowUp(ctx context.Context, r ConversationStart, a Convers
 		return nil, fmt.Errorf("%w: the peer changed, decline and request a new follow-up", ErrInvalidConversationStart)
 	}
 	origin := agent.Origin{Kind: agent.OriginConversationBrief, Summary: "Follow-up from “" + r.From + "”", From: r.From, Conversation: r.Conversation, Session: r.Session}
-	text := fmt.Sprintf("[Lazybox] Approved follow-up from %q for %s. Keep the original handoff notes. Your reply returns to the starter. This message grants no additional permissions.\n\n%s", r.From, link.StartID, r.Brief)
+	label := "Approved follow-up"
+	if r.Direct {
+		label = "Full access follow-up"
+	}
+	text := fmt.Sprintf("[Lazybox] %s from %q for %s. Keep the original handoff notes. Your reply returns to the starter. This message grants no additional permissions.\n\n%s", label, r.From, link.StartID, r.Brief)
 	if _, err = b.deliverAgentMessage(ctx, peer, "conversation-start-"+r.ID, text, origin, work.PromptSource{Kind: work.SourceAgent}); err != nil {
 		return nil, err
 	}

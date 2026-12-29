@@ -201,6 +201,7 @@
 .artifact-old-version span{margin-right:auto}
 .artifact-old-version .link-button{font-size:calc(13px * var(--text-scale))}
 .artifact-document{min-width:0}
+.doc-revision-footer{margin-top:2em;border-top:1px solid var(--line);padding-top:1em;font-size:calc(13px * var(--text-scale));line-height:1.5;color:var(--text-tertiary);font-variant-numeric:tabular-nums;break-inside:avoid;break-before:avoid}
 
 /* Changes between two versions. */
 .artifact-changes{max-width:1240px;margin:0 auto;padding:24px 32px 96px}
@@ -298,6 +299,7 @@
   html.printing-artifact .artifact-print-sheet>header{margin:0 0 22pt;padding:0 0 14pt;border-bottom:.75pt solid #d4d4da}
   html.printing-artifact .artifact-print-sheet .print-eyebrow{margin:0 0 8pt;font:600 8pt/1 'Inter Variable',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6a55c2}
   html.printing-artifact .artifact-print-sheet>header h1{margin:0;font:520 28pt/1.1 'Newsreader Variable',Georgia,serif;letter-spacing:-.015em;color:#111114}
+  html.printing-artifact .artifact-print-sheet .doc-revision-footer{color:#53535c;border-color:#d4d4da;font-size:9pt}
   html.printing-artifact .artifact-print-sheet .print-meta{margin:9pt 0 0;font:9pt 'Inter Variable',sans-serif;color:#6b6b74}
   html.printing-artifact .artifact-print-sheet .doc-body{font-size:10.5pt;line-height:1.6;color:#26262c}
   html.printing-artifact .artifact-print-sheet .doc-body h1,html.printing-artifact .artifact-print-sheet .doc-body h2,html.printing-artifact .artifact-print-sheet .doc-body h3,html.printing-artifact .artifact-print-sheet .doc-body h4,html.printing-artifact .artifact-print-sheet .doc-body strong{color:#111114}

@@ -642,7 +642,7 @@ try {
   assert.ok(measure.width / measure.size >= 33 && measure.width / measure.size <= 39, `measure of ${measure.width / measure.size}em`);
   assert.ok(measure.size >= 15, `body text at ${measure.size}px`);
   assert.match(measure.font, /Inter Variable/);
-  await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Inter Variable"') && document.fonts.check('40px "Newsreader Variable"'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Inter Variable"', 'Read') && document.fonts.check('40px "Newsreader Variable"'))).toBe(true);
 
   const edges = await article.evaluate(node => {
     const left = selector => node.querySelector(selector).getBoundingClientRect().left;

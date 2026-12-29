@@ -111,12 +111,19 @@ async function checkHeader(page, { kind, scheme, selector, inset, height }) {
   assert.ok(!(await page.evaluate(() => window.titleBarCalls)).some(call => call.call === 'double-click'), `${kind}: a double-click that moved away does nothing`);
   await page.evaluate(() => { window.titleBarCalls.length = 0; });
   await page.mouse.move(0, 400);
-  await reviewShot(page, { path: `.cache/title-bar-${kind}-${scheme}.png`, clip: { x: 0, y: 0, width: Math.min(page.viewportSize().width, 1100), height: 96 } });
+  await reviewShot(page, { path: `.cache/title-bar-${kind}-${scheme}.png`, clip: { x: 0, y: 0, width: page.viewportSize().width, height: 96 } });
   // Full screen: the buttons are hidden, and so is their room.
   await page.evaluate(() => window.fixtureTitleBar.fullScreen(true));
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-full-screen')), true);
   const full = await measure(header);
   assert.ok(px(full.padding) < 24, `${kind}: no room for hidden buttons in full screen (${full.padding})`);
+  if (['chat', 'artifact', 'web'].includes(kind)) {
+    const close = header.getByRole('button', { name: 'Close window', exact: true });
+    assert.equal(await close.isVisible(), true, `${kind}: close remains available in full screen`);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    assert.equal(await page.evaluate(() => document.body.dataset.closeRequests), '1', `${kind}: request native close once`);
+  }
   if (kind === 'workspace') await reviewShot(page, { path: `.cache/title-bar-${kind}-full-screen-${scheme}.png`, clip: { x: 0, y: 0, width: 1100, height: 96 } });
   await page.evaluate(() => window.fixtureTitleBar.fullScreen(false));
   assert.equal((await measure(header)).padding, `${inset}px`, `${kind}: the room comes back out of full screen`);

@@ -61,12 +61,15 @@ if (overlay) {
 }
 
 const noop = () => {};
+const requestClose = async () => {
+  document.body.dataset.closeRequests = String(Number(document.body.dataset.closeRequests || 0) + 1);
+};
 function Window() {
   if (kind === 'setup') return <FirstRun/>;
   if (kind === 'workspace') return <Workspace connection={connection} viewState={viewState} host={{ openChat: async () => {}, dockChat: async () => {} }}/>;
-  if (kind === 'web') return <div className="desktop-root"><WebWindow id="web" url="about:blank" viewState={viewState} applicationName="Lazybox Dev" onDock={async () => {}}/></div>;
+  if (kind === 'web') return <div className="desktop-root"><WebWindow onClose={requestClose} id="web" url="about:blank" viewState={viewState} applicationName="Lazybox Dev" onDock={async () => {}}/></div>;
   return <div className="desktop-root">
-    <WindowControls applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
+    <WindowControls onClose={requestClose} applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
     {kind === 'artifact'
       ? <ArtifactWindow connection={connection} collectionId="alpha" artifactId={params.get('artifact') || ''}/>
       : <AgentWindow connection={connection} agent="claude" mode="agent" viewState={viewState} collectionId="alpha" allowStart={false} showCommands={false} embedded initialSessionId={params.get('session') || undefined}/>}

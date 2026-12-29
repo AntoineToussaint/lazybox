@@ -53,6 +53,8 @@ pub const APP_WEBVIEWS: [&str; 7] = [
     "web-*",
 ];
 
+const DETACHED_WEBVIEWS: [&str; 5] = ["console-*", "chat-*", "artifact-*", "mission-*", "web-*"];
+
 /// How long a requested restart may take before the window stops following
 /// the locator to a new origin (Dev may rebuild the Runner first).
 const RESTART_FOLLOW: Duration = Duration::from_secs(300);
@@ -296,6 +298,13 @@ pub fn start(
     }
     restore.sort();
     let allowed = serde_json::json!({ "url": format!("{}{RPC_PATH}*", connection.url) });
+    // Detached title bars keep a close button when full screen hides the
+    // system controls. Only the app pages, never embedded sites, can use it.
+    app.add_capability(
+        CapabilityBuilder::new("detached-window-close")
+            .webviews(DETACHED_WEBVIEWS)
+            .permission("core:window:allow-close"),
+    )?;
     app.add_capability(
         CapabilityBuilder::new("local-runner")
             .webviews(APP_WEBVIEWS)
@@ -2261,6 +2270,16 @@ mod tests {
             assert!(sign_in_url(value).is_err());
         }
     }
+
+    #[test]
+    fn only_detached_app_pages_get_the_close_button_permission() {
+        let detached = APP_WEBVIEWS
+            .into_iter()
+            .filter(|label| !matches!(*label, "main" | "workspace-*"))
+            .collect::<Vec<_>>();
+        assert_eq!(detached, DETACHED_WEBVIEWS);
+    }
+
     /// A Web panel's viewer is a child webview inside an app window. Tauri
     /// grants a capability to a webview whose own label, or whose window's
     /// label, matches it: so capabilities name the app's webviews, never its

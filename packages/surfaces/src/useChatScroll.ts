@@ -329,6 +329,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  },[reader]);
  // The scrollbar reaches any part of the conversation, mounted or not. A
  // reader who lands in a spacer gets the rows that belong there (landing).
+ const outsideRows=(above:number,below:number,height:number)=>above < -height||below < -height;
  const land=(pane:HTMLDivElement)=>{
   const {messages,end,visibleMessages}=range.current,top=pane.scrollTop;
   if(!messages.length||prependHeight.current!==undefined||landing.current)return false;
@@ -390,6 +391,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
     const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;
+    // The thumb may already be in a spacer before its scroll event arrives.
+    // Land there directly. Paging would anchor the previous window instead.
+    if(outsideRows(above,below,pane.clientHeight)&&land(pane))return;
     const edge=direction?Math.max(400,pane.clientHeight*(direction==='down'?2:1)):1;
     if(direction!=='down'&&(above<=edge||paged==='up')&&hidden.current)loadEarlier(pane,direction==='up');
     else if(direction!=='up'&&(below<=edge||paged==='down'))loadLater(true);
@@ -532,7 +536,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   lastTop.current=top;
   const gap=pane.scrollHeight-top-pane.clientHeight,{before,after}=space(),below=gap-after;
   // No mounted row is left on screen: the reader went past them, into a spacer.
-  if((top+pane.clientHeight<before||below<-pane.clientHeight)&&land(pane))return;
+  if(outsideRows(top-before,below,pane.clientHeight)&&land(pane))return;
   // The end of the range is the latest reply, whatever is mounted: a thumb
   // dragged there, or a wheel that ran out of range, asks for it. Mounting the
   // next rows instead would leave the reader above them when they are taller than assumed.

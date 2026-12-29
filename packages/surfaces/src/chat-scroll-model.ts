@@ -35,8 +35,9 @@ export function holdRangePlan(range: number, height: number, below: number, abov
 type HeightFit = { base: number; perChar: number; sample: number };
 
 export function refineHeightFit(previous: HeightFit, next: HeightFit, reset: boolean): HeightFit {
-  // Only newly measured rows add information. Blend by their share so a
-  // short, unusual page cannot abruptly change the entire history spacer.
+  // Both fits include the older rows. Deliberately damp the full refit by
+  // the fraction of new rows so one uneven page has less influence on the
+  // unseen history spacer. Measured rows still use their exact heights.
   // Initial measurements and rewrapping start a fresh fit.
   if (reset || !previous.sample || next.sample <= previous.sample) return next;
   const weight = (next.sample - previous.sample) / next.sample;

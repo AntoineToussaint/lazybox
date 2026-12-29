@@ -101,6 +101,7 @@ for(const [name,engine] of Object.entries(engines)){
   };
   const check=(samples,how,{range,step,sent})=>{
    const heights=samples.map(sample=>sample.height),low=Math.min(...heights),high=Math.max(...heights);
+   console.log(`${name}: ${how}: ${low} to ${high} px (ratio ${(high/low).toFixed(3)})`);
    assert.ok(high/low<range,`${name}: ${how}: the scroll range, and so the thumb's size, stays steady (${low} to ${high} px)`);
    // Every frame shows messages, and one of those of the frame before is still mounted:
    // a wheel step never exchanges everything on screen, nor leaves a spacer there.
@@ -178,7 +179,22 @@ for(const [name,engine] of Object.entries(engines)){
   const back=await inside();
   assert.ok(Math.abs(back.offset-read.offset)<=120,`${name}: returning into a measured reply keeps the place inside it (${Math.round(read.offset)} → ${Math.round(back.offset)} px in)`);
   assert.ok(Math.abs(back.top-read.top)<=120,`${name}: and leaves the thumb where it was put (${Math.round(read.top)} → ${Math.round(back.top)})`);
-  await pane.evaluate(node=>{node.scrollTop=0;});
+  // A busy browser can deliver the final scroll event after the pointer
+  // release timer. The timer already sees the new offset, deep in a spacer.
+  const landedRows=(await geometry()).rows;
+  const pendingRows=await pane.evaluate(node=>new Promise(resolve=>{
+   node.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'mouse',button:0}));
+   node.scrollTop=0;
+   window.dispatchEvent(new PointerEvent('pointerup',{pointerType:'mouse'}));
+   const defer=event=>{if(event.target===node)event.stopImmediatePropagation();};
+   window.addEventListener('scroll',defer,true);
+   setTimeout(()=>{
+    window.removeEventListener('scroll',defer,true);
+    resolve(node.querySelectorAll('[data-message-id]').length);
+    node.dispatchEvent(new Event('scroll'));
+   },350);
+  }));
+  assert.ok(pendingRows<=landedRows,`${name}: jump into a spacer must not prepend a history page (${pendingRows} rows)`);
   await expect.poll(visibleTurn,{message:`${name}: the top of the track is the first turn`}).toBe(0);
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await expect(pane).toContainText(`Reply ${TURNS-1}`);

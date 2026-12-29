@@ -308,7 +308,7 @@ export function ChatTextSettings({ store }: { store?: ViewStateStore }) {
       <SettingsRow label="Paragraph spacing" htmlFor="appearance-chat-gap">
         <span className="appearance-inline"><NumberField id="appearance-chat-gap" value={typography.chatParagraphGap} limits={TYPOGRAPHY_LIMITS.chatParagraphGap} onChange={v => type({ chatParagraphGap: v })} unit="px"/><Reset shown={typography.chatParagraphGap !== themeTypography.chatParagraphGap} what="paragraph spacing" onClick={() => unset('chatParagraphGap')}/></span>
       </SettingsRow>
-      <SettingsRow label="Line width" htmlFor="appearance-chat-width" description="Long lines are hard to read on a wide window: cap them, centred.">
+      <SettingsRow label="Line width" htmlFor="appearance-chat-width" description="Use the full chat pane or choose a narrower, centered column.">
         <span className="appearance-inline">
           <select id="appearance-chat-width" value={WIDTHS.includes(typography.chatMaxWidth) ? typography.chatMaxWidth : 'custom'} onChange={e => { if (e.target.value !== 'custom') type({ chatMaxWidth: Number(e.target.value) }); }}>
             {WIDTHS.map(w => <option key={w} value={w}>{w ? `${w} characters` : 'Full width'}</option>)}

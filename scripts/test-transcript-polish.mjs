@@ -263,6 +263,16 @@ try{
   // shortening the text must never shrink the box around its controls.
   const shortPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
   const column=chat.locator('.messages-content');
+  // A narrow pane can hide a fixed line limit. Expand the same conversation
+  // and compare with the space inside the transcript's own padding.
+  for (const width of [2200,1440]) {
+    await editPage.setViewportSize({width,height:960});
+    await expect.poll(()=>column.evaluate(node=>{
+      const pane=node.closest('.messages'), style=getComputedStyle(pane);
+      const available=pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      return Math.abs(available-node.getBoundingClientRect().width);
+    })).toBeLessThanOrEqual(1);
+  }
   const columnBox=await column.boundingBox();
   for (const message of [shortPrompt,prompt]) {
     const box=await message.boundingBox();

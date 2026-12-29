@@ -45,7 +45,7 @@ export const SYSTEM_CODE_FONT = 'ui-monospace,SFMono-Regular,Menlo,monospace';
 export const CONSOLE_FONT = "'JetBrains Mono Variable'";
 export const DEFAULT_TYPOGRAPHY: Typography = {
   uiFont: '', uiFontSize: 13, codeFont: '', codeFontSize: 12, ligatures: false, density: 'comfortable',
-  chatFontSize: 14, chatLineHeight: 1.5, chatParagraphGap: 8, chatMaxWidth: 80,
+  chatFontSize: 14, chatLineHeight: 1.5, chatParagraphGap: 8, chatMaxWidth: 0,
 };
 /** Chat spacing each density brings with it. */
 export const DENSITY_PRESETS: Record<Density, Pick<Typography, 'chatLineHeight' | 'chatParagraphGap'>> = {

@@ -306,6 +306,9 @@ test('a deleted conversation leaves every page; the sidebar docks left', () => {
   assert.equal(gone.pages[0].selection.sessionId, 'a', 'the tab beside it comes forward, selected');
   assert.equal(forgetConversation(gone, 'b'), gone, 'nothing left: unchanged');
   assert.equal(forgetConversation(gone, ''), gone);
+  const files = { ...removeFromPage(work('b'), 'w-work-chat'), selection: { ...target('b'), commandId: 'old' } };
+  const cleaned = forgetConversation({ ...layout, pages: [files] }, 'b');
+  assert.deepEqual(cleaned.pages[0].selection, { ...files.selection, sessionId: '', commandId: '' });
   assert.equal(defaultDock('collections'), 'left');
   assert.equal(defaultDock('agents'), 'left');
   assert.equal(defaultDock('terminal'), 'right');

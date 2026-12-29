@@ -1133,6 +1133,10 @@ actions:
       }
       case 'DeleteWorkspace': {const index=collections.findIndex(c=>c.id===body.collectionId);if(index<0||body.confirmName!==collections[index].name)return error('failed_precondition','Confirm name');if(collections[index].ownershipUncertain)return error('failed_precondition','Previous process ownership is unconfirmed; reconcile the workspace before deleting it.');if(!body.stopSessions||!body.discardChanges)return error('failed_precondition','Explicit cleanup consent required');mutations.push({method,body});const collection=collections.splice(index,1)[0];for(const s of sessions.filter(s=>s.collectionId===collection.id)){s.closed=true;s.status='stopped';}return json({collection:{...collection,state:'deleted'}});}
       case 'WatchEvents': {
+        if(eventStreams.get(body.sessionId)?.missing){
+          res.writeHead(200,{'Content-Type':'application/connect+json'});
+          return res.end(frame({error:{code:'not_found',message:'Fixture session not found'}},2));
+        }
         const channel=eventStreams.get(body.sessionId);if(channel){res.writeHead(200,{'Content-Type':'application/connect+json'});res.flushHeaders();res.liveEvents=!!body.liveEvents;
           // Like the Runner, each replayed record says where the retained history ends.
           const head=String(channel.events.length);
@@ -1151,6 +1155,7 @@ actions:
       }
       // The latest turns, or an earlier page, of what WatchEvents replays (the Runner's internal/runner/timeline.go).
       case 'ReadSessionTail': {
+        if(eventStreams.get(body.sessionId)?.missing)return error('not_found','Fixture session not found');
         // `noTail`: a Runner from before ReadSessionTail, for a conversation the window must replay.
         if(eventStreams.get(body.sessionId)?.noTail)return error('unimplemented','Unsupported fixture RPC ReadSessionTail');
         const events=eventStreams.get(body.sessionId)?.events||lineageEvents(body.sessionId);

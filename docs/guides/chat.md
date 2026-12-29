@@ -8,6 +8,11 @@ While a new conversation starts, choose **Start in background** to keep
 working in this window. When the agent is ready, choose **Open conversation**
 in the notification. Your current view stays in place until you open it.
 
+If a saved tab points to a conversation removed while the window was closed,
+Lazybox closes the empty tab and selects its neighbor once the Runner confirms
+the conversation and its history are missing. A slow connection alone leaves
+the tab open.
+
 - [Are we done?](#are-we-done)
 - [Send, steer and stop](#send-steer-and-stop)
 - [Hand off to another conversation](#hand-off-to-another-conversation)

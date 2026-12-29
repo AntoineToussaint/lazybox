@@ -20,7 +20,7 @@ export const TAIL_TURNS=6,TAIL_BYTES=384<<10,PAGE_BYTES=1<<20;
 const FINAL=[Code.OutOfRange,Code.PermissionDenied,Code.FailedPrecondition,Code.ResourceExhausted,Code.NotFound];
 /** How far a replay of retained history has come, while it is held back. */
 export type ReplayProgress = { loaded: number; total: number };
-type Snapshot = Transcript & { status: string; error: string; loading: boolean; replay?: ReplayProgress;
+type Snapshot = Transcript & { missing?: boolean; status: string; error: string; loading: boolean; replay?: ReplayProgress;
  /** Only the latest turns are shown: the earlier history is still being read. `loading` stays set until it is in. */
  partial?: boolean;
  /** File edits the agent is writing now (live events: never in the journal), until their calls are recorded. */
@@ -72,7 +72,7 @@ export class ConversationReader {
   void follow((after,signal)=>this.api.watchEvents({sessionId:this.id,after,includePrevious:true,heartbeats:true,liveEvents:true},{signal}),controller.signal,
    event=>{if(!controller.signal.aborted)this.receive(event);},
    status=>{if(!controller.signal.aborted)this.status(status);},
-   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),loading:false});}},this.snapshot.cursor,
+   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),missing:ConnectError.from(error).code===Code.NotFound,loading:false});}},this.snapshot.cursor,
    {heartbeats:true,live:event=>{if(!controller.signal.aborted)this.receiveLive(event);}});
  }
  // A file edit being written: shown at once, outside the transcript, until
@@ -299,7 +299,7 @@ export function continueConversation(api:RunnerClient,previousId:string,session:
  // Only a whole conversation is a prefix: a preview of its latest turns is not.
  if(!session.cutCursor&&!next.active&&!previous.snapshot.partial&&next.snapshot.cursor<previous.snapshot.cursor){
   next.inputBytes=previous.inputBytes;
-  next.snapshot={...previous.snapshot,status:'Connecting',error:'',loading:false};
+  next.snapshot={...previous.snapshot,missing:false,status:'Connecting',error:'',loading:false};
   next.view={...previous.view};
  }
  next.session=session;

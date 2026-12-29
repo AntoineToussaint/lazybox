@@ -119,6 +119,13 @@ async function tabsOn(){
  const alpha=work('alpha','alpha-review',{id:'alpha-review-tab',kind:'chat',binding:{mode:'pinned',target:{collectionId:'alpha',sessionId:'alpha-review',commandId:''}},detached:false,preview:true});
  // A page can keep a conversation selected while showing only its files.
  alpha.pages.push({...alpha.pages[0],id:'files-only',name:'Files only',layout:group('files-only-group',[panel('files-only-panel','files')])});
+ // The front tab was deleted elsewhere while this window was closed. Info never lists it.
+ fixture.openEvents('gone').missing=true;
+ const lookup=fixture.holdSessionReads('gone');
+ const savedGroup=alpha.pages[0].layout.children[1];
+ savedGroup.panels.unshift(panel('gone-tab','chat',{binding:{mode:'pinned',target:{collectionId:'alpha',sessionId:'gone',commandId:''}}}));
+ savedGroup.active='gone-tab';
+ alpha.pages[0].selection={...alpha.pages[0].selection,sessionId:'gone'};
  // Beta as builds before tabs saved it: one chat following the page.
  const beta=work('beta','beta-session',panel('beta-chat','chat'));
  const context=await browser.newContext({viewport:{width:1600,height:900}});
@@ -132,6 +139,13 @@ async function tabsOn(){
  const all=['Review of the main conversation','Main alpha conversation','Second alpha conversation','Third alpha conversation','Fourth alpha conversation','Fifth alpha conversation'];
  await page.goto(`${origin}/?view=workspace&collection=alpha#token=${fixture.token}`);
 
+ // A missing stream alone must leave the tab open until GetSession confirms it.
+ const stale=page.locator('[data-panel-id="gone-tab"]');
+ try{
+  await expect(stale.getByRole('button',{name:'Retry conversation'})).toBeVisible();
+  await expect.poll(()=>lookup.reads).toBeGreaterThan(0);
+ }finally{lookup.release();}
+ await expect(stale).toHaveCount(0);
  // Recovery: the review stays (kept now) and every open conversation is a tab again, the main one too.
  await expect.poll(async()=>(await titles()).sort()).toEqual([...all].sort());
  await expect.poll(previews).toEqual([]);

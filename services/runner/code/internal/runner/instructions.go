@@ -67,6 +67,11 @@ func (b *Bench) allowWaiting(ctx context.Context, e *Execution, operationID stri
 		}
 		_ = b.PlanApproved(ctx, e, pending[id])
 	}
+	for _, r := range b.PendingConversationStarts(e) {
+		if r.Peer != nil && r.Session == e.ID {
+			_, _ = b.sendPendingFollowUp(ctx, r)
+		}
+	}
 	b.allowWaitingRepositories(ctx, e)
 }
 

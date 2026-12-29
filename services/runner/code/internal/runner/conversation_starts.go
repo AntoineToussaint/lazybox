@@ -412,7 +412,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 		return ConversationStart{}, err
 	}
 	if ask.Workspace == "follow-up" {
-		return b.askPeer(ctx, r, ask, b.directPeerAllowed(e, ask, options))
+		return b.askPeer(ctx, r, ask, b.directPeerAllowed(e, ask.Session, options))
 	}
 	if ask.PeerStartID != "" {
 		return ConversationStart{}, fmt.Errorf("%w: peer reference requires a follow-up", ErrInvalidConversationStart)
@@ -462,15 +462,15 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Brief == "" && r.Artifact == "" {
 		return ConversationStart{}, fmt.Errorf("%w: give a --brief (what to do, done when, boundaries) or a --brief-artifact", ErrInvalidConversationStart)
 	}
-	if r.Mode == "same" && b.directPeerAllowed(e, ask, options) {
+	if r.Mode == "same" && b.directPeerAllowed(e, ask.Session, options) {
 		r.Direct, r.State = true, startOpening
 	}
 	return b.reservePeer(ctx, r, b.liveConversations(r.Workspace))
 }
 
 // Check the starter before a follow-up adopts the peer's settings.
-func (b *Bench) directPeerAllowed(e *Execution, ask ConversationStartAsk, options accounts.Options) bool {
-	if e.CollectionID == "" || options.Permission != "yolo" || options.Workflow == "plan" || e.ID != ask.Session {
+func (b *Bench) directPeerAllowed(e *Execution, session string, options accounts.Options) bool {
+	if e.CollectionID == "" || options.Permission != "yolo" || options.Workflow == "plan" || e.ID != session {
 		return false
 	}
 	mission, _ := b.PlannedPrincipal(e.ID)
@@ -479,7 +479,13 @@ func (b *Bench) directPeerAllowed(e *Execution, ask ConversationStartAsk, option
 
 func (b *Bench) reservePeer(ctx context.Context, r ConversationStart, shared int) (ConversationStart, error) {
 	s := b.conversationStarts
+	requested := r
 	r, err := s.reserve(r, shared)
+	// Deduplication can find an approval from before Full access. Claim
+	// that exact request so its waiter and delivery keep the original ID.
+	if err == nil && requested.Direct && requested.Peer != nil && r.State == StartPending && requested.Session == r.Session {
+		return b.sendPendingFollowUp(ctx, r)
+	}
 	if err != nil || r.State != startOpening {
 		return r, err
 	}
@@ -633,6 +639,10 @@ func (b *Bench) WaitConversationStart(ctx context.Context, id string, timeout ti
 // conversation (with the person's edits) and gives it its brief; decline
 // tells the agent why. Either is answered once.
 func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a ConversationStartAnswer) (ConversationStart, error) {
+	return b.answerConversationStart(ctx, id, a, false)
+}
+
+func (b *Bench) answerConversationStart(ctx context.Context, id string, a ConversationStartAnswer, direct bool) (ConversationStart, error) {
 	switch a.Decision {
 	case "decline", "start":
 	default:
@@ -675,6 +685,7 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 	var started *Execution
 	var err error
 	if r.Peer != nil {
+		r.Direct = direct
 		started, err = b.sendFollowUp(ctx, r, a)
 	} else if a.ConfirmPeerStartID != "" {
 		return ConversationStart{}, fmt.Errorf("%w: unexpected peer confirmation", ErrInvalidConversationStart)
@@ -685,6 +696,7 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 		return ConversationStart{}, err
 	}
 	out, err := b.resolveConversationStart(id, func(current *ConversationStart) {
+		current.Direct = r.Direct
 		current.Repository = r.Repository
 		current.Title, current.Brief, current.Mode, current.StartFrom, current.Profile, current.Provider, current.Model = r.Title, r.Brief, r.Mode, r.StartFrom, r.Profile, r.Provider, r.Model
 		current.markStarted(started)

@@ -69,6 +69,28 @@ func (b *Bench) askPeer(ctx context.Context, r ConversationStart, ask Conversati
 	return b.reservePeer(ctx, r, 0)
 }
 
+// Recheck the starter, not the peer whose settings are on the pending card.
+// The normal answer path claims the card against concurrent sends and denials
+// and checks that the original peer and its permissions are unchanged.
+func (b *Bench) sendPendingFollowUp(ctx context.Context, r ConversationStart) (ConversationStart, error) {
+	starter, err := b.Get(r.Session)
+	if err != nil {
+		return r, err
+	}
+	starter, err = b.latest(starter)
+	if err != nil {
+		return r, err
+	}
+	starter.activity.Lock()
+	options := starter.Options
+	starter.activity.Unlock()
+	if starter.Archived || starter.Engine.Snapshot().Closed || r.Peer == nil || r.Peer.Workspace != r.Workspace || starter.CollectionID != r.Workspace ||
+		conversationOf(starter) != r.Conversation || !b.directPeerAllowed(starter, r.Session, options) {
+		return r, nil
+	}
+	return b.answerConversationStart(ctx, r.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: r.Peer.StartID}, true)
+}
+
 func (b *Bench) sendFollowUp(ctx context.Context, r ConversationStart, a ConversationStartAnswer) (*Execution, error) {
 	if a.ConfirmPeerStartID != r.Peer.StartID || a.Title != "" || a.Brief != "" || a.Profile != "" || a.Model != "" || a.Workspace != "" || a.Repository != nil || a.StartFrom != nil {
 		return nil, fmt.Errorf("%w: confirm the displayed follow-up in an updated Lazybox client", ErrInvalidConversationStart)

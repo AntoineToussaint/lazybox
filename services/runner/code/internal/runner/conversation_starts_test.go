@@ -404,8 +404,12 @@ func TestPeerFollowUp(t *testing.T) {
 	if request.State != StartPending || request.Peer == nil || request.Peer.Conversation != approved.StartedConversation {
 		t.Fatal(request)
 	}
-	if again := f.askStart(t, ask); again.ID != request.ID {
-		t.Fatal("duplicate pending message")
+	if err := f.b.remember(ctx, f.agent, "yolo", false); err != nil {
+		t.Fatal(err)
+	}
+	f.b.allowWaiting(ctx, f.agent, "full")
+	if again := f.askStart(t, ask); again.ID != request.ID || again.State != StartPending || again.Direct {
+		t.Fatal("Full access must leave the cross-workspace follow-up pending")
 	}
 	for _, bad := range []ConversationStartAnswer{{Decision: "start"}, {Decision: "start", ConfirmPeerStartID: "other"}, {Decision: "start", ConfirmPeerStartID: original.ID, Workspace: "new"}} {
 		if _, err = f.b.AnswerConversationStart(ctx, request.ID, bad); err == nil {
@@ -500,5 +504,61 @@ func TestReviewPeerIndexOnRestartAndAuthorWithReviews(t *testing.T) {
 	}
 	if _, ok := b.LineageOf(e, "Review · Changes"); ok {
 		t.Fatal("a reviewer would be hidden beyond the single level of nesting")
+	}
+}
+
+func TestFullAccessPendingPeerFollowUp(t *testing.T) {
+	for _, transition := range []string{"live", "retry"} {
+		t.Run(transition, func(t *testing.T) {
+			f, _ := startFixture(t)
+			ctx := t.Context()
+			f.b.Adapters["codex"] = &agenttest.Adapter{LivePermission: true}
+			starter, err := f.b.OpenCollection("codex-default", f.workspace.ID, "", accounts.Options{Permission: "ask"}, "direct", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.agent = starter
+			original := f.askStart(t, ConversationStartAsk{Provider: "claude", Title: "Review · Report", Brief: "Review", Model: "fable-5.2"})
+			peer, err := f.b.AnswerConversationStart(ctx, original.ID, ConversationStartAnswer{Decision: "start"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			appliedOp(t, f.fake.Session, "conversation-start-"+original.ID)
+			f.fake.Session.Events <- agent.Event{Type: "turn_started"}
+			f.fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed", SessionID: "thread"}
+			target, err := f.b.Get(peer.StartedSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			until(t, "peer idle", func() bool { return !target.Engine.Snapshot().Busy })
+			ask := ConversationStartAsk{Workspace: "follow-up", PeerStartID: original.ID, Brief: "Send all findings"}
+			pending := f.askStart(t, ask)
+			if pending.State != StartPending {
+				t.Fatal(pending.State)
+			}
+			if transition == "live" {
+				_, err = f.b.SetPermission(ctx, starter, "full", "yolo", "")
+			} else {
+				if err = f.b.remember(ctx, starter, "yolo", false); err == nil {
+					if got := f.askStart(t, ask); got.ID != pending.ID {
+						t.Fatal("retry created another request")
+					}
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := f.b.GetConversationStart(pending.ID)
+			if err != nil || got.State != StartStarted || !got.Direct || got.StartedSession != target.ID || got.Permission != pending.Permission {
+				t.Fatalf("follow-up state %s, direct %v: %v", got.State, got.Direct, err)
+			}
+			op := appliedOp(t, f.fake.Session, "conversation-start-"+pending.ID)
+			if !strings.Contains(op.Text, "Full access follow-up") || !strings.Contains(op.Text, ask.Brief) {
+				t.Fatal(op.Text)
+			}
+			if _, err := f.b.AnswerConversationStart(ctx, pending.ID, ConversationStartAnswer{Decision: "start", ConfirmPeerStartID: original.ID}); err == nil {
+				t.Fatal("old card could resend the message")
+			}
+		})
 	}
 }

@@ -179,7 +179,13 @@ renamed workspace or a newer chat in it does not change the destination.
 Ended, archived or deleted peers cannot receive follow-ups.
 
 With **Full access**, the starter can follow up directly with its own peer
-in the same workspace. Plans, missions, other permission modes and peers in
+in the same workspace, including a peer doing a review. Switching a running
+conversation to **Full access** also sends eligible pending follow-ups.
+Retrying the same pending message under Full access reuses its request ID.
+A **Sent follow-up** receipt means the peer has the message or it is queued.
+No further approval is needed for that delivery.
+
+Plans, missions, other permission modes and peers in
 another workspace still show **Send follow-up** or **Deny**. The peer keeps
 its own agent and permissions. If it is busy, the message queues. The
 successful reply to that message returns separately. Use `--no-wait` before

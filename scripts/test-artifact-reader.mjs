@@ -712,6 +712,11 @@ try {
   await expect(goBlock.locator('header')).toContainText('Go');
   await expect(goBlock.getByRole('button', { name: 'Copy code' })).toHaveCount(1);
   await expect(article.locator('.doc-footnotes')).toContainText('Measured over the four weeks');
+  // Check the initial outline before Playwright scrolls the Fit button into view.
+  const toc = article.getByRole('navigation', { name: 'On this page' });
+  await expect(toc.getByRole('link')).toHaveCount(9);
+  await expect(toc.locator('[aria-current=location]')).toHaveText('Context');
+
   // The Mermaid diagram opens at a readable scale and Fit shows the full drawing.
   const diagram = article.getByRole('img', { name: 'Mermaid diagram' });
   await expect.poll(() => diagram.evaluate(img => img.complete && img.naturalWidth > 0).catch(() => false)).toBe(true);
@@ -720,10 +725,7 @@ try {
   const fit = await article.locator('.mermaid-block').evaluate(figure => ({ figure: figure.getBoundingClientRect().width, image: figure.querySelector('img').getBoundingClientRect().width }));
   assert.ok(fit.image <= fit.figure + 1, `diagram ${fit.image}px in a ${fit.figure}px column`);
 
-  // The outline: "On this page" follows the reading position and jumps.
-  const toc = article.getByRole('navigation', { name: 'On this page' });
-  await expect(toc.getByRole('link')).toHaveCount(9);
-  await expect(toc.locator('[aria-current=location]')).toHaveText('Context');
+  // The outline follows the reading position and jumps.
   await reader.evaluate(node => { const h = node.querySelector('#interface'); node.scrollTop += h.getBoundingClientRect().top - node.getBoundingClientRect().top - 40; });
   await expect(toc.locator('[aria-current=location]')).toHaveText('Interface');
   await toc.getByRole('link', { name: 'Risks' }).click();

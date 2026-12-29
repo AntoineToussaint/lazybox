@@ -1,6 +1,6 @@
 import {useCallback,useLayoutEffect,useMemo,useRef,useState,type UIEvent} from 'react';
 import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './transcript-cache';
-import {holdRangePlan,settleableDebt} from './chat-scroll-model';
+import {holdRangePlan,refineHeightFit,settleableDebt} from './chat-scroll-model';
 /** How close to the bottom a reader scrolling down picks up following again. */
 const FOLLOW_THRESHOLD=48;
 /** Text beyond this adds nothing to a message's assumed height. */
@@ -116,7 +116,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   let perChar=spread>Number.EPSILON*n*sxx*16?Math.max(0,(n*sxy-sx*sy)/spread):0,base=(sy-perChar*sx)/n;
   // Heights do not go below nothing: without a base, text length alone carries them.
   if(base<0){base=0;perChar=sxx>0?sxy/sxx:0;}
-  view.fit={base,perChar,sample:size};setGeometry(value=>value+1);
+  view.fit=refineHeightFit(view.fit,{base,perChar,sample:size},force);setGeometry(value=>value+1);
  };
  /** Record the height of every mounted message. One without a row of its own (folded activity) takes none. */
  const measureRows=(pane:HTMLDivElement)=>{

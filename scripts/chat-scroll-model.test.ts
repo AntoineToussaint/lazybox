@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdRangePlan, settleableDebt } from '../packages/surfaces/src/chat-scroll-model.ts';
+import { holdRangePlan, refineHeightFit, settleableDebt } from '../packages/surfaces/src/chat-scroll-model.ts';
 
 test('a correction kept in the spacer goes back only as far as the offset can scroll: nothing on screen jumps', () => {
   // Home landed at the very top while the spacer held 45 px: none of it can go, or the text jumps up 45 px.
@@ -28,4 +28,19 @@ test('a held thumb keeps its scroll range when rows are exchanged under it', () 
   assert.deepEqual(holdRangePlan(12000, 12600, 0, 300), { below: 0, above: 0 });
   // Unchanged: nothing to do.
   assert.deepEqual(holdRangePlan(12000, 12000, 500, 4000), { below: 500, above: 0 });
+});
+
+test('one uneven page refines unseen row heights without a sudden range jump', () => {
+  // 40 rows mounted at open, then 30 more in the first wheel page.
+  const tail = { base: 90, perChar: 0.1, sample: 40 };
+  const page = { base: 120, perChar: 0.13, sample: 70 };
+  const fit = refineHeightFit(tail, page, false);
+  assert.equal(fit.sample, 70);
+  for (const length of [0, 100, 1000]) {
+    const oldHeight = tail.base + tail.perChar * length;
+    const height = fit.base + fit.perChar * length;
+    assert.ok(height > oldHeight && height < oldHeight * 1.25, `unstable estimate for ${length} characters: ${height}`);
+  }
+  // Remeasuring at another width must discard the old estimate entirely.
+  assert.deepEqual(refineHeightFit(tail, page, true), page);
 });

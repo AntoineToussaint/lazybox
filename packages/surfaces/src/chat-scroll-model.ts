@@ -31,3 +31,18 @@ export function holdRangePlan(range: number, height: number, below: number, abov
   const over = height - (below - next) - range;
   return { below: next, above: over >= 1 && aboveSpacer >= over ? over : 0 };
 }
+
+type HeightFit = { base: number; perChar: number; sample: number };
+
+export function refineHeightFit(previous: HeightFit, next: HeightFit, reset: boolean): HeightFit {
+  // Only newly measured rows add information. Blend by their share so a
+  // short, unusual page cannot abruptly change the entire history spacer.
+  // Initial measurements and rewrapping start a fresh fit.
+  if (reset || !previous.sample || next.sample <= previous.sample) return next;
+  const weight = (next.sample - previous.sample) / next.sample;
+  return {
+    base: previous.base + weight * (next.base - previous.base),
+    perChar: previous.perChar + weight * (next.perChar - previous.perChar),
+    sample: next.sample,
+  };
+}

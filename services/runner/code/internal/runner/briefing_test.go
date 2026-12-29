@@ -362,8 +362,14 @@ func TestDefinitionOfDoneReachesNewAndExistingConversations(t *testing.T) {
 	versions["documents"] = "8"
 	fresh := e.Saved.Context
 	asIfStartedBefore(t, b, e, fresh, versions)
-	if update := b.BriefingUpdate(e); !strings.Contains(fresh, doneBriefing) || !strings.Contains(fresh, reportBriefing) || !strings.Contains(fresh, summaryBriefing) || !strings.Contains(fresh, readingBriefing) || !strings.Contains(fresh, visualBriefing) || !strings.Contains(fresh, supervisionBriefing) || update.Text != briefingPreamble+"\n- "+doneBriefing+"\n- "+reportBriefing+"\n- "+summaryBriefing+"\n- "+supervisionUpdate+"\n- "+readingBriefing+"\n- "+visualBriefing {
-		t.Fatalf("missing checklist guidance: %q", update.Text)
+	for _, guidance := range []string{doneBriefing, reportBriefing, summaryBriefing, supervisionBriefing, readingBriefing, visualBriefing, diagramBriefing} {
+		if !strings.Contains(fresh, guidance) {
+			t.Errorf("new conversation missing guidance: %q", guidance)
+		}
+	}
+	want := strings.Join([]string{briefingPreamble, doneBriefing, reportBriefing, summaryBriefing, supervisionUpdate, readingBriefing, visualBriefing, diagramBriefing}, "\n- ")
+	if got := b.BriefingUpdate(e).Text; got != want {
+		t.Fatalf("existing conversation guidance: got %q, want %q", got, want)
 	}
 }
 

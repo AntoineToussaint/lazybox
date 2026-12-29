@@ -76,7 +76,7 @@ type RepositoryCandidate struct {
 	// PlainFolder: LocalPath is not a Git repository yet; adding it makes it
 	// one, with the person's agreement on the request card.
 	PlainFolder bool `json:"plainFolder,omitempty"`
-	// Pin an uncatalogued public match across approval and Runner restarts.
+	// Pin the public repository ID across approval and Runner restarts.
 	PublicID int64 `json:"publicId,omitempty"`
 }
 

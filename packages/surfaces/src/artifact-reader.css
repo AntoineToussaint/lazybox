@@ -15,14 +15,16 @@ html[data-scheme=light] .artifact-page,html[data-scheme=light] .doc-diff{--reade
    measure, with a sticky outline beside it where the reader has room. */
 .doc-layout{
   --reading-size:calc(17px * var(--text-scale));
-  --measure:57ch;
-  --wide-measure:68ch;
+  --measure:70ch;
+  --wide-measure:calc(var(--measure) + 7ch);
   --gutter:clamp(20px,4cqi,60px);
   display:grid;grid-template-columns:minmax(0,var(--wide-measure));justify-content:center;
   column-gap:clamp(24px,3cqi,42px);
   padding:clamp(28px,3.5cqi,46px) var(--gutter) 96px;
   font-family:var(--font-reading);font-size:var(--reading-size)
 }
+.doc-layout[data-width=Compact]{--measure:57ch}
+.doc-layout[data-width=Wide]{--measure:82ch}
 /* Source editing and authored HTML need the full canvas. */
 .doc-layout:has(.artifact-source-pane,.doc-html){--wide-measure:108ch}
 .doc-column{min-width:0;font-size:var(--reading-size)}
@@ -65,7 +67,19 @@ html[data-scheme=light] .artifact-page,html[data-scheme=light] .doc-diff{--reade
 
 /* Body text. */
 .doc-body{font-family:var(--font-reading);font-size:1em;line-height:1.62;color:var(--reader-text);letter-spacing:-.003em;font-feature-settings:'cv11','ss03';overflow-wrap:break-word;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
-.doc-layout .doc-title-block,.doc-layout .artifact-old-version,.doc-layout .doc-body>*:not(.mermaid-block,.doc-table,.code-block){max-inline-size:var(--measure)}
+.doc-layout .doc-title-block,.doc-layout .artifact-old-version,.doc-layout .doc-body>*:not(.mermaid-block,.figure-table,.code-block,.field-executiveSummary){max-inline-size:var(--measure)}
+/* Allow large figures to extend into the spare gutter opposite the outline.
+   Typed fields can nest figures inside list items, below the prose limit. */
+.doc-layout .doc-body>.field-executiveSummary{max-inline-size:var(--wide-measure)}
+@container artifact-reader (min-width:1100px){
+  .doc-layout{--rail-space:0px}
+  .doc-layout.has-toc{--rail-space:calc(clamp(200px,22cqi,252px) + clamp(24px,3cqi,42px))}
+  .doc-layout .doc-body :is(.mermaid-block,.figure-table){
+    --extra:clamp(0px,(100cqi - var(--rail-space) - var(--wide-measure)) / 2 - var(--gutter),42ch);
+    margin-inline-start:calc(-1 * var(--extra));
+  }
+  .doc-layout:not(.has-toc) .doc-body :is(.mermaid-block,.figure-table){margin-inline-end:calc(-1 * var(--extra))}
+}
 /* An HTML artifact fills the column; its prose keeps the measure inside (artifact-html.ts). */
 .doc-layout .doc-body.doc-html>*{max-inline-size:none}
 .doc-body>:first-child{margin-top:0}
@@ -143,8 +157,8 @@ html[data-scheme=light] .doc-table tbody tr:nth-child(even) td{background:var(--
 
 /* Diagrams: the drawing first; its tools appear when you reach for them. */
 .doc-body .mermaid-block{position:relative;margin:1.7em 0;border:1px solid var(--line);border-radius:12px;background:var(--reader-bg);overflow:hidden}
-.doc-body .mermaid-block>header{position:absolute;top:8px;right:8px;z-index:2;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface-raised);box-shadow:0 4px 16px color-mix(in srgb,var(--shadow) calc(30% * var(--shadow-strength)),transparent);opacity:0;transition:opacity .14s}
-.doc-body .mermaid-block>header>span{display:none}
+.doc-body .mermaid-block>header{padding:6px 10px;background:var(--surface-raised)}
+.doc-body .mermaid-block>header>span{color:var(--text-secondary)}
 .doc-body .mermaid-block:hover>header,.doc-body .mermaid-block:focus-within>header{opacity:1}
 .doc-body .mermaid-block .diagram-viewport{background:var(--reader-bg)}
 .doc-body .mermaid-block .diagram-viewport.inline{min-height:160px;margin:12px 0}

@@ -68,6 +68,7 @@ type Props = {
 
 /** Per-window reading preferences: kept for this window only, and harmless when storage is unavailable. */
 const FOOTER_KEY = 'lazybox:artifact:revision-footer';
+const WIDTH_KEY = 'lazybox:artifact:width';
 const HISTORY_KEY = 'lazybox:artifact:history', DIFF_KEY = 'lazybox:artifact:diff';
 const remembered = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
 const remember = (key: string, value: string) => { try { sessionStorage.setItem(key, value); } catch { /* a convenience */ } };
@@ -142,6 +143,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const [discussionVersion, setDiscussionVersion] = useState<number>();
   const [reviewingVersion, setReviewingVersion] = useState<number>();
   const [view, setView] = useState<'document' | 'source' | 'changes'>('document');
+  const [readingWidth, setReadingWidth] = useState(() => remembered(WIDTH_KEY) || "Comfortable");
   const [diffMode, setDiffModeState] = useState<'rendered' | 'text'>(() => remembered(DIFF_KEY) === 'text' ? 'text' : 'rendered');
   const setDiffMode = (mode: 'rendered' | 'text') => { setDiffModeState(mode); remember(DIFF_KEY, mode); };
   const [sourceDraft, setSourceDraft] = useArtifactSourceDraft(info ? info.runnerId || connection.baseUrl : '', collectionId, artifactId);
@@ -580,7 +582,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     <div className="artifact-page-body">
       <main className="artifact-main">
         <div ref={scroller} className="artifact-scroll">
-          {view !== 'changes' ? <div className={`doc-layout${view === 'document' && outline.length ? ' has-toc' : ''}`}>
+          {view !== 'changes' ? <div data-width={readingWidth} className={`doc-layout${view === 'document' && outline.length ? ' has-toc' : ''}`}>
             <div className="doc-column">
               <header className="doc-title-block">
                 {(artifact.trackedPath || artifact.trackingProblem) && <div className="doc-eyebrow">
@@ -604,6 +606,13 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                     <Icon name="copy" size={12}/>Copy reference
                   </button>}
                   {view === 'document' && minutes > 0 && <><span className="doc-dot" aria-hidden="true"/><span>{minutes} min read</span></>}
+                  {view === 'document' && !Preview && <label className="doc-version" title="Reading width">
+                    <span aria-hidden="true">{readingWidth}</span>
+                    <select aria-label="Reading width" value={readingWidth} onChange={event => {
+                      setReadingWidth(event.target.value); remember(WIDTH_KEY, event.target.value);
+                    }}>{['Compact','Comfortable','Wide'].map(width => <option key={width}>{width}</option>)}</select>
+                    <Icon name="chevron" size={11}/>
+                  </label>}
                   {/* Where the outline has no room beside the text, it is one click away instead. */}
                   {view === 'document' && outline.length > 0 && <ActionMenu label="On this page" className="doc-contents-menu" summary={<><Icon name="checklist" size={12}/><span>On this page</span></>}>
                     {outline.map(entry => <button key={entry.id} type="button" className={entry.level > Math.min(...outline.map(e => e.level)) ? 'is-sub' : undefined} onClick={() => requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`#${CSS.escape(entry.id)}`)?.scrollIntoView({ block: 'start' }))}><span>{entry.text}</span></button>)}

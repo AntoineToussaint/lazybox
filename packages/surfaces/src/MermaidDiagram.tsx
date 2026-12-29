@@ -1,3 +1,4 @@
+import { CopyDiagramImage, DiagramConnections } from './DiagramDetails';
 import { Drawing, DiagramAnnotation } from './Drawing';
 import { useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { beginDrag, preventMouseDown } from './drag-gesture';
@@ -29,27 +30,28 @@ function useNearViewport(ref: RefObject<HTMLElement | null>) {
 }
 
 const MIN_SCALE = 0.1, MAX_SCALE = 8, STEP = 1.25, INLINE_HEIGHT = 520;
-type View = { scale: number; x: number; y: number; fitted: boolean };
+type View = { scale: number; x: number; y: number; fitMode: 'readable' | 'overview' | 'width' | 'manual' };
 
 /** Zoom and pan state for one viewport onto a diagram of natural size `size`. */
 function useDiagramView(size: Size, mode: 'inline' | 'full') {
   const viewport = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0, fitted: true });
+  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0, fitMode: 'readable' });
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const fitScale = useCallback((width: number, height: number) => mode === 'inline'
-    // Inline, the whole diagram shows at a readable size; tall ones are cropped and pan.
-    ? Math.min(1, width / size.width, Math.max(INLINE_HEIGHT / size.height, 0.5))
-    : Math.min(3, width / size.width, height / size.height) * 0.96, [mode, size.width, size.height]);
-  const place = useCallback((scale: number, x: number, y: number, fitted = false): View => {
+  // Start at readable scale. Fit is an explicit overview, even for extremely wide graphs.
+  const fitScale = useCallback((width: number, height: number) =>
+    Math.min(mode === 'inline' ? 1 : 3, width / size.width, height / size.height), [mode, size.width, size.height]);
+  const minimum = Math.min(MIN_SCALE, fitScale(frame.width || 1, frame.height || 1));
+  const place = useCallback((scale: number, x: number, y: number, fitMode: View['fitMode'] = 'manual'): View => {
     const { width, height } = frame;
-    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+    scale = Math.min(MAX_SCALE, Math.max(minimum, scale));
     const w = size.width * scale, h = size.height * scale;
     // Smaller than the viewport: centred. Larger: never dragged entirely out of view.
     x = w <= width ? (width - w) / 2 : Math.min(0, Math.max(width - w, x));
     y = h <= height ? (height - h) / 2 : Math.min(0, Math.max(height - h, y));
-    return { scale, x, y, fitted };
-  }, [frame, size.width, size.height]);
-  const fit = useCallback(() => setView(place(fitScale(frame.width, frame.height), 0, 0, true)), [place, fitScale, frame]);
+    return { scale, x, y, fitMode };
+  }, [frame, size.width, size.height, minimum]);
+  const fitWidth = () => setView(place(frame.width / size.width, 0, 0, 'width'));
+  const fit = useCallback(() => setView(place(fitScale(frame.width, frame.height), 0, 0, 'overview')), [place, fitScale, frame]);
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!node) return;
@@ -59,30 +61,41 @@ function useDiagramView(size: Size, mode: 'inline' | 'full') {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+  // A new layout starts at its origin even after a manual pan.
+  useLayoutEffect(() => {
+    setView({ scale: 1, x: 0, y: 0, fitMode: 'readable' });
+  }, [size.width, size.height]);
   // A fitted view follows the viewport; one the reader zoomed keeps its scale.
   useLayoutEffect(() => {
     if (!frame.width) return;
-    setView(current => current.fitted ? place(fitScale(frame.width, frame.height), 0, 0, true) : place(current.scale, current.x, current.y));
-  }, [frame, place, fitScale]);
+    setView(current => {
+      if (current.fitMode === 'manual') return place(current.scale, current.x, current.y);
+      const overview = fitScale(frame.width, frame.height);
+      const scale = current.fitMode === 'width' ? frame.width / size.width :
+        current.fitMode === 'overview' ? overview : Math.max(.9, overview);
+      return place(scale, 0, 0, current.fitMode);
+    });
+  }, [frame, place, fitScale, size.width]);
   const zoomAt = useCallback((factor: number, px = frame.width / 2, py = frame.height / 2) => setView(current => {
-    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, current.scale * factor)), ratio = scale / current.scale;
+    const scale = Math.min(MAX_SCALE, Math.max(minimum, current.scale * factor)), ratio = scale / current.scale;
     return place(scale, px - (px - current.x) * ratio, py - (py - current.y) * ratio);
-  }), [place, frame]);
+  }), [place, frame, minimum]);
   const actual = useCallback(() => zoomAt(1 / view.scale), [zoomAt, view.scale]);
   const pan = useCallback((dx: number, dy: number) => setView(current => place(current.scale, current.x + dx, current.y + dy)), [place]);
   // Inline the viewport keeps the height of the fitted diagram, so zooming never moves the conversation.
-  const inlineHeight = mode === 'inline' && frame.width ? Math.min(INLINE_HEIGHT, Math.ceil(size.height * fitScale(frame.width, INLINE_HEIGHT))) : undefined;
-  return { viewport, view, frame, fit, actual, zoomAt, pan, inlineHeight };
+  const inlineHeight = mode === 'inline' && frame.width ? Math.min(INLINE_HEIGHT, Math.ceil(size.height * Math.max(.9, fitScale(frame.width, INLINE_HEIGHT)))) : undefined;
+  return { viewport, view, frame, overview: fitScale(frame.width, frame.height), fitWidth, minimum, fit, actual, zoomAt, pan, inlineHeight };
 }
 type DiagramView = ReturnType<typeof useDiagramView>;
 
 function ZoomControls({ control }: { control: DiagramView }) {
   const { view, zoomAt, fit, actual } = control;
   return <div className="diagram-zoom" role="group" aria-label="Zoom">
-    <button type="button" className="diagram-tool" aria-label="Zoom out" title="Zoom out (−)" disabled={view.scale <= MIN_SCALE} onClick={() => zoomAt(1 / STEP)}><Icon name="zoomOut" size={14}/></button>
+    <button type="button" className="diagram-tool" aria-label="Zoom out" title="Zoom out (−)" disabled={view.scale <= control.minimum} onClick={() => zoomAt(1 / STEP)}><Icon name="zoomOut" size={14}/></button>
     <output className="diagram-scale" aria-live="polite" aria-label="Zoom level">{Math.round(view.scale * 100)}%</output>
     <button type="button" className="diagram-tool" aria-label="Zoom in" title="Zoom in (+)" disabled={view.scale >= MAX_SCALE} onClick={() => zoomAt(STEP)}><Icon name="zoomIn" size={14}/></button>
-    <button type="button" className="diagram-tool" aria-label="Fit diagram" title="Fit to view (0)" aria-pressed={view.fitted} onClick={fit}><Icon name="fit" size={14}/></button>
+    <button type="button" className="diagram-tool" aria-label="Fit diagram" title="Fit to view (0)" aria-pressed={Math.abs(view.scale - control.overview) < .001} onClick={fit}><Icon name="fit" size={14}/></button>
+    <button type="button" className="diagram-tool text" aria-label="Fit to width" aria-pressed={view.fitMode === 'width'} title="Fit to width" onClick={control.fitWidth}>Width</button>
     <button type="button" className="diagram-tool text" aria-label="Actual size" title="Actual size, 100% (1)" onClick={actual}>1:1</button>
   </div>;
 }
@@ -143,6 +156,7 @@ function DiagramCanvas({ rendered, control, mode, onExpand, label }: { rendered:
   };
   const up = (event: PointerEvent<HTMLDivElement>) => { pointers.current.delete(event.pointerId); if (!pointers.current.size) setDragging(false); };
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
     const step = event.shiftKey ? 192 : 48;
     const action: Record<string, () => void> = {
       ArrowLeft: () => pan(step, 0), ArrowRight: () => pan(-step, 0), ArrowUp: () => pan(0, step), ArrowDown: () => pan(0, -step),
@@ -153,13 +167,31 @@ function DiagramCanvas({ rendered, control, mode, onExpand, label }: { rendered:
     if (run) { event.preventDefault(); run(); }
   };
   const help = useId();
+  const { frame } = control;
+  const width = rendered.width * view.scale, height = rendered.height * view.scale;
+  const clipped = width > frame.width + 1 || height > frame.height + 1;
+  const mapScale = Math.min(160 / rendered.width, 94 / rendered.height);
   return <div ref={viewport} className={`diagram-viewport ${mode}${dragging ? ' dragging' : ''}`} style={inlineHeight ? { height: inlineHeight } : undefined}
     tabIndex={0} role="group" aria-roledescription="zoomable diagram" aria-label={label} aria-describedby={help}
     title={mode === 'inline' ? 'Drag to pan · Ctrl/⌘ + scroll or pinch to zoom · double-click to zoom in · Enter for full screen' : undefined}
     onPointerDown={down} onMouseDown={preventMouseDown} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
     onDoubleClick={event => { const box = event.currentTarget.getBoundingClientRect(); zoomAt(event.shiftKey ? 1 / 2 : 2, event.clientX - box.left, event.clientY - box.top); }}>
     <span id={help} className="diagram-help">Arrow keys pan. Plus and minus zoom. 0 fits the diagram, 1 shows it at actual size.{onExpand ? ' Enter opens it full screen.' : ''}</span>
+    <div className="diagram-overlay" style={{ width, height, transform: `translate(${view.x}px, ${view.y}px)` }}>
+      <DiagramConnections svg={rendered.svg}/>
+    </div>
     <img src={rendered.src} alt="Mermaid diagram" draggable={false} width={Math.round(rendered.width * view.scale)} height={Math.round(rendered.height * view.scale)} style={{ transform: `translate(${view.x}px, ${view.y}px)` }}/>
+    {clipped && mode === 'full' && <button type="button" className="diagram-map" aria-label="Recenter diagram" title="Click to navigate"
+      onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
+      onClick={event => {
+        const box = event.currentTarget.getBoundingClientRect();
+        const x = event.detail ? (event.clientX - box.left) / box.width : .5;
+        const y = event.detail ? (event.clientY - box.top) / box.height : .5;
+        pan(frame.width / 2 - x * width - view.x, frame.height / 2 - y * height - view.y);
+      }} style={{ width: Math.max(32, rendered.width * mapScale), height: Math.max(32, rendered.height * mapScale), backgroundImage: `url("${rendered.src}")` }}>
+      <span style={{ left: Math.max(0, -view.x / width * 100) + '%', top: Math.max(0, -view.y / height * 100) + '%',
+        width: Math.min(100, frame.width / width * 100) + '%', height: Math.min(100, frame.height / height * 100) + '%' }}/>
+    </button>}
   </div>;
 }
 
@@ -169,7 +201,21 @@ function CopyButton({ text, label, children }: { text: string; label: string; ch
   return <button type="button" className="diagram-tool text" aria-label={label} title={label} onClick={() => void navigator.clipboard.writeText(text).then(() => setState('Copied'), () => setState('Copy failed'))}>{state || children}</button>;
 }
 
-function FullScreenDiagram({ rendered, onClose }: { rendered: Rendered; onClose(): void }) {
+function FullScreenDiagram({ rendered: original, onClose }: { rendered: Rendered; onClose(): void }) {
+  const [vertical, setVertical] = useState<Rendered>();
+  const [layout, setLayout] = useState<'original'|'loading'|'vertical'|'failed'>('original');
+  const rendered = vertical ?? original;
+  const horizontal = /^(\s*(?:flowchart|graph)\s+)(?:LR|RL)\b/m;
+  const canRotate = original.width > original.height * 2 && horizontal.test(original.text);
+  async function toggleLayout() {
+    if (vertical) { setVertical(undefined); setLayout('original'); return; }
+    setLayout('loading');
+    try {
+      const result = await renderMermaid(original.text.replace(horizontal, '$1TD'), mermaidTheme(getAppearance()));
+      setVertical(result);
+      setLayout('vertical');
+    } catch { setLayout('failed'); }
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const control = useDiagramView(rendered, 'full');
   useEffect(() => {
@@ -181,9 +227,13 @@ function FullScreenDiagram({ rendered, onClose }: { rendered: Rendered; onClose(
   }, []);
   return <dialog ref={dialog} className="diagram-fullscreen" aria-label="Mermaid diagram, full screen" onCancel={event => { event.preventDefault(); onClose(); }}>
     <header>
-      <strong>Mermaid diagram</strong>
+      <strong>{figureTitle(original.text)}</strong>
+      {canRotate && <button type="button" className="diagram-tool text" aria-pressed={!!vertical}
+        disabled={layout === 'loading'} onClick={() => void toggleLayout()}>
+        {layout === 'loading' ? 'Drawing…' : vertical ? 'Original layout' : layout === 'failed' ? 'Retry vertical layout' : 'Vertical layout'}
+      </button>}
       <ZoomControls control={control}/>
-      <div className="diagram-actions"><CopyButton text={rendered.text} label="Copy Mermaid source">Copy source</CopyButton><CopyButton text={rendered.svg} label="Copy SVG">Copy SVG</CopyButton>
+      <div className="diagram-actions"><CopyDiagramImage rendered={rendered}/><CopyButton text={original.text} label="Copy Mermaid source">Copy source</CopyButton><CopyButton text={rendered.svg} label="Copy SVG">Copy SVG</CopyButton>
         <button type="button" className="diagram-tool" aria-label="Close full screen" title="Close (Esc)" onClick={onClose}><Icon name="close" size={16}/></button></div>
     </header>
     <DiagramCanvas rendered={rendered} control={control} mode="full" label="Mermaid diagram viewer, full screen"/>
@@ -191,20 +241,29 @@ function FullScreenDiagram({ rendered, onClose }: { rendered: Rendered; onClose(
   </dialog>;
 }
 
+function figureTitle(text: string) {
+  return /^\s*(?:accTitle|title):[ \t]*(.+)$/m.exec(text)?.[1] || 'Mermaid diagram';
+}
+
 function DiagramViewer({ rendered, actions }: { rendered: Rendered; actions: ReactNode }) {
   const control = useDiagramView(rendered, 'inline');
+  const title = figureTitle(rendered.text);
+  const caption = /^\s*accDescr:\s*(.+)$/m.exec(rendered.text)?.[1];
+  const cropped = control.frame.width > 0 && (rendered.width * .9 > control.frame.width + 1 || rendered.height * .9 > INLINE_HEIGHT);
   const annotate = useContext(DiagramAnnotation);
   const [drawing, setDrawing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const expand = useRef<HTMLButtonElement>(null);
-  const close = () => { setExpanded(false); requestAnimationFrame(() => expand.current?.focus()); };
+  const close = () => { setExpanded(false); requestAnimationFrame(() => expand.current?.focus({ preventScroll: true })); };
   return <>
-    <header><span>Mermaid diagram</span><div className="diagram-toolbar"><ZoomControls control={control}/>
+    <header><span>{title}</span><div className="diagram-toolbar"><ZoomControls control={control}/>
       {annotate && <button type="button" className="diagram-tool text" onClick={() => setDrawing(true)}>Annotate</button>}
       {drawing && annotate && <Drawing diagram={rendered} onClose={() => setDrawing(false)} onAttach={file => { annotate(file, rendered.text); setDrawing(false); }}/>}
       <button ref={expand} type="button" className="diagram-tool" aria-label="Open full screen" title="Full screen (Enter)" onClick={() => setExpanded(true)}><Icon name="expand" size={14}/></button>
-      {actions}<CopyButton text={rendered.svg} label="Copy SVG">SVG</CopyButton></div></header>
+      {actions}<CopyDiagramImage rendered={rendered}/><CopyButton text={rendered.svg} label="Copy SVG">SVG</CopyButton></div></header>
     <DiagramCanvas rendered={rendered} control={control} mode="inline" onExpand={() => setExpanded(true)} label="Mermaid diagram viewer"/>
+    {caption && <figcaption>{caption}</figcaption>}
+    {cropped && <button className="diagram-explore" type="button" onClick={() => setExpanded(true)}>Drag to explore · Expand diagram ↗</button>}
     {expanded && <FullScreenDiagram rendered={rendered} onClose={close}/>}
   </>;
 }

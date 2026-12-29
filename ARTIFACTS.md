@@ -356,9 +356,11 @@ pill in the title block.
   "(final)" or a subtitle added, a word changed: `repeatsTitle` in
   `artifact-reader.ts`), is hidden and the artifact's title stands. "Synced
   with `path`" and a tracking problem sit above the title.
-- **The document** aligns its title, headings, prose, tables, code and diagrams
-  on one left edge. Prose uses a measure of up to 76 ch, in Inter at 16 px
-  with 1.7 line height and responsive gutters; headings with anchors, Newsreader for titles
+- **Reading width** in the document header offers Compact (57ch), Comfortable
+  (70ch, the default) and Wide (82ch). Each window remembers its selection.
+  Headings and paragraphs share a left edge. Summaries, tables and diagrams
+  use more space when the panel allows it. The reader uses Inter at 17px
+  with a 1.62 line height and Newsreader for titles
   (both bundled, so the desktop app needs no network). Blockquotes that open
   with `> **Note**`, `**Tip**`, `**Important**`, `**Warning**`, `**Caution**`
   or `**Decision**` (or GitHub's `> [!NOTE]`) become callouts; a bold title
@@ -367,10 +369,11 @@ pill in the title block.
   a cell that reads as a status or a level (Done, In progress, Planned,
   Blocked, High, Low…) becomes a pill. Task lists show checkboxes; code
   blocks their language and a copy button on hover; Mermaid diagrams render at
-  once, fit the column, and keep zoom, pan and full screen behind a toolbar
-  that appears on hover; footnotes jump both ways.
+  once with a visible toolbar. Large diagrams open at a readable scale.
+  Choose Fit to see the whole figure or Width to fit it horizontally.
+  Footnotes jump both ways.
 - **On this page**: when the reader is at least 900 px wide and the document
-  has three or more sections, the outline (200 px at most) sits beside it and
+  has three or more sections, the outline (252 px at most) sits beside it and
   follows the reading position; on a narrower reader, beside a chat or on a
   phone, it is the **On this page** button at the end of the title block's
   line, and the text takes the outline's room. Nothing scrolls sideways down

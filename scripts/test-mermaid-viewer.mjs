@@ -30,7 +30,7 @@ try{
  const context=await browser.newContext({viewport:{width:1280,height:900}});
  const page=await context.newPage();page.setDefaultTimeout(15000);
  const errors=[];await collectPageErrors(page, errors);
- await page.addInitScript(()=>{window.__copies=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__copies.push(text);}}});});
+ await page.addInitScript(()=>{window.__copies=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async items=>{window.__png=await items[0].getType("image/png");},writeText:async text=>{window.__copies.push(text);}}});});
  await page.addInitScript(()=>{
   const NativeObserver=window.IntersectionObserver;
   window.IntersectionObserver=class extends NativeObserver {
@@ -60,6 +60,14 @@ try{
  const zoom=async()=>Number((await level.first().textContent()).replace('%',''));
  const box=()=>image.evaluate(img=>{const r=img.getBoundingClientRect(),v=img.parentElement.getBoundingClientRect();return{x:r.left-v.left,y:r.top-v.top,width:r.width,height:r.height,viewport:v.width,viewportHeight:v.height};});
 
+ await expect.poll(zoom).toBeGreaterThanOrEqual(90);
+ await expect(figure.locator('.diagram-explore')).toBeVisible();
+ const firstNode=viewer.locator('.diagram-connections rect').first();
+ await firstNode.hover({timeout:3000});
+ await expect(viewer.locator('.diagram-connections rect[data-related=true]')).toHaveCount(2);
+ await figure.getByRole('button',{name:'Fit to width'}).click();
+ await expect.poll(async()=>Math.abs((await box()).width-(await box()).viewport)).toBeLessThan(2);
+ await figure.getByRole('button',{name:'Fit diagram'}).click();
  // Fit: a wide diagram fits the width of the conversation and is centred vertically.
  const fitted=await box();
  assert.ok(fitted.width<=fitted.viewport+1,`fitted diagram is within the viewport (${fitted.width} > ${fitted.viewport})`);
@@ -112,6 +120,8 @@ try{
  // Copy the Mermaid source and the rendered SVG.
  await figure.getByRole('button',{name:'Copy Mermaid source'}).click();
  await figure.getByRole('button',{name:'Copy SVG'}).click();
+ await figure.getByRole('button',{name:'Copy image'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__png?.size||0)).toBeGreaterThan(500);
  const copies=await page.evaluate(()=>window.__copies);
  assert.equal(copies.at(-2),wide);assert.match(copies.at(-1),/^<svg[^>]*width="[\d.]+"[^>]*height="[\d.]+"/);
  await expect(figure.getByRole('button',{name:'Copy SVG'})).toHaveText('Copied');
@@ -127,6 +137,7 @@ try{
  const fullViewer=full.getByRole('group',{name:'Mermaid diagram viewer, full screen'});await expect(fullViewer).toBeFocused();
  const fullImage=fullViewer.getByRole('img',{name:'Mermaid diagram'});
  await expect.poll(()=>fullImage.evaluate(img=>img.getBoundingClientRect().width)).toBeGreaterThan(fitted.width);
+ await expect(full.getByRole('button',{name:'Recenter diagram'})).toBeVisible();
  const fullBox=await fullViewer.boundingBox();assert.ok(fullBox.width>=1270&&fullBox.height>700,'full screen uses the window');
  const fullZoom=async()=>Number((await full.locator('output[aria-label="Zoom level"]').textContent()).replace('%',''));
  const opened=await fullZoom();await page.keyboard.press('+');await expect.poll(async()=>Math.abs(await fullZoom()-opened*1.25)<=1).toBe(true);
@@ -141,6 +152,15 @@ try{
  assert.equal(await page.evaluate(()=>document.querySelector('.dock-container')?.scrollTop??0),0,'full screen scrolled the dock');
  // Enter on the focused viewer opens full screen too.
  await viewer.focus();await page.keyboard.press('Enter');await expect(full).toBeVisible();
+ const map=full.getByRole('button',{name:'Recenter diagram'});
+ const startX=await fullImage.evaluate(img=>img.getBoundingClientRect().left);
+ await map.click({position:{x:150,y:14}});
+ await expect.poll(()=>fullImage.evaluate(img=>img.getBoundingClientRect().left)).toBeLessThan(startX-100);
+ await full.getByRole('button',{name:'Vertical layout'}).click();
+ await expect(full.getByRole('button',{name:'Original layout'})).toBeVisible();
+ await expect.poll(()=>fullImage.evaluate(img=>img.height>img.width)).toBe(true);
+ await full.getByRole('button',{name:'Original layout'}).click();
+ await expect.poll(()=>fullImage.evaluate(img=>img.width>img.height)).toBe(true);
  await full.getByRole('button',{name:'Close full screen'}).click();await expect(full).toHaveCount(0);
 
  // Scrolling toward the early diagram renders it just before it is on screen,

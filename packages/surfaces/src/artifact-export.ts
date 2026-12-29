@@ -19,7 +19,7 @@ export function documentSnapshot({ title, eyebrow, meta }: DocumentHeading, rend
   heading.append(kind, h1, details);
 
   const body = rendered.cloneNode(true) as HTMLElement;
-  body.querySelectorAll('button, [role="toolbar"], .doc-anchor, .diagram-zoom, .diagram-help').forEach(node => node.remove());
+  body.querySelectorAll('dialog, .diagram-overlay, .diagram-map, button, [role="toolbar"], .doc-anchor, .diagram-zoom, .diagram-help').forEach(node => node.remove());
   body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => {
     input.toggleAttribute('checked', input.checked);
     input.disabled = true;

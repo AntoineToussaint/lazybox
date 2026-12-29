@@ -1,3 +1,4 @@
+import { FigureTable } from './FigureTable';
 import { rehypeReviewFindings } from './review-disclosures';
 import { agentHighlight } from './agent-highlight';
 import './agent-highlight.css';
@@ -45,6 +46,7 @@ export const CodeBlock=memo(function CodeBlock({text,language='',label,runnable=
 const mermaidSource=(text:string)=><CodeBlock text={text} language="mermaid"/>;
 function codeText(node:ReactNode):string {if(typeof node==='string')return node;if(Array.isArray(node))return node.map(codeText).join('');return '';}
 const components={
+ table: FigureTable,
  blockquote: MarkdownQuote,
  pre:({children,node}:{children?:ReactNode;node?:{position?:{start:{offset?:number}}}})=>{
   const child=Children.toArray(children)[0];

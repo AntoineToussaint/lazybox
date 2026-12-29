@@ -78,6 +78,7 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 const documentStyle = `- Prefer Mermaid for workflows, state transitions, and service interactions. Show the entry point, important decisions, and any failure or retry paths that change the outcome.
 - Use tables for comparisons and checklists for procedures. Link to the code or docs that own the behavior, and record important decisions, assumptions, and what remains unverified.`
 
+const diagramBriefing = "Give each Mermaid figure a descriptive title and a short caption explaining the takeaway. Prefer top-down flowcharts for long paths. Split dense schemas into an overview and focused subdiagrams. Distinguish systems, boundaries, decisions and dependencies with labels, shapes and restrained, high-contrast colors. Never rely on color alone."
 const visualBriefing = "Use visual emphasis sparingly. In Markdown, bold key phrases. Label quotes [!FINDING], [!RECOMMENDATION], [!RISK], [!LIMITATION], [!BLOCKER] or [!PRINCIPLE]. Use [!VERIFIED] only for checked results and [!EVIDENCE] for optional detail. For [!METRICS] or [!COMPARISON], follow the label with quoted bullets starting with bold values or options. Keep caveats visible."
 
 const readingBriefing = "For long documents, lead with the recommendation or result before background. Use short, descriptive section headings that make sense in the outline. Keep one idea per paragraph and put its point first. Give supporting evidence its own section when it would interrupt the argument."
@@ -104,6 +105,7 @@ Plans, design docs, specs, reports, reviews and notes you write for the person a
 - ` + summaryBriefing + `
 - ` + readingBriefing + `
 - ` + visualBriefing + `
+- ` + diagramBriefing + `
 - Publish actionable checklists with --kind todo-list. Supply JSON with schema "todo-list.v1" and an ordered items array. Each item has a unique stable id, text, and status "todo" or "done". Preserve item ids across updates.
 - Publish a set of requirements as records, not prose: start with lazybox artifact template requirements (schema "requirements.v1", kind spec). Each requirement has a stable id, a group, a level "must", "should" or "may", a statement, and verifiedBy listing the acceptance criteria that verify it. Nest a group or a requirement under another with "parent". Preserve requirement ids across updates.
 - Write GitHub-flavoured Markdown: headings, tables, task lists, fenced code with a language, ` + "```mermaid" + ` diagrams, and callouts as ` + "`> **Note**`" + `, ` + "`> **Warning**`" + ` or ` + "`> **Decision**`" + ` blockquotes.

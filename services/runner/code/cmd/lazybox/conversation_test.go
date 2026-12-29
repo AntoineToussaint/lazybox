@@ -282,6 +282,14 @@ func TestFullAccessStartsConversationWithoutApproval(t *testing.T) {
 	if out.code != 0 || !strings.Contains(out.stdout, "Started Review · Roadmap (conversation ") || !strings.Contains(out.stdout, "From starter ") || strings.Contains(out.stdout, "approved") || r.pendingStart(id) != nil {
 		t.Fatalf("expected direct handoff: %+v", out)
 	}
+	listed := r.cli(env, "", "conversation", "peers")
+	if listed.code != 0 || !strings.Contains(listed.stdout, "Review · Roadmap") {
+		t.Fatalf("listing: %+v", listed)
+	}
+	follow := r.cli(env, "", "conversation", "ask", "--no-wait", strings.Fields(listed.stdout)[0], "Send all findings")
+	if follow.code != 0 || !strings.Contains(follow.stdout, "Sent follow-up") || strings.Contains(follow.stdout, "Asked the person") || r.pendingStart(id) != nil {
+		t.Fatalf("review follow-up should be direct: %+v", follow)
+	}
 	history, err := r.service.ListHistory(t.Context(), &pb.ListHistoryRequest{CollectionId: &r.collection.Id})
 	if err != nil {
 		t.Fatal(err)

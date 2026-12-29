@@ -348,7 +348,9 @@ try{
   return {text:box(article.querySelector('.doc-body > p')).width,title:parseFloat(getComputedStyle(title).fontSize),titleTop:box(title).top-toolbar.bottom,rail:getComputedStyle(rail).display==='none'?0:box(rail).width,overflow:scroller.scrollWidth-scroller.clientWidth,pageOverflow:document.documentElement.scrollWidth-innerWidth};
  });
  const wide=await layout();
- assert.ok(wide.text>=580&&wide.text<=650,`a ${wide.text}px text column at 1000 px`);
+ // At this width Comfortable fills the room left by the outline and gutters.
+ await expect(reportPage.getByRole('combobox',{name:'Reading width'})).toHaveValue('Comfortable');
+ assert.ok(wide.text>=650&&wide.text<=680,`a ${wide.text}px text column at 1000 px`);
  assert.ok(wide.title>=34&&wide.title<=40,`a ${wide.title}px title`);
  assert.ok(wide.titleTop>=34&&wide.titleTop<=58,`the title ${wide.titleTop}px under the toolbar`);
  assert.ok(wide.rail>=200&&wide.rail<=254,`a ${wide.rail}px outline`);
@@ -362,17 +364,19 @@ try{
  await reader.setViewportSize({width:1500,height:800});
  const widths = await reportPage.evaluate(article => ({
    prose: article.querySelector('.doc-body > p').getBoundingClientRect().width,
-   wide: article.querySelector('.doc-body > .mermaid-block, .doc-body > .doc-table, .doc-body > .code-block')?.getBoundingClientRect().width,
+   wide: article.querySelector('.doc-body > .mermaid-block, .doc-body > .figure-table, .doc-body > .code-block')?.getBoundingClientRect().width,
  }));
  assert.ok(widths.wide > widths.prose, 'wide blocks use space beyond the prose measure');
- // Below 900 px the outline is a toggle and prose keeps the same line length.
+ assert.ok(widths.prose>wide.text && widths.prose<780, `comfortable prose at 1500 px: ${widths.prose}`);
+ // Below 900 px the outline collapses and the prose can use its space.
  await reader.setViewportSize({width:820,height:800});
  await expect(reportPage.getByRole('navigation',{name:'On this page'})).toBeHidden();
  // The window's own artifact list leaves the page's side a moment after the resize (it follows a media query
  // from an effect), so the column is read once it has its room rather than in the same instant.
- await expect.poll(async()=>(await layout()).text,{message:`the text column without the outline (${wide.text}px beside it)`}).toBeCloseTo(wide.text,0);
+ await expect.poll(async()=>(await layout()).text).toBeGreaterThan(wide.text);
  const narrow=await layout();
  assert.equal(narrow.rail,0);
+ assert.ok(narrow.text<=widths.prose+1 && narrow.overflow<=0, `prose stays within its measure at 820 px: ${narrow.text}`);
  await reportPage.locator('.doc-contents-menu > summary').click();
  const outline=reader.getByRole('group',{name:'On this page menu'});
  await expect(outline.getByRole('button')).toHaveCount(7);

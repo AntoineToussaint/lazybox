@@ -9,7 +9,7 @@ import { type RepositoryCandidateView, addDetail, additionKey, pickerQuery, repo
 import { shortPath } from './tool-lines';
 import { WorkspaceRepositoryDialog } from './WorkspaceRepositoryDialog';
 
-type Row = { id: 'add' | 'refresh' | 'choose' | 'decline'; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
+type Row = { id: 'add' | 'public' | 'refresh' | 'choose' | 'decline'; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -33,24 +33,26 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
   const [refreshed, setRefreshed] = useState<{ request: string; candidate: RepositoryCandidateView }>();
   const target = view.candidates[chosen] ?? (refreshed?.request === view.id ? refreshed.candidate : undefined);
   const agent = capital(agentName);
+  const publicName = !target && /^[a-z0-9][\w.-]*\/(?:[a-z0-9][\w.-]*|\.github)$/i.test(view.query) ? view.query.replace(/\.git$/i, '') : '';
   const rows: Row[] = [
+    ...(publicName ? [{ id: 'public', label: 'Add from GitHub', detail: `Verify and clone ${publicName} if public`, key: 'g', tone: 'allow' } as Row] : []),
     ...(target ? [{ id: 'add', label: `Add ${target.name}`, detail: addDetail(target), key: 'y', tone: 'allow' } as Row] : []),
     ...(!target ? [{ id: 'refresh', label: 'Refresh repositories', key: 'r', tone: 'always' } as Row] : []),
     { id: 'choose', label: target ? 'Choose another…' : 'Choose a repository…', detail: 'Pick it from your repositories', key: 'c', tone: 'always' },
     { id: 'decline', label: 'Decline…', detail: `Tell ${agentName} why`, key: 'n', tone: 'deny' },
   ];
 
-  const add = async () => {
-    if (!target || busy.current) return;
+  const add = async (selection = target) => {
+    if (!selection || busy.current) return;
     busy.current = true; setMode('adding'); setError(''); setProgress('Preparing…');
     try {
-      let identity = target.identity;
-      if (!identity && target.localPath) {
+      let identity = selection.identity;
+      if (!identity && selection.localPath) {
         // A folder the catalog does not know yet: register it, as "Choose
         // folder…" does. A plain folder becomes a Git repository first: the
         // card's Add row says so, so pressing it is the person's agreement.
-        setProgress(target.plainFolder ? `Tracking ${shortPath(target.localPath)} with Git…` : `Registering ${shortPath(target.localPath)}…`);
-        identity = (await api.addLocalRepository({ path: target.localPath, name: '', makeRepository: !!target.plainFolder })).repository?.gitIdentity || '';
+        setProgress(selection.plainFolder ? `Tracking ${shortPath(selection.localPath)} with Git…` : `Registering ${shortPath(selection.localPath)}…`);
+        identity = (await api.addLocalRepository({ path: selection.localPath, name: '', makeRepository: !!selection.plainFolder })).repository?.gitIdentity || '';
         if (!identity) throw Error('Lazybox could not register that folder as a repository.');
       }
       let added = false;
@@ -59,7 +61,7 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
         if (update.collection) added = true;
       }
       if (!added) throw Error('Preparation ended before the Runner confirmed the repository. Add again to check the same request.');
-      setDone(`Added ${target.name} · ${agent} is told`); setMode('done');
+      setDone(`Added ${selection.name} · ${agent} is told`); setMode('done');
     } catch (e) {
       setError(humanError(e)); setMode('ask');
     } finally { busy.current = false; }
@@ -101,6 +103,7 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
   const activate = (row: Row) => {
     if (mode !== 'ask') return;
     if (row.id === 'add') void add();
+    else if (row.id === 'public' && publicName) void add({ identity: 'github:' + publicName.toLowerCase(), name: publicName, source: 'github', localPath: '', score: 100 });
     else if (row.id === 'refresh') void refresh();
     else if (row.id === 'choose') void choose();
     else { setMode('declining'); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); }

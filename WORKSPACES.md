@@ -205,6 +205,13 @@ commit) is offered too, and its card says that **Add** makes it a Git
 repository first ([Plain folders](#plain-folders)).
 If the best match is already in the workspace, the command returns its path.
 
+With GitHub discovery enabled, an exact `owner/repo` or GitHub clone URL
+missing from the catalog gets a public lookup. Lazybox checks the name and
+repository ID again before cloning. The public lookup and clone use no
+account token. Bare names and local paths stay local to the catalog.
+On an older request card with no match, **Add from GitHub** retries an
+exact `owner/repo`. Private repositories still need catalog access.
+
 In **Full Access**, a unique exact match adds the repository directly to the
 current workspace and returns the verified worktree path and branch. This
 includes an existing local Git checkout. Switching a running conversation to

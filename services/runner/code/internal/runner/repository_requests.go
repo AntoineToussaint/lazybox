@@ -76,6 +76,8 @@ type RepositoryCandidate struct {
 	// PlainFolder: LocalPath is not a Git repository yet; adding it makes it
 	// one, with the person's agreement on the request card.
 	PlainFolder bool `json:"plainFolder,omitempty"`
+	// Pin an uncatalogued public match across approval and Runner restarts.
+	PublicID int64 `json:"publicId,omitempty"`
 }
 
 // WorkspaceRepository is one repository of a workspace.
@@ -413,6 +415,11 @@ func (b *Bench) matchRepository(ctx context.Context, query string) ([]Repository
 	for _, c := range matched {
 		out = append(out, RepositoryCandidate{Identity: c.Identity, Name: c.Name, Source: c.Source, LocalPath: c.LocalPath, Score: c.Score})
 	}
+	if len(out) == 0 {
+		if repo, err := b.publicRepository(ctx, query); err == nil {
+			out = append(out, RepositoryCandidate{Identity: "github:" + strings.ToLower(repo.FullName), Name: repo.FullName, Source: "github", Score: 100, PublicID: repo.ID})
+		}
+	}
 	if len(out) > maxRepositoryCandidates {
 		out = out[:maxRepositoryCandidates]
 	}
@@ -438,7 +445,7 @@ func (b *Bench) addDirectRepository(ctx context.Context, r RepositoryRequest) (R
 		}
 		top.Identity = b.Collections.RepositoryIdentity(repo.ID)
 	}
-	workspace, err := b.PrepareWorkspace(ctx, "repo-"+commands.ID(), r.Workspace, "", "", []string{top.Identity}, func(string, string) error { return nil })
+	workspace, err := b.prepareWorkspace(ctx, "repo-"+commands.ID(), r.Workspace, "", "", []string{top.Identity}, nil, &r, nil, func(string, string) error { return nil })
 	if err != nil {
 		return RepositoryRequest{}, err
 	}
@@ -836,7 +843,7 @@ func (b *Bench) reconcileRepositoryRequests(workspaceID string) {
 		return
 	}
 	pending := b.repositoryRequests.list(func(r *RepositoryRequest) bool {
-		return r.Workspace == workspaceID && r.State == RequestPending && len(r.Candidates) > 0
+		return r.Workspace == workspaceID && r.State == RequestPending && (len(r.Candidates) > 0 || publicRepositoryName(r.Query) != "")
 	})
 	if len(pending) == 0 {
 		return
@@ -846,7 +853,11 @@ func (b *Bench) reconcileRepositoryRequests(workspaceID string) {
 		return
 	}
 	for _, r := range pending {
-		top, _ := r.Match()
+		top, matched := r.Match()
+		if !matched {
+			// A retry can add the exact repository for an older no-match card.
+			top.Identity = "github:" + publicRepositoryName(r.Query)
+		}
 		if member, in := b.memberFor(workspace, top); in {
 			_, _ = b.resolveRepositoryRequest(r.ID, func(current *RepositoryRequest) error {
 				if current.State != RequestPending {
@@ -862,21 +873,21 @@ func (b *Bench) reconcileRepositoryRequests(workspaceID string) {
 // checkRepositoryRequest validates the request an addition answers: it
 // belongs to workspaceID and still waits (or was already answered by this
 // addition, when a retry repeats it).
-func (b *Bench) checkRepositoryRequest(id, workspaceID string) error {
+func (b *Bench) checkRepositoryRequest(id, workspaceID string) (*RepositoryRequest, error) {
 	if id == "" {
-		return nil
+		return nil, nil
 	}
 	r, err := b.repositoryRequests.get(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if r.Workspace != workspaceID || workspaceID == "" {
-		return fmt.Errorf("%w: that request is for another workspace", ErrInvalidRepositoryRequest)
+		return nil, fmt.Errorf("%w: that request is for another workspace", ErrInvalidRepositoryRequest)
 	}
 	if r.State != RequestPending && r.State != RequestAdded {
-		return fmt.Errorf("that request was %s; ask the agent to request it again", r.State)
+		return nil, fmt.Errorf("that request was %s; ask the agent to request it again", r.State)
 	}
-	return nil
+	return &r, nil
 }
 
 // repositoriesAdded settles requests after repositories were added to a

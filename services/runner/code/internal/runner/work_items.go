@@ -98,7 +98,7 @@ func (b *Bench) PrepareWorkspaceFromItem(ctx context.Context, key, name, branch 
 			name = strings.TrimSpace(name[:125]) + "…"
 		}
 	}
-	return b.prepareWorkspace(ctx, key, "", name, branch, identities, starts, "", origin, progress)
+	return b.prepareWorkspace(ctx, key, "", name, branch, identities, starts, nil, origin, progress)
 }
 
 // originBriefing is the workspace briefing's line about where the work came

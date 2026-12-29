@@ -182,19 +182,25 @@ for(const [name,engine] of Object.entries(engines)){
   // A busy browser can deliver the final scroll event after the pointer
   // release timer. The timer already sees the new offset, deep in a spacer.
   const landedRows=(await geometry()).rows;
-  const pendingRows=await pane.evaluate(node=>new Promise(resolve=>{
+  const releaseScroll=await pane.evaluateHandle(node=>{
+   const defer=event=>{if(event.target===node)event.stopImmediatePropagation();};
+   window.addEventListener('scroll',defer,true);
    node.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'mouse',button:0}));
    node.scrollTop=0;
    window.dispatchEvent(new PointerEvent('pointerup',{pointerType:'mouse'}));
-   const defer=event=>{if(event.target===node)event.stopImmediatePropagation();};
-   window.addEventListener('scroll',defer,true);
-   setTimeout(()=>{
+   return ()=>{
     window.removeEventListener('scroll',defer,true);
-    resolve(node.querySelectorAll('[data-message-id]').length);
     node.dispatchEvent(new Event('scroll'));
-   },350);
-  }));
-  assert.ok(pendingRows<=landedRows,`${name}: jump into a spacer must not prepend a history page (${pendingRows} rows)`);
+   };
+  });
+  try{
+   await expect.poll(visibleTurn,{message:`${name}: the timer lands at the first turn before the scroll event`}).toBe(0);
+   const pendingRows=(await geometry()).rows;
+   assert.ok(pendingRows<=landedRows,`${name}: jump into a spacer must not prepend a history page (${pendingRows} rows)`);
+  }finally{
+   await releaseScroll.evaluate(release=>release());
+   await releaseScroll.dispose();
+  }
   await expect.poll(visibleTurn,{message:`${name}: the top of the track is the first turn`}).toBe(0);
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await expect(pane).toContainText(`Reply ${TURNS-1}`);

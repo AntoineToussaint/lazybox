@@ -76,9 +76,7 @@ const MERMAID_COLOURS = {
 } as const;
 
 /**
- * A colour Mermaid can read, or undefined. Mermaid's colour parser (khroma)
- * reads hex, rgb() and hsl() only and throws on anything else — oklch(),
- * color-mix(), var(), a name — which fails the whole diagram, not one fill.
+ * Resolve a portable colour for a standalone diagram, independent of page CSS.
  */
 export function mermaidColor(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;

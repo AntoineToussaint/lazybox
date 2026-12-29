@@ -122,7 +122,7 @@ try{
  assert.equal(await bad.getByRole('status').textContent(),'Mermaid could not read line 3 near “: oops”.');
  await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/mermaid-robust.png'});
 
- // 5. Theme colours Mermaid's parser refuses. Mermaid itself throws on them…
+ // 5. Verify both native OKLCH support and the app's portable hex theme.
  const viaApp=await page.evaluate(async({surfaces,sequence})=>{
   const I=await import(`/@fs${surfaces}/appearance/integrations.ts`), A=await import(`/@fs${surfaces}/appearance/apply.ts`), R=await import(`/@fs${surfaces}/mermaid-render.ts`);
   const state=A.getAppearance();
@@ -132,8 +132,7 @@ try{
   const sanitized=await R.renderMermaid(sequence,vars);
   return {raw,width:sanitized.width,primary:vars.primaryColor,note:vars.noteBkgColor,text:vars.textColor};
  },{surfaces,sequence});
- assert.equal(viaApp.raw,'Unsupported color format: "oklch(0.42 0.09 290)"','Mermaid refuses oklch() handed to it as is');
- // …but the theme Lazybox hands it is sanitized, so the diagram renders.
+ assert.equal(viaApp.raw,'rendered','Mermaid 13 renders an OKLCH override');
  assert.ok(viaApp.width>400,'the diagram renders with the sanitized theme');
  for(const colour of [viaApp.primary,viaApp.note,viaApp.text])assert.match(colour,/^#[0-9a-f]{6}([0-9a-f]{2})?$/);
  await drainPageErrors(main.log.errors);assert.deepEqual(main.log.errors,[]);assert.deepEqual(main.log.violations,[],'no CSP violation');
@@ -156,5 +155,5 @@ try{
  offline.blocked.on=false;
  await rendered(waiting);
  await offline.close();
- console.log(`PASS: Mermaid diagrams render robustly (${process.env.TEST_CHROMIUM?'Chromium':'WebKit'}, the app's CSP): the agent's sequence diagram; a diagram pushed into a folded group and into an undisplayed panel renders when shown; three streamed at once; a theme with oklch()/color-mix()/var() colours (Mermaid alone refuses them); a renderer that failed to load recovers; a syntax error names its line, keeps the source and logs once. Fixture only.`);
+ console.log(`PASS: Mermaid diagrams render robustly (${process.env.TEST_CHROMIUM?'Chromium':'WebKit'}, the app's CSP): the agent's sequence diagram; a diagram pushed into a folded group and into an undisplayed panel renders when shown; three streamed at once; a theme with oklch()/color-mix()/var() colours; a renderer that failed to load recovers; a syntax error names its line, keeps the source and logs once. Fixture only.`);
 }finally{await browser?.close();await server.close();await fixture.close();}

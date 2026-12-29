@@ -7,7 +7,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@fontsource-variable/inter": "6.0.0",
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "6.0.0",
     "@fontsource-variable/newsreader": "5.3.1",
     "@lazybox/client-core": "0.0.0",
     "@lazybox/platform": "0.0.0",

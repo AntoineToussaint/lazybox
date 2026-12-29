@@ -1,3 +1,4 @@
+import { conversationOpeners } from './conversation-requests';
 import { useState, type ComponentType } from 'react';
 import type { Collection } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -67,6 +68,8 @@ export type ModuleProps = {
 /** `multiple`: a page may hold several panels of this kind (the page menu adds a new one). */
 export type PanelModule = { title: string; icon?: string; multiple?: boolean; Component: ComponentType<ModuleProps> };
 
+function forgetMissingChat(id: string, collectionId: string) { conversationOpeners()?.forget(id, collectionId); }
+
 function ChatModule({ target, onTarget, viewState, collections, onOpenChat, onNewConversation, onShowModule, onShowPanel, onOpenHandoff, onPanelTitle }: ModuleProps) {
   const { api } = useRunner();
   const collection = collections.find(value => value.id === target.collectionId);
@@ -76,7 +79,7 @@ function ChatModule({ target, onTarget, viewState, collections, onOpenChat, onNe
   if (!target.collectionId && !target.sessionId) return <NewTaskStart viewState={viewState}/>;
   return <ChatPanel key={JSON.stringify([target.collectionId, conversationReader(api, target.sessionId).identity])} embedded showCommands={false} onOpenChat={onOpenChat}
     collectionId={target.collectionId} collectionName={collection?.name} initialSessionId={target.sessionId}
-    onOpenHandoff={onOpenHandoff} onChatTitle={onPanelTitle}
+    onMissingSession={forgetMissingChat} onOpenHandoff={onOpenHandoff} onChatTitle={onPanelTitle}
     allowStart={!!collection && collection.state === 'ready' && !collection.ownershipUncertain}
     viewState={viewState}
     onShowBrowser={onShowPanel ? () => onShowPanel('browser') : undefined}

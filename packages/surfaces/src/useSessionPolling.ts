@@ -1,6 +1,6 @@
 import { listSessionCommands } from './command-list';
 import { useEffect, useRef, useState } from 'react';
-import type { RunnerClient } from '@lazybox/client-core';
+import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, CommandStatus, Session } from '@lazybox/protocol';
 import { continueConversation, type ConversationReader } from './transcript-cache';
 import { refreshFailure } from './human-error';
@@ -38,9 +38,12 @@ export function useSessionRefresh({ api, sessionID, connected, showCommands, rea
   setCommands(commands: CommandStatus[]): void;
   setRefreshError(error: string): void;
   onSuccessor(session: Session): void;
-}): () => void {
+}) {
+  const [missingId, setMissingId] = useState('');
   const now = useRef<() => void>(() => {});
   useEffect(() => {
+    setMissingId('');
+    setRefreshError('');
     if (!sessionID || !connected) return;
     const control = new AbortController(); setSession(reader.session); setCommands([]);
     let refreshing = false, again = false, failingSince: number | undefined;
@@ -52,7 +55,16 @@ export function useSessionRefresh({ api, sessionID, connected, showCommands, rea
       refreshing = true;
       const sentAt = Date.now();
       try {
-        const [state, output] = await Promise.all([api.getSession({ sessionId: sessionID }, options()), showCommands ? listSessionCommands(api, sessionID, options().signal) : Promise.resolve({ commands: [] })]);
+        // Only the primary lookup can confirm a stale tab. Commands and
+        // successor executions may independently return NotFound.
+        const lookup = api.getSession({ sessionId: sessionID }, options()).then(result => {
+          if (!control.signal.aborted) setMissingId('');
+          return result;
+        }, error => {
+          if (!control.signal.aborted) setMissingId(ConnectError.from(error).code === Code.NotFound ? sessionID : '');
+          throw error;
+        });
+        const [state, output] = await Promise.all([lookup, showCommands ? listSessionCommands(api, sessionID, options().signal) : Promise.resolve({ commands: [] })]);
         if (!control.signal.aborted) {
           if (state.session?.successorExecutionId && !sending.current) {
             const next = await api.getSession({ sessionId: state.session.successorExecutionId }, options());
@@ -74,5 +86,5 @@ export function useSessionRefresh({ api, sessionID, connected, showCommands, rea
     void update(); const timer = setInterval(() => void update(), 1500);
     return () => { control.abort(); clearInterval(timer); now.current = () => {}; };
   }, [api, sessionID, connected, showCommands]);
-  return () => now.current();
+  return { refreshSession: () => now.current(), missing: !!sessionID && missingId === sessionID };
 }

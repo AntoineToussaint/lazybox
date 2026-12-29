@@ -160,7 +160,15 @@ export function useConversationTabs(host: TabHost) {
     closed.current = closed.current.filter(entry => entry.target.sessionId !== sessionId);
     dismiss(sessionId, false);
     const h = latest.current, layout = h.layout(), next = forgetConversation(layout, sessionId);
-    if (next !== layout) h.commit(next);
+    if (next === layout) return;
+    // A stale saved tab may have taken the last slot during initial fill.
+    const page = h.livePage();
+    if (h.tabs && h.scope && info && !info.sessions.some(value => value.id === sessionId)
+        && shownPanels(page).filter(isChatTab).length === WORKSPACE_TAB_CAP) {
+      const targets = workspaceConversations(info.sessions, h.scope, dismissed());
+      h.commit({ ...next, pages: next.pages.map(value => value.id === page.id && value !== page
+        ? showWorkspaceTabs(value, targets, WORKSPACE_TAB_CAP, newID) : value) });
+    } else h.commit(next);
   };
   /** A tab's status dot: working, needs you, failed, done (unread), or idle. */
   const statusOf = (panel: Panel, selection: ViewTarget): TabStatus | undefined => {

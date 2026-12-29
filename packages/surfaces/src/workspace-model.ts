@@ -691,7 +691,9 @@ export function forgetConversation(layout: WorkspaceLayout, sessionId: string): 
   const shows = (page: WorkspacePage, panel: Panel) => panel.kind === 'chat' && resolveTarget(panel, page.selection).sessionId === sessionId;
   const pages = layout.pages.map(page => {
     const gone = allPanels(page).filter(panel => shows(page, panel));
-    return gone.length ? gone.reduce((result, panel) => closeTab(result, panel.id), page) : page;
+    const next = gone.reduce((result, panel) => closeTab(result, panel.id), page);
+    // Files-only pages can retain a selection without any chat tab to close.
+    return next.selection.sessionId === sessionId ? withSelection(next, { ...next.selection, sessionId: '', commandId: '' }) : next;
   });
   return pages.every((page, index) => page === layout.pages[index]) ? layout : { ...layout, pages };
 }

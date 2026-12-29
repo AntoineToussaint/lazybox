@@ -132,6 +132,7 @@ export type AgentWindowProps = {
   onViewChange?: (target: SurfaceTarget) => void | Promise<void>;
   onOpenHandoff?: OpenHandoffConversation;
   onLessonFinished?(): void;
+  onMissingSession?(sessionId: string, collectionId: string): void;
   onChatTitle?(title: PanelTitle): void;
   /** Text from a colocated panel, held until this chat’s draft is ready. */
   draftAddition?: { text: string; files?: File[] };
@@ -166,7 +167,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'coding', assistantContext = '', artifactPin, agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', collectionName = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -328,10 +329,15 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
     return () => { control.abort(); lifetime.current = null; };
   }, []);
 
-  const refreshSession = useSessionRefresh({
+  const { refreshSession, missing } = useSessionRefresh({
     api, sessionID, connected: !!info, showCommands, reader: transcript.reader, sending: sendingRef, setSession, setCommands, setRefreshError,
     onSuccessor: next => { setSessionID(next.id); onSessionChange?.(next.id); },
   });
+  const unavailable = missing && transcript.missing && info && !session && !info.sessions.some(value => value.id === sessionID)
+    && !transcript.messages.length && !restoring && !followUpText && !message && !files.length && !missingFiles.length && !sending && !uncertainSend;
+  useEffect(() => {
+    if (unavailable) onMissingSession?.(sessionID, collectionId);
+  }, [unavailable, onMissingSession, sessionID, collectionId]);
   const launcher = useSessionLauncher({
     api, info, viewState, agent, copy, workingDirectory, purpose, assistantContext, artifactPin, collectionId, emptyWorkspace, allowStart, autoStart, sessionID, lifetime,
     onError: setError,
@@ -528,7 +534,8 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
-  const live = useLiveStatus(withCommands(session, activeCommands), events, liveOptions);
+  const activityStatus = useLiveStatus(withCommands(session, activeCommands), events, liveOptions);
+  const live = missing && !session ? { tone: 'failed' as const, label: 'Unavailable', text: 'Unavailable' } : activityStatus;
   // The shortcut uses Steer on capable active turns and Send now otherwise.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
   const queued = useMemo(() => queuedMessages(session?.queuedMessages, transcript), [session?.queuedMessages, transcript.pending, transcript.messages, transcript.canceled]);
@@ -1000,6 +1007,10 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
   </button>;
   const lifecycle = <SessionLifecycleButton session={session} allowStart={allowStart} onNewSession={newSession} onClose={() => void close()}/>;
 
+  if (unavailable) return <main className="agent-window"><div className="empty" role="status">
+    This conversation is unavailable. <button onClick={() => { transcript.retry(); refreshSession(); }}>Retry conversation</button>
+  </div></main>;
+  const banner = error || connectionError || (refreshError !== transcript.error && refreshError);
   return <main data-session-id={sessionID} className={'agent-window' + (embedded ? ' embedded-chat' : '') + (drop.dragging ? ' file-drag-active' : '')} {...drop.handlers} onFocusCapture={activity.mark} onPointerDownCapture={activity.mark}>
     {!embedded && <LeaderMenu hint={keyboardHint}/>}
     {snippetsOpen && <SnippetPicker activeReviewer={uncertainSend ? undefined : chatReview.running?.reviewerLabel} workspace={session?.collectionId || collectionId} store={viewState} canSend={canCompose && !sending && !message.trim() && !files.length && !missingFiles.length}
@@ -1011,7 +1022,7 @@ export function ChatPanel({ onLessonFinished, purpose = 'coding', assistantConte
       <span>Could not start the review: {chatReview.launcher.error}</span>
       <button onClick={() => chatReview.launcher.setError('')}>Dismiss</button>
     </div>}
-    {(error || connectionError || refreshError) && !(embedded && connectionError) && <div className={sessionID ? "error" : "error session-launch-error"} role="alert"><span>{error || connectionError || refreshError}</span><button onClick={() => { setError(''); setRefreshError(''); }}>Dismiss</button></div>}
+    {banner && !(embedded && connectionError) && <div className={sessionID ? "error" : "error session-launch-error"} role="alert"><span>{banner}</span><button onClick={() => { setError(''); setRefreshError(''); }}>Dismiss</button></div>}
     {!info && !connecting && <div className="connection-retry"><button onClick={refresh}>Retry connection</button></div>}
     {!sessionID && !allowStart
       ? <div className="empty">Select an existing session to view its chat.</div>

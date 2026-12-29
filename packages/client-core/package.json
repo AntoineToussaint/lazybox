@@ -5,8 +5,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@connectrpc/connect": "2.4.1",
-    "@connectrpc/connect-web": "2.4.1",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-web": "2.4.2",
     "@lazybox/protocol": "0.0.0"
   },
   "exports": "./src/index.ts"

@@ -38,6 +38,13 @@ function describe(error: unknown, text: string): { kind: DiagramFailureKind; mes
   // khroma, Mermaid's colour parser: `Unsupported color format: "oklch(…)"`.
   const colour = /Unsupported color format:\s*"([^"]*)"/i.exec(raw);
   if (colour) return { kind: 'colour', message: `Colour ${quote(colour[1])} in your theme is not supported by diagrams.` };
+  // Mermaid 13 reports a position and sometimes quotes the unexpected token.
+  const position = /^Error at line (\d+), column (\d+):/i.exec(raw);
+  if (position) {
+    const token = /\bgot `([^`\n]+)`/.exec(raw)?.[1];
+    const detail = token?.trim() ? ` near ${quote(token)}` : `, column ${position[2]}`;
+    return { kind: 'syntax', message: `Mermaid could not read line ${position[1]}${detail}.` };
+  }
   // Mermaid's Langium grammars (pie, packet, architecture…): "Parsing failed: Lexer error on line 2, column 8: unexpected character: ->x<- …".
   const langium = /^Parsing failed:[^]*?on line (\d+)(?:, column (\d+))?/i.exec(raw);
   if (langium) {

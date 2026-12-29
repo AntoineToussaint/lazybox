@@ -19,7 +19,7 @@ motion. Appearance settings apply across windows and are kept.
 | Interface font and text size | Any installed font; 11–16 px. Every UI text size scales with it. | settings.yaml |
 | Code font, size, ligatures | The editor, code blocks, diffs, command output and the terminal. Empty: the system monospace, and for command output the bundled JetBrains Mono. | settings.yaml |
 | Zoom | Desktop app, 50–200%. **View → Zoom In / Zoom Out / Actual Size** (`⌘=` `⌘−` `⌘0`) adjusts the focused window until it closes. Settings sets the app-wide default and saves it across launches. In a browser, use the browser's zoom. | settings.yaml (`zoom`), and the desktop app data folder |
-| Chat text (Settings → Chat) | Size, line spacing (Compact 1.35, Comfortable 1.5, Relaxed 1.7 or any value), paragraph spacing, and a line width cap (70–120 characters, centred) for wide windows. A sample message shows the result. | settings.yaml |
+| Chat text (Settings → Chat) | Size, line spacing (Compact 1.35, Comfortable 1.5, Relaxed 1.7 or any value), paragraph spacing, and full width by default with an optional centred line width cap (70–120 characters). A sample message shows the result. | settings.yaml |
 | Density | Compact, comfortable or relaxed rows in lists and the sidebar; also sets chat line and paragraph spacing. | settings.yaml |
 | Motion | *System* follows the computer's reduced-motion setting; *Reduce* turns off animations and smooth scrolling. | settings.yaml |
 

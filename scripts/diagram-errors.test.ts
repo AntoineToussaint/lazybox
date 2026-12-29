@@ -1,5 +1,5 @@
 // A diagram that does not render says why, and only failures that are not the
-// text's or theme's own fault are retried. The errors are Mermaid 12's own,
+// text's or theme's own fault are retried. The errors are Mermaid 12 and 13 examples,
 // captured from WebKit (scripts/test-mermaid-robust.mjs renders them live).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +8,9 @@ import { DiagramMeasureError, DiagramTooLargeError, diagramFailure } from '../pa
 const jison = (message: string, hash: object) => Object.assign(new Error(message), { hash });
 
 test('a syntax error names the line and what is there, and is not retried', () => {
+  const modern = new Error('Error at line 3, column 8: Expected a participant id, got `: oops`; write a message as `<from><arrow><to>: <text>`');
+  assert.deepEqual(diagramFailure(modern, ''), { kind: 'syntax', message: 'Mermaid could not read line 3 near “: oops”.', retry: false });
+  assert.equal(diagramFailure(new Error('Error at line 2, column 4: Expected a token'), '').message, 'Mermaid could not read line 2, column 4.');
   const sequence = jison("Parse error on line 3:\n...  A->>B: hi  B-->>: oops\n---------------------^\nExpecting 'link', '+', '-', '()', 'ACTOR', got 'TXT'", { text: ': oops', token: 'TXT', line: 2 });
   assert.deepEqual(diagramFailure(sequence, 'sequenceDiagram\n  A->>B: hi\n  B-->>: oops'), { kind: 'syntax', message: 'Mermaid could not read line 3 near “: oops”.', retry: false });
   const unclosed = jison("Parse error on line 5:\n...  B --> C[unclosed\n---------------------^\nExpecting 'SQE', 'PE', got '1'", { text: '', token: 1, line: 4 });

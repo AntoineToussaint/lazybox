@@ -49,7 +49,7 @@ export function renderMermaid(text: string, themeVariables: Record<string, unkno
   if (text.length > MAX_DIAGRAM_TEXT) return Promise.reject(new DiagramTooLargeError(MAX_DIAGRAM_TEXT));
   return serialized(async () => {
     const mermaid = await loadMermaid();
-    const config: MermaidConfig = { startOnLoad: false, securityLevel: 'strict', secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'suppressErrorRendering', 'htmlLabels', 'flowchart'], theme: 'base', themeVariables, htmlLabels: false, flowchart: { htmlLabels: false }, maxTextSize: MAX_DIAGRAM_TEXT, maxEdges: 500, suppressErrorRendering: true };
+    const config: MermaidConfig = { startOnLoad: false, securityLevel: 'strict', secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'suppressErrorRendering', 'flowchart'], theme: 'base', themeVariables, maxTextSize: MAX_DIAGRAM_TEXT, maxEdges: 500, suppressErrorRendering: true };
     mermaid.initialize(config);
     const box = measuringHost();
     try {

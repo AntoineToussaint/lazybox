@@ -1,6 +1,4 @@
-// Diagrams get colours Mermaid's parser (khroma: hex, rgb(), hsl()) reads,
-// whatever the theme holds; one it cannot read falls back for that variable
-// alone, so a theme can never cost the whole diagram.
+// Standalone diagrams use hex colours with a fallback for each token.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseOklabColor, toHex } from '../packages/surfaces/src/appearance/color.ts';
@@ -9,9 +7,8 @@ import { BUILTIN_BY_ID, BUILTIN_THEMES, resolveTheme } from '../packages/surface
 import { computeAppearance, type AppearanceState } from '../packages/surfaces/src/appearance/apply.ts';
 import { DEFAULT_PREFERENCES } from '../packages/surfaces/src/appearance/preferences.ts';
 
-// khroma's own patterns (node_modules/khroma/dist/color/{hex,rgb}.js), so "accepted" means Mermaid accepts it.
-const KHROMA_HEX = /^#((?:[a-f0-9]{2}){2,4}|[a-f0-9]{3})$/i;
-const accepted = (value: unknown) => typeof value === 'string' && KHROMA_HEX.test(value);
+const HEX = /^#((?:[a-f0-9]{2}){2,4}|[a-f0-9]{3})$/i;
+const accepted = (value: unknown) => typeof value === 'string' && HEX.test(value);
 
 test('oklch() and oklab() convert to sRGB; anything else is not a colour here', () => {
   assert.equal(toHex(parseOklabColor('oklch(1 0 0)')!), '#ffffff');
@@ -19,7 +16,7 @@ test('oklch() and oklab() convert to sRGB; anything else is not a colour here', 
   assert.equal(toHex(parseOklabColor('oklab(0.627955 0.224863 0.125846)')!), '#ff0000');
   assert.equal(toHex(parseOklabColor('oklch(62.8% 0.2577 29.23deg / 50%)')!), '#ff000080');
   // Out of gamut: brought inside sRGB, not refused.
-  assert.ok(KHROMA_HEX.test(toHex(parseOklabColor('oklch(0.7 0.4 150)')!)));
+  assert.ok(HEX.test(toHex(parseOklabColor('oklch(0.7 0.4 150)')!)));
   for (const bad of ['oklch(0.7 0.1)', 'oklch(a b c)', 'color-mix(in srgb, red, blue)', 'var(--x)', 'red', '']) assert.equal(parseOklabColor(bad), undefined, bad);
 });
 

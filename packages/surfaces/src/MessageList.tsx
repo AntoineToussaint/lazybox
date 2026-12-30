@@ -130,8 +130,9 @@ const MessageRow = memo(function MessageRow({ latestReply, message: m, agentName
  * undone, so it never sends the message unchanged, nor anything but what the
  * field shows.
  */
-function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): void; onSubmit(text: string): Promise<void> }) {
-  const [draft, setDraft] = useState(text);
+function PromptEditor({ id, drafts, text, onCancel, onSubmit }: { id: string; drafts: Map<string, string>; text: string; onCancel(): void; onSubmit(text: string): Promise<void> }) {
+  const [initial] = useState(() => drafts.get(id) ?? text);
+  const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // The caret starts after the text, once.
@@ -154,8 +155,8 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
   return <form className="prompt-editor" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {/* The browser owns the live edit. Transcript renders must not restore a
         stale draft between a native edit and its input event. */}
-    <textarea aria-label="Edit message" ref={field} disabled={busy} defaultValue={text} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
-      onChange={event => { setDraft(event.target.value); setError(''); }}
+    <textarea aria-label="Edit message" ref={field} disabled={busy} defaultValue={initial} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
+      onChange={event => { drafts.set(id, event.target.value); setDraft(event.target.value); setError(''); }}
       onKeyDown={event => {
         // An input method's own keys: the Enter that accepts its text sends nothing, its Escape closes nothing.
         if (imeKey(event.nativeEvent)) return;
@@ -182,15 +183,22 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
   const hidden = Math.max(0, end - visible);
   const checkpoint = useCheckpointUI(messages, checkpoints);
   // One stable menu for every row, so a new message does not re-render the others.
-  // The message being edited in place, by id.
+  // Keep unsent edits across virtual row unmounts, scoped to this conversation.
+  const drafts = useRef(new Map<string, string>()).current;
   const [editState, setEdit] = useState<{id: string; restore?: () => void}>();
   const editing = editState?.id;
   useEffect(() => {
     if (!editing) return;
     const index = messages.findIndex(m => m.id === editing);
     // Once the editor unmounts, its old ID must not block the next edit.
-    if (!onEdit || index < hidden || index >= end || !canEditPrompt(messages[index])) setEdit(undefined);
-  }, [editing, messages, onEdit, hidden, end]);
+    if (!onEdit || index < 0 || !canEditPrompt(messages[index])) {
+      drafts.delete(editing);
+      setEdit(undefined);
+    } else if (index < hidden || index >= end) {
+      if (drafts.has(editing)) showToast({ id: 'edit-last', tone: 'info', title: 'Draft kept. Choose Edit on that message to resume.' });
+      setEdit(undefined);
+    }
+  }, [editing, messages, onEdit, hidden, end, drafts]);
   // Check eligibility after selecting the latest prompt. Skipping a steer or
   // a queued turn here could rewind to an older prompt and remove the new one.
   const lastPrompt = messages.findLast(m => m.type === 'operation_accepted' && !m.origin);
@@ -265,7 +273,17 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     if (mode === 'hidden') return <Fragment key={m.id}>{checkpoint.marker(m.id)}</Fragment>;
     // Editing happens where the message is; a restart starts a conversation of its own from it.
     const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title={m === lastPrompt && editKey ? `Edit last message from the empty message box · ${editKey}` : 'Edit this message and continue the conversation from here'} onClick={() => setEdit({ id: m.id })}><Icon name="pencil" size={11}/>Edit</button>;
-    const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor text={m.text} onCancel={() => { setEdit(undefined); if (editState?.restore) { editState.restore(); editComposer?.current?.focus({ preventScroll: true }); } }} onSubmit={async text => { await onEdit(m, text); setEdit(undefined); }}/> : undefined;
+    const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor id={m.id} drafts={drafts} text={m.text}
+      onCancel={() => {
+        drafts.delete(m.id);
+        setEdit(undefined);
+        if (editState?.restore) { editState.restore(); editComposer?.current?.focus({ preventScroll: true }); }
+      }}
+      onSubmit={async text => {
+        await onEdit(m, text);
+        drafts.delete(m.id);
+        setEdit(current => current?.id === m.id ? undefined : current);
+      }}/> : undefined;
     const content = <MessageRow latestReply={m === latestMessage} editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
     // Under the person's own message: "Remember?" when it states a lasting rule.
     const chip = m.type === 'operation_accepted' && !m.origin && !m.command && editing !== m.id && <RememberChipSlot operationId={m.operationId}/>;

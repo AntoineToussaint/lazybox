@@ -944,6 +944,8 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   Escape returns you to where you were reading. If a message is queued, use
   **Edit** on its queue row. The shortcut never skips over a command, a steering
   message or a previously queued prompt to edit an older message.
+  If scrolling away closes the editor, choose **Edit** on that prompt to resume
+  your draft while the conversation stays open.
   You can also click **Edit** on a delivered prompt. Press Escape to cancel or
   Enter to send the revision. The current execution stops and the same conversation
   continues from your revised message. Later messages leave the active timeline.

@@ -317,6 +317,7 @@ try{
   await composer.fill('keep my draft');
   await composer.press(editKey);
   await expect(editor).toHaveCount(0);
+  await expect(editPage.getByText('Clear the message box before editing a sent message.',{exact:true})).toBeVisible();
   await expect(composer).toHaveValue('keep my draft');
   await composer.fill('');
   await composer.press(editKey);

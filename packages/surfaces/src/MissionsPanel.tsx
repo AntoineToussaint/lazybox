@@ -1,4 +1,4 @@
-import { useRunnerSettings } from './RunnerSettings';
+import { SettingsLoading, useRunnerSettings } from './RunnerSettings';
 import { experimentEnabled } from './experiments';
 import { factoryProgress } from './factory-model';
 import { PlannedMissions, usePlannedCatalog } from './PlannedMissions';
@@ -10,7 +10,7 @@ import './missions.css';
 /** The Missions panel: the directory of planned missions (PlannedMissions.tsx). */
 export function MissionsPanel({ collections, pinned, viewState }: Pick<ModuleProps, 'collections' | 'viewState' | 'onShowSession' | 'onShowPanel' | 'openMission'> & { pinned?: string; onReturn?(): void }) {
   const catalog = usePlannedCatalog();
-  const {settings} = useRunnerSettings();
+  const { settings, error: settingsFailure } = useRunnerSettings();
   const factory = experimentEnabled(settings,'factory');
   const [planned, setPlanned] = useState(false);
   const [selected, setSelected] = useState('');
@@ -26,6 +26,7 @@ export function MissionsPanel({ collections, pinned, viewState }: Pick<ModulePro
       {factory && pinned === undefined && <div className="missions-tools"><button type="button" onClick={() => setPlanned(true)}>New project</button></div>}
     </header>
     <div className="missions-body">
+      {!settings && <SettingsLoading error={settingsFailure} what="Factory settings"/>}
       {settings && !factory && <p className="missions-empty">Enable Factory in Settings → Developer Mode to start a new project.</p>}
       {catalog.error && <p className="missions-error" role="alert">{catalog.error}</p>}
       {pinned !== undefined && catalog.loaded && <p role="status">This project is unavailable on this Runner.</p>}

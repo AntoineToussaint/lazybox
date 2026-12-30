@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +88,10 @@ func TestDeveloperWorkspaceFeedback(t *testing.T) {
 		if err == nil {
 			if doc.Latest() != 1 || !strings.Contains(doc.Content, "Failure events | 1") || strings.Contains(doc.Content, "secret") {
 				t.Fatal(doc.Content)
+			}
+			receipt := doc.Versions[0].Source.TurnID
+			if receipt == "" || receipt == ws.Id || receipt == fmt.Sprintf("%x", sha256.Sum256([]byte(ws.Id))) {
+				t.Fatal("feedback source identifies the archived workspace")
 			}
 			return
 		}

@@ -33,7 +33,7 @@ export function useRunnerSettings(enabled = true, refreshMs = 0){
 const announce=()=>window.dispatchEvent(new Event('lazybox-settings-saved'));
 
 /** Loading and load failure, the same sentence shape on every Runner-backed tab. */
-function SettingsLoading({ error, what }: { error: string; what: string }) {
+export function SettingsLoading({ error, what }: { error: string; what: string }) {
   return error ? <div className="settings-error" role="alert">{error} <button type="button" onClick={announce}>Try again</button></div> : <p className="settings-empty" role="status">Loading {what}…</p>;
 }
 

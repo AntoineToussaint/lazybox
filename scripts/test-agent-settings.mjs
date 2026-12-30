@@ -17,7 +17,7 @@ let browser;
 try{
  await server.listen();browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1450,height:1000}});page.setDefaultTimeout(10000);
  fixture.runnerSettings.notices=['developer-mode-paused'];
- fixture.runnerSettings.developer={mode:'default',defaultEnabled:false,experiments:[
+ fixture.runnerSettings.developer={mode:'default',defaultEnabled:false,feedbackWorkspace:'archived',experiments:[
   {id:'factory',title:'Factory',enabled:true},
   {id:'memory',title:'Structured memory',enabled:true},
   {id:'artifact-style',title:'Artifact design preferences'},
@@ -43,7 +43,9 @@ try{
  await page.getByRole('switch',{name:'Artifact design preferences'}).check();
  await page.getByLabel('Design guidance').fill('Use editorial typography');
  await page.getByRole('switch',{name:'Workspace feedback'}).check();
+ await expect(page.getByText(/The saved workspace is unavailable/)).toBeVisible();
  await page.getByLabel('Feedback workspace').selectOption('alpha');
+ await expect(page.getByText(/The saved workspace is unavailable/)).not.toBeVisible();
  await page.getByRole('button',{name:'Save developer settings'}).click();
  await expect.poll(()=>fixture.runnerSettings.developer?.feedbackWorkspace).toBe('alpha');
  await expect(page.getByLabel('Design guidance')).toHaveValue('Use editorial typography');

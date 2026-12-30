@@ -20,17 +20,18 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const [dev, setDev] = useState(settings.developer!);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>([]);
+  const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>();
   const active = developerActive(dev);
   const feedback = active && dev.experiments.some(e => e.id === 'workspace-feedback' && e.enabled);
   useEffect(() => {
-    if (!feedback) return;
+    if (!feedback) { setWorkspaces(undefined); return; }
     const controller = new AbortController();
     void api.listCollections({}, {signal:controller.signal, timeoutMs:10000}).then(result => {
       if (!controller.signal.aborted) setWorkspaces(result.collections.filter(c => c.state === 'ready'));
     }, failure => { if (!controller.signal.aborted) setError(settingsError(failure, 'load')); });
     return () => controller.abort();
   }, [feedback, api]);
+  const unavailable = feedback && workspaces && dev.feedbackWorkspace && !workspaces.some(ws=>ws.id===dev.feedbackWorkspace);
   return <form className="runner-preferences agent-settings" onSubmit={async event => {
     event.preventDefault();
     setBusy(true); setError('');
@@ -64,18 +65,19 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
             <textarea rows={4} id="developer-style" disabled={busy} value={dev.artifactStyle} placeholder="Editorial layout, restrained colors, wide diagrams and tables…" onChange={e=>setDev({...dev,artifactStyle:e.target.value})}/>
           </SettingsRow>}
         {feature.id==='workspace-feedback' && feedback &&
-          <SettingsRow label="Feedback workspace" htmlFor="developer-feedback" description="Choose a private workspace, for example Lazybox Dev. Anyone with access there can read the counts.">
-            <select id="developer-feedback" required disabled={busy} value={dev.feedbackWorkspace} onChange={e=>setDev({...dev,feedbackWorkspace:e.target.value})}>
+          <SettingsRow label="Feedback workspace" htmlFor="developer-feedback" description="Choose a private workspace, for example Lazybox Dev. People and agents there can read the counts. Agents can also retire the report.">
+            <select id="developer-feedback" required disabled={busy || !workspaces} value={unavailable ? '' : dev.feedbackWorkspace} onChange={e=>setDev({...dev,feedbackWorkspace:e.target.value})}>
               <option value="">Choose a workspace…</option>
-              {workspaces.map(ws=><option key={ws.id} value={ws.id}>{ws.name || ws.id}</option>)}
+              {workspaces?.map(ws=><option key={ws.id} value={ws.id}>{ws.name || ws.id}</option>)}
             </select>
+            {unavailable && <p role="alert">Feedback is paused. The saved workspace is unavailable. Choose an active workspace.</p>}
           </SettingsRow>}
       </div>)}
     </SettingsGroup>
     {active && settings.developer && developerActive(settings.developer) && <Diagnostics settings={settings}/>}
     <div className="settings-savebar">
       {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dev!==settings.developer ? 'Unsaved changes' : ''}</p>}
-      <button className="primary" type="submit" disabled={busy || dev===settings.developer}>{busy ? 'Saving…' : 'Save developer settings'}</button>
+      <button className="primary" type="submit" disabled={busy || dev===settings.developer || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>
     </div>
   </form>;
 }

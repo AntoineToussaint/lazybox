@@ -781,6 +781,7 @@ share the setting. Reopen a panel in another window to refresh its controls.
 - **Factory** permits new projects. Turning it off leaves existing projects
   available. **Structured memory** still requires a memory mode in Agents &
   workspaces. Disabling it resets the index but keeps the selected mode.
+  If settings cannot load, use **Try again** in Factory or the issue task form.
   Both features are selected by default inside Developer Mode. On upgrade,
   Working and release users must opt in to resume using them. A notice
   points users upgrading from the previous settings version to this page.
@@ -790,7 +791,7 @@ share the setting. Reopen a panel in another window to refresh its controls.
 - **Workspace feedback** requires a separate opt-in and an active destination
   workspace. Choose a private workspace such as Lazybox Dev. Each future
   workspace archive adds a version of the Workspace feedback report there,
-  once per source workspace. Archiving the destination or a single chat
+  once per archive transition. Archiving the destination or a single chat
   does not generate a report. This is independent of Lessons and never
   edits a repository. The Runner counts approval requests, questions,
   failures and interruptions locally, using up to 100 recent conversation
@@ -798,8 +799,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   The report omits names, prompt text and commands. Anyone who can read
   the destination can see previous versions even after you switch it off.
   The report uses agent artifact permissions. Agents there can read or retire
-  it. The source metadata includes a hash of the workspace ID to prevent
-  duplicates. Readers who know workspace IDs can match them to versions.
+  it. The source metadata carries a random archive receipt. Repeating the
+  same archive request does not publish another version.
   Collection is best effort and requires the destination to remain active.
 - **Diagnostics** lets you inspect configured Runner instructions and recent
   event metadata from a selected conversation. It uses existing owner

@@ -21,7 +21,7 @@ import { repositoryLabel } from './repository-model';
 import { useRunner } from './RunnerContext';
 import { RunnerHealthDot, RunnerScope, useRunnerDirectory, useRunnerIdentity } from './RunnerDirectory';
 import { healthLabel, type RunnerHealth } from './runner-directory';
-import { useRunnerSettings } from './RunnerSettings';
+import { SettingsLoading, useRunnerSettings } from './RunnerSettings';
 import { showToast } from './toasts';
 import { conversationDefaults, readPreference, writeLaunchChoices, writePreference } from './view-state';
 import { insertPasted, modeOf, parseTaskChoices, rankRepositories, rememberTask, TASK_CHOICES_PREFERENCE, TASK_MODES, taskBranch, taskName, taskProblem, type TaskChoices, type TaskMode, type TaskProblem } from './new-task-model';
@@ -193,7 +193,7 @@ function RunnerPick({ runners, runner, disabled, onPick }: { runners: RunnerChoi
 
 function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { starter?: string; ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
   const { api, info } = useRunner();
-  const { settings } = useRunnerSettings();
+  const { settings, error: settingsFailure } = useRunnerSettings();
   const factory = experimentEnabled(settings, 'factory');
   const { catalog, loading: catalogLoading, refreshing: catalogRefreshing, reload: reloadCatalog } = useRepositoryCatalog(api);
   const [remembered] = useState<TaskChoices>(() => { try { return parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)); } catch { return parseTaskChoices(null); } });
@@ -326,7 +326,8 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       return undefined;
     }
     if (itemRef && draft.planned && !factory) {
-      setError('Enable Factory in Developer Mode or clear Run as a Factory project.'); return undefined;
+      if (settings) setError('Enable Factory in Developer Mode or clear Run as a Factory project.');
+      return undefined;
     }
     if (factory && draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive project spend cap.'); return undefined;
@@ -453,6 +454,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
+      {itemRef && !settings && <SettingsLoading error={settingsFailure} what="Factory settings"/>}
       {(factory || draft.planned) && itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project <span className="factory-stage">Experimental</span></label>}
       {factory && itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}

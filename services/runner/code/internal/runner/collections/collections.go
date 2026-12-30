@@ -76,6 +76,8 @@ type Member struct {
 var ErrBranchExists = errors.New("branch already exists; choose a new collection branch")
 
 type Collection struct {
+	// ArchiveReceipt deduplicates feedback without exposing a workspace identifier.
+	ArchiveReceipt          string            `json:"archiveReceipt,omitempty"`
 	ConversationOrder       []string          `json:"conversationOrder,omitempty"`
 	KeepArtifacts           bool              `json:"keepArtifacts,omitempty"`
 	HourlyWorkflowReview    bool              `json:"hourlyWorkflowReview,omitempty"`
@@ -1052,6 +1054,9 @@ func (m *Manager) Archive(id string, active func(string) bool) (Collection, erro
 		if active(owner) {
 			return Collection{}, ErrOwnerActive
 		}
+	}
+	if c.State != "archived" {
+		c.ArchiveReceipt = commands.ID()
 	}
 	c.State = "archived"
 	c.OwnerExecutionIDs = nil

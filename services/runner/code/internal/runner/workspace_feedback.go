@@ -37,6 +37,13 @@ func (b *Bench) startWorkspaceFeedback(workspace string) {
 }
 
 func (b *Bench) workspaceFeedback(workspace, destination string) error {
+	source, err := b.Collections.Get(workspace)
+	if err != nil {
+		return err
+	}
+	if source.State != "archived" || source.ArchiveReceipt == "" {
+		return nil
+	}
 	heads, err := b.History.Query(b.ctx, sessionstore.Query{Workspace: &workspace, Limit: 100})
 	if err != nil {
 		return err
@@ -96,6 +103,6 @@ func (b *Bench) workspaceFeedback(workspace, destination string) error {
 		return nil
 	}
 	content := fmt.Sprintf("## Workspace feedback\n\nOne archived workspace per version. Use History to compare archives. Counts are signals for investigation, not confirmed product defects.\n\n| Signal | Events |\n|---|---:|\n| Approval requests | %d |\n| Questions | %d |\n| Failure events | %d |\n| Interrupted turns | %d |\n\nReviewed the latest 128 KiB per conversation from up to 100 recent entries. Read %d conversations. Partial or unavailable histories numbered %d.", approvals, questions, failures, interrupts, conversations, partial)
-	_, err = b.Artifacts.PublishReview(destination, "lazybox-workspace-feedback", "Workspace feedback", content, "", artifacts.Source{Kind: "agent", TurnID: artifacts.Digest(workspace)})
+	_, err = b.Artifacts.PublishReview(destination, "lazybox-workspace-feedback", "Workspace feedback", content, "", artifacts.Source{Kind: "agent", TurnID: source.ArchiveReceipt})
 	return err
 }

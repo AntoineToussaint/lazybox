@@ -129,13 +129,23 @@ try{
  const codexPanel=codex.locator('.context-popover');
  await expect(codexPanel).toContainText('367.1K');
  const contributors=codexPanel.getByRole('region',{name:'Transcript size'});
+ const tokenRows=codexPanel.locator('.context-rows > .context-category');
+ await expect(tokenRows.locator('summary')).toHaveText([/Input.*366K.*77.1%/,/Output.*1.1K.*0.2%/,/Free space.*107.9K.*22.7%/]);
+ await expect(codexPanel.locator('.context-meter>span')).toHaveCount(3);
+ await expect(contributors.locator('.context-row')).toHaveText([/Tool calls.*47.4 kB.*>99.9%/,/Messages.*9 B.*<0.1%/]);
+ await expect(codex.getByRole('button',{name:'Context and token cost'})).toHaveAttribute('title','');
+ await reviewShot(codexPanel,{path:'.cache/codex-context.png'});
+ for(const [index,labels] of [['Uncached input','Cached input'],['Reasoning output','Other output']].entries()){
+   const summary=tokenRows.nth(index).locator('summary');
+   await summary.click();
+   for(const label of labels) await expect(codexPanel.getByText(label,{exact:true})).toBeVisible();
+   await summary.click();
+ }
+ await contributors.locator('summary.context-row').filter({hasText:'Tool calls'}).click();
  const shell=contributors.locator('.context-group').filter({hasText:'Bash'});
  await expect(shell.locator(':scope > summary')).toContainText('22 calls');
  await expect(shell.locator(':scope > summary')).toContainText('47.4 kB');
  await expect(contributors.getByText('Web search',{exact:true})).toBeVisible();
- for(const label of ['Uncached input','Cached input','Reasoning output','Other output','Free space']) await expect(codexPanel.getByText(label,{exact:true})).toBeVisible();
- await expect(codexPanel.locator('.context-meter>span')).toHaveCount(5);
- await reviewShot(codexPanel,{path:'.cache/codex-context.png'});
  await shell.locator(':scope > summary').click();
  await expect(shell.locator('.context-items details')).toHaveCount(20);
  await shell.getByRole('button',{name:'Show 2 more'}).click();
@@ -164,6 +174,7 @@ try{
  await search.locator(':scope > summary').click();
  await search.locator('.context-items summary').click();
  await expect(search.locator('pre')).toHaveText('café');
+ await codexPanel.getByRole('region',{name:'MCP tools'}).locator('summary').first().click();
  await codexPanel.getByText('Docs',{exact:true}).click();
  await expect(codexPanel.getByText('read_page',{exact:true})).toBeVisible();
  await expect(codexPanel.locator('.token-cost>summary')).toContainText('$0.3405');

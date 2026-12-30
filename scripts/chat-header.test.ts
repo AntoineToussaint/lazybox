@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitHeader, HEADER_GAP, HEADER_ORDER, HEADER_PRIORITY, MORE_WIDTH, reserve, STAT_WIDTH, type HeaderItem } from '../packages/surfaces/src/header-layout.ts';
 import { modelPresentation, conversationDetails, conversationModels, conversationName, conversationOption, currentSession, cutAtWord, modelName, titleFromMessage } from '../packages/surfaces/src/conversation-model.ts';
-import { contextLevel, percentLabel, reportFor, usageSubject } from '../packages/surfaces/src/usage-model.ts';
+import { contextParts, contextLevel, percentLabel, reportFor, usageSubject } from '../packages/surfaces/src/usage-model.ts';
 
 // The header from the report: every item present, with realistic widths.
 const everything: HeaderItem[] = [
@@ -174,4 +174,18 @@ test('usage figures are shown only for the workspace and execution they were rea
   // The same execution (its conversation just became known): the figures stay until the wider read answers.
   assert.equal(reportFor(read, usageSubject(undefined, 'alpha-session')), read.report);
   assert.equal(reportFor(undefined, alpha), undefined);
+});
+
+test('context rows keep cache and reasoning inside the reported request totals', () => {
+  const parts = [
+    {name:'uncached_input', tokens:923n}, {name:'cached_input', tokens:150600n},
+    {name:'reasoning_output', tokens:100n}, {name:'other_output', tokens:32n},
+  ];
+  const rows = contextParts(parts, 'sdk_token_breakdown');
+  assert.deepEqual(rows.map(r=>[r.name,r.tokens]), [['input',151523n],['output',132n]]);
+  assert.deepEqual(rows[0].details,parts.slice(0,2));
+  assert.deepEqual(rows[1].details,parts.slice(2));
+  assert.deepEqual(contextParts([{name:'messages',tokens:17n}], 'sdk_summary_estimate'), [{name:'messages',tokens:17n}]);
+  assert.equal(contextParts([{name:'cached_input'}], 'sdk_token_breakdown')[0].tokens, undefined);
+  assert.equal(contextParts([{name:'new_category',tokens:1n}], 'sdk_token_breakdown')[0].name,'new_category');
 });

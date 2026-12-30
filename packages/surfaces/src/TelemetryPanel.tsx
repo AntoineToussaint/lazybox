@@ -8,17 +8,17 @@ import { activeSubagent, mergedStatus } from './subagent-model';
 import { useSubagentView, useSubagentIndex, usePresentation } from './subagent-view';
 import { ObservedContributors } from './ObservedContributors';
 import './telemetry.css';
-import { contextLevel, dollars, percentLabel, reportFor, unpricedHelp, unpricedLine, usageBreakdown, usageSubject, type UsageBreakdown } from './usage-model';
+import { contextParts, contextLevel, dollars, percentLabel, reportFor, unpricedHelp, unpricedLine, usageBreakdown, usageSubject, type UsageBreakdown } from './usage-model';
 
 const number=(n?:bigint)=>n===undefined?'—':n.toLocaleString();
 const short=(n?:bigint)=>n===undefined?'—':new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 const percentage=(n?:bigint,capacity?:bigint)=>n===undefined||!capacity||capacity<0n?undefined:Number(n)*100/Number(capacity);
-const labels:Record<string,string>={uncached_input:'Uncached input',cached_input:'Cached input',reasoning_output:'Reasoning output',other_output:'Other output',messages:'Messages',system_tools:'System tools',mcp_tools:'MCP tools',system_prompt:'System prompt',skills:'Skills',memory_files:'Memory files',mcp_instructions:'MCP server instructions',mcp_server_instructions:'MCP server instructions',autocompact_buffer:'Compaction reserve',free_space:'Free space',mcp_tools_deferred:'MCP tools',system_tools_deferred:'System tools'};
+const labels:Record<string,string>={input:'Input',output:'Output',uncached_input:'Uncached input',cached_input:'Cached input',reasoning_output:'Reasoning output',other_output:'Other output',messages:'Messages',system_tools:'System tools',mcp_tools:'MCP tools',system_prompt:'System prompt',skills:'Skills',memory_files:'Memory files',mcp_instructions:'MCP server instructions',mcp_server_instructions:'MCP server instructions',autocompact_buffer:'Compaction reserve',free_space:'Free space',mcp_tools_deferred:'MCP tools',system_tools_deferred:'System tools'};
 // Chart series colours are theme tokens (chart-1 … chart-7), readable in light and dark.
-const colors:Record<string,string>={uncached_input:'var(--chart-1)',cached_input:'var(--chart-2)',reasoning_output:'var(--chart-3)',other_output:'var(--chart-4)',messages:'var(--chart-1)',system_tools:'var(--chart-2)',mcp_tools:'var(--chart-3)',system_prompt:'var(--chart-4)',skills:'var(--chart-5)',memory_files:'var(--chart-6)',mcp_server_instructions:'var(--chart-7)'};
+const colors:Record<string,string>={input:'var(--chart-1)',output:'var(--chart-2)',uncached_input:'var(--chart-1)',cached_input:'var(--chart-2)',reasoning_output:'var(--chart-3)',other_output:'var(--chart-4)',messages:'var(--chart-1)',system_tools:'var(--chart-2)',mcp_tools:'var(--chart-3)',system_prompt:'var(--chart-4)',skills:'var(--chart-5)',memory_files:'var(--chart-6)',mcp_server_instructions:'var(--chart-7)'};
 function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;showAgent:boolean;messages?:readonly TranscriptMessage[]}){
  const percent=percentage(c.used,c.capacity);
- const used=c.categories.filter(row=>row.kind==='used'||row.included);
+ const used=contextParts(c.categories.filter(row=>row.kind==='used'||row.included), c.source);
  const deferred=c.categories.filter(row=>row.kind==='deferred');
  const reserve=c.reserve??c.categories.find(row=>row.kind==='buffer')?.tokens;
  const free=c.used!==undefined&&c.capacity!==undefined?c.capacity-c.used-(reserve??0n):undefined;
@@ -28,7 +28,7 @@ function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;sho
  const categoryTotal=used.reduce((sum,row)=>sum+Number(row.tokens??0n),0);
  const usedPercent=Math.max(0,Math.min(100,percent??0));
  const reservePercent=Math.max(0,Math.min(100-usedPercent,percentage(reserve,c.capacity)??0));
- const categoryRows = <div className="context-rows">{rows.map(row=><details className="context-category" key={row.name}><summary className="context-row"><span className="context-swatch" style={{background:row.color}}/><span>{row.name} <span className="context-chevron">›</span></span><span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>{percentLabel(percentage(row.tokens,c.capacity))}</span></summary><div className="context-details">{row.details?.length ? row.details.map((d,i)=><div key={i}><span>{d.name}</span><span title={`${number(d.tokens)} tokens`}>{short(d.tokens)}</span></div>) : <p>{row.name==='Free space'?'Window capacity minus used context and compaction reserve.':row.name==='Compaction reserve'?'Space reserved by the provider for compaction; it is not used context.':'The provider has not reported item-level detail for this category.'}</p>}</div></details>)}</div>;
+ const categoryRows = <div className="context-rows">{rows.map(row=><details className="context-category" key={row.name}><summary className="context-row"><span className="context-swatch" style={{background:row.color}}/><span>{row.name} <span className="context-chevron">›</span></span><span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>{percentLabel(percentage(row.tokens,c.capacity))}</span></summary><div className="context-details">{row.details?.length ? row.details.map((d,i)=><div key={i}><span>{c.source==='sdk_token_breakdown' ? labels[d.name] || d.name : d.name}</span><span title={`${number(d.tokens)} tokens`}>{short(d.tokens)}</span></div>) : <p>{row.name==='Free space'?'Window capacity minus used context and compaction reserve.':row.name==='Compaction reserve'?'Space reserved by the provider for compaction; it is not used context.':'The provider has not reported item-level detail for this category.'}</p>}</div></details>)}</div>;
  return <section className="context-card" aria-label={showAgent?(c.agent==='root'?'Main agent context':`${c.agent} context`):'Context breakdown'}>
   {showAgent&&<h4>{c.agent==='root'?'Main agent':c.agent}</h4>}
   <div className="context-total"><strong>{percent===undefined?'Context usage':`${percentLabel(percent)} used`}</strong><span title={`${number(c.used)} / ${number(c.capacity)} tokens`}>{short(c.used)} <span>/ {short(c.capacity)}</span></span></div>
@@ -36,17 +36,11 @@ function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;sho
    {categoryTotal>0?used.map(row=><span key={row.name} title={`${labels[row.name]||row.name}: ${number(row.tokens)} tokens`} style={{width:`${usedPercent*Number(row.tokens??0n)/categoryTotal}%`,background:colors[row.name]||'var(--text-muted)'}}/>):<span style={{width:`${usedPercent}%`,background:'var(--chart-1)'}}/>}
    <span title="Compaction reserve" style={{width:`${reservePercent}%`,background:'var(--chart-muted)'}}/>
   </div>
-  {c.source==='sdk_token_breakdown' ? <section aria-label="Latest request tokens">
-   <div className="context-section-label">Latest request<span>Tokens · % of window</span></div>
-   {rows.map(row=><div className="context-row" key={row.name}>
-    <span className="context-swatch" style={{background:row.color}}/><span>{row.name}</span>
-    <span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>{percentLabel(percentage(row.tokens,c.capacity))}</span>
-   </div>)}
-  </section> : categoryRows}
+  {categoryRows}
   {messages && <ObservedContributors messages={messages}/>}
   {!used.length&&<p className="telemetry-note">Category breakdown not reported.</p>}
   {!!deferred.length&&<div className="context-deferred"><div className="context-section-label">Deferred tools <span>Outside context</span></div>{deferred.map(row=><details className="context-category" key={row.name}><summary className="context-row"><span className="context-swatch"/><span>{labels[row.name]||row.name.replaceAll('_',' ')} <span className="context-chevron">›</span></span><span title={`${number(row.tokens)} tokens`}>{short(row.tokens)}</span><span>—</span></summary><div className="context-details">{row.details?.length?row.details.map((d,i)=><div key={i}><span>{d.name}</span><span>{short(d.tokens)}</span></div>):<p>Individual tool sizes not reported by the provider.</p>}</div></details>)}</div>}
-  <footer className="context-source">{c.model&&<span>{c.model}</span>}<span title={c.observedAt?new Date(c.observedAt).toLocaleString():undefined}>{c.source==='sdk_summary_estimate'?'Provider estimate':'Provider report'}{c.observedAt?` · ${new Date(c.observedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:''}</span></footer>
+  <footer className="context-source">{c.model&&<span>{c.model}</span>}<span title={c.observedAt?new Date(c.observedAt).toLocaleString():undefined}>{c.source==='sdk_summary_estimate'?'Provider estimate':c.source==='sdk_token_breakdown'?'Provider report · Latest request':'Provider report'}{c.observedAt?` · ${new Date(c.observedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:''}</span></footer>
  </section>;
 }
 
@@ -188,7 +182,7 @@ export function TelemetryPanel({workspaceId,executionId,conversationId,messages,
   </div></details>
  </>;
  if(!compact)return <section className="telemetry-panel" aria-label="Workspace usage">{content}</section>;
- return <div className="telemetry-panel compact"><button ref={trigger} className="context-trigger" popoverTarget={id} aria-expanded={open} data-empty={percent===undefined&&!tokensLabel&&!known.length&&!open&&!asked?true:undefined} aria-label="Context and token cost" onClick={event=>{event.currentTarget.focus();if(popover.current)placeUsagePopover(popover.current,event.currentTarget.getBoundingClientRect());}} title={`Context ${percent===undefined?(tokensLabel?`${tokensLabel} used`:'not reported yet'):`${percentLabel(percent)} used`}${known.length?` · ${costLabel}`:''}`}><span className="context-mini-bar" aria-hidden="true" data-level={percent===undefined?undefined:contextLevel(percent)}><i style={{width:`${Math.max(0,Math.min(100,percent??0))}%`}}/></span><span className="context-trigger-percent">{percent===undefined?(tokensLabel||'Context'):percentLabel(percent)}</span>{known.length>0&&<span className="context-trigger-cost">{cost>=0.01?`$${cost.toFixed(2)}`:costLabel}</span>}</button>
+ return <div className="telemetry-panel compact"><button ref={trigger} className="context-trigger" popoverTarget={id} aria-expanded={open} data-empty={percent===undefined&&!tokensLabel&&!known.length&&!open&&!asked?true:undefined} aria-label="Context and token cost" onClick={event=>{event.currentTarget.focus();if(popover.current)placeUsagePopover(popover.current,event.currentTarget.getBoundingClientRect());}} title={open ? '' : `Context ${percent===undefined?(tokensLabel?`${tokensLabel} used`:'not reported yet'):`${percentLabel(percent)} used`}${known.length?` · ${costLabel}`:''}`}><span className="context-mini-bar" aria-hidden="true" data-level={percent===undefined?undefined:contextLevel(percent)}><i style={{width:`${Math.max(0,Math.min(100,percent??0))}%`}}/></span><span className="context-trigger-percent">{percent===undefined?(tokensLabel||'Context'):percentLabel(percent)}</span>{known.length>0&&<span className="context-trigger-cost">{cost>=0.01?`$${cost.toFixed(2)}`:costLabel}</span>}</button>
   {/* On the page, not in the header: a chip folded into "⋯" is hidden, and the message box opens this too. */}
   {createPortal(<div id={id} ref={popover} popover="auto" className="context-popover" onToggle={event=>{if(event.target!==event.currentTarget)return;/* a <details> inside toggled, not the popover */setOpen(event.newState==='open');if(event.newState!=='open')setAsked(false);}}><header><strong>Context</strong><button aria-label="Close context" popoverTarget={id} popoverTargetAction="hide">×</button></header>{content}</div>,document.body)}
  </div>;

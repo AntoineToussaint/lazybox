@@ -129,3 +129,22 @@ export const usageSubject = (workspaceId?: string, executionId?: string) => `${w
 export function reportFor<T>(read: { subject: string; report: T } | undefined, subject: string): T | undefined {
   return read?.subject === subject ? read.report : undefined;
 }
+
+type ContextPart = { name: string; tokens?: bigint; details?: {name: string; tokens?: bigint}[] };
+
+/** Only combine disjoint fields of a request. Provider content categories
+ * already describe the window and must keep their own detail and ordering. */
+export function contextParts(parts: ContextPart[], source: string): ContextPart[] {
+  if (source !== 'sdk_token_breakdown') return parts;
+  const remaining = new Set(parts);
+  const rows: ContextPart[] = [];
+  for (const [name, keys] of [['input', ['uncached_input','cached_input']], ['output', ['reasoning_output','other_output']]] as const) {
+    const details = parts.filter(part => keys.some(key => key === part.name));
+    if (!details.length) continue;
+    for (const part of details) remaining.delete(part);
+    const tokens = details.some(part => part.tokens === undefined) ? undefined
+      : details.reduce((sum, part) => sum + part.tokens!, 0n);
+    rows.push({name, tokens, details});
+  }
+  return [...rows, ...remaining];
+}

@@ -377,10 +377,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   resize.observe(pane);resize.observe(content);
   // The scrollbar and the browser's wheel momentum both use the current
   // scroll range. Wait for the gesture to settle before exchanging rows.
-  let edgeTimer:ReturnType<typeof setTimeout>|undefined;
-  queueEdge.current=()=>{
-   clearTimeout(edgeTimer);
-   edgeTimer=setTimeout(()=>{
+  let edgeTimer:ReturnType<typeof setTimeout>|undefined,edgeFrame=0;
+  const cancelEdge=()=>{clearTimeout(edgeTimer);cancelAnimationFrame(edgeFrame);};
+  const settleEdge=()=>{
     const direction=wheelDirection.current,paged=wheelPaged.current;
     wheelDirection.current=undefined;wheelPaged.current=undefined;
     if(direction)intent.current=undefined;
@@ -397,6 +396,15 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     const edge=direction?Math.max(400,pane.clientHeight*(direction==='down'?2:1)):1;
     if(direction!=='down'&&(above<=edge||paged==='up')&&hidden.current)loadEarlier(pane,direction==='up');
     else if(direction!=='up'&&(below<=edge||paged==='down'))loadLater(true);
+  };
+  queueEdge.current=()=>{
+   cancelEdge();
+   edgeTimer=setTimeout(()=>{
+    // A long frame can exhaust the timeout while wheel input is still
+    // arriving every frame. Give pending input one full frame to renew
+    // the gesture before committing a full history page.
+    if(!wheelDirection.current){settleEdge();return;}
+    edgeFrame=requestAnimationFrame(()=>{edgeFrame=requestAnimationFrame(settleEdge);});
    },EDGE_SETTLE_MS);
   };
   // The reader's intent arrives before the scroll it causes. Stopping on it
@@ -457,7 +465,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   window.addEventListener('keydown',key);window.addEventListener('pointerup',releasePointer);window.addEventListener('pointercancel',releasePointer);window.addEventListener('pointermove',hover);
   window.addEventListener('touchend',releaseTouch);window.addEventListener('touchcancel',releaseTouch);
   return()=>{
-   clearTimeout(edgeTimer);queueEdge.current=()=>{};wheelDirection.current=undefined;intent.current=undefined;
+   cancelEdge();queueEdge.current=()=>{};wheelDirection.current=undefined;intent.current=undefined;
    settleDebt(pane);resize.disconnect();anchor.current=undefined;
    if(!waitingForAnchor.current)reader.view.scrollTop=lastTop.current;
    reader.view.following=following.current;

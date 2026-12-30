@@ -328,11 +328,27 @@ async function run(name,engine){
   // Momentum delivers more deltas before the gesture settles. Paging must
   // keep the range and mounted rows stable through those frames.
   const duringWheel=await pane.evaluate(async node=>{
+   // Simulate a busy browser delivering the idle timeout before the next
+   // animation frame. Momentum is still arriving on every frame.
    for(let tick=0;tick<8;tick++){
-    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-20,bubbles:true}));
-    node.scrollTop-=20;
-    node.dispatchEvent(new Event('scroll'));
+    const schedule=window.setTimeout;
+    let idle;
+    if(tick===5)window.setTimeout=(fn,ms,...args)=>{
+     if(ms===150)idle=fn;
+     return schedule(fn,ms,...args);
+    };
+    try{
+     node.dispatchEvent(new WheelEvent('wheel',{deltaY:-20,bubbles:true}));
+     node.scrollTop-=20;
+     node.dispatchEvent(new Event('scroll'));
+    }finally{window.setTimeout=schedule;}
+    if(tick===5){
+     if(!idle)throw new Error('Wheel did not arm the edge timer');
+     idle();
+    }
     await new Promise(requestAnimationFrame);
+    const count=node.querySelectorAll('[data-message-id]').length;
+    if(count>=150)throw new Error('Mounted a settled history page during wheel momentum: '+count);
    }
    const top=node.getBoundingClientRect().top;
    const row=[...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().bottom>top);

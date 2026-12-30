@@ -224,13 +224,17 @@ try{
  f.commands.push({id:'cmd-ci',sessionId:session.id,title:'lazybox items wait 721',argv:['lazybox','items','wait','721'],mode:'pipe',done:false,background:true,ports:[],startedAtUnixMillis:String(now-120000)});
  await expect(runs).toContainText('npm run dev');
  await expect(runs).toContainText('Waiting on CI');
- await expect(chat.locator('.chat-status')).toHaveText('2 commands running');
+ await expect(chat.locator('.chat-status')).toHaveText('1 command running · Waiting on CI for #721');
+ await expect(runs.locator('summary')).toContainText('Waiting on CI for #721');
+ await expect(runs.locator('code').last()).toBeHidden();
+ await runs.locator('summary').click();
  await expect(runs.locator('time').last()).toBeVisible();
  await page.route('**/ListCommands', route=>route.fulfill({status:503,json:{code:'unavailable',message:'fixture unavailable'}}));
  await expect(chat.getByText('Command status unavailable',{exact:true})).toBeVisible();
  await expect(runs).toHaveCount(0);
  await page.unroute('**/ListCommands');
  await expect(runs).toContainText('Waiting on CI');
+ await runs.locator('details:not([open]) summary').click();
  // Runner map iteration can return the same commands in reverse on the next poll.
  const runNames = runs.locator('.live-bar-row code');
  await expect(runNames).toHaveText(['npm run dev', 'lazybox items wait 721']);
@@ -243,6 +247,24 @@ try{
  f.commands.reverse();
  await runs.getByRole('button',{name:'Stop lazybox items wait 721'}).click();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('cmd-ci');
+ for(const c of f.commands) if(c.sessionId===session.id) c.done=true;
+ await expect(runs).toHaveCount(0);
+ const watch='gh run watch 123 && lazybox items wait 721 --head abc';
+ f.commands.push({...ci,id:'watch',done:false,queued:'',argv:['sh','-c',watch]},
+   {...ci,id:'merge',done:false,queued:'',argv:['sh','-c','set -e\nsha=abc\n'+watch+' && gh api -X PUT repos/org/app/pulls/721/merge']});
+ await expect(chat.locator('.chat-status')).toHaveText('Waiting on CI for #721');
+ await expect(chat.locator('.live-activity[data-tone="external"]')).toHaveCount(0);
+ const summary=runs.locator('summary');
+ await expect(summary).toContainText('2 waits');
+ await expect(summary).toContainText('Merge step included');
+ await expect(runs.locator('button:visible')).toHaveCount(0);
+ assert.ok(await runs.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'wait summary fits on phone');
+ await summary.click();
+ await expect(runs.locator('.live-bar-stop:visible')).toHaveCount(2);
+ await expect(runs.getByRole('button',{name:'Stop wait and cancel merge step'})).toBeVisible();
+ assert.ok(await runs.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'expanded waits fit on phone');
+ await runs.getByRole('button',{name:'Stop sh -c gh run watch 123',exact:false}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='CancelCommand')?.body.commandId).toBe('watch');
  for(const c of f.commands) if(c.sessionId===session.id) c.done=true;
  await expect(runs).toHaveCount(0);
  await expect(chat.locator('.chat-status')).toHaveText('Turn done');

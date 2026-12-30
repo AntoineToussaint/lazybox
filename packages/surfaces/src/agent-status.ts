@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { SessionWorkSchema } from '@lazybox/protocol';
 import type { Session } from '@lazybox/protocol';
-import { waitSubject, waitsOnly } from './waits';
+import { managedWait, waitLabel, waitSubject, waitsOnly } from './waits';
 import { limitStatus } from './subscription-model';
 export function statusLabel(status: string): string {
   return ({ starting: 'Starting', ready: 'Ready', running: 'Running', waiting_input: 'Waiting for your answer', waiting_approval: 'Waiting for approval', done: 'Turn done', interrupted: 'Interrupted', failed: 'Needs attention', stopped: 'Session ended', unknown: 'Status unknown', switching_profile: 'Switching subscription' } as Record<string, string>)[status] || 'Status unknown';
@@ -84,9 +84,10 @@ export function accountLabel(state = ''): string {
   return ({ auth_required: 'Sign-in required', exhausted: 'Subscription limit reached', throttled: 'Rate limited', billing_error: 'Billing issue', context_full: 'Context window full', budget_exceeded: 'Session budget reached', available: 'Available', unknown: 'Not checked' } as Record<string, string>)[state] || 'Not checked';
 }
 
-export function commandSummary(running: number, queued: number) {
+export function commandSummary(running: number, queued: number, waiting = '') {
   return [
     running && counted(running, 'command running', 'commands running'),
+    waiting,
     queued && counted(queued, 'command queued', 'commands queued'),
   ].filter(Boolean).join(' · ');
 }
@@ -111,11 +112,11 @@ export function sessionWork(s: Session) {
   return s.status === 'unknown' || s.activityTruncated ? 'unknown' : 'idle';
 }
 
-export function workLabel(s: Session) {
+export function workLabel(s: Session & { commandLabel?: string }) {
   const state = sessionWork(s);
   if (state === 'unknown') return 'Status unknown';
   if (state !== 'waiting' && state !== 'queued') return '';
-  const summary = commandSummary(s.work?.runningCommands || 0, s.work?.queuedCommands || 0);
+  const summary = s.commandLabel || commandSummary(s.work?.runningCommands || 0, s.work?.queuedCommands || 0);
   if (summary) return summary;
   if (state === 'queued') return 'Message queued';
   const background = backgroundWork(s);
@@ -125,7 +126,7 @@ export function workLabel(s: Session) {
 
 // A chat has a more detailed command feed, including from older Runners.
 // Never let it replace a pending request, a fault or a live agent.
-export function withCommands(s: Session | undefined, commands?: readonly {done:boolean; queued:string}[] | null) {
+export function withCommands(s: Session | undefined, commands?: readonly {done:boolean; queued:string; argv?: readonly string[]; title?: string}[] | null) {
   if (!s || !['idle','waiting','queued'].includes(sessionWork(s))) return s;
   if (commands === null) return {...s, work:{...(s.work ?? create(SessionWorkSchema)), state:'unknown'}};
   if (!commands?.length) return s;
@@ -133,5 +134,7 @@ export function withCommands(s: Session | undefined, commands?: readonly {done:b
   if (!active.length) return s;
   const queuedCommands = active.filter(c => c.queued).length;
   const runningCommands = active.length - queuedCommands;
-  return {...s, work:{...(s.work ?? create(SessionWorkSchema)), runningCommands, queuedCommands, state:runningCommands ? 'waiting' : 'queued'}};
+  const waits = active.map(managedWait).filter(w => w !== undefined);
+  const commandLabel = commandSummary(runningCommands - waits.length, queuedCommands, waitLabel(waits));
+  return {...s, commandLabel, work:{...(s.work ?? create(SessionWorkSchema)), runningCommands, queuedCommands, state:runningCommands ? 'waiting' : 'queued'}};
 }

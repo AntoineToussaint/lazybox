@@ -113,7 +113,7 @@ export function completion({ session, tasks, plan, links, trackingError, deliver
   if (failed || blocker) return state('Blocked', blocker ? blocker.detail + ' · ' + blocker.text : 'Agent stopped unexpectedly', 'attention');
   if (person) return state('Needs you', person.text.replace(/^You:\s*/i, ''), 'attention');
   if (running || work === 'working') return state('Working', next?.text || (tasks || delivery ? 'Finishing the current request' : 'No checklist yet'));
-  if (commands) return state(commands === queuedCommands ? 'Queued' : 'Waiting', commandSummary(commands - queuedCommands, queuedCommands));
+  if (commands) return state(commands === queuedCommands ? 'Queued' : 'Waiting', workLabel(session) || commandSummary(commands - queuedCommands, queuedCommands));
   if (work === 'queued' || work === 'waiting') return state(work === 'queued' ? 'Queued' : 'Waiting', workLabel(session));
   if (background) return state('Waiting', 'Background work still running');
   if (next?.unknown || next?.pending) return state(next.unknown ? 'Unconfirmed' : 'Waiting', next.detail + ' · ' + next.text);

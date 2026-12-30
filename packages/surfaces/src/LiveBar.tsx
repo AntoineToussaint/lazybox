@@ -1,5 +1,5 @@
 import { runningLabel } from './command-runs';
-import { waitsOnly, waitSubject } from './waits';
+import { managedWait, waitLabel } from './waits';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { agentTitle } from './providers';
 import { follow, type RunnerClient } from '@lazybox/client-core';
@@ -146,7 +146,8 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
   const movedNotice = moved && <p className="live-bar-notice" role="status"><Icon name="check" size={12}/><span>{moved}</span><button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setMoved('')}><Icon name="close" size={11}/></button></p>;
   const withNotice = (rest: ReactNode) => movedNotice ? <>{rest}<section className="live-bar" data-only="notice" aria-label="Moved to the background">{movedNotice}</section></> : rest;
   if (disconnected || !session || session.closed) return withNotice(<LiveActivity disconnected={disconnected} live={live} session={session}/>);
-  // Working without a turn the Runner holds (a status between turns): the plain line, as before.
+  // ActiveRuns already describes these commands, including waits between turns.
+  if (!rootBusy && !background && commands.length && live.tone === 'external') return withNotice(null);
   if (!rootBusy && !background) return withNotice(<LiveActivity disconnected={false} live={live} session={session}/>);
   if (!rootBusy) return withNotice(<div className="live-bar" data-only="background"><SubagentTray live={live} rootBusy={false}/></div>);
 
@@ -247,25 +248,41 @@ export function ActiveRuns({api, commands, disconnected, session, live, onOpen}:
     ? runningCommand(commands || [], session.id) : undefined;
   const rows = commands?.filter(c => c !== foreground);
   if (!rows?.length) return null;
+  const waits = rows.flatMap(c => {
+    const wait = managedWait(c);
+    return wait ? [{...wait, c}] : [];
+  });
+  const waiting = new Set(waits.map(w => w.c));
+  const oldest = Math.min(...waits.map(w => Number(w.c.startedAtUnixMillis)).filter(t => t > 0));
+  const row = (c: CommandStatus, label: string, merge = false) => {
+    const command = c.argv.join(' ') || c.title || c.id;
+    const start = Number(c.startedAtUnixMillis);
+    return <div key={c.id} className="live-bar-row">
+      <span title={label}>{label}</span>
+      <button className="live-bar-button" type="button" disabled={!onOpen} title={command} onClick={() => onOpen?.(c.id)}>
+        <Icon name="output" size={12}/><code>{command}</code>
+      </button>
+      {!c.queued && start > 0 && now >= start && <time>{elapsedLabel(now - start)}</time>}
+      <button type="button" className="live-bar-button live-bar-stop" aria-label={merge ? 'Stop wait and cancel merge step' : 'Stop ' + command}
+        onClick={async () => {
+          setError('');
+          try { await api.cancelCommand({commandId:c.id}); }
+          catch (e) { setError('Could not stop ' + command + ' · ' + humanError(e)); }
+        }}>{merge ? 'Stop & cancel merge' : 'Stop'}</button>
+    </div>;
+  };
   return <section className="active-runs" aria-label="Conversation commands">
-    {rows.map(c => {
-      const command = c.argv.join(' ') || c.title || c.id;
-      const start = Number(c.startedAtUnixMillis);
-      const label = !c.queued && waitsOnly({command}) ? 'Waiting on ' + waitSubject({command}) : runningLabel(c);
-      return <div key={c.id} className="live-bar-row">
-        <span title={label}>{label}</span>
-        <button className="live-bar-button" type="button" disabled={!onOpen} title={command} onClick={() => onOpen?.(c.id)}>
-          <Icon name="output" size={12}/><code>{command}</code>
-        </button>
-        {!c.queued && start > 0 && now >= start && <time>{elapsedLabel(now - start)}</time>}
-        <button type="button" className="live-bar-button live-bar-stop" aria-label={'Stop ' + command}
-          onClick={async () => {
-            setError('');
-            try { await api.cancelCommand({commandId:c.id}); }
-            catch (e) { setError('Could not stop ' + command + ' · ' + humanError(e)); }
-          }}>Stop</button>
-      </div>;
-    })}
+    {rows.filter(c => !waiting.has(c)).map(c => row(c, runningLabel(c)))}
+    {waits.length > 0 && <details className="command-waits" key={session?.id}>
+      <summary>
+        <span>{waitLabel(waits)}</span>
+        {waits.length > 1 && <small>{waits.length} waits</small>}
+        {waits.some(w => w.merge) && <small>Merge step included</small>}
+        {now >= oldest && <time title="Longest wait">{elapsedLabel(now - oldest)}</time>}
+      </summary>
+      <p>Select a command to see its output. Stop cancels its remaining steps.</p>
+      {waits.map(w => row(w.c, w.target, w.merge))}
+    </details>}
     {error && <div role="alert">{error}</div>}
   </section>;
 }

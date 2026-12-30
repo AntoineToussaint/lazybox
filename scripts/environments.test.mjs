@@ -337,6 +337,7 @@ test('a frozen source beneath .cache serves UI assets but denies its private fil
   }
   const started = await startDesktopDevServer(source);
   server = started.server;
+  assert.ok(started.vite.config.inlineConfig.server.ws?.server === server.httpServer);
   const url = started.url;
   const canonical = await realpath(source);
   const response = await fetch(`${url}/public.css`);

@@ -666,7 +666,7 @@ are separate applications with separate Runners and separate workspace stores
 (`<environments>/dev/collections` and `<environments>/working/collections`): a
 workspace created in one is never listed by the other.
 
-Vite runs in middleware mode under a launcher-owned HTTP/HMR server. Standalone
+Vite runs in middleware mode under a launcher-owned HTTP server shared with HMR through `server.ws.server`. Standalone
 Vite's SIGTERM handler calls `process.exit()`, which previously cut off watcher
 cleanup; middleware mode leaves shutdown with the embedding launcher. A real
 browser CSS-update test verifies that HMR still works on the bound server.

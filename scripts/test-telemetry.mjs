@@ -14,6 +14,7 @@ try{
  await server.listen();browser=await (process.env.TEST_WEBKIT?webkit:chromium).launch({headless:true});const page=await browser.newPage({viewport:{width:1500,height:1100}});page.setDefaultTimeout(10000);
  const errors=[];await collectPageErrors(page, errors);
  await page.route('**/GetTelemetry',route=>route.fulfill({json:{groups:[{scope:{workspace:'alpha',execution:'alpha-session',profile:'Account one'},source:'gateway',model:'fixture',records:'2',unpriced:'1',incomplete:'1',nanos:'12300000',tokens:{input:'1200',cacheRead:'800',output:'100'}}],contexts:[...['worker-one','worker-two'].map(agent=>({scope:{execution:'alpha-session'},agent,used:'10',capacity:'100'})),{scope:{execution:'alpha-session'},agent:'root',used:'80000',capacity:'1000000',reserve:'33000',source:'sdk_summary_estimate',observedAt:'2026-11-02T12:00:00Z',categories:[{name:'messages',tokens:'24500',kind:'used',included:true},{name:'system_tools',tokens:'20600',kind:'used',included:true},{name:'mcp_tools',tokens:'16800',kind:'used',included:true},{name:'system_prompt',tokens:'11500',kind:'used',included:true},{name:'skills',tokens:'6600',kind:'used',included:true},{name:'mcp_tools_deferred',tokens:'50000',kind:'deferred',included:false}]}]}}));
+ fixture.setCheckpoints('alpha-session',{turns:[{operationId:'t1',files:[]},{operationId:'t2',files:[],ended:false}]});
  const lifecycle=fixture.openEvents('alpha-session');
 
  // A controllable clock (time still flows): the outage checks jump past the two minutes an alarm waits for.
@@ -41,9 +42,13 @@ try{
  await reviewShot(page, {path:'.cache/telemetry-context.png'});
  await panel.locator('.token-cost>summary').click();
  await expect(panel).toContainText('API-equivalent');
+ await expect(trigger.locator('.context-trigger-cost')).toContainText('*');
+ const activity=panel.getByRole('group',{name:'Recorded activity'});
+ await expect(activity).toContainText('2 recorded turns');
+ await expect(activity).toContainText('Timing available for 1 of 2 turns');
  // What has no price says which model and why, never "+ unpriced".
- await expect(panel.getByRole('note').filter({hasText:'Not priced'}).locator('li')).toHaveText('fixture: No price1 request');await expect(panel).not.toContainText('+ unpriced');
- await expect(panel).toContainText('1 request did not report all of its usage.');
+ await expect(panel.getByRole('note').filter({hasText:'Not priced'}).locator('li')).toHaveText('fixture: No price1 record');await expect(panel).not.toContainText('+ unpriced');
+ await expect(panel).toContainText('1 usage record is incomplete.');
  await page.keyboard.press('Escape');await expect(panel).not.toBeVisible();await expect(trigger).toBeFocused();
  await page.setViewportSize({width:420,height:850});
  // At phone width the header folds the meter into its ⋯ details (chat-header R11/R12): open that first.

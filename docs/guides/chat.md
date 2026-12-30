@@ -932,6 +932,13 @@ system tools, skills and messages. Codex reports the latest request. Expand
 **Input** for cached and uncached tokens or **Output** for reasoning and
 other output. Both views show tokens and the percentage of the window.
 
+Expand **Token cost** to see a snapshot of recorded conversation turns.
+Only turns with both timestamps contribute to timing. Turn time counts
+overlapping windows once and includes waits inside a turn. Elapsed time
+also includes the gaps between turns. A usage record can cover several
+requests. Its count does not tell you how many turns ran. An asterisk
+marks a partial price. A dash means the count was unavailable.
+
 For Codex, **Loaded transcript** shows how much of the recorded text comes
 from tool calls and messages since the last observed compaction. These
 percentages use bytes of loaded text. Only the provider knows which text

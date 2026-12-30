@@ -8,7 +8,8 @@ import { activeSubagent, mergedStatus } from './subagent-model';
 import { useSubagentView, useSubagentIndex, usePresentation } from './subagent-view';
 import { ObservedContributors } from './ObservedContributors';
 import './telemetry.css';
-import { contextParts, contextLevel, dollars, percentLabel, reportFor, unpricedHelp, unpricedLine, usageBreakdown, usageSubject, type UsageBreakdown } from './usage-model';
+import { durationLabel } from './tool-activity';
+import { turnTiming, contextParts, contextLevel, dollars, percentLabel, reportFor, unpricedHelp, unpricedLine, usageBreakdown, usageSubject, type UsageBreakdown } from './usage-model';
 
 const number=(n?:bigint)=>n===undefined?'—':n.toLocaleString();
 const short=(n?:bigint)=>n===undefined?'—':new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
@@ -45,8 +46,27 @@ function ContextView({context:c,showAgent,messages}:{context:ContextSnapshot;sho
 }
 
 /** Tokens by part (input, cache read, cache write, output) and what each cost, then the total. */
+function TurnSummary({executionId}:{executionId:string}) {
+ const {api}=useRunner();
+ const [summary,setSummary]=useState<ReturnType<typeof turnTiming>|null>();
+ useEffect(()=>{
+  const controller=new AbortController();
+  void api.listTurnCheckpoints({sessionId:executionId},{signal:controller.signal,timeoutMs:15000}).then(
+   result=>{if(!controller.signal.aborted)setSummary(turnTiming(result.turns));},
+   ()=>{if(!controller.signal.aborted)setSummary(null);});
+  return ()=>controller.abort();
+ },[api,executionId]);
+ if(!summary?.turns)return <p className="telemetry-note">{summary===undefined?'Loading turns…':'No turn details available.'}</p>;
+ const {turns,timed,active,elapsed}=summary;
+ return <div aria-label="Recorded activity" role="group">
+  <div className="context-section-label"><strong>{turns} recorded {turns===1?'turn':'turns'}</strong>
+   <span>{durationLabel(active)} in turns · {durationLabel(elapsed)} elapsed</span></div>
+  <p className="telemetry-note">{timed!==turns && `Timing available for ${timed} of ${turns} turns. `}Snapshot when opened. Turn time includes waits. Elapsed also includes gaps between turns.</p>
+ </div>;
+}
+
 function UsageTable({usage,label,compact=false}:{usage:UsageBreakdown;label?:string;compact?:boolean}){
- const priced=usage.nanos!==undefined,partial=usage.unpriced.length>0&&priced;
+ const priced=usage.nanos!==undefined,partial=usage.partial&&priced;
  const cost=(nanos?:bigint)=>nanos!==undefined?dollars(nanos):priced?'—':'';
  return <div className={'usage-table'+(compact?' compact':'')}>
   <table aria-label={label?`${label}: tokens and cost by part`:'Tokens and cost by part'}>
@@ -55,7 +75,7 @@ function UsageTable({usage,label,compact=false}:{usage:UsageBreakdown;label?:str
    <tfoot><tr><th scope="row">Total</th><td title={`${number(usage.tokens)} tokens`}>{short(usage.tokens)}</td><td>{priced?<>{dollars(usage.nanos)}{partial&&<span className="usage-partial" title="Covers the priced usage only">*</span>}</>:<span className="usage-unpriced-label">Not priced</span>}</td></tr></tfoot>
   </table>
   {!compact&&usage.cached!==undefined&&<p className="usage-cache"><span className="usage-cache-bar" aria-hidden="true"><i style={{width:`${Math.round(usage.cached*100)}%`}}/></span>{percentLabel(usage.cached*100)} of input came from the cache</p>}
-  {!compact&&partial&&<p className="telemetry-note">* Covers the priced usage only; see what is not priced below.</p>}
+  {!compact&&partial&&<p className="telemetry-note">* Estimate covers only priced, reported usage.</p>}
  </div>;
 }
 
@@ -115,6 +135,7 @@ export function openUsage(executionId:string,part:'context'|'cost'):boolean{retu
 export function TelemetryPanel({workspaceId,executionId,conversationId,messages,compact=false}:{messages?:readonly TranscriptMessage[];workspaceId?:string;executionId?:string;conversationId?:string;compact?:boolean}){
  const {api,info,error:connectionError}=useRunner();
  const [read,setRead]=useState<{subject:string;report:TelemetryReport}>(),[error,setError]=useState(''),[open,setOpen]=useState(false),[asked,setAsked]=useState(false);
+ const [costOpen,setCostOpen]=useState(false);
  const id=useId(),popover=useRef<HTMLDivElement>(null);
  // A report is kept with the workspace and execution it was read for, and shown (and published to the
  // message box) only for them, from the very render in which they change. The execution's conversation
@@ -171,18 +192,19 @@ export function TelemetryPanel({workspaceId,executionId,conversationId,messages,
   {error&&!connectionError&&<p role="status" className="telemetry-note">Usage unavailable; retrying automatically.</p>}
   {contexts.map(c=><ContextView key={`${c.scope?.execution}:${c.scope?.attempt}:${c.agent}`} context={c} messages={open && c.scope?.execution===executionId && c.agent==='root' && (c.scope?.provider==='codex'||c.source==='sdk_token_breakdown') ? messages : undefined} showAgent={contexts.length>1}/>)}
   {!contexts.length&&<p className="telemetry-note">{report?'Context usage not reported yet.':'Loading context…'}</p>}
-  <details className="token-cost" ref={costDetails}><summary><span>Token cost</span>{usage.unpriced.length>0&&known.length>0&&<span className="token-cost-partial" title="Some usage has no price; open for which model and why">Partly priced</span>}<strong>{costLabel}</strong></summary><div className="token-cost-body">
+  <details className="token-cost" ref={costDetails} onToggle={e=>{if(e.target===e.currentTarget)setCostOpen(e.currentTarget.open);}}><summary><span>Token cost</span>{usage.partial&&known.length>0&&<span className="token-cost-partial" title="Some usage is incomplete or has no price">Partly priced</span>}<strong>{costLabel}</strong></summary><div className="token-cost-body">
+   {open && costOpen && executionId && <TurnSummary key={executionId} executionId={executionId}/>}
    <p className="telemetry-note">API-equivalent estimate, separate from subscription allowance and billed spend.</p>
    {groups.length>0?<UsageTable usage={usage} label={conversationId||executionId?'This conversation':'This workspace'}/>:<p className="telemetry-note">No token usage recorded yet.</p>}
-   {usage.unpriced.length>0&&<div className="usage-unpriced" role="note"><strong>Not priced</strong><ul>{usage.unpriced.map(u=><li key={`${u.model}/${u.agent}`}><span>{unpricedLine(u)}</span><small title={u.tokens===undefined?undefined:`${number(u.tokens)} tokens`}>{u.tokens===undefined?(u.records===1?'1 request':`${u.records} requests`):`${short(u.tokens)} tokens`}</small></li>)}</ul>{unpricedHelp(usage.unpriced.flatMap(u=>u.reasons))&&<p>{unpricedHelp(usage.unpriced.flatMap(u=>u.reasons))}</p>}</div>}
-   {usage.incomplete>0&&<p className="telemetry-note">{usage.incomplete===1?'1 request did not report all of its usage.':`${usage.incomplete} requests did not report all of their usage.`}</p>}
+   {usage.unpriced.length>0&&<div className="usage-unpriced" role="note"><strong>Not priced</strong><ul>{usage.unpriced.map(u=><li key={`${u.model}/${u.agent}`}><span>{unpricedLine(u)}</span><small title={u.tokens===undefined?undefined:`${number(u.tokens)} tokens`}>{u.tokens===undefined?(u.records===1?'1 record':`${u.records} records`):`${short(u.tokens)} tokens`}</small></li>)}</ul>{unpricedHelp(usage.unpriced.flatMap(u=>u.reasons))&&<p>{unpricedHelp(usage.unpriced.flatMap(u=>u.reasons))}</p>}</div>}
+   {usage.incomplete>0&&<p className="telemetry-note">{usage.incomplete===1?'1 usage record is incomplete.':`${usage.incomplete} usage records are incomplete.`}</p>}
    {groups.length>1&&<details className="usage-by-model"><summary>By model and agent <small>{groups.length}</small></summary>
-    {groups.map((g,i)=><section className="token-cost-group" key={i}><div><strong>{g.model||'Model unavailable'}</strong><strong>{g.nanos===undefined?'Not priced':dollars(g.nanos)}</strong></div><p>{info?.profiles.find(p=>p.id===g.scope?.profile)?.label||g.scope?.profile} · {g.source==='gateway'?'Metered':'Provider'}{g.agent&&g.agent!=='root'?` · ${g.agent}`:''}</p><UsageTable usage={usageBreakdown([g])} compact/></section>)}
+    {groups.map((g,i)=><section className="token-cost-group" key={i}><div><strong>{g.model||'Model unavailable'}</strong><strong>{g.nanos===undefined?'Not priced':dollars(g.nanos)+(g.unpriced||g.incomplete?'*':'')}</strong></div><p>{info?.profiles.find(p=>p.id===g.scope?.profile)?.label||g.scope?.profile} · {g.source==='gateway'?'Metered':'Provider'}{g.agent&&g.agent!=='root'?` · ${g.agent}`:''}</p><UsageTable usage={usageBreakdown([g])} compact/></section>)}
    </details>}
   </div></details>
  </>;
  if(!compact)return <section className="telemetry-panel" aria-label="Workspace usage">{content}</section>;
- return <div className="telemetry-panel compact"><button ref={trigger} className="context-trigger" popoverTarget={id} aria-expanded={open} data-empty={percent===undefined&&!tokensLabel&&!known.length&&!open&&!asked?true:undefined} aria-label="Context and token cost" onClick={event=>{event.currentTarget.focus();if(popover.current)placeUsagePopover(popover.current,event.currentTarget.getBoundingClientRect());}} title={open ? '' : `Context ${percent===undefined?(tokensLabel?`${tokensLabel} used`:'not reported yet'):`${percentLabel(percent)} used`}${known.length?` · ${costLabel}`:''}`}><span className="context-mini-bar" aria-hidden="true" data-level={percent===undefined?undefined:contextLevel(percent)}><i style={{width:`${Math.max(0,Math.min(100,percent??0))}%`}}/></span><span className="context-trigger-percent">{percent===undefined?(tokensLabel||'Context'):percentLabel(percent)}</span>{known.length>0&&<span className="context-trigger-cost">{cost>=0.01?`$${cost.toFixed(2)}`:costLabel}</span>}</button>
+ return <div className="telemetry-panel compact"><button ref={trigger} className="context-trigger" popoverTarget={id} aria-expanded={open} data-empty={percent===undefined&&!tokensLabel&&!known.length&&!open&&!asked?true:undefined} aria-label="Context and token cost" onClick={event=>{event.currentTarget.focus();if(popover.current)placeUsagePopover(popover.current,event.currentTarget.getBoundingClientRect());}} title={open ? '' : `Context ${percent===undefined?(tokensLabel?`${tokensLabel} used`:'not reported yet'):`${percentLabel(percent)} used`}${known.length?` · ${costLabel}${usage.partial?' (partial)':''}`:''}`}><span className="context-mini-bar" aria-hidden="true" data-level={percent===undefined?undefined:contextLevel(percent)}><i style={{width:`${Math.max(0,Math.min(100,percent??0))}%`}}/></span><span className="context-trigger-percent">{percent===undefined?(tokensLabel||'Context'):percentLabel(percent)}</span>{known.length>0&&<span className="context-trigger-cost">{cost>=0.01?`$${cost.toFixed(2)}`:costLabel}{usage.partial?'*':''}</span>}</button>
   {/* On the page, not in the header: a chip folded into "⋯" is hidden, and the message box opens this too. */}
   {createPortal(<div id={id} ref={popover} popover="auto" className="context-popover" onToggle={event=>{if(event.target!==event.currentTarget)return;/* a <details> inside toggled, not the popover */setOpen(event.newState==='open');if(event.newState!=='open')setAsked(false);}}><header><strong>Context</strong><button aria-label="Close context" popoverTarget={id} popoverTargetAction="hide">×</button></header>{content}</div>,document.body)}
  </div>;

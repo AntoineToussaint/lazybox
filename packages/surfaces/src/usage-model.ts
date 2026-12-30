@@ -4,7 +4,7 @@
  * A cost is an API-equivalent estimate; what has no price says which model
  * and why, never "+ unpriced".
  */
-import type { TokenCosts, TokenCounts, UsageGroup } from '@lazybox/protocol';
+import type { TurnCheckpoint, TokenCosts, TokenCounts, UsageGroup } from '@lazybox/protocol';
 
 export type UsagePartKey = 'input' | 'cacheRead' | 'cacheWrite' | 'output';
 export type UsagePart = {
@@ -21,7 +21,8 @@ export type Unpriced = { model: string; agent: string; reasons: string[]; tokens
 export type UsageBreakdown = {
   parts: UsagePart[];
   /** Every token reported. */
-  tokens: bigint;
+  tokens?: bigint;
+  partial: boolean;
   /** Nanodollars of the priced usage; undefined when nothing is priced. */
   nanos?: bigint;
   /** Every priced group said what each part cost. */
@@ -47,7 +48,7 @@ function part(values: TokenCounts | TokenCosts | undefined, key: UsagePartKey): 
   if (key === 'cacheWrite') return values.cacheWrite5m === undefined && values.cacheWrite1h === undefined ? undefined : (values.cacheWrite5m ?? 0n) + (values.cacheWrite1h ?? 0n);
   return values[key];
 }
-const tokenSum = (t: TokenCounts | undefined) => PARTS.reduce((sum, p) => sum + (part(t, p.key) ?? 0n), 0n);
+const tokenSum = (t: TokenCounts | undefined) => PARTS.reduce<bigint | undefined>((sum, p) => add(sum, part(t, p.key)), undefined);
 
 /** The usage of a conversation (or workspace) by part, with what is not priced and why. */
 export function usageBreakdown(groups: readonly UsageGroup[]): UsageBreakdown {
@@ -73,9 +74,10 @@ export function usageBreakdown(groups: readonly UsageGroup[]): UsageBreakdown {
     }
   }
   if (nanos === undefined || !partsKnown) for (const p of parts) p.nanos = undefined;
-  const tokens = parts.reduce((sum, p) => sum + (p.tokens ?? 0n), 0n);
+  const tokens = parts.reduce<bigint | undefined>((sum, p) => add(sum, p.tokens), undefined);
+  const partial = incomplete > 0 || unpriced.length > 0 || groups.some(g => g.nanos === undefined);
   const input = (parts[0].tokens ?? 0n) + (parts[1].tokens ?? 0n) + (parts[2].tokens ?? 0n);
-  return { parts, tokens, nanos, partsKnown: nanos !== undefined && partsKnown, unpriced, incomplete, ...(input > 0n ? { cached: Number(parts[1].tokens ?? 0n) / Number(input) } : {}) };
+  return { parts, tokens, partial, nanos, partsKnown: nanos !== undefined && partsKnown, unpriced, incomplete, ...(input > 0n && parts[1].tokens !== undefined ? { cached: Number(parts[1].tokens ?? 0n) / Number(input) } : {}) };
 }
 
 /** "$0.1234", "$12.30", "<$0.0001": a cost to the precision it needs. */
@@ -147,4 +149,19 @@ export function contextParts(parts: ContextPart[], source: string): ContextPart[
     rows.push({name, tokens, details});
   }
   return [...rows, ...remaining];
+}
+
+// Use the same conversation checkpoints as the numbered turn dividers.
+// A missing end is not evidence of a turn still running. Keep the count,
+// and measure only closed windows, counting overlapping intervals once.
+export function turnTiming(turns: readonly Pick<TurnCheckpoint,'startedAtUnixMillis'|'endedAtUnixMillis'>[]) {
+  const windows = turns.map(t => [Number(t.startedAtUnixMillis),Number(t.endedAtUnixMillis)])
+    .filter(([start,end]) => start > 0 && end >= start).sort((a,b) => a[0]-b[0]);
+  let last = 0, active = 0;
+  for (const [start,end] of windows) {
+    active += Math.max(0, end - Math.max(last,start));
+    last = Math.max(last,end);
+  }
+  return { turns: turns.length, timed: windows.length, active: windows.length ? active : undefined,
+    elapsed: windows.length ? last - windows[0][0] : undefined };
 }

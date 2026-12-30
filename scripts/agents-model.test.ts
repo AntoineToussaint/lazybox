@@ -148,3 +148,11 @@ test('waiting children are not counted as working when the list has no finished 
   assert.equal(sidebarSubagents(session('p', { agents: [child] })).label, '1 sub-agent waiting');
   assert.equal(sidebarSubagents(session('p', { agents: [child, { ...child, id: 'run', status: 'running' }] })).label, '2 sub-agents');
 });
+
+test('lineage keeps grandchildren and never borrows a parent from another Runner', () => {
+  const row = (runner: string, id: string, parentConversationId = '') => ({
+    ...inbox.rows[0], runner, key: runner + id, session: create(SessionSchema, { id, lineage: { parentConversationId } }),
+  });
+  const rows = [row('a', '1'), row('b', '3', '2'), row('b', '1'), row('b', '2', '1')];
+  assert.deepEqual(nestByLineage(rows).map(({ row, depth }) => [row.key, depth]), [['a1', 0], ['b1', 0], ['b2', 1], ['b3', 1]]);
+});

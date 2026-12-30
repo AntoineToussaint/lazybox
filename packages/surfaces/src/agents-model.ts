@@ -67,16 +67,31 @@ export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, wo
  * whose orchestrator is elsewhere keeps its place and says who started it.
  */
 export function nestByLineage(rows: readonly Attention[]): { row: Attention; depth: 0 | 1 }[] {
-  const conversation = (row: Attention) => row.session.conversationId || row.session.id;
-  const present = new Set(rows.map(conversation));
-  // Review peers only group in the workspace sidebar. Keep them at the top
-  // level here so their own native reviewers remain reachable.
-  const nested = (row: Attention) => row.session.lineage?.role !== 'review-peer' && !!row.session.lineage?.parentConversationId && present.has(row.session.lineage.parentConversationId);
-  const out: { row: Attention; depth: 0 | 1 }[] = [];
+  const identity = (row: Attention, id: string) => JSON.stringify([row.runner, id]);
+  const byId = new Map(rows.map(row => [identity(row, row.session.conversationId || row.session.id), row]));
+  const children = new Map<Attention, Attention[]>();
+  const roots: Attention[] = [];
   for (const row of rows) {
-    if (nested(row)) continue;
-    out.push({ row, depth: 0 });
-    for (const child of rows) if (nested(child) && child.session.lineage!.parentConversationId === conversation(row)) out.push({ row: child, depth: 1 });
+    const link = row.session.lineage;
+    const parent = link?.parentConversationId && link.role !== 'review-peer' && byId.get(identity(row, link.parentConversationId));
+    if (!parent) roots.push(row);
+    else {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(row);
+    }
+  }
+  const out: { row: Attention; depth: 0 | 1 }[] = [];
+  const seen = new Set<Attention>();
+  // Flatten deeper descendants visually. Even malformed cycles remain reachable.
+  for (const root of [...roots, ...rows]) {
+    const stack = [root];
+    while (stack.length) {
+      const row = stack.pop()!;
+      if (seen.has(row)) continue;
+      seen.add(row);
+      out.push({ row, depth: row === root ? 0 : 1 });
+      stack.push(...(children.get(row) || []).reverse());
+    }
   }
   return out;
 }

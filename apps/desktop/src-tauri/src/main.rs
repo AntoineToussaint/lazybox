@@ -6,6 +6,7 @@ mod appearance;
 mod attention;
 mod capture;
 mod children;
+mod draft_files;
 mod feedback;
 mod host;
 mod layout;
@@ -176,6 +177,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             links::remote_add,
             links::remote_remove,
             host::save_view_state,
+            draft_files::save_draft_files,
+            draft_files::load_draft_files,
             host::open_sign_in,
             host::open_link,
             host::open_local_media,
@@ -380,6 +383,7 @@ mod tests {
             include_str!("appearance.rs"),
             include_str!("attention.rs"),
             include_str!("capture.rs"),
+            include_str!("draft_files.rs"),
             include_str!("feedback.rs"),
             include_str!("host.rs"),
             include_str!("links.rs"),

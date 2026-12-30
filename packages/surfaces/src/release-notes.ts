@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.1',
+    date: '2026-12-30',
+    title: 'Draft attachments stay attached',
+    items: [
+      { title: 'Drawings and files in a draft', body: 'Restart the desktop app and unsent attachments come back with your text, in Lazybox Dev too. You no longer need to attach them again.' },
+    ],
+  },
+  {
     id: '2026-12-23.4',
     date: '2026-12-23',
     title: 'Recaps on demand',

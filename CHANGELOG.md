@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.1] - 2026-12-30 · Draft attachments stay attached
+
+- **Drawings and files in a draft** Restart the desktop app and unsent attachments come back with your text, in Lazybox Dev too. You no longer need to attach them again.
+
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 
 - **Reply actions** Open ⋯ on a reply to copy it or track it as an artifact. Right-click opens the same menu.

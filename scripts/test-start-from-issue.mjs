@@ -47,6 +47,8 @@ try {
   await expect(page.getByRole('region', { name: 'Start' })).toBeVisible();
 
   // ⌘N, paste the issue's link: a chip, not text.
+  const settingsRoute = '**/GetRunnerSettings';
+  await page.route(settingsRoute, route => route.fulfill({status:503,json:{code:'unavailable',message:'Settings unavailable'}}));
   await page.keyboard.press('Meta+n');
   const sheet = page.getByRole('dialog', { name: 'New task' });
   const prompt = sheet.getByRole('textbox', { name: 'First message' });
@@ -55,6 +57,11 @@ try {
   await paste(prompt, 'https://linear.app/acme/issue/OLD-1');
   const linear = sheet.getByRole('group', { name: 'From acme/PAY-42' });
   await expect(linear).toContainText('Refund in Linear');
+  const retrySettings = sheet.getByRole('button', {name:'Try again',exact:true});
+  await expect(retrySettings).toBeVisible();
+  await page.unroute(settingsRoute);
+  await retrySettings.click();
+  await expect(sheet.getByRole('checkbox',{name:/Run as a Factory project/})).toBeVisible();
   await linear.getByRole('button', { name: 'Remove acme/PAY-42' }).click();
   await sheet.getByRole('button', { name: 'From an issue…' }).click();
   await sheet.getByRole('combobox', { name: 'Search issues' }).fill('node-20');

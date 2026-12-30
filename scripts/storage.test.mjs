@@ -42,6 +42,7 @@ for (const c of cases) {
       assert.equal(paths.worktreesFrom, wantFrom, channel);
       // The Runner is started on that folder.
       assert.equal(runnerSettings({ paths, source: '/source' }).LAZYBOX_V2_WORKTREE_ROOT, paths.worktrees);
+      assert.equal(runnerSettings({ paths, source: "/source" }).LAZYBOX_V2_CHANNEL, channel);
     }
   });
 }

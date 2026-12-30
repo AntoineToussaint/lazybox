@@ -9,7 +9,6 @@ import { TrackArtifactDialog, UpdateArtifactDialog } from './ArtifactDialogs';
 import { openArtifact } from './artifact-events';
 import { linkedMarkdownFiles, mostlyNamesFile, trackableFile } from './artifact-model';
 import { linkedWorkspaceFiles } from './FileArtifactActions';
-import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import type { TranscriptMessage } from './transcript-model';
 import './artifacts.css';
@@ -70,7 +69,7 @@ async function messageFiles(api: RunnerClient, collectionId: string, text: strin
 }
 
 /**
- * The artifact actions of one agent message: a hover button, and "Track as
+ * The artifact actions of one agent message: "Track as
  * artifact…" in the message's context menu (the `message` scope of the app's
  * context menus). The track dialog offers updating an existing artifact, and
  * tracking a Markdown file the message links instead of its text: first when
@@ -81,7 +80,6 @@ async function messageFiles(api: RunnerClient, collectionId: string, text: strin
 export function MessageArtifactActions({ message }: { message: TranscriptMessage }) {
   const scope = useContext(MessageScopeContext), tracked = useContext(TrackedContext);
   const { api } = useRunner();
-  const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState<Open>(), [note, setNote] = useState('');
   const enabled = !!scope?.collectionId && trackable(message);
   const fresh = useRef(true);
@@ -112,15 +110,11 @@ export function MessageArtifactActions({ message }: { message: TranscriptMessage
   const cards = tracked.get(message.id);
   return <>{cards?.length ? <div className="artifact-cards">
     {cards.map(({ artifact, version }) => <ArtifactCard key={artifact.id} collectionId={scope.collectionId} artifactId={artifact.id} title={artifact.title} kind={artifact.kind} version={version} how={version > 1 ? 'updated from this message' : 'tracked from this message'}/>)}
-  </div> : null}<span ref={anchor} className="message-artifact-actions">
-    <button type="button" className="message-artifact-button" aria-label="Track as artifact…" title="Track as artifact… (or right-click the message)" onClick={() => void startTrack()}
->
-      <Icon name="artifact" size={14}/>
-    </button>
+  </div> : null}
     {note && <span className="message-artifact-note" role="status">{note}</span>}
     {open?.kind === 'track' && <TrackArtifactDialog collectionId={scope.collectionId} content={message.text} source={source} existing={open.existing.filter(a => newerThanLatest(a, scope, message))} files={open.files} preferFile={open.preferFile}
       onClose={() => setOpen(undefined)} onTracked={artifact => done(artifact, 'Tracked')} onUpdateInstead={artifact => setOpen({ kind: 'update', artifact })}/>}
     {open?.kind === 'update' && <UpdateArtifactDialog collectionId={scope.collectionId} artifactId={open.artifact.id} content={message.text} source={source}
       onClose={() => setOpen(undefined)} onSaved={artifact => done(artifact, 'Updated')}/>}
-  </span></>;
+  </>;
 }

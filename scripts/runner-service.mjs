@@ -97,8 +97,8 @@ export async function controlService(environmentRoot, action, options = {}) {
     const plan = await servicePlan(environmentRoot, { ...options, executable });
     if (action === 'install') {
       if (status.running) throw new Error('Stop the Runner service before changing its installation');
-      await mkdir(paths.state, { recursive: true, mode: 0o700 });
-      try { await writeFile(paths.config, JSON.stringify({ profiles: [] }), { flag: 'wx', mode: 0o600 }); }
+      await mkdir(plan.paths.state, { recursive: true, mode: 0o700 });
+      try { await writeFile(plan.paths.config, JSON.stringify({ profiles: [] }), { flag: 'wx', mode: 0o600 }); }
       catch (error) { if (error.code !== 'EEXIST') throw error; }
       return await call(executable, ['service', 'install', plan.label, '--version', plan.version, '--executable', executable,
         '--working-directory', plan.source, '--restart', plan.restart, '--start-at-login=false',

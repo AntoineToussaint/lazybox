@@ -1,6 +1,6 @@
 // Independent native applications and Runner state, with explicit promotion of
 // frozen source/build snapshots. This is the local macOS dogfooding launcher.
-import { watch } from 'node:fs';
+import { readFileSync, watch } from 'node:fs';
 import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdir, readFile, writeFile, rename, rm, readdir, lstat, realpath } from 'node:fs/promises';
@@ -20,7 +20,27 @@ import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcess
 export function environmentPaths(root, channel, { env = process.env } = {}) {
   if (!['dev', 'working'].includes(channel)) throw new Error('Choose dev or working');
   const directory = resolve(root, channel);
-  return { directory, state: join(directory, 'state'), config: join(directory, 'runner.config.json'), endpoint: join(directory, 'state', 'endpoint.json'), lock: join(directory, 'launch.lock'), identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working', productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox', ...worktreesFor(root, channel, env) };
+  const swapped = dataSwapped(root);
+  const dataChannel = swapped ? (channel === 'dev' ? 'working' : 'dev') : channel;
+  const data = resolve(root, dataChannel);
+  const state = join(data, 'state');
+  return {
+    channel, directory, state, config: join(data, 'runner.config.json'),
+    endpoint: join(state, 'endpoint.json'), lock: join(directory, 'launch.lock'),
+    identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working',
+    productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox',
+    ...worktreesFor(root, dataChannel, env),
+  };
+}
+
+// One atomic assignment for both builds. Never accept arbitrary paths.
+function dataSwapped(root) {
+  const file = join(root, 'data-assignment');
+  let value;
+  try { value = readFileSync(file, 'utf8'); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  if (value !== 'swapped-v1\n') throw new Error('Invalid data assignment in ' + file);
+  return true;
 }
 
 /**
@@ -675,6 +695,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
   const stop = () => shutdown.abort();
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   try {
+    if (paths.state !== environmentPaths(environmentRoot, channel).state) throw new Error('Data assignment changed during launch. Start again.');
     const subscriptionState = await sharedSubscriptionState(environmentRoot);
     if (subscriptionState) await checkSubscriptionSelection(environmentRoot, subscriptionState);
     let source = root, app, snippetAdapter, cliDir;
@@ -810,6 +831,11 @@ async function main() {
   const canonical = await realpath(environmentRoot);
   validateEnvironmentRoot(root, canonical);
   const command = process.argv[2];
+  if (['swap-data', 'restore-data'].includes(command)) {
+    const { assignData } = await import('./assign-data.mjs');
+    await assignData(canonical, command);
+    console.log('Data assignment saved. Launch both channels from this checkout.');
+  }
   if (command === 'stage') {
     const revision = process.env.LAZYBOX_BUILD_REVISION;
     const id = await stage(canonical, revision);
@@ -822,7 +848,7 @@ async function main() {
   if (command === 'validate-prepared-dev') return launch(canonical, 'dev', { validate: true, prepared: true });
   if (command === 'prepared-dev') return launch(canonical, 'dev', { prepared: true, from });
   if (['dev', 'working'].includes(command)) return launch(canonical, command, { from });
-  if (command === 'status') {
+  if (['status', 'swap-data', 'restore-data'].includes(command)) {
     // Every path, and where it came from (storage.mjs).
     const said = { default: 'default', 'storage.json': `from ${storageFile(process.env)}`, environment: 'from LAZYBOX_V2_ENVIRONMENTS' };
     console.log(`root: ${canonical} (${said[from]})`);

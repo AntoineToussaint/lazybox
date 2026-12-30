@@ -32,13 +32,18 @@ export function claudeSignInLine(auth: Pick<ClaudeAuth, 'apiKeySet' | 'apiKeyHin
  * migration keeps an existing setup working, so each says what stayed on and
  * where to review it.
  */
-export const accountNotices: Record<string, { title: string; body: string; action: string; target: 'extensions' | 'agents' | 'disk-cleanup'; link?: { href: string; label: string } }> = {
+export const accountNotices: Record<string, { title: string; body: string; action: string; target: 'extensions' | 'agents' | 'developer' | 'disk-cleanup'; link?: { href: string; label: string } }> = {
   'disk-pressure-tight': { title: 'Running low on disk space on this Runner', body: 'Review the latest scan in Disk Cleanup.', action: 'Open Disk Cleanup', target: 'disk-cleanup' },
   'disk-pressure-critical': { title: 'Disk space is critically low on this Runner', body: 'Review the latest scan in Disk Cleanup.', action: 'Open Disk Cleanup', target: 'disk-cleanup' },
   'automatic-switching-moved': {
     title: 'Automatic switching is now an extension',
     body: 'Your conversations still switch subscription at a limit, as before: Lazybox turned on the Subscription Management extension for you, with your settings. Review or turn it off in Settings → Extensions.',
     action: 'Open Extensions', target: 'extensions',
+  },
+  'developer-mode-paused': {
+    title: 'Factory and structured memory moved to Developer Mode',
+    body: 'New Factory projects and structured memory are paused by default on this Runner. Existing projects and your memory preference are still available.',
+    action: 'Open Developer Mode', target: 'developer',
   },
   'review-loop-automatic': {
     title: 'Review findings now go to the author automatically',

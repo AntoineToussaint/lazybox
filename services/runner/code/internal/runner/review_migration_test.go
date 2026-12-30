@@ -57,3 +57,41 @@ func TestASavedAskFromTheOldDefaultBecomesAutomaticOnceWithANotice(t *testing.T)
 		t.Fatalf("new state has nothing to migrate and nothing to say: %+v", d)
 	}
 }
+
+func TestDeveloperModeUpgradeNotice(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "working")
+	state := t.TempDir()
+	if err := os.WriteFile(filepath.Join(state, "runner-settings.json"), []byte(`{"migration":2,"revision":4,"naming":"repositories"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		b, err := New(Config{State: state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := b.Preferences.Snapshot()
+		didNotify := slices.Contains(d.Notices, "developer-mode-paused")
+		d.Notices = nil
+		err = b.Preferences.Save(d)
+		_ = b.Close()
+		if err != nil || didNotify != want {
+			t.Fatalf("notice %v, want %v, save %v", didNotify, want, err)
+		}
+	}
+}
+
+func TestDeveloperModeNoticeAfterReturningFromDev(t *testing.T) {
+	state := t.TempDir()
+	for _, channel := range []string{"dev", "working"} {
+		t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+		b, err := New(Config{State: state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := b.Preferences.Snapshot()
+		_ = b.Close()
+		if slices.Contains(d.Notices, "developer-mode-paused") != (channel == "working") {
+			t.Fatal(channel, d.Notices)
+		}
+	}
+}

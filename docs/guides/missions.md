@@ -3,6 +3,9 @@
 > **Experimental.** Factory projects work end to end on one Runner. The design,
 > scheduling rules and rollout are in [Missions](../../MISSIONS.md).
 
+To start a new project, enable **Factory** in **Settings → Developer Mode**
+and save. Turning it off leaves existing projects available.
+
 An agent saying "done" is a claim. A **Factory project** turns a goal into a plan you
 approve, runs each task in its own conversation from pinned commits, and
 accepts a delivery only when the approved checks pass on the combined

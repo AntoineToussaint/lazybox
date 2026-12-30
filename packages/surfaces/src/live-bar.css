@@ -66,3 +66,13 @@
 .active-runs button:first-of-type{min-width:0;flex:1}
 .active-runs code,.active-runs .live-bar-row>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .active-runs time{font-variant-numeric:tabular-nums}
+
+.command-waits summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:28px;cursor:pointer}
+.command-waits summary::-webkit-details-marker{display:none}
+.command-waits summary::before{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.command-waits[open] summary::before{transform:rotate(45deg)}
+.command-waits summary span{color:var(--text)}
+.command-waits summary small{font-size:inherit;color:var(--text-muted)}
+.command-waits summary time{margin-left:auto}
+.command-waits p{margin:4px 0}
+.command-waits .live-bar-row{flex-wrap:nowrap}

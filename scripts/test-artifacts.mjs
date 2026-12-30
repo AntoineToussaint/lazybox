@@ -1,5 +1,5 @@
 // Artifacts (ARTIFACTS.md): an agent's plan in a chat message becomes its own
-// page from the message's right-click menu or its hover action; a later
+// page from the message's right-click menu or its ⋯ button; a later
 // message updates it after a reviewed diff; the Artifacts panel lists it with
 // its versions; it opens in its own window; it exports (copy, download); a
 // Markdown file is tracked from Files and follows changes on disk; an agent's
@@ -45,10 +45,20 @@ try{
  const message=page.locator('.messages:visible article.message.message_delta').filter({hasText:'Datasource migration plan'}).first();
  await expect(message).toBeVisible();
 
- // The hover action is quiet until the message is hovered; prompts have none.
- const hover=message.getByRole('button',{name:'Track as artifact…'});
- await message.hover();await expect(hover).toBeVisible();
- await expect(page.locator('.messages:visible article.message.operation_accepted').getByRole('button',{name:'Track as artifact…'})).toHaveCount(0);
+ // The reply has one menu for both gestures, no dedicated Track icon.
+ const more=row=>row.getByRole('button',{name:'More reply actions'});
+ const trackFromMenu=async row=>{
+  await row.hover();await more(row).click();
+  await page.getByRole('menu',{name:'Message actions'}).getByRole('menuitem',{name:'Track as artifact…'}).click();
+ };
+ await message.hover();
+ await expect(message.getByRole('button',{name:'Track as artifact…'})).toHaveCount(0);
+ await expect(more(page.locator('.messages:visible article.message.operation_accepted'))).toHaveCount(0);
+ await expect(message.getByRole('button',{name:'Copy reply',exact:true})).toHaveCount(0);
+ await more(message).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('menuitem',{name:'Copy as Markdown'})).toBeVisible();
+ await expect(page.getByRole('menuitem',{name:'Track as artifact…'})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(more(message)).toBeFocused();
 
  // Right-click → Track as artifact…: title from the first heading, kind suggested.
  await message.click({button:'right'});
@@ -292,7 +302,7 @@ try{
  await page.locator('.file-link-notice').getByRole('button',{name:'Dismiss'}).click();
 
  // The message's own Track: a short message naming a Markdown file offers the file first, chosen already.
- await wrote.hover();await wrote.getByRole('button',{name:'Track as artifact…'}).click();
+ await trackFromMenu(wrote);
  const trackWrote=page.getByRole('dialog',{name:'Track as artifact'});
  const fileChoice=trackWrote.getByRole('radio',{name:/^Track docs\/PLAN\.md/});
  await expect(fileChoice).toBeChecked();await expect(fileChoice).toBeFocused();
@@ -309,12 +319,12 @@ try{
  await expect(trackWrote.getByRole('radio',{name:/^Track docs\/PLAN\.md/})).not.toBeChecked();
  await trackWrote.getByRole('button',{name:'Cancel'}).click();await expect(trackWrote).toHaveCount(0);
  // A long reply is its own content: no file to choose from.
- await message.hover();await message.getByRole('button',{name:'Track as artifact…'}).click();
+ await trackFromMenu(message);
  await expect(trackWrote.getByRole('radio',{name:/^Track /})).toHaveCount(0);
  await trackWrote.getByRole('button',{name:'Cancel'}).click();
  // From the keyboard: the chosen file has the focus, and Enter tracks it.
  const fileTracks=()=>fixture.mutations.filter(m=>m.method==='TrackArtifactFile').length,tracksBefore=fileTracks();
- await wrote.hover();await wrote.getByRole('button',{name:'Track as artifact…'}).click();
+ await trackFromMenu(wrote);
  await expect(fileChoice).toBeFocused();await page.keyboard.press('Enter');
  await expect(trackWrote).toHaveCount(0);
  assert.equal(fileTracks(),tracksBefore+1);assert.equal(fixture.mutations.filter(m=>m.method==='TrackArtifactFile').at(-1).body.path,'docs/PLAN.md');
@@ -395,5 +405,5 @@ try{
  await drainPageErrors(errors);
  await reader.close();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS: track a chat message as an artifact (right-click and hover), update it after a reviewed diff, browse versions and changes, copy and download, rename, open in its own window, list an agent\'s artifact, track a Markdown file that follows disk changes, print from Changes (once), keyboard through the history, delete with confirmation, track a file an agent links (from the link, and offered first by a short message\'s Track), and read a report densely: one title, the kind once, a wide column, the outline as a toggle when narrow, no horizontal scroll at 360 px. Fixture only.');
+ console.log('PASS: track a chat message as an artifact (right-click and ⋯), update it after a reviewed diff, browse versions and changes, copy and download, rename, open in its own window, list an agent\'s artifact, track a Markdown file that follows disk changes, print from Changes (once), keyboard through the history, delete with confirmation, track a file an agent links (from the link, and offered first by a short message\'s Track), and read a report densely: one title, the kind once, a wide column, the outline as a toggle when narrow, no horizontal scroll at 360 px. Fixture only.');
 }finally{await browser?.close();await server.close();await fixture.close();}

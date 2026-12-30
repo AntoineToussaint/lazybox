@@ -29,3 +29,33 @@ export function waitSubject(work: { command: string; description?: string }): st
   if (/\bsub-?agents?\b/i.test(text)) return 'sub-agents';
   return 'a command';
 }
+
+type Managed = { argv?: readonly string[]; title?: string; queued?: string };
+type Wait = { subject: string; target: string; merge: boolean };
+
+/** Describe the dependency, never infer a successful check or merge from argv.
+ * Only look through shell setup. A build followed by a watch is still a build. */
+export function managedWait(c: Managed): Wait | undefined {
+  if (c.queued) return;
+  const argv = c.argv || [];
+  const shell = /^(?:.*\/)?(?:ba|z)?sh$/.test(argv[0]) && /^-[a-z]*c$/.test(argv[1]);
+  const raw = shell ? argv[2] : argv.length ? argv.join(' ') : c.title;
+  if (!raw) return;
+  const command = raw.trim().replace(/^(?:(?:set -[a-z]+|\w+=[\w.-]+|#[^\n]*)[;\n]\s*)+/, '');
+  if (!/^(?:\S+\/)?(?:gh\s+(?:run\s+watch|pr\s+checks)|lazybox\s+(?:items\s+)?wait|kubectl\s+(?:wait|rollout)|sleep|until|while)\b/.test(command)
+      || !waitsOnly({command})) return;
+  const subject = waitSubject({command});
+  const pr = command.match(/\b(?:lazybox\s+items\s+wait|gh\s+pr\s+checks)\s+#?(\d+)\b/)?.[1];
+  const run = command.match(/\bgh\s+run\s+watch\s+(\d+)\b/)?.[1];
+  const target = subject !== 'CI' ? subject : pr ? `CI for #${pr}` : run ? `CI run ${run}` : 'CI';
+  const merge = /\bgh\s+pr\s+merge\b|\/pulls\/\d+\/merge\b|\bmergePullRequest\b/.test(command);
+  return {subject, target, merge};
+}
+
+export function waitLabel(waits: Wait[]) {
+  const [first] = waits;
+  if (!first) return '';
+  if (waits.every(w => w.target === first.target)) return 'Waiting on ' + first.target;
+  if (waits.every(w => w.subject === first.subject)) return 'Waiting on ' + first.subject;
+  return `Waiting on ${waits.length} commands`;
+}

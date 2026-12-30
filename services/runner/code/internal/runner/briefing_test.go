@@ -438,3 +438,31 @@ func TestCloseOthersBriefingReachesNewAndExistingConversations(t *testing.T) {
 		t.Fatalf("expected only the close-others handoff: %+v", update)
 	}
 }
+
+func TestDeveloperDesignBriefing(t *testing.T) {
+	b, _, e := briefed(t)
+	d := b.Preferences.Snapshot()
+	d.Developer.Mode = "on"
+	d.Developer.Choices = map[string]bool{"artifact-style": true}
+	d.Developer.Style = "Use editorial typography"
+	if err := b.Preferences.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	initial := sharedBriefing(b.briefingSections("codex", e.Purpose, e.CollectionID, false), accounts.Options{}, true)
+	if !strings.Contains(initial, "repository styles take priority") || !strings.Contains(initial, d.Developer.Style) {
+		t.Fatal("missing initial design guidance")
+	}
+	update := b.BriefingUpdate(e)
+	if !strings.Contains(update.Text, d.Developer.Style) || !strings.Contains(update.Text, "repository styles take priority") {
+		t.Fatal(update.Text)
+	}
+	asIfStartedBefore(t, b, e, d.Context, update.Versions)
+	d = b.Preferences.Snapshot()
+	d.Developer.Mode = "off"
+	if err := b.Preferences.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.BriefingUpdate(e).Text, "Disregard the earlier personal artifact design") {
+		t.Fatal("missing withdrawal")
+	}
+}

@@ -16,6 +16,13 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 let browser;
 try{
  await server.listen();browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1450,height:1000}});page.setDefaultTimeout(10000);
+ fixture.runnerSettings.notices=['developer-mode-paused'];
+ fixture.runnerSettings.developer={mode:'default',defaultEnabled:false,feedbackWorkspace:'archived',experiments:[
+  {id:'factory',title:'Factory',enabled:true},
+  {id:'memory',title:'Structured memory',enabled:true},
+  {id:'artifact-style',title:'Artifact design preferences'},
+  {id:'workspace-feedback',title:'Workspace feedback'}
+ ]};
  const errors=await collectPageErrors(page);
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace#token=${fixture.token}`);
  await page.getByRole('button',{name:'New workspace',exact:true}).click();
@@ -27,7 +34,40 @@ try{
  // Double-clicking a repository chooses it and creates the workspace at once, keeping the typed name.
  await dialog.locator('label').filter({has:page.getByRole('checkbox',{name:'team/api',exact:true})}).dblclick();await expect(dialog).toHaveCount(0);
  await expect(page.locator('.workspace-row').filter({hasText:'My feature'})).toBeVisible();
- await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Agents & workspaces',exact:true}).click();
+ await page.getByRole('button',{name:'Open Developer Mode',exact:true}).click();
+ await expect(page.getByRole('tab',{name:'Developer Mode',exact:true})).toHaveAttribute('aria-selected','true');
+ const mode=page.getByRole('combobox',{name:'Developer Mode',exact:true});
+ await expect(page.getByRole('switch',{name:'Factory',exact:true})).toBeDisabled();
+ await mode.selectOption('on');
+ await expect(page.getByRole('switch',{name:'Factory',exact:true})).toBeChecked();
+ await page.getByRole('switch',{name:'Artifact design preferences'}).check();
+ await page.getByLabel('Design guidance').fill('Use editorial typography');
+ await expect(page.getByText(/each channel needs its own opt-in/)).toBeVisible();
+ const workspaceRoute='**/ListCollections';
+ const failWorkspaces=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Workspaces unavailable'}});
+ await page.route(workspaceRoute,failWorkspaces);
+ await page.getByRole('switch',{name:'Workspace feedback'}).check();
+ const retry=page.getByRole('button',{name:'Retry workspace list'});
+ await expect(retry).toBeVisible();
+ await expect(page.getByRole('button',{name:'Save developer settings'})).toBeDisabled();
+ await page.unroute(workspaceRoute,failWorkspaces);
+ await retry.click();
+ await expect(retry).not.toBeVisible();
+ await expect(page.getByLabel('Design guidance')).toHaveValue('Use editorial typography');
+ await expect(page.getByText(/The saved workspace is unavailable/)).toBeVisible();
+ await page.getByLabel('Feedback workspace').selectOption('alpha');
+ await expect(page.getByText(/The saved workspace is unavailable/)).not.toBeVisible();
+ await page.getByRole('button',{name:'Save developer settings'}).click();
+ await expect.poll(()=>fixture.runnerSettings.developer?.feedbackWorkspace).toBe('alpha');
+ await expect(page.getByLabel('Design guidance')).toHaveValue('Use editorial typography');
+ assert.equal(fixture.runnerSettings.permission,'');
+ await page.getByText('Inspect agent instructions',{exact:true}).click();
+ await expect(page.getByText('You are running inside Lazybox.',{exact:true})).toBeVisible();
+ fixture.openEvents('alpha-session').push({type:'turn_ended',status:'completed',text:'private trace payload'});
+ await page.getByLabel('Execution trace',{exact:true}).selectOption('alpha-session');
+ await expect(page.locator('#developer-panel pre')).toContainText('turn_ended');
+ await expect(page.locator('#developer-panel pre')).not.toContainText('private trace payload');
+ await page.getByRole('tab',{name:'Agents & workspaces',exact:true}).click();
  await page.getByLabel('Suggested workspace names').selectOption('generated');await page.getByLabel('Default permissions').selectOption('yolo');
  await page.getByLabel('Lazybox context for every new agent').fill('Shared workspace rules');await page.getByLabel('Additional Claude context').fill('Claude-specific instructions');
  // About you: who agents work for, with seniority per area rather than one label.

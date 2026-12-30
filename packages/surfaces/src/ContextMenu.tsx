@@ -333,12 +333,17 @@ function onKeyDown(event: KeyboardEvent) {
   const target = active || elementOf(document.getSelection()?.anchorNode || null) || document.body;
   if (target.closest('.monaco-editor') || isEditableTarget(target) || target.closest('.context-menu')) return;
   event.preventDefault(); event.stopPropagation();
+  showContextMenuFor(target, true);
+}
+
+/** Open the same contributed menu from a control or the context-menu key. */
+export function showContextMenuFor(target: Element, keyboard: boolean) {
   const rect = target.getBoundingClientRect();
   const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
   const x = Math.min(Math.max(rect.left, 0) + Math.min(16, rect.width / 2), width - 8);
   const y = Math.min(Math.max(rect.top, 0) + Math.min(rect.height, 28), height - 8);
   const synthetic = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 2, buttons: 0 });
-  keyboardEvents.add(synthetic); lastSynthetic = performance.now();
+  if (keyboard) { keyboardEvents.add(synthetic); lastSynthetic = performance.now(); }
   target.dispatchEvent(synthetic);
 }
 

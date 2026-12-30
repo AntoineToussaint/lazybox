@@ -534,7 +534,8 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
-  const activityStatus = useLiveStatus(withCommands(session, activeCommands), events, liveOptions);
+  const chatSession = useMemo(() => withCommands(session, activeCommands), [session, activeCommands]);
+  const activityStatus = useLiveStatus(chatSession, events, liveOptions);
   const live = missing && !session ? { tone: 'failed' as const, label: 'Unavailable', text: 'Unavailable' } : activityStatus;
   // The shortcut uses Steer on capable active turns and Send now otherwise.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
@@ -997,7 +998,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
   const status = <><ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const canRequestProgress = session && canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length;
-  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar workspaceWindow={embedded} key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={session} messages={conversation} reveal={scroll.revealMessage}
+  const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar workspaceWindow={embedded} key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={chatSession ?? session} messages={conversation} reveal={scroll.revealMessage}
     onContinue={canRequestProgress
       ? () => { void send(undefined, 'Continue the remaining work already authorized by my latest instructions. Leave pending decisions and approvals untouched. Verify each outcome and update the Definition of done. Stop only when complete or when nothing else can proceed.'); }
       : undefined}

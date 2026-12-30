@@ -110,9 +110,8 @@ edit and opening an existing revision after disabling its extension.
 
 ## Where artifacts come from
 
-**A chat message.** Every agent message has a quiet **Track** button that
-appears on hover or keyboard focus, and its right-click menu has **Track as
-artifact…**. Shift+right-click keeps the browser's own menu. The dialog
+**A chat message.** Open **⋯** on an agent reply and choose **Track as
+artifact…**. Right-clicking the reply opens the same menu. Shift+right-click keeps the browser's own menu. The dialog
 suggests:
 
 - a title, from the message's first heading or else its first line;

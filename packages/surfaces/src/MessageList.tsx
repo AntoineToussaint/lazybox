@@ -7,7 +7,7 @@ import { ActivityTime, exactTime, localDay, validActivityTime } from './Activity
 import type { OpenModifiers } from './file-links';
 import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HandoffMessage } from './ConversationHandoff';
-import { contextMenu, copyText, type ContextMenuContext } from './ContextMenu';
+import { contextMenu, copyText, showContextMenuFor, type ContextMenuContext } from './ContextMenu';
 import type { MenuItem } from './context-menu-model';
 import { messageItems, messageRole, promptBefore, type MessageMenuDetail } from './chat-context-menu';
 import { SnippetChip, useSnippetParts } from './SnippetPrompt';
@@ -119,6 +119,10 @@ const MessageRow = memo(function MessageRow({ latestReply, message: m, agentName
     {/* What the provider said, for whoever reports it: never the line itself. */}
     {m.type === 'failure' && m.detail ? <details className="failure-detail"><summary>Details</summary><pre>{m.detail}</pre></details> : null}
     {latestReply && reply && closeOthersLine(m.text) && <CloseOthersOffer/>}
+    {reply && menu && m.text.trim() && <div className="reply-actions">
+      <button type="button" className="icon-button reply-more" aria-label="More reply actions" aria-haspopup="menu"
+        title="More reply actions" onClick={event => showContextMenuFor(event.currentTarget, event.detail === 0)}><Icon name="more" size={15}/></button>
+    </div>}
     <MessageArtifactActions message={m}/>
   </article>;
 });

@@ -50,3 +50,9 @@
 @media(hover:hover){.messages .tool-lines+.message.message_delta{padding-top:0}.messages .tool-lines+.message.message_delta>.message-byline{height:auto}}
 
 .message-byline .message-copy{margin-inline-start:auto;align-self:center;flex:none}
+/* Keep reply actions out of the text flow so they never add a line per reply. */
+.messages .message.message_delta:has(>.reply-actions){position:relative;padding-right:32px}
+.message>.reply-actions{position:absolute;right:0;bottom:6px;display:flex}
+.message>.reply-actions .icon-button{width:26px;height:26px;color:var(--text-muted)}
+.message>.reply-actions .icon-button:is(:hover,:focus-visible){color:var(--text)}
+@media(hover:hover) and (pointer:fine){.message:not(:hover):not(:focus-within)>.reply-actions{opacity:0}}

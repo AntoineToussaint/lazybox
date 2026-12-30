@@ -755,6 +755,8 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // Local task memory for open and new coding sessions. Off by default. An empty
   // field from an older client preserves the saved mode.
   string structured_memory = 22; // off, shadow, recall, sessions or auto
+  // Omission on save preserves the Runner's settings for older clients.
+  DeveloperSettings developer = 23;
 }
 message SkillSources {
   repeated SkillSource sources = 1;
@@ -5820,4 +5822,20 @@ message PullReadinessCheck {
   bool passed = 2;
   string detail = 3;
   string url = 4;
+}
+
+message DeveloperSettings {
+  string mode = 1; // default, on, off
+  bool default_enabled = 2; // read only, from the launch channel
+  repeated Experiment experiments = 3;
+  string artifact_style = 4;
+  string feedback_workspace = 5;
+}
+message Experiment {
+  string id = 1;
+  bool enabled = 2; // saved choice, effective only in Developer Mode
+  string title = 3; // remaining fields are read only
+  string description = 4;
+  string graduation = 5;
+  bool default_enabled = 6;
 }

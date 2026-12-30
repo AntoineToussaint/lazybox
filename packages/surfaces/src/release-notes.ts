@@ -13,6 +13,7 @@ export const releaseNotes: readonly Release[] = [
     date: '2026-12-23',
     title: 'Recaps on demand',
     items: [
+      { title: 'Reply actions', body: 'Open ⋯ on a reply to copy it or track it as an artifact. Right-click opens the same menu.' },
       { title: 'Catch Me Up', body: 'Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.' },
       { title: 'In character', body: 'Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.' },
     ],

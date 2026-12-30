@@ -34,8 +34,9 @@ test('the notices this client shows are the Runner’s, each with where to chang
   assert.equal(accountNotices['claude-sign-in-kept'].target, 'agents');
   assert.equal(accountNotices['review-loop-automatic'].target, 'agents');
   assert.match(accountNotices['review-loop-automatic'].body, /Ask me/);
-  // The ids are the Runner's own (account_policy.go).
-  const runner = ['runner/account_policy.go', 'runner/review_migration.go', 'power/disk_scan.go'].map(path => readFileSync(new URL('../services/runner/code/internal/' + path, import.meta.url), 'utf8')).join('\n');
+  assert.equal(accountNotices['developer-mode-paused'].target, 'developer');
+  // The ids are the Runner's own.
+  const runner = ['runner/account_policy.go', 'runner/review_migration.go', 'runner/bench.go', 'power/disk_scan.go'].map(path => readFileSync(new URL('../services/runner/code/internal/' + path, import.meta.url), 'utf8')).join('\n');
   for (const id of Object.keys(accountNotices)) assert.ok(runner.includes(`"${id}"`), id);
 });
 

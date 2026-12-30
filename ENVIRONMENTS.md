@@ -252,6 +252,45 @@ an excluded state/build directory, so a snapshot cannot include itself.
 `make environments` shows the selected releases and every resolved path, with
 where it came from.
 
+## Switch Dev and Working data
+
+Use this once if you develop Lazybox in Working and do your regular work
+in Dev. The assignment covers **every workspace** in each Runner, including
+conversations, artifacts, settings, local subscriptions and repository
+records. Nothing is copied or moved. Existing paths can therefore have
+`working` in their name while open in Dev. Shared subscriptions, release
+pins, app names, window preferences and the installed app stay in place.
+
+1. Update both channels and the checkout you launch from to a version with
+   this feature. Use the same environments root throughout. Check
+   `make environments` against `lazybox runners` and note a workspace and
+   conversation from each side. Set `LAZYBOX_V2_ENVIRONMENTS` explicitly
+   if this checkout defaults to a different root.
+2. Use a terminal outside both Runners. Close both desktops and stop both
+   launchers. If Working uses the Codefly service, stop and uninstall that
+   service first. Let managed builds finish. Session hosts can stay in place.
+3. Run `make swap-data`. It checks both stores, workspace paths, registrations,
+   launch and Runner locks, and service status. A single `data-assignment`
+   marker selects both stores. Running the command again keeps the same
+   assignment and refreshes both CLI registrations.
+4. Launch Working and Dev again with the updated launchers (`make working`
+   and `make dev` in separate terminals). Reinstall the service instead of
+   using the Working terminal launcher if needed. Check both Runner names,
+   the two conversations, workspace paths and live agent status before
+   resuming. In **Settings → Developer Mode**, **Runner default** follows
+   the build (Dev on, Working off). Explicit On or Off follows the data.
+
+Subsequent **latest-to-dev** and **latest-to-working** builds keep the
+assignment if the selected revision supports it. **Run `make restore-data`
+before downgrading either channel or launching from an older checkout.**
+Older launchers ignore the marker and can silently register the original
+data under each app. Older Runners can drop Developer Mode preferences
+on save. Record your design guidance and feedback destination first.
+
+To roll back, repeat the shutdown, run `make restore-data` from the updated
+checkout, then restart and verify both sides. This restores the original assignment and preserves
+any new work. Neither command stops or starts an app.
+
 ## Where Lazybox keeps its data
 
 One file says it for every checkout, launcher, the `lazybox` CLI and the
@@ -733,3 +772,49 @@ window. Closing it clears the limit, even if the next window reuses the same
 label. Use **Surfaces →
 Reconnect This Window** for a manual retry. Neither path restarts the Runner
 or resends an agent message.
+
+## Developer Mode
+
+**Settings → Developer Mode** controls experiments on the connected Runner.
+Choose **Runner default**, **On** or **Off**, then **Save developer settings**.
+The launcher sets `LAZYBOX_V2_CHANNEL`. Only `dev` defaults to on. Working,
+installed releases and standalone Runners default to off. You can therefore
+use experiments on your daily Working installation without switching apps,
+moving workspaces or granting Full Access. Other clients of this Runner
+share the setting. Reopen a panel in another window to refresh its controls.
+
+- **Factory** permits new projects. Turning it off leaves existing projects
+  available. **Structured memory** still requires a memory mode in Agents &
+  workspaces. Disabling it resets the index but keeps the selected mode.
+  If settings cannot load, use **Try again** in Factory or the issue task form.
+  Both features are selected by default inside Developer Mode. On upgrade,
+  Working and release users must opt in to resume using them. A notice
+  points users upgrading from the previous settings version to this page.
+- **Artifact design preferences** adds optional guidance to coding agents
+  at start and on the next message after a change. User requests and
+  repository styles take priority. Existing documents are unchanged.
+- **Workspace feedback** requires a separate opt-in and an active destination
+  workspace. After switching channels, verify the destination and opt in
+  again. Choose a private workspace such as Lazybox Dev. If the list fails
+  to load, **Retry workspace list** keeps unsaved settings in the form. Each future
+  workspace archive adds a version of the Workspace feedback report there,
+  once per archive transition. Archiving the destination or a single chat
+  does not generate a report. This is independent of Lessons and never
+  edits a repository. The Runner counts approval requests, questions,
+  failures and interruptions locally, using up to 100 recent conversation
+  entries and the latest 128 KiB per timeline. Counts can be incomplete.
+  The report omits names, prompt text and commands. Anyone who can read
+  the destination can see previous versions even after you switch it off.
+  The report uses agent artifact permissions. Agents there can read or retire
+  it. The source metadata carries a random archive receipt. Repeating the
+  same archive request does not publish another version.
+  Collection is best effort and requires the destination to remain active.
+- **Diagnostics** lets you inspect configured Runner instructions and recent
+  event metadata from a selected conversation. It uses existing owner
+  access and hides message text and tool payloads. It does not show the
+  complete provider prompt.
+
+Register new experiments in `internal/runner/preferences/developer.go`
+under `services/runner/code`. Include a default, description and graduation
+criteria. Enforce the choice at the Runner operation and in the client.
+Keep authorization checks independent of feature availability.

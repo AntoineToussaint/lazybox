@@ -193,6 +193,10 @@ time in the output toolbar.
 
 ## Try structured memory
 
+Enable **Structured memory** in **Settings → Developer Mode** and save.
+Turning off Developer Mode pauses matching and resets the index. Your choice
+of memory mode is saved for when you turn it back on.
+
 In **Settings → Agents & workspaces → Conversations**, choose **Structured
 memory (experimental)** and save. It starts **Off**. Changes apply to the next message
 sent to Claude or Codex in open and new coding conversations. Switching
@@ -801,6 +805,14 @@ Choose **Show terminal** on the command card to switch to it.
 
 ## Sub-agents and background commands
 
+When a managed command watches checks, chat shows **Waiting on CI** with
+the pull request number when available. Expand the line to see each command,
+open its output or stop it individually. The time on the collapsed line is
+the longest wait. Grouping leaves the processes independent. A watch can
+include a later merge step, so stopping it also cancels any steps it has
+yet to run. The label describes the command, not GitHub’s current verdict.
+Builds and queued commands keep their own rows.
+
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
 Expand a conversation in **Agents** to see its active sub-agents and up to
@@ -955,7 +967,7 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   Message boxes fill the conversation column even for short text. Their actions
   wrap onto another line when the chat pane is narrow.
   Line breaks within your sent paragraphs stay visible in the bubble.
-- **Copy a reply** by right-clicking it. Choose **Copy message** for readable text or **Copy as Markdown** to keep formatting, links and code fences.
+- **Copy a reply** from **⋯** or by right-clicking it. Choose **Copy message** for readable text or **Copy as Markdown** to keep formatting, links and code fences. The same menu offers **Track as artifact…**.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

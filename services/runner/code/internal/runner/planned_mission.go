@@ -17,6 +17,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/statecompat"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
@@ -61,6 +62,9 @@ func (b *Bench) CreatePlanned(ctx context.Context, key string, req missionv2.Cre
 		req.PolicyContent, _ = missionv2.ResolvePolicy(b.Config.MissionPolicyDirectory, req.PolicyDigest)
 	}
 	state, err := b.Planned.Create(key, req, func() ([]missionv2.Member, error) {
+		if !b.Preferences.Snapshot().Developer.Enabled(preferences.Factory) {
+			return nil, errors.New("enable Factory in Settings → Developer Mode to start a new project")
+		}
 		if err := b.ReloadProfiles(); err != nil {
 			return nil, err
 		}

@@ -12,6 +12,7 @@ import (
 // A creation that does not say is supervised: the per-minute supervisor nudges
 // an idle coordinator and two workers may run. Saying false keeps a manual pilot.
 func TestPlannedCreationIsSupervisedUnlessToldNot(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	ws := f.createWorkspace(t, "Planned source").Collection
@@ -39,6 +40,7 @@ func TestPlannedCreationIsSupervisedUnlessToldNot(t *testing.T) {
 // A member chosen in the repository catalog, as New workspace chooses one,
 // starts the mission even when the Runner has no copy yet: the Runner adds it.
 func TestPlannedMemberChosenByCatalogIdentity(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	root := t.TempDir()

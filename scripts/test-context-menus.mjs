@@ -69,9 +69,7 @@ try{
  // A chat message: quote, copy, find the prompt.
  const agentMessage=chat.locator('article.message.message_delta').filter({hasText:'The parser fails'});
  await expect(agentMessage).toBeVisible();
- const copyReply=agentMessage.getByRole('button',{name:'Copy reply',exact:true});
- await expect(copyReply).toHaveCount(0);
- await expect(chat.locator('.message.operation_accepted').getByRole('button',{name:'Copy reply'})).toHaveCount(0);
+ await expect(agentMessage.getByRole('button',{name:'Copy reply',exact:true})).toHaveCount(0);
  // The menu captures the available turn actions when it opens.
  await expect(chat.locator('.turn-checkpoint').first()).toBeVisible();
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});

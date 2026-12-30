@@ -940,8 +940,10 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Edit your last message** from an empty message box with `⌘⇧E` on Mac or
   `Ctrl+Shift+E` on Windows and Linux. You can rebind it in Settings → Shortcuts.
-  The shortcut opens the latest eligible Claude or Codex prompt only if it is
-  your most recent message. If a message is queued, use **Edit** on its queue row.
+  The shortcut opens your last Claude or Codex prompt, even during a reply.
+  Escape returns you to where you were reading. If a message is queued, use
+  **Edit** on its queue row. The shortcut never skips over a command, a steering
+  message or a previously queued prompt to edit an older message.
   You can also click **Edit** on a delivered prompt. Press Escape to cancel or
   Enter to send the revision. The current execution stops and the same conversation
   continues from your revised message. Later messages leave the active timeline.

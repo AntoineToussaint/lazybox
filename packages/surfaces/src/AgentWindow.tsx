@@ -784,9 +784,10 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
   const canBranch = allowStart && !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
   const editBinding = bindings(keymap['chat.edit-last'])[0];
   // Never rewind past a queued message or discard an unsent attachment.
-  const editComposer = canBranch && canCompose && shown && session?.id === sessionID &&
-    !sending && !queued.length && !visibleOutgoing.length && !files.length && !missingFiles.length && !uncertainSend
-    ? composer : undefined;
+  const editComposer = canBranch && canCompose && shown && session?.id === sessionID ? composer : undefined;
+  const editBlocked = queued.length ? 'Use Edit on the queued message.'
+    : sending || visibleOutgoing.length || uncertainSend ? 'Wait for message delivery to finish.'
+    : files.length || missingFiles.length ? 'Remove draft attachments before editing a sent message.' : '';
   const pendingRestartKey = useCallback((id: string, sideQuestion = false) => JSON.stringify(['restart', viewState?.key, sessionID, id, sideQuestion]), [viewState?.key, sessionID]);
   const selectBranch = useCallback((entry: TranscriptMessage, sideQuestion = false) => {
     setRewindSession('');
@@ -1103,7 +1104,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
               ? () => send(undefined, 'Continue from where the turn stopped. Check the existing commands and their results first, then finish the remaining work. Avoid repeating operations that already ran.')
               : undefined}
             onOpinion={askOpinion} onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch ? editMessage : undefined}
-            editComposer={editComposer} editKey={editBinding ? displayBinding(editBinding).join(' ') : ''} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
+            editComposer={editComposer} editBlocked={editBlocked} editKey={editBinding ? displayBinding(editBinding).join(' ') : ''} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant && !permissionBlocked(undefined, 'yolo', session.missionPermissionCeiling) ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
             subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>

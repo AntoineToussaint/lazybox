@@ -61,10 +61,25 @@ try{
  // An active reply does not stop editing the prompt that started it.
  const editKey=mac?'Meta+Shift+e':'Control+Shift+e';
  const promptEditor=chat.getByRole('textbox',{name:'Edit message',exact:true});
+ await agentSays(chat,claude,'Long reply '+ 'Still working. '.repeat(900));
+ const latest=chat.getByRole('button',{name:'Jump to latest'});
+ await expect(latest).toHaveCount(0);
  await composer.press(editKey);
  await expect(promptEditor).toHaveValue('Start the app and check the home page.');
+ await expect(latest).toBeVisible();
  await promptEditor.press('Escape');
+ await expect(latest).toHaveCount(0);
  await expect(composer).toBeFocused();
+ // If the reader had scrolled up, cancelling returns to that spot instead.
+ const pane=chat.locator('.messages');
+ await pane.evaluate(node=>{node.scrollTop-=500;});
+ await expect(latest).toBeVisible();
+ const beforeEdit=await pane.evaluate(node=>node.scrollTop);
+ await composer.press(editKey);
+ await expect(promptEditor).toBeInViewport();
+ await promptEditor.press('Escape');
+ await expect.poll(()=>pane.evaluate((node,top)=>Math.abs(node.scrollTop-top),beforeEdit)).toBeLessThan(3);
+ await latest.click();
  // While the agent works, the message box says what ↵ and Send now's key do.
  await expect(hint).toHaveText(`↵ queues for later · Send now (${nowKey}) prioritizes in send order`);
  // The session poll lags the stream (frozen here): the strip shows the message from the stream, at once.
@@ -75,6 +90,7 @@ try{
  await composer.press(editKey);
  await expect(promptEditor).toHaveCount(0);
  await expect(strip).toContainText('Use port 4000 instead');
+ await expect(page.getByText('Use Edit on the queued message.',{exact:true})).toBeVisible();
  await expect(strip.locator('.queued-head [role=status]')).toHaveText(/^Queued — Claude is busy \(Running a command · 5m \d\ds\)$/);
  // The ticking time is not announced: a screen reader would repeat the line every second.
  await expect(strip.locator('.queued-head [role=status] [aria-hidden=true]')).toHaveText(/^ · 5m \d\ds$/);

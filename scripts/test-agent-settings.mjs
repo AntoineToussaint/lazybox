@@ -42,7 +42,18 @@ try{
  await expect(page.getByRole('switch',{name:'Factory',exact:true})).toBeChecked();
  await page.getByRole('switch',{name:'Artifact design preferences'}).check();
  await page.getByLabel('Design guidance').fill('Use editorial typography');
+ await expect(page.getByText(/each channel needs its own opt-in/)).toBeVisible();
+ const workspaceRoute='**/ListCollections';
+ const failWorkspaces=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Workspaces unavailable'}});
+ await page.route(workspaceRoute,failWorkspaces);
  await page.getByRole('switch',{name:'Workspace feedback'}).check();
+ const retry=page.getByRole('button',{name:'Retry workspace list'});
+ await expect(retry).toBeVisible();
+ await expect(page.getByRole('button',{name:'Save developer settings'})).toBeDisabled();
+ await page.unroute(workspaceRoute,failWorkspaces);
+ await retry.click();
+ await expect(retry).not.toBeVisible();
+ await expect(page.getByLabel('Design guidance')).toHaveValue('Use editorial typography');
  await expect(page.getByText(/The saved workspace is unavailable/)).toBeVisible();
  await page.getByLabel('Feedback workspace').selectOption('alpha');
  await expect(page.getByText(/The saved workspace is unavailable/)).not.toBeVisible();

@@ -795,7 +795,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   repository styles take priority. Existing documents are unchanged.
 - **Workspace feedback** requires a separate opt-in and an active destination
   workspace. After switching channels, verify the destination and opt in
-  again. Choose a private workspace such as Lazybox Dev. Each future
+  again. Choose a private workspace such as Lazybox Dev. If the list fails
+  to load, **Retry workspace list** keeps unsaved settings in the form. Each future
   workspace archive adds a version of the Workspace feedback report there,
   once per archive transition. Archiving the destination or a single chat
   does not generate a report. This is independent of Lessons and never

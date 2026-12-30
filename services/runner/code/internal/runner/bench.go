@@ -662,6 +662,8 @@ func New(cfg Config) (*Bench, error) {
 	}
 	// Defer this notice while Dev is active. The same store can return
 	// to Working later, where the default pauses these experiments.
+	// Before adding migration 4, give this deferred notice its own flag.
+	// Otherwise a later migration would skip it on return from Dev.
 	if err == nil && !b.Preferences.Snapshot().Developer.Active() {
 		err = b.Preferences.Migrate(3, func(d *preferences.Data) {
 			if hasPreviousState && (d.Developer.Mode == "" || d.Developer.Mode == "default") && len(d.Notices) < 16 {

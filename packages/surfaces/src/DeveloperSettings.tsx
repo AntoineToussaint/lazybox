@@ -20,17 +20,20 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const [dev, setDev] = useState(settings.developer!);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>();
   const active = developerActive(dev);
   const feedback = active && dev.experiments.some(e => e.id === 'workspace-feedback' && e.enabled);
   useEffect(() => {
+    setListError('');
     if (!feedback) { setWorkspaces(undefined); return; }
     const controller = new AbortController();
     void api.listCollections({}, {signal:controller.signal, timeoutMs:10000}).then(result => {
       if (!controller.signal.aborted) setWorkspaces(result.collections.filter(c => c.state === 'ready'));
-    }, failure => { if (!controller.signal.aborted) setError(settingsError(failure, 'load')); });
+    }, failure => { if (!controller.signal.aborted) setListError(settingsError(failure, 'load')); });
     return () => controller.abort();
-  }, [feedback, api]);
+  }, [feedback, api, attempt]);
   const unavailable = feedback && workspaces && dev.feedbackWorkspace && !workspaces.some(ws=>ws.id===dev.feedbackWorkspace);
   return <form className="runner-preferences agent-settings" onSubmit={async event => {
     event.preventDefault();
@@ -64,12 +67,15 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
           <SettingsRow stacked label="Design guidance" htmlFor="developer-style" description="Sent to coding agents on their next message. Leave blank for the built-in suggestions.">
             <textarea rows={4} id="developer-style" disabled={busy} value={dev.artifactStyle} placeholder="Editorial layout, restrained colors, wide diagrams and tables…" onChange={e=>setDev({...dev,artifactStyle:e.target.value})}/>
           </SettingsRow>}
+        {feature.id==='workspace-feedback' && dev.feedbackWorkspace && !feature.enabled &&
+          <p className="settings-empty">Feedback is off. Your destination is saved, but each channel needs its own opt-in.</p>}
         {feature.id==='workspace-feedback' && feedback &&
           <SettingsRow label="Feedback workspace" htmlFor="developer-feedback" description="Choose a private workspace, for example Lazybox Dev. People and agents there can read the counts. Agents can also retire the report.">
             <select id="developer-feedback" required disabled={busy || !workspaces} value={unavailable ? '' : dev.feedbackWorkspace} onChange={e=>setDev({...dev,feedbackWorkspace:e.target.value})}>
               <option value="">Choose a workspace…</option>
               {workspaces?.map(ws=><option key={ws.id} value={ws.id}>{ws.name || ws.id}</option>)}
             </select>
+            {listError && <p role="alert">{listError} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry workspace list</button></p>}
             {unavailable && <p role="alert">Feedback is paused. The saved workspace is unavailable. Choose an active workspace.</p>}
           </SettingsRow>}
       </div>)}

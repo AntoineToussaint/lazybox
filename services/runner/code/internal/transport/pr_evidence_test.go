@@ -26,8 +26,8 @@ func TestPullRequestEvidenceScope(t *testing.T) {
 
 func TestEvidenceOverlappingTurnsAndPartialPricing(t *testing.T) {
 	var e evidenceStats
-	e.addTurns(&pb.TurnCheckpoints{Turns: []*pb.TurnCheckpoint{{StartedAtUnixMillis: 1000, EndedAtUnixMillis: 5000}, {StartedAtUnixMillis: 2000, EndedAtUnixMillis: 3000}, {StartedAtUnixMillis: 6000}}}, 9000)
-	if got := e.timing(); got == nil || got.Active != 7000 || got.Span != 8000 || got.Turns != 3 {
+	e.addTurns(&pb.TurnCheckpoints{Turns: []*pb.TurnCheckpoint{{StartedAtUnixMillis: 1000, EndedAtUnixMillis: 5000}, {StartedAtUnixMillis: 2000, EndedAtUnixMillis: 3000}, {StartedAtUnixMillis: 6000, EndedAtUnixMillis: 9000}}})
+	if got := e.timing(); got == nil || *got.Active != 7000 || *got.Span != 8000 || got.Turns != 3 {
 		t.Fatal(got)
 	}
 	n := int64(1e9)
@@ -62,5 +62,31 @@ func TestEvidenceRevisionAndReceipts(t *testing.T) {
 	var decoded workRecord
 	if json.Unmarshal([]byte(raw), &decoded) != nil || strings.Contains(raw, "--") || len(decoded.Reviews) != 1 || len(decoded.Reviews[0].Checks) != 2 || decoded.Reviews[0].Checks[1].Attempt != 2 || !strings.Contains(md, "| N/A | snapshot | failed") || strings.Contains(md, "secret") || strings.Contains(md, "hidden") {
 		t.Fatal(md)
+	}
+}
+
+func TestEvidenceMissingTimesKeepTurnCount(t *testing.T) {
+	var stats evidenceStats
+	stats.addTurns(&pb.TurnCheckpoints{Turns: []*pb.TurnCheckpoint{{StartedAtUnixMillis: 1000}}})
+	if got := stats.timing(); got == nil || got.Turns != 1 || !got.Partial || got.Active != nil || got.Span != nil {
+		t.Fatalf("lost turn: %+v", got)
+	}
+}
+
+func TestEvidenceTokenPartsAndPricePrecision(t *testing.T) {
+	n := int64(1)
+	u := usageSummary(&pb.TelemetryReport{Groups: []*pb.UsageGroup{
+		{Records: 1, Nanos: &n, Tokens: &pb.TokenCounts{Input: &n, Output: &n, CacheRead: &n, CacheWrite5M: &n, CacheWrite1H: &n}},
+		{Records: 1, Unpriced: 1},
+	}})
+	if *u.Tokens != 5 || *u.Write != 2 || !u.MissingTokens || u.price() != "&lt;$0.0001 (partial)" {
+		t.Fatal(u)
+	}
+	md := workRecord{Agents: []recordAgent{{Usage: u, Activity: &recordActivity{Turns: 1, Partial: true}}}}.markdown()
+	if !strings.Contains(md, "| Author | 1 | 0 | — | — | 5 (partial) |") {
+		t.Fatal(md)
+	}
+	if usageSummary(&pb.TelemetryReport{Groups: []*pb.UsageGroup{{Records: 1}}}).Tokens != nil {
+		t.Fatal("unknown tokens reported as zero")
 	}
 }

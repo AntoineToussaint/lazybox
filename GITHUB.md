@@ -161,6 +161,12 @@ or **Merge** is next. Nothing happens without an explicit click.
   In `lazybox.work-record.v1`, conversation 1 is the author. Each review's
   `agent` is a one-based index into `conversations`. Timing uses milliseconds,
   and estimated USD uses billionths of a dollar. Null means unavailable.
+  Each conversation includes its own activity and token breakdown. Only
+  completed checkpoint intervals contribute to activeMs and elapsedMs.
+  Active time includes waits within turns and merges overlapping intervals.
+  Elapsed time also includes gaps. timedTurns counts valid intervals.
+  reportedTokens sums uncached input, cache reads, cache writes and output
+  across usage records, including repeated input. It is not current context size.
   Partial estimates cover only priced records. Native reviews show up to eight
   recent source-conversation runs, excluding artifact reviews and known
   different revisions. An unconfirmed snapshot cannot establish coverage of

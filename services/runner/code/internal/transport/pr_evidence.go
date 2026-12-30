@@ -24,17 +24,14 @@ type evidenceStats struct {
 	missingTimes bool
 }
 
-func (e *evidenceStats) addTurns(checkpoints *pb.TurnCheckpoints, activeUntil int64) {
+func (e *evidenceStats) addTurns(checkpoints *pb.TurnCheckpoints) {
 	if checkpoints == nil {
 		e.missingTimes = true
 		return
 	}
-	for index, t := range checkpoints.Turns {
+	for _, t := range checkpoints.Turns {
 		e.turns++
 		end := t.EndedAtUnixMillis
-		if end == 0 && index == len(checkpoints.Turns)-1 {
-			end = activeUntil
-		}
 		if t.StartedAtUnixMillis <= 0 || end < t.StartedAtUnixMillis {
 			e.missingTimes = true
 			continue
@@ -44,15 +41,20 @@ func (e *evidenceStats) addTurns(checkpoints *pb.TurnCheckpoints, activeUntil in
 }
 
 type recordActivity struct {
-	Turns   int   `json:"turns"`
-	Active  int64 `json:"activeMs"`
-	Span    int64 `json:"elapsedMs"`
-	Partial bool  `json:"partial"`
+	Turns   int    `json:"turns"`
+	Timed   int    `json:"timedTurns"`
+	Active  *int64 `json:"activeMs"`
+	Span    *int64 `json:"elapsedMs"`
+	Partial bool   `json:"partial"`
 }
 
 func (e evidenceStats) timing() *recordActivity {
-	if len(e.windows) == 0 {
+	if e.turns == 0 {
 		return nil
+	}
+	a := &recordActivity{Turns: e.turns, Timed: len(e.windows), Partial: e.missingTimes}
+	if len(e.windows) == 0 {
+		return a
 	}
 	sort.Slice(e.windows, func(i, j int) bool { return e.windows[i].start < e.windows[j].start })
 	first, end := e.windows[0].start, e.windows[0].start
@@ -64,15 +66,23 @@ func (e evidenceStats) timing() *recordActivity {
 			end = w.end
 		}
 	}
-	return &recordActivity{e.turns, active, end - first, e.missingTimes}
+	span := end - first
+	a.Active, a.Span = &active, &span
+	return a
 }
 
 type recordUsage struct {
-	Records    int64    `json:"records"`
-	Unpriced   int64    `json:"unpriced"`
-	Incomplete int64    `json:"incomplete"`
-	Nanos      *int64   `json:"estimatedUsdNanos"`
-	Models     []string `json:"meteredModels,omitempty"`
+	Tokens        *int64   `json:"reportedTokens"`
+	Input         *int64   `json:"uncachedInput"`
+	Read          *int64   `json:"cacheRead"`
+	Write         *int64   `json:"cacheWrite"`
+	Output        *int64   `json:"output"`
+	MissingTokens bool     `json:"missingTokens"`
+	Records       int64    `json:"records"`
+	Unpriced      int64    `json:"unpriced"`
+	Incomplete    int64    `json:"incomplete"`
+	Nanos         *int64   `json:"estimatedUsdNanos"`
+	Models        []string `json:"meteredModels,omitempty"`
 }
 
 func usageSummary(report *pb.TelemetryReport) *recordUsage {
@@ -80,10 +90,35 @@ func usageSummary(report *pb.TelemetryReport) *recordUsage {
 		return nil
 	}
 	var u recordUsage
+	add := func(dst **int64, value *int64) {
+		if value == nil {
+			return
+		}
+		if *dst == nil {
+			*dst = new(int64)
+		}
+		**dst += *value
+		if u.Tokens == nil {
+			u.Tokens = new(int64)
+		}
+		*u.Tokens += *value
+	}
 	models := map[string]bool{}
 	for _, g := range report.Groups {
 		if model := evidenceLabel(g.Model); model != "" {
 			models[model] = true
+		}
+		if t := g.Tokens; t != nil {
+			add(&u.Input, t.Input)
+			add(&u.Read, t.CacheRead)
+			add(&u.Write, t.CacheWrite5M)
+			add(&u.Write, t.CacheWrite1H)
+			add(&u.Output, t.Output)
+			if t.Input == nil || t.Output == nil {
+				u.MissingTokens = true
+			}
+		} else {
+			u.MissingTokens = true
 		}
 		u.Records += g.Records
 		u.Unpriced += g.Unpriced
@@ -103,10 +138,11 @@ func usageSummary(report *pb.TelemetryReport) *recordUsage {
 }
 
 type recordAgent struct {
-	Provider string       `json:"provider"`
-	Reported string       `json:"reportedModel,omitempty"`
-	Effort   string       `json:"configuredEffort,omitempty"`
-	Usage    *recordUsage `json:"usage"`
+	Activity *recordActivity `json:"activity"`
+	Provider string          `json:"provider"`
+	Reported string          `json:"reportedModel,omitempty"`
+	Effort   string          `json:"configuredEffort,omitempty"`
+	Usage    *recordUsage    `json:"usage"`
 }
 type recordInput struct {
 	Member   string `json:"member"`
@@ -200,7 +236,7 @@ func (s *Service) GetPullRequestEvidence(ctx context.Context, r *pb.SessionReque
 	}
 	rec := workRecord{Schema: "lazybox.work-record.v1"}
 	var stats evidenceStats
-	now := time.Now().UnixMilli()
+
 	seen := map[string]int{}
 	add := func(session *pb.Session) int {
 		id := session.ConversationId
@@ -220,11 +256,10 @@ func (s *Service) GetPullRequestEvidence(ctx context.Context, r *pb.SessionReque
 			a.Usage = usageSummary(usage)
 			turns, _ = s.ListTurnCheckpoints(ctx, &pb.TurnCheckpointsRequest{SessionId: session.Id})
 		}
-		var activeUntil int64
-		if session.Busy {
-			activeUntil = now
-		}
-		stats.addTurns(turns, activeUntil)
+		var own evidenceStats
+		own.addTurns(turns)
+		a.Activity = own.timing()
+		stats.addTurns(turns)
 		rec.Agents = append(rec.Agents, a)
 		seen[id] = len(rec.Agents)
 		return len(rec.Agents)
@@ -294,19 +329,42 @@ func (u *recordUsage) price() string {
 		return "—"
 	}
 	amount := fmt.Sprintf("$%.4f", float64(*u.Nanos)/1e9)
+	if *u.Nanos > 0 && *u.Nanos < 100000 {
+		amount = "&lt;$0.0001"
+	}
 	if u.Unpriced > 0 || u.Incomplete > 0 {
 		amount += " (partial)"
 	}
 	return amount
 }
 
+func turnWord(n int) string {
+	if n == 1 {
+		return "turn"
+	}
+	return "turns"
+}
+func recordDuration(ms *int64) string {
+	if ms == nil {
+		return "—"
+	}
+	d := time.Duration(*ms) * time.Millisecond
+	if d > 0 && d < time.Second {
+		return d.String()
+	}
+	return d.Round(time.Second).String()
+}
+
 func (r workRecord) markdown() string {
 	var out strings.Builder
 	fmt.Fprint(&out, "<!-- lazybox-evidence:start -->\n### Lazybox work record\n\n")
 	if a := r.Activity; a != nil {
-		fmt.Fprintf(&out, "**%d turns** · %s active · %s elapsed", a.Turns, (time.Duration(a.Active) * time.Millisecond).Round(time.Second), (time.Duration(a.Span) * time.Millisecond).Round(time.Second))
+		fmt.Fprintf(&out, "**%d recorded %s**", a.Turns, turnWord(a.Turns))
+		if a.Active != nil {
+			fmt.Fprintf(&out, " · %s in turns · %s elapsed", recordDuration(a.Active), recordDuration(a.Span))
+		}
 		if a.Partial {
-			fmt.Fprint(&out, " (partial timing)")
+			fmt.Fprintf(&out, " · partial coverage (%d timed)", a.Timed)
 		}
 		fmt.Fprint(&out, "\n\n")
 	}
@@ -328,7 +386,26 @@ func (r workRecord) markdown() string {
 		}
 		fmt.Fprintf(&out, "| %s | %s | %s | %s | %s | %s |\n", role, display(a.Provider), display(a.Reported), display(a.Effort), coverage, a.Usage.price())
 	}
-	fmt.Fprint(&out, "\n_Timing and usage span the listed conversations and may include other work. A dash means no data._\n")
+	fmt.Fprint(&out, "\n| Conversation | Turns | Timed | In turns | Elapsed | Reported tokens |\n|---|---:|---:|---:|---:|---:|\n")
+	for i, a := range r.Agents {
+		role := fmt.Sprintf("Reviewer %d", i)
+		if i == 0 {
+			role = "Author"
+		}
+		turns, timed, active, span, tokens := "—", "—", "—", "—", "—"
+		if x := a.Activity; x != nil {
+			turns, timed = fmt.Sprint(x.Turns), fmt.Sprint(x.Timed)
+			active, span = recordDuration(x.Active), recordDuration(x.Span)
+		}
+		if u := a.Usage; u != nil && u.Tokens != nil {
+			tokens = fmt.Sprint(*u.Tokens)
+			if u.MissingTokens || u.Incomplete > 0 {
+				tokens += " (partial)"
+			}
+		}
+		fmt.Fprintf(&out, "| %s | %s | %s | %s | %s | %s |\n", role, turns, timed, active, span, tokens)
+	}
+	fmt.Fprint(&out, "\n_Conversation totals can include other work. Turn time includes waits and counts overlaps once. Elapsed includes gaps. Only completed intervals are timed. Usage records can cover multiple requests. Tokens include cache reads and writes. A dash means unavailable._\n")
 	switch {
 	case r.Reviews == nil:
 		fmt.Fprint(&out, "\nNative review history unavailable.\n")

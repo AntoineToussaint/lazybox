@@ -256,6 +256,8 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   }, [surface, missionsKey, extensionPageKey, extensionPage]);
   const [extensionRequest, setExtensionRequest] = useState<{ panelId: string; request: NonNullable<ModuleProps['extensionRequest']> }>();
   const [addSubscription, setAddSubscription] = useState(false);
+  // Asked for once: Settings opened again later does not start another sign-in.
+  useEffect(() => { if (!settings) setAddSubscription(false); }, [settings]);
   useEffect(() => { if (!settings) setAddSubscription(false); }, [settings]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('subscriptions');
   const [newSession, setNewSession] = useState(false);

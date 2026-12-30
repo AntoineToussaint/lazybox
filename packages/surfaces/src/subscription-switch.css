@@ -49,6 +49,7 @@
 .switch-subscription-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .switch-subscription-dialog footer button{padding:8px 12px;font-size:calc(12.5px * var(--text-scale));border-radius:6px;line-height:calc(18px * var(--text-scale))}
 
+.switch-subscription-dialog footer .add-subscription{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
 .subscription-status-list{margin:0 0 12px;padding:0;list-style:none}
 .subscription-status-list>li{border-bottom:1px solid var(--line)}
 .subscription-status-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;padding:8px 6px;margin:0;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:start}

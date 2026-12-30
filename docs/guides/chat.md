@@ -4,6 +4,10 @@ The chat replaces the agent's own terminal interface, so everything you would
 do there — answer, approve, steer, stop — is here, plus a clearer view of what
 it did.
 
+If session details repeatedly time out, **Retrying…** appears in the header.
+Lazybox keeps the last known details and refreshes them automatically.
+You can keep reading. A failed send still shows its own error.
+
 While a new conversation starts, choose **Start in background** to keep
 working in this window. When the agent is ready, choose **Open conversation**
 in the notification. Your current view stays in place until you open it.

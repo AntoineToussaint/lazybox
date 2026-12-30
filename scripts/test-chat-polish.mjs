@@ -320,6 +320,26 @@ try{
  await expect.poll(approvals).toEqual(['delta-right-request']);
  await page.waitForTimeout(300);
  assert.deepEqual(approvals(),['delta-right-request'],'the other chat\'s approval is not answered');
+ // Keep the conversation on screen through a late poll and a sustained timeout.
+ // Advance only wall time, leaving actual poll scheduling to the browser.
+ await page.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+ await expect(header.locator('.chat-status')).toBeVisible();
+ let misses=0;
+ await page.route('**/GetSession',route=>{
+   if(route.request().postDataJSON().sessionId!=='alpha-session') return route.continue();
+   misses++;
+   return route.fulfill({status:400,json:{code:'failed_precondition',message:'get session: context deadline exceeded'}});
+ });
+ await expect.poll(()=>misses,{timeout:10000}).toBeGreaterThanOrEqual(2);
+ const retrying=header.getByText('Retrying…',{exact:true});
+ await expect(retrying).toHaveCount(0);
+ await expect(chat.locator('.error[role=alert]')).toHaveCount(0);
+ await page.clock.setFixedTime(new Date(Date.now()+30000));
+ await expect(retrying).toBeVisible();
+ await expect(chat.locator('.error[role=alert]')).toHaveCount(0);
+ await page.unroute('**/GetSession');
+ await expect(retrying).toHaveCount(0,{timeout:15000});
+ await expect(header.locator('.chat-status')).toBeVisible();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS compact header, live status (header, row, inbox; reduced motion), inline rename, prompt recall, snippet usage, equal workspace cards, Name it, workspace home, Ready fresh session, name→branch creation; the box keeps its focus after a send and text quoted while sending; a failure in words; an idle stream that reconnects reads live; a page key answers the approval of the chat in front only. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

@@ -214,3 +214,38 @@ func TestDeveloperModeSwapWithoutDestination(t *testing.T) {
 		t.Fatal("saved feedback without a destination")
 	}
 }
+
+func TestDeveloperFeedbackConsentFollowsChannel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	open := func(channel string) *Store {
+		t.Helper()
+		t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+		s, err := Open(path, telemetry.DefaultRates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open("working")
+	d := s.Snapshot()
+	d.Developer.Mode = "on"
+	d.Developer.Workspace = "destination"
+	d.Developer.Choices = map[string]bool{Feedback: true}
+	if err := s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	s = open("working")
+	d = s.Snapshot()
+	if !d.Developer.Enabled(Feedback) {
+		t.Fatal("lost consent on ordinary restart")
+	}
+	d.Developer.Mode = "default"
+	if err := s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	s = open("dev")
+	d = s.Snapshot()
+	if !d.Developer.Active() || d.Developer.Enabled(Feedback) || d.Developer.Workspace != "destination" {
+		t.Fatal("channel switch must keep destination but require fresh consent", d.Developer)
+	}
+}

@@ -281,9 +281,14 @@ pins, app names, window preferences and the installed app stay in place.
    the build (Dev on, Working off). Explicit On or Off follows the data.
 
 Subsequent **latest-to-dev** and **latest-to-working** builds keep the
-assignment. Older launchers ignore the marker. To roll back, repeat the
-shutdown, run `make restore-data` from the updated checkout, and restart
-and verify both sides. This restores the original assignment and preserves
+assignment if the selected revision supports it. **Run `make restore-data`
+before downgrading either channel or launching from an older checkout.**
+Older launchers ignore the marker and can silently register the original
+data under each app. Older Runners can drop Developer Mode preferences
+on save. Record your design guidance and feedback destination first.
+
+To roll back, repeat the shutdown, run `make restore-data` from the updated
+checkout, then restart and verify both sides. This restores the original assignment and preserves
 any new work. Neither command stops or starts an app.
 
 ## Where Lazybox keeps its data
@@ -789,7 +794,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   at start and on the next message after a change. User requests and
   repository styles take priority. Existing documents are unchanged.
 - **Workspace feedback** requires a separate opt-in and an active destination
-  workspace. Choose a private workspace such as Lazybox Dev. Each future
+  workspace. After switching channels, verify the destination and opt in
+  again. Choose a private workspace such as Lazybox Dev. Each future
   workspace archive adds a version of the Workspace feedback report there,
   once per archive transition. Archiving the destination or a single chat
   does not generate a report. This is independent of Lessons and never

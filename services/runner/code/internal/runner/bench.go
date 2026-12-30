@@ -517,6 +517,7 @@ func New(cfg Config) (*Bench, error) {
 		}
 		return nil, err
 	}
+	_, historyErr := os.Stat(filepath.Join(cfg.State, "sessions.db"))
 	history := cfg.SessionStore
 	if history == nil {
 		history, err = sessionstore.OpenSQLite(filepath.Join(cfg.State, "sessions.db"))
@@ -621,7 +622,7 @@ func New(cfg Config) (*Bench, error) {
 		_ = b.Detach()
 		return nil, err
 	}
-	wasBeforeDeveloperMode := b.Preferences.Snapshot().Migration == reviewLoopMigration
+	hasPreviousState := historyErr == nil || b.Preferences.Snapshot().Migration == reviewLoopMigration
 	b.Reviews, err = reviews.New(filepath.Join(cfg.State, "reviews"))
 	if err != nil {
 		_ = b.Detach()
@@ -659,9 +660,11 @@ func New(cfg Config) (*Bench, error) {
 	if err = b.migrateAccounts(); err == nil {
 		err = b.migrateReviewLoop()
 	}
-	if err == nil {
+	// Defer this notice while Dev is active. The same store can return
+	// to Working later, where the default pauses these experiments.
+	if err == nil && !b.Preferences.Snapshot().Developer.Active() {
 		err = b.Preferences.Migrate(3, func(d *preferences.Data) {
-			if wasBeforeDeveloperMode && !d.Developer.Active() && len(d.Notices) < 16 {
+			if hasPreviousState && (d.Developer.Mode == "" || d.Developer.Mode == "default") && len(d.Notices) < 16 {
 				d.Notices = append(d.Notices, "developer-mode-paused")
 			}
 		})

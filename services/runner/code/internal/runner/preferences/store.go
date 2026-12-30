@@ -339,6 +339,15 @@ func (s *Store) now() time.Time {
 
 var ErrConflict = errors.New("settings changed in another window; reload before saving")
 
+func installationChannel() string {
+	switch channel := os.Getenv("LAZYBOX_V2_CHANNEL"); channel {
+	case "dev", "working":
+		return channel
+	default:
+		return "standalone"
+	}
+}
+
 func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	s := &Store{path: path, base: base, data: Data{Revision: 1, Naming: "repositories", Context: DefaultContext, Prices: telemetry.RateCard{}}}
 	raw, err := os.ReadFile(path)
@@ -352,10 +361,12 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	s.data.Developer.DefaultEnabled = os.Getenv("LAZYBOX_V2_CHANNEL") == "dev"
-	// An older client could select feedback with no destination while
-	// experiments were paused. Moving that state to Dev must stay opt-in.
-	if s.data.Developer.Workspace == "" {
+	channel := installationChannel()
+	s.data.Developer.DefaultEnabled = channel == "dev"
+	// A build change can turn Developer Mode on. Keep the destination,
+	// but never carry feedback consent to another installation.
+	if s.data.Developer.Workspace == "" || s.data.Developer.FeedbackChannel != channel {
+		s.data.Developer.FeedbackChannel = ""
 		delete(s.data.Developer.Choices, Feedback)
 	}
 	if err = validate(s.data); err != nil {
@@ -493,6 +504,10 @@ func (s *Store) Price(r telemetry.Record) telemetry.Record { return s.Rates().Pr
 func (s *Store) commit(next Data) error {
 	next.Developer.DefaultEnabled = s.data.Developer.DefaultEnabled
 	next.Developer.Choices = maps.Clone(next.Developer.Choices)
+	next.Developer.FeedbackChannel = ""
+	if next.Developer.Choices[Feedback] {
+		next.Developer.FeedbackChannel = installationChannel()
+	}
 	if err := validate(next); err != nil {
 		return err
 	}

@@ -79,3 +79,19 @@ func TestDeveloperModeUpgradeNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestDeveloperModeNoticeAfterReturningFromDev(t *testing.T) {
+	state := t.TempDir()
+	for _, channel := range []string{"dev", "working"} {
+		t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+		b, err := New(Config{State: state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := b.Preferences.Snapshot()
+		_ = b.Close()
+		if slices.Contains(d.Notices, "developer-mode-paused") != (channel == "working") {
+			t.Fatal(channel, d.Notices)
+		}
+	}
+}

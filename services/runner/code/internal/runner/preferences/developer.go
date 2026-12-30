@@ -25,11 +25,12 @@ func Experiments() []Experiment {
 }
 
 type Developer struct {
-	Mode           string          `json:"mode,omitempty"`
-	DefaultEnabled bool            `json:"-"`
-	Choices        map[string]bool `json:"choices,omitempty"`
-	Style          string          `json:"artifactStyle,omitempty"`
-	Workspace      string          `json:"feedbackWorkspace,omitempty"`
+	FeedbackChannel string          `json:"feedbackChannel,omitempty"`
+	Mode            string          `json:"mode,omitempty"`
+	DefaultEnabled  bool            `json:"-"`
+	Choices         map[string]bool `json:"choices,omitempty"`
+	Style           string          `json:"artifactStyle,omitempty"`
+	Workspace       string          `json:"feedbackWorkspace,omitempty"`
 }
 
 func (d Developer) Active() bool {

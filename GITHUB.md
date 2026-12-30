@@ -154,7 +154,18 @@ or **Merge** is next. Nothing happens without an explicit click.
   Uncheck **Include conversation work record** to publish only the authored text.
   Agents can print the same snapshot with `lazybox pr-evidence`. On a subsequent
   authorized update, pass the existing Markdown through `lazybox pr-evidence
-  --update-body`; only the marked block is replaced.
+  --update-body`. Only the marked block is replaced.
+  Use `lazybox pr-evidence --json` for the same structured data. In a published
+  body, read the JSON between `<!-- lazybox-work-record:v1 ` and ` -->`.
+  This is public data, even though the comment is hidden in rendered Markdown.
+  In `lazybox.work-record.v1`, conversation 1 is the author. Each review's
+  `agent` is a one-based index into `conversations`. Timing uses milliseconds,
+  and estimated USD uses billionths of a dollar. Null means unavailable.
+  Partial estimates cover only priced records. Native reviews show up to eight
+  recent source-conversation runs, excluding artifact reviews and known
+  different revisions. An unconfirmed snapshot cannot establish coverage of
+  the PR. Check numbers are local to a review, attempts are chronological,
+  and candidate-only tests need no base. GitHub CI and approval are separate.
 - The **card** shows state, review decision and every check run and commit
   status of the head, failing first, each with a **Logs** link. Every pull
   request the loop reads or creates is also [tracked](#tracked-pull-requests). It refreshes

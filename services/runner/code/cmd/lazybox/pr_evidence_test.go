@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -24,9 +25,13 @@ func TestReplaceEvidencePreservesAuthoredMarkdown(t *testing.T) {
 func TestPREvidenceCLIUpdatesExistingBody(t *testing.T) {
 	r := newTestRunner(t)
 	session, _ := r.open("Private conversation title")
+	record := r.cli(r.owner(), "", "pr-evidence", "--session", session.Id, "--json")
+	if record.code != 0 || !json.Valid([]byte(record.stdout)) || !strings.Contains(record.stdout, "lazybox.work-record.v1") {
+		t.Fatal(record)
+	}
 	body := "Author summary\n\n<!-- lazybox-evidence:start -->old<!-- lazybox-evidence:end -->\nHuman follow-up"
 	out := r.cli(r.owner(), body, "pr-evidence", "--session", session.Id, "--update-body")
-	if out.code != 0 || !strings.HasPrefix(out.stdout, "Author summary\n\n<!-- lazybox-evidence:start -->") || !strings.HasSuffix(out.stdout, "\nHuman follow-up") || !strings.Contains(out.stdout, "Source conversation: claude") || strings.Contains(out.stdout, "Private conversation title") {
+	if out.code != 0 || !strings.HasPrefix(out.stdout, "Author summary\n\n<!-- lazybox-evidence:start -->") || !strings.HasSuffix(out.stdout, "\nHuman follow-up") || !strings.Contains(out.stdout, "| Author | claude |") || strings.Contains(out.stdout, "Private conversation title") {
 		t.Fatalf("%+v", out)
 	}
 }

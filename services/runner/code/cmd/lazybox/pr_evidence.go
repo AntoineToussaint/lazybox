@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -34,6 +35,9 @@ func (c *cli) prEvidence(args []string) error {
 	if err != nil {
 		return err
 	}
+	if c.json && *update {
+		return fail(exitUsage, "choose either --json or --update-body")
+	}
 	if len(rest) != 0 || *session == "" {
 		return fail(exitUsage, "pr-evidence needs a source session (automatic inside an agent)")
 	}
@@ -46,6 +50,15 @@ func (c *cli) prEvidence(args []string) error {
 		return err
 	}
 	body := data.Markdown
+	if c.json {
+		_, tail, found := strings.Cut(body, "<!-- lazybox-work-record:v1 ")
+		raw, _, closed := strings.Cut(tail, " -->")
+		if !found || !closed || !json.Valid([]byte(raw)) {
+			return fmt.Errorf("the Runner did not return a structured work record")
+		}
+		_, err = fmt.Fprintln(c.stdout, raw)
+		return err
+	}
 	if *update {
 		input, err := io.ReadAll(c.stdin)
 		if err != nil {

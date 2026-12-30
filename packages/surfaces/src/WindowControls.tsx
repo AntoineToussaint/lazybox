@@ -10,6 +10,10 @@ export function withKeys(label: string, keys: string | undefined): string {
   return first ? `${label} (${displayBinding(first).join(' ')})` : label;
 }
 
+export function CloseWindowButton({ onClose }: { onClose(): void }) {
+  return <button type="button" className="icon-button" aria-label="Close window" title="Close window" onClick={onClose}><Icon name="close" size={14}/></button>;
+}
+
 /**
  * A detached window's own controls: one quiet row. A chat's window leads with
  * the way back, **Put back in main window** (⇧⌘D, the Window menu, the
@@ -19,7 +23,7 @@ export function withKeys(label: string, keys: string | undefined): string {
  * the main window, reopening a closed window and reconnecting (rarely needed:
  * the window follows Runner restarts) live in ⋯.
  */
-export function WindowControls({ applicationName, viewState, onPutBack, onWorkspace, onReopenClosed, onReconnect }: { applicationName: string; viewState?: ViewStateStore; onPutBack?(): void; onWorkspace(): void; onReopenClosed?(): void; onReconnect?(): void }) {
+export function WindowControls({ applicationName, onClose, viewState, onPutBack, onWorkspace, onReopenClosed, onReconnect }: { applicationName: string; onClose?(): void; viewState?: ViewStateStore; onPutBack?(): void; onWorkspace(): void; onReopenClosed?(): void; onReconnect?(): void }) {
   const keymap = useKeymap(viewState);
   useAction('window.put-back', () => onPutBack?.(), () => !!onPutBack);
   // The window's title bar in the desktop app (title-bar.ts): its empty parts move the window.
@@ -35,5 +39,6 @@ export function WindowControls({ applicationName, viewState, onPutBack, onWorksp
       {onReopenClosed && <button onClick={onReopenClosed}><Icon name="history"/><span>Reopen closed window</span></button>}
       {onReconnect && <button onClick={onReconnect}><Icon name="refresh"/><span>Reconnect this window</span></button>}
     </ActionMenu>
+    {onClose && <CloseWindowButton onClose={onClose}/>}
   </nav>;
 }

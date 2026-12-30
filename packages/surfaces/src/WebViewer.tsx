@@ -42,6 +42,7 @@ export type WebViewerProps = {
   onIcon?(icon: string): void;
   /** The toolbar is the window's title bar (a Web panel in its own window, title-bar.ts). */
   titleBar?: boolean;
+  trailing?: ReactNode;
 };
 
 /**
@@ -189,6 +190,7 @@ export function WebViewer(props: WebViewerProps) {
         <button type="button" disabled={zoom === 1} onClick={() => onZoom(1)}><Icon name="fit"/><span>Actual size</span></button>
         {menu}
       </ActionMenu>
+      {props.trailing}
     </form>
     <div className="web-progress-track" aria-hidden="true">{loading && page && <span className="web-progress"/>}</div>
     {status && <p className="web-status" role="status">{status}</p>}

@@ -194,6 +194,11 @@ Use a second screen:
 - An artifact → **Open in its own window**; a Web panel → **⋯ → Move to a new
   window**, and back.
 
+In the desktop app, use **× Close window** at the top right of a detached
+artifact, chat, console, mission or web page, even in full screen. Closing an
+artifact window keeps the document and its versions. Closing a chat window
+returns the chat to its panel and leaves the agent running.
+
 To put a panel back where it was, use **Put back in main window** at the top of
 its window, press `⇧⌘D` there, or just close the window. In the main window,
 **In other windows** under the header lists what is away: **Show** brings that

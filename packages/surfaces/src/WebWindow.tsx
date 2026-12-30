@@ -6,6 +6,7 @@ import { current, pageLabel, parseHistory, validZoom, visit, webPage } from './w
 import { useLinkPreferences } from './web-links';
 import { useSavedPage } from './WebPanel';
 import { WebViewer, WebViewsContext } from './WebViewer';
+import { CloseWindowButton } from './WindowControls';
 import './workspace.css';
 import './workspace-shell.css';
 
@@ -13,7 +14,7 @@ import './workspace-shell.css';
  * A Web panel moved to a window of its own: the same viewer, its history
  * kept with the window. "Move back to the workspace" docks the page again.
  */
-export function WebWindow({ id, url, viewState, webViews, applicationName = 'Lazybox', onDock }: { id: string; url: string; viewState?: ViewStateStore; webViews?: NativeWebViews; applicationName?: string; onDock?(url: string): Promise<void> }) {
+export function WebWindow({ id, url, viewState, webViews, applicationName = 'Lazybox', onClose, onDock }: { id: string; url: string; viewState?: ViewStateStore; webViews?: NativeWebViews; applicationName?: string; onClose?(): Promise<void>; onDock?(url: string): Promise<void> }) {
   const { engine } = useLinkPreferences(viewState);
   const key = viewState ? `${viewState.key}:web` : '';
   const [history, setHistory] = useState(() => {
@@ -30,6 +31,7 @@ export function WebWindow({ id, url, viewState, webViews, applicationName = 'Laz
     <main className="workspace-shell web-window">
       {error && <div className="error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
       <WebViewer id={`window-${id}`} titleBar label="Web page" frameTitle={entry?.title || 'Web page'} history={history} setHistory={setHistory} zoom={zoom} onZoom={setZoom} engine={engine} focusAddress={entry ? 0 : 1}
+        trailing={onClose && <CloseWindowButton onClose={() => void onClose().catch(e => setError(humanError(e)))}/>}
         menu={onDock && <button type="button" disabled={!entry} onClick={() => void onDock(entry!.url).catch(e => setError(humanError(e)))}><Icon name="dock-right"/><span>Move back to the workspace</span></button>}/>
     </main>
   </WebViewsContext.Provider>;

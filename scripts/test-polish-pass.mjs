@@ -124,18 +124,18 @@ try {
   //    belong to keeps clear of the prompt rail.
   {
     const page = await open({ width: 1440, height: 900 });
-    const message = page.locator('.panel-chat .message').filter({ has: page.locator('.message-artifact-button') }).first();
+    const message = page.locator('.panel-chat .message').filter({ has: page.locator('.reply-more') }).first();
     await message.hover();
-    const track = message.locator('.message-artifact-button');
-    await expect(track).toBeVisible();
-    const frame = await page.locator('.panel-chat .messages-frame').boundingBox(), button = await track.boundingBox();
-    assert.ok(button.x + button.width <= frame.x + frame.width - 16, `the Track button keeps clear of the prompt rail (${Math.round(frame.x + frame.width - button.x - button.width)}px from the edge)`);
-    const title = await track.getAttribute('title');
-    await track.hover();
+    const more = message.locator('.reply-more');
+    await expect(more).toBeVisible();
+    const frame = await page.locator('.panel-chat .messages-frame').boundingBox(), button = await more.boundingBox();
+    assert.ok(button.x + button.width <= frame.x + frame.width - 16, `the reply menu button keeps clear of the prompt rail (${Math.round(frame.x + frame.width - button.x - button.width)}px from the edge)`);
+    const title = await more.getAttribute('title');
+    await more.hover();
     const tip = page.getByRole('tooltip');
     await expect(tip).toBeVisible();
     await expect(tip).toHaveText(title);
-    assert.equal(await track.getAttribute('title'), null, 'the system tooltip is not shown beside ours');
+    assert.equal(await more.getAttribute('title'), null, 'the system tooltip is not shown beside ours');
     const box = await tip.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 1440 && box.y >= 0 && box.y + box.height <= 900, 'the tooltip is whole inside the window');
     assert.ok(await tip.evaluate(node => node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1), 'the tooltip shows all of its text');
@@ -149,7 +149,7 @@ try {
     // Moving away puts the title back for the next reader (and for assistive technology).
     await page.mouse.move(700, 450);
     await expect(tip).toBeHidden();
-    assert.equal(await track.getAttribute('title'), title);
+    assert.equal(await more.getAttribute('title'), title);
     await page.context().close();
   }
 

@@ -51,8 +51,8 @@
 
 .message-byline .message-copy{margin-inline-start:auto;align-self:center;flex:none}
 /* Keep reply actions out of the text flow so they never add a line per reply. */
-.messages .message.message_delta:has(>.reply-copy){position:relative;padding-right:32px}
-.messages .message.message_delta:has(>.reply-copy):has(.message-artifact-actions){padding-right:60px}
-.message .reply-copy{position:absolute;right:0;bottom:6px;width:26px;height:26px;color:var(--text-muted)}
-.message:has(.message-artifact-actions)>.reply-copy{right:30px}
-.message .reply-copy:hover,.message .reply-copy:focus-visible{color:var(--text)}
+.messages .message.message_delta:has(>.reply-actions){position:relative;padding-right:60px}
+.message>.reply-actions{position:absolute;right:0;bottom:6px;display:flex;gap:4px}
+.message>.reply-actions .icon-button{width:26px;height:26px;color:var(--text-muted)}
+.message>.reply-actions .icon-button:is(:hover,:focus-visible){color:var(--text)}
+@media(hover:hover) and (pointer:fine){.message:not(:hover):not(:focus-within)>.reply-actions{opacity:0}}

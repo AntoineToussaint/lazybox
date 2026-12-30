@@ -81,7 +81,7 @@ test('source snapshots exclude credentials, runtime state, and mutable build out
 import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink, realpath, readdir, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { leftoverDevDesktops, stopProcesses, workerWatchExclusions, installWorkingApp, workingAppPath, registerOnlyCurrentApp } from './environments.mjs';
+import { leftoverDevDesktops, stopProcesses, workerSourceFingerprint, watchWorker, installWorkingApp, workingAppPath, registerOnlyCurrentApp } from './environments.mjs';
 import { BUILT_OUTPUTS, builtOutputsDigest, copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
 
 test('snapshot inside the source excludes runtime credentials and survives subsequent source edits', async t => {
@@ -520,18 +520,36 @@ test('a stage sweeps what earlier stages left, never a release that can run', as
   await sweepFailedCandidates(joinPath(root, 'nowhere'));
 });
 
-test('the worker watcher is kept to its own sources: every other directory of the checkout is excluded', async t => {
+test('Dev rebuilds worker edits with the installed compiler and ignores unrelated files and output', async t => {
   const source = await mkdtemp(join(tmpdir(), 'lazybox-watch-'));
   t.after(() => rm(source, { recursive: true, force: true }));
-  for (const name of ['workers', 'node_modules', 'services', 'apps', '.cache', 'docs']) await mkdir(join(source, name));
-  await writeFile(join(source, 'README.md'), 'a file is not a directory');
-  // .claude (agents' worktrees) and .git are not there yet: they are excluded before they appear.
-  assert.deepEqual(await workerWatchExclusions(source), ['.cache', '.claude', '.git', 'apps', 'docs', 'services'].map(name => join(source, name)));
-  // This checkout: nothing but the worker's own tree and its dependencies is watched.
-  const here = fileURLToPath(new URL('..', import.meta.url));
-  const excluded = new Set(await workerWatchExclusions(here));
-  for (const name of ['services', 'apps', 'packages', 'scripts', '.cache', '.claude']) assert.ok(excluded.has(join(here, name)), name);
-  for (const name of ['workers', 'node_modules']) assert.ok(!excluded.has(join(here, name)), name);
+  const worker = join(source, 'workers/claude-sdk');
+  await mkdir(join(worker, 'src'), { recursive: true });
+  await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(source, 'node_modules'), 'dir');
+  await writeFile(join(source, 'tsconfig.json'), '{}');
+  await writeFile(join(worker, 'tsconfig.json'), JSON.stringify({
+    extends: '../../tsconfig.json',
+    compilerOptions: { rootDir: 'src', outDir: 'dist', types: [] },
+    include: ['src/main.ts'],
+  }));
+  const input = join(worker, 'src/main.ts');
+  await writeFile(input, 'export const value = 1;');
+  const since = await workerSourceFingerprint(source);
+  await mkdir(join(source, '.cache'));
+  await writeFile(join(source, '.cache/other.ts'), 'unrelated');
+  assert.equal(await workerSourceFingerprint(source), since);
+  const watcher = watchWorker({ source, since, interval: 20, debounce: 20 });
+  t.after(() => watcher.close());
+  await writeFile(input, 'export const value = 2;');
+  const edited = await workerSourceFingerprint(source);
+  const output = join(worker, 'dist/main.js');
+  for (const end = Date.now() + 5000; !existsSync(output);) {
+    if (Date.now() > end) assert.fail('worker was not rebuilt');
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  await watcher.close();
+  assert.match(await readFile(output, 'utf8'), /value = 2/);
+  assert.equal(await workerSourceFingerprint(source), edited);
 });
 
 // After an update the old release's app kept its Dock tile, and a click on it

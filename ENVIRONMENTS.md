@@ -689,12 +689,9 @@ manifest that already matches the fetched revision, the update proceeds and
 leaves the home checkout and edit in place. Other local changes and local
 commits block the update.
 
-Dev's worker watcher (`tsc --watch` on `workers/claude-sdk`) is told to leave
-every other directory of the checkout alone (`workerWatchExclusions`): left to
-itself it compiles again on a change anywhere in the checkout, such as a Go
-build, a test's `.cache` or an agent's worktree under `.claude/worktrees` being
-deleted. Spotlight needs no exclusion: it does not index `.cache` or `.claude`,
-which are hidden directories.
+Dev polls `workers/claude-sdk` and the shared `tsconfig.json` for edits,
+then runs `tsc -p workers/claude-sdk` after changes settle. Generated output,
+Go builds, test caches and other worktrees do not trigger a worker rebuild.
 
 Latest to Dev builds a snapshot of the fetched revision, then starts its
 packaged desktop and standalone Runner with temporary state. If either
@@ -728,7 +725,9 @@ and a lockfile-keyed npm download cache. After a successful swap it prunes old s
 
 Source-watching Dev uses the Codefly executable on PATH or the absolute
 executable selected by `LAZYBOX_V2_CODEFLY`. The Runner service pins
-go-grpc 0.1.78 for Codefly agent protocol 1.
+go-grpc 0.1.78 for Codefly agent protocol 1. If the CLI expects protocol 2,
+check `codefly version` and `which -a codefly` for a local build shadowing
+a protocol 1 release such as v0.1.278.
 
 If a launcher predates the managed shutdown receipt, close it yourself before
 the first managed rebuild.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { essentialKeys, keyParts, releaseGroups, welcomeDecision, whatsNewDecision, type Release } from '../packages/surfaces/src/onboarding-model.ts';
+import { agentCards, essentialKeys, keyParts, releaseGroups, SETUP_STEPS, setupStep, welcomeDecision, whatsNewDecision, type Release } from '../packages/surfaces/src/onboarding-model.ts';
 import { keyboardPreset } from '../packages/surfaces/src/keyboard.ts';
 import { displayBinding } from '../packages/surfaces/src/actions.ts';
 import { releaseNotes } from '../packages/surfaces/src/release-notes.ts';
@@ -72,4 +72,23 @@ test('the five keys come from the person’s own keymap', () => {
   assert.deepEqual(tmux[4].keys, [['Ctrl+b', '↓'], ['Ctrl+b', '↑']]);
   const arrows = essentialKeys(keyboardPreset('arrows'), '⌘P');
   assert.deepEqual(arrows[4].keys, [['↓'], ['↑']]);
+});
+
+test('the setup starts with GitHub and stays within its screens', () => {
+  assert.equal(SETUP_STEPS[0].id, 'github');
+  assert.equal(setupStep('github', 1), 'agents');
+  assert.equal(setupStep('github', -1), 'github');
+  assert.equal(setupStep('ready', 1), 'ready');
+});
+
+test('each agent has a card before the check answers, and says what it needs after', () => {
+  assert.deepEqual(agentCards(undefined).map(c => [c.title, c.state, c.line]), [['Claude Code', 'checking', 'Looking for Claude Code…'], ['Codex', 'checking', 'Looking for Codex…']]);
+  const provider = (provider: string, state: string, more = {}) => ({ provider, title: provider, installed: state !== 'not_installed', version: '', error: '', installCommand: '', subscriptions: [], state, ...more });
+  const report = { providers: [provider('claude', 'ready'), provider('codex', 'not_installed', { installCommand: 'npm install codex' })] } as never;
+  assert.deepEqual(agentCards(report).map(c => [c.state, c.command]), [['ready', ''], ['install', 'npm install codex']]);
+  // Checked again: what is ready stays ready, the rest is pending.
+  assert.deepEqual(agentCards(report, true).map(c => c.state), ['ready', 'checking']);
+  const signIn = { providers: [provider('claude', 'no_subscription'), provider('codex', 'sign_in')] } as never;
+  assert.deepEqual(agentCards(signIn).map(c => c.state), ['connect', 'connect']);
+  assert.deepEqual(agentCards({ providers: [provider('codex', 'limited')] } as never).map(c => c.state), ['blocked']);
 });

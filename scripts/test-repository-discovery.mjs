@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url),
   configFile: false,
@@ -36,20 +37,26 @@ try {
     .getByRole("button", { name: "Connections & folders", exact: true })
     .first()
     .click();
-  await d
+  // GitHub and folders are a dialog of their own, never inside the picker.
+  const sources = page.getByRole("dialog", { name: "Connections & folders", exact: true });
+  await expect(sources.getByRole("region", { name: "GitHub connection" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "GitHub connection" })).toHaveCount(0);
+  await expect(sources.getByText("Show GitHub Mailbox in Inbox on this device")).toHaveCount(0);
+  await reviewShot(page, { path: ".cache/connections-dialog.png" });
+  await sources
     .getByRole("textbox", { name: "Folder to search", exact: true })
     .fill("/fixture/development");
-  await d
+  await sources
     .getByRole("button", { name: "Find repositories in folder", exact: true })
     .click();
   await expect(
     d.getByRole("checkbox", { name: "team/api", exact: true }),
   ).toHaveCount(1);
   assert.equal(f.library.length, 2);
-  await d
-    .getByRole("button", { name: "Connections & folders", exact: true })
-    .first()
-    .click();
+  await expect(sources.getByRole("status").filter({ hasText: "in your list" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sources).toHaveCount(0);
+  await expect(d).toBeVisible();
   await d.getByRole("checkbox", { name: "team/api", exact: true }).check();
   await expect(d.getByLabel("Workspace name", { exact: true })).toHaveValue(
     "api",
@@ -127,7 +134,7 @@ try {
   await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("unavailable");
   await expect(page.getByRole("textbox", { name: "Folder to search", exact: true })).toHaveValue("/fixture/missing");
-  await page.getByRole("button", { name: "Local folders", exact: true }).first().click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   // A chosen folder with no Git repository: the picker says so and makes it
   // one only when the person agrees (Settings → Repositories, same picker).
   await page.getByRole("button", { name: "Local folders", exact: true }).first().click();
@@ -147,6 +154,7 @@ try {
   await expect(ask).toHaveCount(0);
   assert.deepEqual(f.mutations.filter((m) => m.method === "AddLocalRepository").map((m) => [m.body.path, m.body.makeRepository]), [["/fixture/notes/plain", true]]);
   await expect(page.locator(".repository-browser-results").getByText("plain", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors');
   console.log(

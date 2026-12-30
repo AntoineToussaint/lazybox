@@ -7,7 +7,9 @@ during an explicit connection; responses never return access or refresh tokens.
 
 ## Connect without installing an App
 
-1. Open **Settings → Integrations → GitHub → Connect with a personal token**.
+1. Use the first screen of the first-run setup, **Connections & folders** in a
+   repository picker, or **Settings → Integrations → GitHub**. All three show the
+   same **Connect with a personal token** form.
 2. Follow the steps in the form. **Create a token on GitHub** opens a classic
    token already set to the `repo` scope. For SSO organizations, click
    **Configure SSO** on that token and authorize each organization. Paste the

@@ -1,6 +1,5 @@
 import { humanError } from './human-error';
-import { type ReactNode, createContext, Fragment, useContext, useEffect, useRef, useState } from "react";
-import type { WorkspaceHost } from "@lazybox/platform";
+import { type ReactNode, Fragment, useEffect, useRef, useState } from "react";
 import { useRunner } from "./RunnerContext";
 import { useRepositoryCatalog } from "./repository-catalog";
 import {
@@ -8,17 +7,9 @@ import {
   repositoryOrganization,
 } from "./repository-model";
 import { shortName } from "./repository-request-model";
-import { scanFolders } from "./repository-model";
-import { isMac } from "./workbench";
-import { GitHubSettings } from "./GitHubSettings";
+import { ConnectionsDialog } from "./ConnectionsDialog";
 import { ReplaceRepositoryCopy } from "./RepositoryReplacement";
 import "./repository-browser.css";
-export const RepositoryHostContext = createContext<
-  Pick<
-    WorkspaceHost,
-    "openSignIn" | "copySignInCode" | "chooseRepositoryFolder" | "chooseRepositoryFolders"
-  >
->({});
 type Props = {
   splitSelection?: boolean;
   renderBranch?(identity: string): ReactNode;
@@ -49,22 +40,13 @@ export function RepositoryBrowser({
   initialQuery = "",
   autoFocus = true,
 }: Props) {
-  const { api } = useRunner(),
-    host = useContext(RepositoryHostContext);
+  const { api } = useRunner();
   const { catalog, loading, refreshing, error, reload } =
     useRepositoryCatalog(api);
   const [query, setQuery] = useState(initialQuery),
     [sources, setSources] = useState(false),
-    [localPath, setLocalPath] = useState(""),
     [busy, setBusy] = useState(false),
     [sourceError, setSourceError] = useState(""),
-    // Folders the last search could not search, each named: kept apart from
-    // an action's error, so tracking another folder does not hide them.
-    [scanError, setScanError] = useState(""),
-    // Chosen folders with no Git repository in them: Lazybox offers to make each one.
-    [plainFolders, setPlainFolders] = useState<string[]>([]),
-    // The folder being made a repository now, if any.
-    [tracking, setTracking] = useState(""),
     [removing, setRemoving] = useState<string>(),
     [replacing, setReplacing] = useState<string>(),
     [replacedNote, setReplacedNote] = useState("");
@@ -89,50 +71,6 @@ export function RepositoryBrowser({
     );
   const github = catalog?.sources.find((s) => s.id === "github"),
     limited = github?.state !== "connected";
-  const choose = chooseRepositoryFolder || host.chooseRepositoryFolder;
-  // The desktop picker takes several folders at once (⌘- or Shift-click).
-  const chooseMany = host.chooseRepositoryFolders;
-  const picks = !!(chooseMany || choose);
-  const scan = async () => {
-    setBusy(true);
-    setSourceError("");
-    try {
-      const paths = chooseMany ? await chooseMany() : choose ? [await choose()].filter((p): p is string => !!p) : [localPath.trim()];
-      // Cancelled: the folders still waiting to be tracked stay offered.
-      if (!paths.some(Boolean)) return;
-      setScanError("");
-      const { plain, failed } = await scanFolders(paths, async path => (await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 })).roots);
-      // What the search found is shown before the list reloads, so a failed reload hides none of it.
-      setPlainFolders(plain);
-      if (failed.length) setScanError(failed.map(f => paths.length > 1 ? `${f.path}: ${humanError(f.error)}` : humanError(f.error)).join(" · "));
-      // A typed folder that could not be searched stays in the box, to correct it.
-      if (failed.length < paths.length) setLocalPath("");
-      await reload();
-    } catch (error) {
-      setSourceError(humanError(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const notNow = (folder: string) => setPlainFolders(folders => folders.filter(f => f !== folder));
-  // The person agreed: make the folder a Git repository (a first commit of
-  // its files, in place), register it, and choose it.
-  const makeRepository = async (folder: string) => {
-    setBusy(true);
-    setTracking(folder);
-    setSourceError("");
-    try {
-      const { repository } = await api.addLocalRepository({ path: folder, name: "", makeRepository: true }, { timeoutMs: 180000 });
-      notNow(folder);
-      if (repository?.gitIdentity && onSelected) onSelected(new Set([...selected, repository.gitIdentity]));
-      await reload(true);
-    } catch (error) {
-      setSourceError(humanError(error));
-    } finally {
-      setBusy(false);
-      setTracking("");
-    }
-  };
   const selectedRows = [...new Set([...selected, ...(moving ? [moving.identity] : [])])]
     .filter(inSelectedSection)
     .map(identity => entries.find(entry => entry.identity === identity) ??
@@ -299,74 +237,24 @@ export function RepositoryBrowser({
         </button>
         <button
           type="button"
-          aria-expanded={sources}
+          aria-haspopup="dialog"
           disabled={disabled}
-          onClick={() => setSources(!sources)}
+          onClick={() => setSources(true)}
         >
           {onManageIntegrations ? "Local folders" : "Connections & folders"}
         </button>
       </div>
       {sources && (
-        <div className="repository-sources" inert={disabled}>
-          {!onManageIntegrations && <GitHubSettings
-            openSignIn={host.openSignIn}
-            copySignInCode={host.copySignInCode}
-            onConnectionChange={() => void reload(true)}
-          />}
-          <div className="local-discovery">
-            <strong>Local repositories</strong>
-            <p>
-              Discover repositories in a folder. Existing checkouts are not
-              moved.
-            </p>
-            {!picks && (
-              <input
-                aria-label="Folder to search"
-                value={localPath}
-                onChange={(e) => setLocalPath(e.target.value)}
-                placeholder="Folder on the Runner"
-              />
-            )}
-            <button
-              type="button"
-              disabled={disabled || busy || (!picks && !localPath.trim())}
-              onClick={() => void scan()}
-            >
-              {busy
-                ? "Finding repositories…"
-                : chooseMany
-                  ? "Choose folders…"
-                  : choose
-                    ? "Choose folder…"
-                    : "Find repositories in folder"}
-            </button>
-            {chooseMany && <small>Hold {isMac ? "⌘" : "Ctrl"} or Shift to choose several folders.</small>}
-            {plainFolders.map(folder => (
-              <div key={folder} className="plain-folder" role="group" aria-label={`Track ${folder} with Git?`}>
-                <strong>Track this folder with Git?</strong>
-                <p>
-                  <span className="mono" title={folder}>{folder}</span> is
-                  not tracked with Git yet. A workspace needs that to give each
-                  task its own copy and show what changed. Lazybox adds a{" "}
-                  <code>.git</code> folder and a first commit of its files, in
-                  place: nothing is moved or uploaded.
-                </p>
-                <div className="plain-folder-actions">
-                  <button type="button" disabled={disabled || busy} onClick={() => void makeRepository(folder)}>
-                    {tracking === folder ? "Tracking it…" : "Track with Git and add"}
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => notNow(folder)}>
-                    Not now
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ConnectionsDialog
+          github={!onManageIntegrations}
+          chooseRepositoryFolder={chooseRepositoryFolder}
+          onRepository={(identity) => onSelected?.(new Set([...selected, identity]))}
+          onClose={() => setSources(false)}
+        />
       )}
-      {(error || sourceError || scanError) && (
+      {(error || sourceError) && (
         <p className="error" role="alert">
-          {[error, sourceError, scanError].filter(Boolean).join(" · ")}
+          {[error, sourceError].filter(Boolean).join(" · ")}
         </p>
       )}
       {replacedNote && (

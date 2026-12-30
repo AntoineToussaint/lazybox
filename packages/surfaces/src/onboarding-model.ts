@@ -3,11 +3,48 @@
  * "What's new" shows after an update, and which keys the welcome teaches.
  * Rendering lives in Onboarding.tsx; the release notes in release-notes.ts.
  */
+import type { ProviderAvailability } from '@lazybox/protocol';
+import { providerLine, providerNeeds } from './help-availability';
 import type { Keymap } from './keyboard';
+import { isAcp } from './providers';
 
 /** Preference names (view-state.ts `readPreference` / `writePreference`). */
 export const WELCOME_PREFERENCE = 'onboarding.welcome';
 export const WHATS_NEW_PREFERENCE = 'onboarding.whats-new';
+
+/** The first-run setup, one screen each. GitHub comes first: a person's own repositories make the rest concrete. */
+export const SETUP_STEPS = [
+  { id: 'github', title: 'GitHub' },
+  { id: 'agents', title: 'Agents' },
+  { id: 'style', title: 'Your style' },
+  { id: 'ready', title: 'Ready' },
+] as const;
+export type SetupStep = typeof SETUP_STEPS[number]['id'];
+/** The screen `by` places away, held at either end. */
+export function setupStep(from: SetupStep, by: number): SetupStep {
+  const at = SETUP_STEPS.findIndex(step => step.id === from) + by;
+  return SETUP_STEPS[Math.max(0, Math.min(SETUP_STEPS.length - 1, at))].id;
+}
+
+/**
+ * One agent on the setup's Agents screen. `checking` is an answer not in yet,
+ * drawn as a card from the first frame: the check starts each program and can
+ * take seconds.
+ */
+export type AgentCard = { provider: string; title: string; state: 'checking' | 'ready' | 'install' | 'connect' | 'blocked'; line: string; detail: string; command: string };
+export function agentCards(report: ProviderAvailability | undefined, checking = false): AgentCard[] {
+  if (!report) return [['claude', 'Claude Code'], ['codex', 'Codex']].map(([provider, title]) => ({ provider, title, state: 'checking', line: `Looking for ${title}…`, detail: '', command: '' }));
+  const needs = providerNeeds(report);
+  return report.providers.filter(p => !isAcp(p.provider) || p.installed).map(p => {
+    const need = needs.find(n => n.provider === p.provider), title = p.title || need?.title || p.provider;
+    const card = { provider: p.provider, title, detail: '', command: '' };
+    if (p.state === 'ready' && !p.error) return { ...card, state: 'ready', line: providerLine(p) };
+    // A second check keeps what is ready, and says the others are being looked at again.
+    if (checking) return { ...card, state: 'checking', line: `Checking ${title} again…` };
+    return { ...card, line: providerLine(p), detail: need?.detail || p.error, command: need?.action === 'install' ? need.command : '',
+      state: need?.action === 'install' ? 'install' : p.state === 'sign_in' || p.state === 'no_subscription' ? 'connect' : 'blocked' };
+  });
+}
 
 /** One change. A big release groups its changes (`### Group` in CHANGELOG.md). */
 export type ReleaseNote = { title: string; body: string; group?: string };

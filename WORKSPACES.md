@@ -71,8 +71,9 @@ also removes its history. Clearing site data removes local notes.
    A workspace holds at most 64 repositories and takes at most 128 additions;
    either limit is named when it refuses.
 
-**Connections & folders** expands inside the picker: connect GitHub or choose a
-folder to discover existing checkouts. There is no registration/import step and
+**Connections & folders** opens a dialog over the picker: connect GitHub or
+choose a folder to discover existing checkouts. The first-run setup uses the same
+GitHub form and folder dialog. There is no registration/import step and
 no second repository browser in GitHub settings. Folder scans are explicit and
 saved; reopening a picker does not rescan the filesystem. An empty workspace is
 an explicit secondary choice. Naming policy remains configurable in Agents &

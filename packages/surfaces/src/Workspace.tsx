@@ -11,7 +11,7 @@ import { conversationProvider, conversationTitle } from './conversation-model';
 import { LeaderMenu } from './LeaderMenu';
 import { WorkspaceNavigator } from './WorkspaceNavigator';
 import { resetKeymap, useKeyboardAction, useKeyboardNavigation, useKeymap } from './keyboard';
-import { RepositoryHostContext } from './RepositoryBrowser';
+import { RepositoryHostContext } from './repository-host';
 import { ArtifactHostContext, type ArtifactHost } from './ArtifactPage';
 import { useOpenArtifactRequests } from './artifact-events';
 import { WorkspaceRepositories } from './WorkspaceRepositories';

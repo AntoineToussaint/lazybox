@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.1',
+    date: '2026-12-30',
+    title: 'A new first run',
+    items: [
+      { title: 'Setup, one step at a time', body: 'Setup now has four screens, starting with GitHub. Each check shows its progress, and you can skip any screen. Reopen it from Help.' },
+      { title: 'Connections & folders', body: 'Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.' },
+    ],
+  },
+  {
     id: '2026-12-23.4',
     date: '2026-12-23',
     title: 'Recaps on demand',

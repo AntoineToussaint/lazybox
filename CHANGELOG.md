@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.1] - 2026-12-30 · A new first run
+
+- **Setup, one step at a time** Setup now has four screens, starting with GitHub. Each check shows its progress, and you can skip any screen. Reopen it from Help.
+- **Connections & folders** Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.
+
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 
 - **Reply actions** Open ⋯ on a reply to copy it or track it as an artifact. Right-click opens the same menu.

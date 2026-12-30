@@ -194,6 +194,7 @@ While the agent works, `↵` queues a message. `⌘↵` steers a capable agent i
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
+| Edit last message | `⇧⌘E` | `Ctrl+Shift+E` |
 | Send message | `↵` | `↵` |
 | Steer or send now | `⌘↵` | `Ctrl+↵` |
 

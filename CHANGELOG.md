@@ -25,6 +25,7 @@ leave out.
 
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 
+- **Reply actions** Hover or focus a reply to copy it or open ⋯ for Track as artifact and other actions. Right-click opens the same menu.
 - **Catch Me Up** Choose a length to generate only that recap. Replay it in the same chat without another summary request while the context and settings match.
 - **In character** Edit up to 1,200 characters with a live counter. Narrators can draw on their world when it fits your work.
 

@@ -1,3 +1,4 @@
+import { experimentEnabled } from './experiments';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { subscriptionGroups } from './subscription-groups';
 import type { ModelPrice, ReviewSettings, RunnerSettings } from '@lazybox/protocol';
@@ -74,7 +75,8 @@ export function AgentSettings() {
     </SettingsGroup>
     <SettingsGroup title="Conversations">
       <SettingsRow label="Structured memory (experimental)" htmlFor="setting-structured-memory" description="Changes apply on the next message in Claude and Codex coding sessions. Preview only shows matches in chat. Recall also sends excerpts to the agent. In Task sessions mode, start a message with “Task: name” on its own line. The first name labels the current session. Each additional name gets a separate history. Automatic task sessions also routes short requests like “Fix sidebar colors”. Off stops matching and resets the index. Earlier matches stay in chat.">
-        <select id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
+        {settings.developer && !experimentEnabled(settings,'memory') && <small>Paused in Developer Mode.</small>}
+        <select disabled={!experimentEnabled(settings,'memory')} id="setting-structured-memory" value={settings.structuredMemory || 'off'} onChange={e => change({ structuredMemory: e.target.value })}>
           <option value="off">Off</option><option value="shadow">Preview only</option><option value="recall">Recall</option><option value="sessions">Task sessions</option><option value="auto">Automatic task sessions</option>
         </select>
       </SettingsRow>

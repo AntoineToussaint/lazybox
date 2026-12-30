@@ -20,7 +20,7 @@ import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcess
 export function environmentPaths(root, channel, { env = process.env } = {}) {
   if (!['dev', 'working'].includes(channel)) throw new Error('Choose dev or working');
   const directory = resolve(root, channel);
-  return { directory, state: join(directory, 'state'), config: join(directory, 'runner.config.json'), endpoint: join(directory, 'state', 'endpoint.json'), lock: join(directory, 'launch.lock'), identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working', productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox', ...worktreesFor(root, channel, env) };
+  return { channel, directory, state: join(directory, 'state'), config: join(directory, 'runner.config.json'), endpoint: join(directory, 'state', 'endpoint.json'), lock: join(directory, 'launch.lock'), identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working', productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox', ...worktreesFor(root, channel, env) };
 }
 
 /**

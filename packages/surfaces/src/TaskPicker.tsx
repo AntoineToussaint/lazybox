@@ -1,3 +1,4 @@
+import { experimentEnabled } from './experiments';
 import { useEffect, useRef, useState } from 'react';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
 import { useRunnerSettings } from './RunnerSettings';
@@ -12,6 +13,7 @@ export function TaskPicker({ activity, used, disabled, onPick }: {
   const { settings } = useRunnerSettings();
   const [show, setShow] = useState(false);
   const [ratings, setRatings] = useState<Record<string, string>>({});
+  if (!experimentEnabled(settings,'memory')) return null;
   if (settings?.structuredMemory !== 'sessions' && settings?.structuredMemory !== 'auto') return null;
   const { names, automatic, switches, inferred, elapsedMs } = activity;
   return <div className="task-picker">

@@ -473,6 +473,9 @@ func (p CloneProfile) namingPreference(choice string) (ClonePreference, bool) {
 // Archived dispatches the persisted lifecycle transition. A stable receipt
 // covers concurrent clicks and retries of the same archive.
 func (b *Bench) Archived(ctx context.Context, workspace, session, transition string) {
+	if session == "" {
+		b.startWorkspaceFeedback(workspace)
+	}
 	if b.History == nil || b.power.Hooks == nil {
 		return
 	}

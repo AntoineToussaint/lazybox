@@ -21,6 +21,7 @@ export function runnerLaunchEnvironment(inherited) {
 export function runnerSettings({ paths, source, snippetAdapter, snippetDirectory, subscriptionState, cliDir, restartRequest, actionsFile }) {
   return {
     LAZYBOX_V2_STATE: paths.state,
+    LAZYBOX_V2_CHANNEL: paths.channel === 'dev' ? 'dev' : 'working',
     LAZYBOX_V2_ENVIRONMENTS: dirname(paths.directory),
     // storage.json may keep worktrees apart from the state (storage.mjs).
     LAZYBOX_V2_WORKTREE_ROOT: paths.worktrees || join(paths.directory, 'collections'),

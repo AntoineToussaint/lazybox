@@ -53,6 +53,7 @@ func installPolicy(t *testing.T, dir, file, content string) {
 // the next), each finding carries its role, and the round, and with it the
 // person's decision, stays open until every seat has reported.
 func TestPlannedRosterReviewsBlindAndClosesWhenEverySeatReports(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	f.bench.ConsultantTool = f.service.PlannedReviewTool
@@ -211,6 +212,7 @@ func TestPlannedRosterReviewsBlindAndClosesWhenEverySeatReports(t *testing.T) {
 // what its rounds read, and a stale digest is refused with its reason. An
 // invalid file is listed with why, never chosen and never fatal to the list.
 func TestPlannedPolicyIsPinnedByDigestAndInvalidFilesAreListed(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	dir := f.bench.Config.MissionPolicyDirectory

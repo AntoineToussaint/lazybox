@@ -1,3 +1,4 @@
+import { experimentEnabled } from './experiments';
 import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
@@ -193,6 +194,7 @@ function RunnerPick({ runners, runner, disabled, onPick }: { runners: RunnerChoi
 function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose, onStarted, onFailed, runners, runner, onRunner }: { starter?: string; ref: RefObject<HTMLDialogElement | null>; viewState?: ViewStateStore; failure: string; /** Changes when the palette asks for the issue picker. */ pickIssue?: number; onClose(): void; onStarted(target: ViewTarget): void; onFailed(message: string): void; runners?: RunnerChoice[]; runner?: string; onRunner?(id: string): void }) {
   const { api, info } = useRunner();
   const { settings } = useRunnerSettings();
+  const factory = experimentEnabled(settings, 'factory');
   const { catalog, loading: catalogLoading, refreshing: catalogRefreshing, reload: reloadCatalog } = useRepositoryCatalog(api);
   const [remembered] = useState<TaskChoices>(() => { try { return parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)); } catch { return parseTaskChoices(null); } });
   const [draft, setDraft] = useState<Draft>(() => {
@@ -323,10 +325,13 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       if (found.field === 'name' || found.field === 'branch') setEditingName(true);
       return undefined;
     }
-    if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
+    if (itemRef && draft.planned && !factory) {
+      setError('Enable Factory in Developer Mode or clear Run as a Factory project.'); return undefined;
+    }
+    if (factory && draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive project spend cap.'); return undefined;
     }
-    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, autoContinue: autoContinue || (safe.mode !== 'yolo' && !(safe.mode === 'default' && runnerPermission === 'yolo')), parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {planned:factory && !!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, autoContinue: autoContinue || (safe.mode !== 'yolo' && !(safe.mode === 'default' && runnerPermission === 'yolo')), parallelDelegation, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -448,8 +453,8 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project <span className="factory-stage">Experimental</span></label>}
-      {itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
+      {(factory || draft.planned) && itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a Factory project <span className="factory-stage">Experimental</span></label>}
+      {factory && itemRef && draft.planned && <label className="new-task-label">Project spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}
         onAnother={() => { setAnother(true); prompt.current?.focus(); }}/>}
@@ -530,7 +535,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
             {TASK_MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.id === 'default' ? defaultModeLabel(info, settings?.permission) : mode.label}</option>)}
           </select>
         </div>
-        {!readOnly && !draft.planned && (safe.mode === 'yolo' || (safe.mode === 'default' && runnerPermission === 'yolo')) &&
+        {!readOnly && !(factory && draft.planned) && (safe.mode === 'yolo' || (safe.mode === 'default' && runnerPermission === 'yolo')) &&
           <AutoContinueChoice enabled={autoContinue} disabled={busy} change={autoContinue => change({ autoContinue })}/>}
         {safe.guarded && !readOnly && <p className="new-task-hint" data-testid="new-task-item-mode">Tasks from an issue start with approvals. Choose Full access to change that.</p>}
       </div>

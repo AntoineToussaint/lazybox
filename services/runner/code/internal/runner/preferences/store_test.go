@@ -126,6 +126,7 @@ func TestStructuredMemoryResetSurvivesRestart(t *testing.T) {
 	save := func(mode string) uint64 {
 		s := open()
 		next := s.Snapshot()
+		next.Developer.Mode = "on"
 		next.StructuredMemory = mode
 		if err := s.Save(next); err != nil {
 			t.Fatal(err)
@@ -144,5 +145,51 @@ func TestStructuredMemoryResetSurvivesRestart(t *testing.T) {
 	again := save("sessions")
 	if again == original || save("auto") == again {
 		t.Fatal("mode change left old task references valid")
+	}
+}
+
+func TestDeveloperModeDefaultsAndPersistence(t *testing.T) {
+	for _, channel := range []string{"dev", "working", "release", ""} {
+		t.Run(channel, func(t *testing.T) {
+			t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+			path := filepath.Join(t.TempDir(), "settings.json")
+			open := func() *Store {
+				s, err := Open(path, telemetry.DefaultRates)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			s := open()
+			d := s.Snapshot()
+			if d.Developer.Active() != (channel == "dev") || d.Developer.Enabled(Factory) != (channel == "dev") || d.Developer.Enabled(Feedback) {
+				t.Fatal(d.Developer)
+			}
+			d.Developer.Mode = "on"
+			d.StructuredMemory = "sessions"
+			d.Developer.Choices = map[string]bool{Factory: false}
+			if err := s.Save(d); err != nil {
+				t.Fatal(err)
+			}
+			d.Developer.Choices[Factory] = true
+			if s.Snapshot().Developer.Enabled(Factory) {
+				t.Fatal("mutable choice leaked")
+			}
+			s = open()
+			d = s.Snapshot()
+			if mode, _ := s.StructuredMemory(); mode != "sessions" || d.Developer.Enabled(Factory) || !d.Developer.Active() {
+				t.Fatal(d.Developer, mode)
+			}
+			d.Developer.Mode = "off"
+			if err := s.Save(d); err != nil {
+				t.Fatal(err)
+			}
+			if mode, _ := s.StructuredMemory(); mode != "" || open().Snapshot().Developer.Active() {
+				t.Fatal("mode still active")
+			}
+			if s.Snapshot().StructuredMemory != "sessions" {
+				t.Fatal("lost selection")
+			}
+		})
 	}
 }

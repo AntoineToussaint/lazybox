@@ -733,3 +733,42 @@ window. Closing it clears the limit, even if the next window reuses the same
 label. Use **Surfaces →
 Reconnect This Window** for a manual retry. Neither path restarts the Runner
 or resends an agent message.
+
+## Developer Mode
+
+**Settings → Developer Mode** controls experiments on the connected Runner.
+Choose **Runner default**, **On** or **Off**, then **Save developer settings**.
+The launcher sets `LAZYBOX_V2_CHANNEL`. Only `dev` defaults to on. Working,
+installed releases and standalone Runners default to off. You can therefore
+use experiments on your daily Working installation without switching apps,
+moving workspaces or granting Full Access. Other clients of this Runner
+share the setting. Reopen a panel in another window to refresh its controls.
+
+- **Factory** permits new projects. Turning it off leaves existing projects
+  available. **Structured memory** still requires a memory mode in Agents &
+  workspaces. Disabling it resets the index but keeps the selected mode.
+  Both features are selected by default inside Developer Mode. On upgrade,
+  Working and release users must opt in to resume using them.
+- **Artifact design preferences** adds optional guidance to coding agents
+  at start and on the next message after a change. User requests and
+  repository styles take priority. Existing documents are unchanged.
+- **Workspace feedback** requires a separate opt-in and an active destination
+  workspace. Choose a private workspace such as Lazybox Dev. Each future
+  workspace archive adds a version of the Workspace feedback report there,
+  once per source workspace. Archiving the destination or a single chat
+  does not generate a report. This is independent of Lessons and never
+  edits a repository. The Runner counts approval requests, questions,
+  failures and interruptions locally, using up to 100 recent conversation
+  entries and the latest 128 KiB per timeline. Counts can be incomplete.
+  The report omits names, prompt text and commands. Anyone who can read
+  the destination can see previous versions even after you switch it off.
+  Collection is best effort and requires the destination to remain active.
+- **Diagnostics** lets you inspect configured Runner instructions and recent
+  event metadata from a selected conversation. It uses existing owner
+  access and hides message text and tool payloads. It does not show the
+  complete provider prompt.
+
+Register new experiments in `internal/runner/preferences/developer.go`
+under `services/runner/code`. Include a default, description and graduation
+criteria. Enforce the choice at the Runner operation and in the client.
+Keep authorization checks independent of feature availability.

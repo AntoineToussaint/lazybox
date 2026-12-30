@@ -11,6 +11,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 )
 
@@ -187,6 +188,9 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 		dynamic(briefingSection{id: "document-style", heading: "## How to present workflows and decisions", text: documentStyle})
 	}
 	if !agent.IsAssistant(purpose) {
+		if prefs.Developer.Enabled(preferences.ArtifactStyle) {
+			dynamic(briefingSection{id: "artifact-design", text: "## Suggested artifact design (explicit requests and repository styles take priority)\nFor HTML and rich artifacts use consistent spacing and readable contrast. Pair foreground and background colors, including headings, emphasis and code. Avoid remote resources. " + prefs.Developer.Style})
+		}
 		dynamic(briefingSection{id: "workspace-instructions", text: b.workspaceInstructionsBriefing(workspace)})
 	}
 	dynamic(briefingSection{id: "browser", text: b.browserBriefing(provider, purpose, workspace, browser)})
@@ -201,6 +205,7 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 // goneNotes: what an update says of a section the conversation was given
 // that is now empty: only the person's own text is ever removed.
 var goneNotes = []struct{ id, note string }{
+	{"artifact-design", "Disregard the earlier personal artifact design suggestions."},
 	{"workspace-instructions", "The shared workspace instructions are no longer available for this workspace. Disregard the earlier shared instructions."},
 	{"about-you", "The person cleared what they told you about themselves and their coding preferences (Settings → Agents, Know Me): disregard them."},
 	// A conversation from before the coding preferences joined about-you.

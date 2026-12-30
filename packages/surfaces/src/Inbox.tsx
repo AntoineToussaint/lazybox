@@ -24,7 +24,7 @@ import { RunnerBadge, useMergedInbox, useRunnerActionHosts, useRunnerDirectory }
 import { rowTarget, type RunnerRow } from './runner-directory';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
-import { lineageLabel } from './agents-model';
+import { isArchivedAway, lineageLabel } from './agents-model';
 import type { ViewTarget } from './workspace-model';
 import './inbox.css';
 import { contextMenu } from './ContextMenu';
@@ -61,10 +61,11 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   useKeyboardAction('inbox.open', show);
   const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github + reminders.length;
+  const unread = inbox.rows.filter(row => row.unread && !isArchivedAway(row.session)).length;
+  const needsInput = inbox.counts['needs-input'], count = unread + pulls + github + reminders.length;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);
-  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : '', reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : ''].filter(Boolean).join(', ');
+  const label = [unread ? `Inbox, ${unread} ${unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : '', reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
       <Icon name="inbox"/><span>Inbox</span>
@@ -94,7 +95,7 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
   useEffect(() => { setNow(Date.now()); }, [inbox.rows]);
   const workspace = (row: Attention) => (!row.runner || row.runner === inbox.here ? collections : directory?.runners.find(value => value.id === row.runner)?.collections || []).find(value => value.id === row.session.collectionId)?.name || (row.session.collectionId ? 'Unavailable workspace' : 'No workspace');
   const unseen = inbox.rows.filter(row => row.unread && row.state !== 'needs-input');
-  const markSeen = (rows: Attention[]) => inbox.mark(rows.map(row => ({ key: row.key, at: seenMark(row) })));
+  const markSeen = (rows: Attention[]) => { inbox.mark(rows.map(row => ({ key: row.key, at: seenMark(row) }))); };
   const rows = () => [...dialog.current?.querySelectorAll<HTMLElement>(ROWS) || []];
   const move = (step: number) => {
     const list = rows(), index = list.indexOf(document.activeElement as HTMLElement);

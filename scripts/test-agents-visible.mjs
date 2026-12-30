@@ -149,7 +149,7 @@ try {
   await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
   const search = agents.getByRole('searchbox');
-  await agents.getByRole('button', {name:'Inbox 2'}).click();
+  await agents.getByRole('button', {name:'Agent inbox (2)'}).click();
   await expect(agents.locator('.agent-row')).toHaveCount(2);
   await shot(page, 'mailbox');
   await page.keyboard.press('Escape');

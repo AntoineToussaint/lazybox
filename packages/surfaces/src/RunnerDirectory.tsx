@@ -235,7 +235,7 @@ function useSeenTexts(roots: readonly string[]): (string | null)[] {
  * Runner that does not answer contributes nothing (its section says so):
  * nothing it last said is offered as if it could still be acted on.
  */
-export function useMergedInbox(): RunnerInbox & { multi: boolean; here: string; offline: RunnerView[]; mark(entries: { key: string; at: number }[]): void } {
+export function useMergedInbox(): RunnerInbox & { multi: boolean; here: string; offline: RunnerView[]; mark(entries: { key: string; at: number }[]): () => void } {
   const directory = useContext(DirectoryContext);
   const { id: here } = useContext(IdentityContext);
   const single = useInbox();
@@ -255,11 +255,13 @@ export function useMergedInbox(): RunnerInbox & { multi: boolean; here: string; 
   const mark = useCallback((entries: { key: string; at: number }[]) => {
     const byRunner = new Map<string, { key: string; at: number }[]>();
     for (const entry of entries) { const { runner, key } = splitKey(entry.key, here); byRunner.set(runner, [...(byRunner.get(runner) || []), { key, at: entry.at }]); }
+    const undo: (() => void)[] = [];
     for (const [runner, list] of byRunner) {
-      if (runner === here) single.mark(list);
-      else { const row = directory?.runners.find(value => value.id === runner); if (row) markSeenIn(row.root, list); }
+      const root = runner === here ? hereRoot : directory?.runners.find(value => value.id === runner)?.root;
+      if (root !== undefined) undo.push(markSeenIn(root, list));
     }
-  }, [here, single.mark, directory]);
+    return () => undo.forEach(restore => restore());
+  }, [here, hereRoot, directory]);
   // Only a Runner that was answering and stopped: one that is not running is said in Workspaces, not here every day.
   const offline = useMemo(() => multi ? directory!.shown.filter(row => row.id !== here && row.health === 'offline') : [], [multi, directory, here]);
   return { ...merged, multi, here, offline, mark };

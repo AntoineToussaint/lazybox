@@ -65,6 +65,17 @@ export function markSeenIn(root: string, entries: { key: string; at: number }[])
   let next = current;
   for (const entry of entries) next = markSeen(next, entry.key, entry.at);
   if (next !== current) write(seenKey(root), JSON.stringify(next));
+  // A later read in another window wins over undoing this batch.
+  return () => {
+    const latest = loadSeen(root);
+    const marks = { ...latest.marks };
+    for (const { key, at } of entries) {
+      if (marks[key] !== at || current.marks[key] === at) continue;
+      if (current.marks[key] === undefined) delete marks[key];
+      else marks[key] = current.marks[key];
+    }
+    write(seenKey(root), JSON.stringify({ since: latest.since, marks }));
+  };
 }
 function loadSeen(root: string): Seen {
   const text = read(seenKey(root));
@@ -80,7 +91,7 @@ export function useSeen() {
   const seen = useMemo(() => parseSeen(text, Date.now()), [text]);
   // The first look starts the record: what happened before it counts as seen.
   useEffect(() => { if (text === null) loadSeen(root); }, [root, text]);
-  const mark = useCallback((entries: { key: string; at: number }[]) => markSeenIn(root, entries), [root]);
+  const mark = useCallback((entries: { key: string; at: number }[]) => { markSeenIn(root, entries); }, [root]);
   /** Undoes a mark: a conversation's mark goes back to what it was (undefined: none). */
   const restore = useCallback((key: string, previous: number | undefined) => {
     const current = loadSeen(root);

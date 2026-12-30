@@ -104,6 +104,7 @@
 
 /* One moving selection keeps the status buttons and their focus targets still. */
 .agents-group-title[aria-expanded=false]>svg:first-child{transform:rotate(-90deg)}
+.agent-receipt{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;color:var(--text-soft);background:var(--accent-bg);font-size:calc(12px * var(--text-scale))}
 .agent-views{display:grid;grid-template-columns:1fr 1.2fr 1fr;margin:0 2px 6px;border-bottom:1px solid var(--line)}
 .workspace-shell .agent-views button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;padding:6px 0;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;font-size:calc(12px * var(--text-scale));color:var(--text-muted)}
 .workspace-shell .agent-views button:hover{background:var(--surface-hover)}
@@ -118,6 +119,7 @@
 .agents-group[data-group=inbox] li+li{border-top:1px solid var(--line-subtle)}
 .workspace-shell .agents-group[data-group=inbox] .agent-row{padding-block:9px}
 .agents-group[data-group=inbox] :is(.agent-recent-line,.agent-meta>span:last-child){display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:calc(12px * var(--text-scale));line-height:1.4}
+.agents-group[data-group=inbox] :is(.agent-title strong,.agent-highlight-preview>span:last-child){display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .agents-group[data-group=inbox] .agent-tools{top:8px}
 .agent-workspace-warning{display:block;color:var(--warn);font-size:calc(11px * var(--text-scale));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .implementation-comparison{width:min(650px,90vw);max-height:85dvh;overflow:auto;box-sizing:border-box;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 40%),var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 80px color-mix(in srgb,var(--shadow) calc(50% * var(--shadow-strength)),transparent);color:var(--text);padding:20px;font-size:calc(14px * var(--text-scale));white-space:normal;overflow-wrap:anywhere}

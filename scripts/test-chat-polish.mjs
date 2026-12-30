@@ -82,9 +82,9 @@ try{
  assert.equal(await header.locator('.chat-status .live-indicator').evaluate(n=>getComputedStyle(n).animationName),'none','reduced motion stops the indicator');
  await page.emulateMedia({reducedMotion:'no-preference'});
 
- // The inbox says the same thing for a working conversation.
- // The Inbox is the docked Agents panel now (audit R1): its working row says the same.
+ // The Running mailbox uses the same live progress as the chat.
  await page.getByRole('button',{name:/^Inbox/}).click();const agentsPanel=page.locator('.agents-panel');
+ await agentsPanel.getByRole('button',{name:/^Running \(/}).click();
  await expect(agentsPanel.locator('li[data-state=working]').first()).toContainText(/Running a command/);
  await agentsPanel.getByRole('button',{name:'Recent',exact:true}).click();
  await expect(agentsPanel.getByRole('region',{name:'Recent activity'}).locator('.agent-row').first()).toBeVisible();

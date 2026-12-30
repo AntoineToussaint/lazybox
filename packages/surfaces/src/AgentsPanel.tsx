@@ -104,9 +104,20 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     .map(row => row.key))), [matches]);
   const supervised = useMemo(() => new Set(matches.flatMap(section => section.rows.filter(({session}) =>
     session.followThrough?.supervised || session.followThrough?.workspacePaused).map(row => row.key))), [matches]);
-  const sections = useMemo(() => scope === 'inbox' ? (queue.length ? [{ id: 'inbox', title: 'Inbox', rows: queue }] : []) : scope ? matches.map(section => ({
-    ...section, rows: section.rows.filter(row => scope === 'pinned' ? isPinned(row.session) : scope === 'supervised' ? supervised.has(row.key) : scope === 'highlights' ? highlights.has(row.key) : scope === 'unfinished' ? unfinished.has(row.key) : row.state === scope),
-  })).filter(section => section.rows.length) : matches, [scope, matches, highlights, unfinished, supervised, queue]);
+  const sections = useMemo(() => {
+    if (!scope) return matches;
+    if (scope === 'inbox') return queue.length ? [{ id: 'inbox', title: 'Inbox', rows: queue }] : [];
+    const include = (row: Attention) => {
+      switch (scope) {
+        case 'pinned': return isPinned(row.session);
+        case 'supervised': return supervised.has(row.key);
+        case 'highlights': return highlights.has(row.key);
+        case 'unfinished': return unfinished.has(row.key);
+        default: return row.state === scope;
+      }
+    };
+    return matches.map(section => ({ ...section, rows: section.rows.filter(include) })).filter(section => section.rows.length);
+  }, [scope, matches, highlights, unfinished, supervised, queue]);
   const filtering = !!filter.trim() || !!scope;
   // While filtering every match shows: a folded section would hide what was asked for.
   const closed = filtering ? [] : folded;
@@ -130,7 +141,16 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const choose = (next: Grouping) => { setGrouping(next); write(viewState, 'agents.grouping', next); };
   const displayed = useMemo(() => visibleRows(sections, filtering ? [] : folded), [sections, filtering, folded]);
   const unread = displayed.filter(row => row.unread && row.state !== 'needs-input');
-  const markAll = () => inbox.mark(unread.map(row => ({ key: row.key, at: seenMark(row) })));
+  const [receipt, setReceipt] = useState<{ count: number; undo(): void }>();
+  const markAll = () => {
+    const undo = inbox.mark(unread.map(row => ({ key: row.key, at: seenMark(row) })));
+    setReceipt({ count: unread.length, undo });
+  };
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(() => setReceipt(undefined), 10000);
+    return () => clearTimeout(timer);
+  }, [receipt]);
   const rowOf = (key?: string) => inbox.rows.find(row => row.key === key);
   const rowsByKey = useMemo(() => new Map(inbox.rows.map(row => [row.key, row])), [inbox.rows]);
   const runnerRow = (row: Attention) => ({ ...row, runner: rowsByKey.get(row.key)?.runner || inbox.here });
@@ -224,7 +244,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const markLabel = `Mark ${unread.length} visible ${unread.length === 1 ? 'update' : 'updates'} as read`;
   return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <div className="agent-views" role="group" aria-label="Agent views">
-      <button aria-pressed={scope === 'inbox'} onClick={() => showInbox(false)}>Inbox <strong>{queue.length}</strong></button>
+      <button aria-label={`Agent inbox (${queue.length})`} aria-pressed={scope === 'inbox'} onClick={() => showInbox(false)}>Inbox <strong>{queue.length}</strong></button>
       <button aria-label={`Running (${counts.working})`} aria-pressed={scope === 'working'} onClick={() => setScope(scope === 'working' ? undefined : 'working')}><span>Running</span> <strong>{counts.working}</strong></button>
       <button aria-pressed={!scope} onClick={() => setScope(undefined)}>All <strong>{allCount}</strong></button>
     </div>
@@ -262,6 +282,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>}
     {scope && scope !== 'working' && scope !== 'inbox' && <button className="agent-reset" onClick={() => setScope(undefined)}>{attentionTitle[scope as AttentionState] || scope} ×</button>}
+    {receipt && <div className="agent-receipt" role="status">{receipt.count} marked read
+      <button onClick={() => { receipt.undo(); setReceipt(undefined); }}>Undo</button>
+    </div>}
     <div className="agents-list">
     {scope !== 'working' && scope !== 'inbox' && <div className="agent-shortcuts">
     {(supervised.size > 0 || scope === 'supervised') && <button type="button" className="agents-unfinished"
@@ -300,6 +323,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         </button>}
         {!shut && <ul>{(scope === 'inbox' || grouping === 'recent' ? section.rows.map(row => ({ row, depth: 0 })) : nestByLineage(section.rows)).map(({ row: listed, depth }) => {
           const row = runnerRow(listed), acts = actionsFor(row), elsewhere = row.runner !== inbox.here;
+          const profiles = elsewhere ? directory?.runners.find(runner => runner.id === row.runner)?.state?.info?.profiles : info?.profiles;
+          const details = conversationDetails(row.session, profiles || [], false);
           const title = conversationName(row.session), pinned = isPinned(row.session), dot = row.unread && row.state !== 'needs-input';
           const collection = collectionsOf(row).find(item => item.id === row.session.collectionId);
           const highlight = row.state === 'review' || row.state === 'idle' ? highlights.get(row.key) : undefined;
@@ -314,7 +339,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
             {renaming === row.key
               ? <div className="agent-renaming"><AttentionIcon state={row.state} size={14}/><RunnerScope runner={row.runner} here={!elsewhere}><InlineConversationRename session={row.session} onDone={() => { setRenaming(''); requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"] .agent-row`)?.focus()); }}/></RunnerScope></div>
               : <button className="agent-row" {...peekProps({ kind: 'conversation', sessionId: row.session.id, workspaceId: row.session.collectionId, title: row.session.title, ...(inbox.multi ? { runner: row.runner } : {}) })}
-                  aria-current={!elsewhere && row.session.id === target.sessionId ? 'true' : undefined} title={[title, conversationDetails(row.session, info?.profiles || []), row.line].filter(Boolean).join('\n')}
+                  aria-current={!elsewhere && row.session.id === target.sessionId ? 'true' : undefined} title={[title, conversationDetails(row.session, profiles || []), row.line].filter(Boolean).join('\n')}
                   {...(elsewhere ? { onClick: () => open(row) } : conversationRowGestures({ collectionId: row.session.collectionId, sessionId: row.session.id, commandId: '' }, () => open(row)))}>
                   <span className="agent-mark">{row.state === 'working' ? <LiveIndicator tone="busy"/> : <AttentionIcon state={row.state} size={14}/>}{dot && <i className="unread-dot"/>}</span>
                   <span className="sr-only">{attentionTitle[row.state]}{dot ? ', unread' : ''}{pinned ? ', pinned' : ''}: </span>
@@ -323,7 +348,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                       {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
-                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && (scope === 'inbox' || grouping !== 'runner') && <RunnerBadge runner={row.runner}/>}{scope === 'supervised' && row.session.followThrough?.reason && !row.session.busy ? <span>{row.reason} · {ageLabel(Number(row.session.followThrough.changedAtUnixMillis),now)}</span> : row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={active > 0}/></> : <span>{metaLine(row, workspace(row), scope === 'inbox' || grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
+                    <span className="agent-meta" data-unfinished={unfinished.has(row.key) || undefined}>{inbox.multi && (scope === 'inbox' || grouping !== 'runner') && <RunnerBadge runner={row.runner}/>}{scope === 'supervised' && row.session.followThrough?.reason && !row.session.busy ? <span>{row.reason} · {ageLabel(Number(row.session.followThrough.changedAtUnixMillis),now)}</span> : row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={active > 0}/></> : <span>{metaLine(row.reason === 'Turn ended' && row.line && details ? { ...row, reason: details } : row, workspace(row), scope === 'inbox' || grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
                     {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : (grouping === 'recent' || row.state !== 'working') && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>

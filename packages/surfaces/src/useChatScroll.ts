@@ -595,9 +595,10 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const jumpRef=useRef(goToTail);jumpRef.current=goToTail;
  // Jumping to a message (a prompt) may need earlier history mounted first:
  // widen the window, then scroll it to the top once it is rendered.
- const reveal=useRef<string|undefined>(undefined);
+ const reveal=useRef<{id:string;offset?:number}|undefined>(undefined);
  const revealNow=()=>{
-  const id=reveal.current,pane=paneRef.current;if(!id||!pane)return false;
+  const target=reveal.current,pane=paneRef.current;if(!target||!pane)return false;
+  const {id,offset}=target;
   const node=contentRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);if(!node)return false;
   reveal.current=undefined;
   const decision=node.querySelector('[data-terminal-decision]');
@@ -606,20 +607,33 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   const actions=decision && pane.parentElement?.querySelector('.chat-scroll-actions');
   const paneTop=pane.getBoundingClientRect().top;
   const available=actions?Math.min(pane.clientHeight,actions.getBoundingClientRect().top-paneTop):pane.clientHeight;
-  const top=decision?Math.max(header,decision.getBoundingClientRect().bottom-available+12):header;
+  const top=offset!==undefined?node.getBoundingClientRect().top-offset:
+   decision?Math.max(header,decision.getBoundingClientRect().bottom-available+12):header;
   place(pane,pane.scrollTop+top-pane.getBoundingClientRect().top);measure(pane);capture(pane);reader.view.scrollTop=pane.scrollTop;
+  if(offset!==undefined)return true;
   node.classList.remove('message-flash');void node.offsetWidth;node.classList.add('message-flash');
   return true;
  };
- const revealMessage=useCallback((id:string)=>{
+ const revealAt=useCallback((id:string,offset?:number)=>{
   const index=messages.findIndex(m=>m.id===id);if(index<0)return;
-  setFollowing(false);reveal.current=id;prependHeight.current=undefined;
+  setFollowing(false);reveal.current={id,offset};prependHeight.current=undefined;
   if(index<end-visibleMessages||index>=end){
    const nextEnd=Math.min(messages.length,index+EARLIER_MESSAGES);
    setEndId(messages[nextEnd-1].id);setVisibleMessages(Math.min(nextEnd,EARLIER_MESSAGES*3));
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
+ const revealMessage=useCallback((id:string)=>revealAt(id),[revealAt]);
+ // Restore against the current mounted window, even if streaming moved it.
+ const revealRef=useRef(revealAt);revealRef.current=revealAt;
+ const revealForEdit=useCallback((id:string)=>{
+  const {anchorId,anchorOffset}=reader.view,atTail=following.current;
+  revealAt(id);
+  return ()=>{
+   if(atTail)jumpRef.current();
+   else if(anchorId)revealRef.current(anchorId,anchorOffset);
+  };
+ },[reader,revealAt]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);
  afterNow.current=after+slack;
- return{paneRef,contentRef,beforeRef,afterRef,before:before+debt.current,after:after+slack+rangeHold.current,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
+ return{paneRef,contentRef,beforeRef,afterRef,before:before+debt.current,after:after+slack+rangeHold.current,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage,revealForEdit};
 }

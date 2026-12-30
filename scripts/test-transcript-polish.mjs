@@ -273,10 +273,10 @@ try{
       return Math.abs(available-node.getBoundingClientRect().width);
     })).toBeLessThanOrEqual(1);
   }
-  const columnBox=await column.boundingBox();
   for (const message of [shortPrompt,prompt]) {
-    const box=await message.boundingBox();
-    assert.ok(Math.abs(box.width-columnBox.width)<=1,'short message box must fill the conversation column');
+    // Measure in one frame so a resize between reads cannot mix widths.
+    await expect.poll(()=>message.evaluate(node=>Math.abs(node.getBoundingClientRect().width-
+      node.closest('.messages-content').getBoundingClientRect().width)),{message:'short message box must fill the conversation column'}).toBeLessThanOrEqual(1);
   }
   const linePositions=await shortPrompt.locator('.rich-content p').first().evaluate(node=>{
     const text=node.firstChild,range=document.createRange();
@@ -313,6 +313,18 @@ try{
   await composer.fill('');
   const cursor=await prompt.getAttribute('data-message-id');
   const editor=chat.getByRole('textbox',{name:'Edit message'});
+  const editKey=await editPage.evaluate(()=>/Mac|iPhone|iPad/.test(navigator.platform)?'Meta+Shift+e':'Control+Shift+e');
+  await composer.fill('keep my draft');
+  await composer.press(editKey);
+  await expect(editor).toHaveCount(0);
+  await expect(editPage.getByText('Clear the message box before editing a sent message.',{exact:true})).toBeVisible();
+  await expect(composer).toHaveValue('keep my draft');
+  await composer.fill('');
+  await composer.press(editKey);
+  await expect(editor).toHaveValue('Now ship it.');
+  await expect(editor).toBeFocused();
+  await editor.press('Escape');
+  await expect(composer).toBeFocused();
   await prompt.click({button:'right'});
   await editPage.getByRole('menuitem',{name:'Edit message'}).click();
   await expect(editor).toHaveValue('Now ship it.');
@@ -354,7 +366,7 @@ try{
   assert.equal(f.mutations.filter(m=>m.method==='RewindSession'||m.method==='Apply').length,0);
   await editor.press('Escape');
   await expect(editor).toHaveCount(0);
-  await prompt.getByRole('button',{name:'Edit message'}).click();
+  await composer.press(editKey);
   await editor.fill('Run the tests');
   f.attachments.delete(attachmentPath);
   await editor.press('Enter');
@@ -398,6 +410,12 @@ try{
   await expect(editPage.getByRole('button',{name:'Open previous conversation'})).toHaveCount(0);
   // A stable handler must still use the successor, not the session it first captured.
   const retainedPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  // The next rewind can reuse a later prompt's cursor for a different operation.
+  f.eventsOf(rewound.id).push({type:'operation_accepted',operationId:'later',text:'Later prompt'});
+  const laterPrompt=chat.getByRole('article',{name:'You: Later prompt'});
+  const laterCursor=await laterPrompt.getAttribute('data-message-id');
+  await laterPrompt.getByRole('button',{name:'Edit message'}).click();
+  await editor.fill('Private correction to later prompt');
   await retainedPrompt.getByRole('button',{name:'Edit message'}).click();
   await editor.fill('Draft a smaller plan.');
   await editor.press('Enter');
@@ -406,6 +424,13 @@ try{
   const editedAgain=f.sessions.find(s=>s.previousExecutionId===rewound.id);
   assert.equal(f.mutations.findLast(m=>m.method==='Apply').body.sessionId,editedAgain.id);
   await expect(editor).toHaveCount(0);
+  const successor=f.eventsOf(editedAgain.id);
+  for(let i=1;i<Number(laterCursor);i++)successor.push({type:'message_delta',text:'New reply'});
+  successor.push({type:'operation_accepted',operationId:'replacement',text:'Different prompt'});
+  const replacement=chat.getByRole('article',{name:'You: Different prompt'});
+  await expect(replacement).toHaveAttribute('data-message-id',laterCursor);
+  await replacement.getByRole('button',{name:'Edit message'}).click();
+  await expect(editor).toHaveValue('Different prompt');
   await drainPageErrors(editErrors);assert.deepEqual(editErrors,[]);
   await editPage.close();
  }

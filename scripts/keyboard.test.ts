@@ -95,3 +95,17 @@ test('a ]] menu entry holds a snippet or a slash command, never both or neither;
  assert.equal(validateMenu([entry({key:first,command:'diff'})],map),'','the offered key is free');
  const second=freeMenuKey('diff',map,[entry({key:first,command:'diff'})]);assert.notEqual(second,first);
  assert.equal(freeMenuKey('',map,[...'abcdefghijklmnopqrstuvwxyz0123456789'].map(key=>entry({key,command:'x'}))),'');});
+
+test('Edit last message is local to the composer and respects an existing binding',()=>{
+ for(const mac of [true,false]){
+  const key=mac?'Meta+Shift+e':'Ctrl+Shift+e';
+  const map=keyboardPreset('vim',mac);
+  assert.equal(map['chat.edit-last'],key);
+  assert.equal(actionDefinition('chat.edit-last')?.scope,'agent');
+  const send='Enter or '+map['chat.send-now'];
+  const migrated=migrateKeymap({__version:12,'chat.send-now':key,'chat.send':send},[],mac);
+  assert.equal(migrated['chat.send'],send);
+  assert.equal(migrated['chat.send-now'],key);
+  assert.equal(migrated['chat.edit-last'],'');
+ }
+});

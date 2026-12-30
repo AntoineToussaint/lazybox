@@ -54,7 +54,9 @@ try{
  await message.hover();
  await expect(message.getByRole('button',{name:'Track as artifact…'})).toHaveCount(0);
  await expect(more(page.locator('.messages:visible article.message.operation_accepted'))).toHaveCount(0);
+ await expect(message.getByRole('button',{name:'Copy reply',exact:true})).toHaveCount(0);
  await more(message).focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('menuitem',{name:'Copy as Markdown'})).toBeVisible();
  await expect(page.getByRole('menuitem',{name:'Track as artifact…'})).toBeVisible();
  await page.keyboard.press('Escape');await expect(more(message)).toBeFocused();
 

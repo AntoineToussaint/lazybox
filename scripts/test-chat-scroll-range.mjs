@@ -27,7 +27,7 @@ function reply(i){
 for(const [name,engine] of Object.entries(engines)){
  seed=7;
  const f=await startRunnerFixture();
- Object.assign(f.sessions[0],{status:'done',busy:false});
+ Object.assign(f.sessions[0],{status:'done',busy:false,provider:'claude'});
  const channel=f.openEvents('alpha-session');
  for(let i=0;i<TURNS;i++){channel.push({type:'operation_accepted',text:`Prompt ${i}`});channel.push({type:'message_delta',text:reply(i)});}
  const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),logLevel:'error',plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});
@@ -212,7 +212,7 @@ for(const [name,engine] of Object.entries(engines)){
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   await page.mouse.wheel(0,-300);
   await expect(latest).toBeVisible();
-  channel.push({type:'operation_accepted',text:'Short'});
+  channel.push({type:'operation_accepted',operationId:'edit-short',text:'Short'});
   channel.push({type:'message_delta',text:`LATE_REPLY\n\n${Array.from({length:90},(_,k)=>`${k}`).join('\n\n')}\n\nLATE_END`});
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
   const assumed=await pane.evaluate(node=>({after:node.querySelectorAll('.history-space')[1].offsetHeight,client:node.clientHeight}));
@@ -222,6 +222,21 @@ for(const [name,engine] of Object.entries(engines)){
   await expect.poll(()=>pane.evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop),{message:`${name}: the bottom of the track is the latest reply even when it mounts taller than assumed`}).toBeLessThan(3);
   await expect(latest).toBeHidden();
   assert.ok(await pane.locator('.message.message_delta').filter({hasText:'LATE_END'}).evaluate(row=>row.getBoundingClientRect().height)>3*assumed.client,'the late reply did mount several panes tall');
+  // Virtualizing an edited row must not discard unsent corrections.
+  const composer=page.locator('textarea[data-agent-composer]:visible');
+  const editKey=await page.evaluate(()=>/Mac|iPhone|iPad/.test(navigator.platform)?'Meta+Shift+e':'Control+Shift+e');
+  const editor=pane.getByRole('textbox',{name:'Edit message'});
+  await composer.press(editKey);
+  await expect(editor).toHaveValue('Short');
+  await editor.fill('Short correction');
+  await pane.evaluate(node=>{node.scrollTop=0;});
+  await expect(pane).toContainText('Prompt 0');
+  await expect(editor).toHaveCount(0);
+  await composer.press(editKey);
+  await expect(editor).toHaveValue('Short correction');
+  await editor.press('Escape');
+  await composer.press(editKey);
+  await expect(editor).toHaveValue('Short');
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   console.log(`PASS ${name}: the scroll range covers the whole conversation and stays steady while wheeling through it; the thumb does not hop; a thumb dragged to 30%, the top and the bottom shows the messages there, and back into a tall reply keeps the place inside it; the bottom follows a reply that mounts taller than assumed.`);
  }finally{await browser?.close();await server.close();await f.close();}

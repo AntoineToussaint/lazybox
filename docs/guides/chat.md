@@ -950,8 +950,16 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   In short windows, the preview hides while a question needs an answer so
   you can see and select a choice.
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
-- **Edit a prompt:** click **Edit** on an eligible delivered Claude or Codex message,
-  revise it and press Enter. The current execution stops and the same conversation
+- **Edit your last message** from an empty message box with `⌘⇧E` on Mac or
+  `Ctrl+Shift+E` on Windows and Linux. You can rebind it in Settings → Shortcuts.
+  The shortcut opens your last Claude or Codex prompt, even during a reply.
+  Escape returns you to where you were reading. If a message is queued, use
+  **Edit** on its queue row. The shortcut never skips over a command, a steering
+  message or a previously queued prompt to edit an older message.
+  If scrolling away closes the editor, choose **Edit** on that prompt to resume
+  your draft while the conversation stays open.
+  You can also click **Edit** on a delivered prompt. Press Escape to cancel or
+  Enter to send the revision. The current execution stops and the same conversation
   continues from your revised message. Later messages leave the active timeline.
   Retained text, supported images and PDFs are carried forward. Other binary
   attachments cannot currently be reloaded for editing. If an attachment cannot be loaded,
@@ -959,7 +967,7 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   Message boxes fill the conversation column even for short text. Their actions
   wrap onto another line when the chat pane is narrow.
   Line breaks within your sent paragraphs stay visible in the bubble.
-- **Copy a reply** with the copy icon at the lower right of the assistant’s reply. Hover or focus the reply to show its controls, including **⋯** for more actions. It keeps Markdown, links and code fences. For rendered text, right-click the reply and choose **Copy message**.
+- **Copy a reply** from **⋯** or by right-clicking it. Choose **Copy message** for readable text or **Copy as Markdown** to keep formatting, links and code fences. The same menu offers **Track as artifact…**.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

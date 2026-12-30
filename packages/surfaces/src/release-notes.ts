@@ -16,7 +16,8 @@ export const releaseNotes: readonly Release[] = [
       { title: 'Setup, one step at a time', body: 'Setup now has four screens, starting with GitHub. Each check shows its progress, and you can skip any screen. Reopen it from Help.' },
       { title: 'Connections & folders', body: 'Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.' },
       { title: 'Add subscription', body: 'Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.' },
-      { title: 'Clearer file approvals', body: 'A request to read or change a file shows its name, then its folder once. The full path stays in Request details.' },
+      { title: 'Approvals at a glance', body: 'Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.' },
+      { title: 'See what you share', body: 'When an agent asks to view an image you attached, the card shows the picture and says it came from you.' },
     ],
   },
   {

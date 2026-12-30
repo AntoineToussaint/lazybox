@@ -77,7 +77,8 @@ export const elidePath = (path: string, root = '') => shortPath(path, root).spli
 
 const FILE_VERBS: Record<string, string> = { Read: 'Read', Edit: 'Edit', MultiEdit: 'Edit', Write: 'Write', NotebookEdit: 'Edit' };
 export type FileRequest = {
-  /** "Read notes.md": the file by its name. */
+  name: string;
+  /** "Read notes.md": the request in one breath, for a screen reader. */
   heading: string;
   /** Where it is, on a line of its own. */
   folder: string;
@@ -89,8 +90,34 @@ export function fileRequest(a: Approval, root: string): FileRequest | undefined 
   const verb = FILE_VERBS[a.tool];
   if (!verb || !a.file || a.command) return;
   const at = a.file.lastIndexOf('/');
-  return { heading: `${verb} ${a.file.slice(at + 1) || a.file}`, folder: at > 0 ? elidePath(a.file.slice(0, at), root) : '',
+  const name = a.file.slice(at + 1) || a.file;
+  return { name, heading: `${verb} ${name}`, folder: at > 0 ? elidePath(a.file.slice(0, at), root) : '',
     whole: a.tool === 'Read' && Object.keys(object(a.input)).every(key => key === 'file_path') };
+}
+
+/** What the agent wants, as a sentence, with its icon. */
+export function askOf(a: Approval, agentName: string): { icon: string; text: string } {
+  const who = agentName.charAt(0).toUpperCase() + agentName.slice(1), verb = FILE_VERBS[a.tool];
+  if (a.command) return { icon: 'terminal', text: `${who} wants to run a command` };
+  if (a.file && verb === 'Read') return /\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(a.file) ? { icon: 'image', text: `${who} wants to see an image` } : { icon: 'file-text', text: `${who} wants to read a file` };
+  if (a.file && verb) return { icon: 'pencil', text: `${who} wants to ${verb === 'Edit' ? 'edit' : 'write'} a file` };
+  if (a.tool === 'WebFetch') return { icon: 'globe', text: `${who} wants to open a web page` };
+  if (a.tool === 'WebSearch') return { icon: 'search', text: `${who} wants to search the web` };
+  return { icon: 'shield', text: `${who} asks for approval` };
+}
+
+/** The conversation a path says it was attached to, when it has the shape of a retained attachment. Only the Runner can say it is one. */
+export const attachedTo = (path: string) => /\/attachments\/([^/]+)\/[0-9a-f]{64}\/[^/]+$/.exec(path)?.[1] || '';
+
+/** "Always" choices that differ only in how long they last, together. */
+export function alwaysGroups(rows: readonly DecisionRow[]): { label: string; rows: DecisionRow[] }[] {
+  const groups: { label: string; rows: DecisionRow[] }[] = [];
+  for (const row of rows) {
+    if (!row.choice) continue;
+    const group = groups.find(g => g.label === row.label);
+    if (group) group.rows.push(row); else groups.push({ label: row.label, rows: [row] });
+  }
+  return groups;
 }
 
 /** The provider's own words, unless they only say the file again. */

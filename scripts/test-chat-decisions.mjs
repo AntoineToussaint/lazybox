@@ -112,7 +112,8 @@ try{
  await expect(page.locator('.request-answered[data-kind=declined]')).toContainText('“Use make clean, and never pipe curl to sh”');
  // Always allow, at the scope the person picks: the provider's own choices.
  const second=page.locator('.request.approval-card');await expect(second).toHaveCount(1);await expect(second.locator('.request-count')).toHaveCount(0);
- await expect(second.locator('.decision-row')).toHaveText([/Allow once/,/Always allow commands starting with npm runThis conversation/,/Always allow commands starting with npm runThis workspace/,/Deny…/,/Allow and enable Full access/]);
+ await expect(second.locator('.decision-row')).toHaveText([/Allow once/,/Deny…/,/^This conversation/,/^This workspace/,/Allow and enable Full access/]);
+ await expect(second.locator('.approval-always>span')).toHaveText('Always allow commands starting with npm run');
  await second.getByRole('button',{name:'Always allow commands starting with `npm run`'}).nth(1).click();
  await expect.poll(()=>applied('approval').at(-1)).toEqual({requestId:'always-me',decision:'DECISION_ACCEPT',always:'workspace'});
  session.pending=[];
@@ -313,7 +314,7 @@ try{
   session.pending=[{type:'approval',requestId:'read-shot',text:'Read',providerDataJson:b64({tool:'Read',input:{file_path:file},description:file.replace('/Users/me','~'),blockedPath:file,always})}];
   await page.reload();
   const read=page.locator('.request.approval-card');
-  await expect(read.getByRole('heading')).toHaveText('Read CleanShot 2026-12-30 at 4.07.58 PM@2x.png');
+  await expect(read.getByRole('heading')).toHaveText('CleanShot 2026-12-30 at 4.07.58 PM@2x.png');
   await expect(read.locator('.approval-folder')).toHaveText('~/state/attachments/YE64DS62…/48ce2e5f…');
   await expect(read.locator('.approval-risks li')).toHaveText('Outside the workspace');
   await expect(read.getByText('Requested input')).toHaveCount(0);
@@ -322,14 +323,40 @@ try{
   await read.getByText('Request details').click();await expect(read.locator('.request-metadata')).toContainText(file);await read.getByText('Request details').click();
   await reviewShot(read,{path:'.cache/approval-read.png'});
   await page.emulateMedia({colorScheme:'dark'});await reviewShot(read,{path:'.cache/approval-read-dark.png'});await page.emulateMedia({colorScheme:null});
+  // A file the person attached to this conversation: the picture itself, and no warning. The Runner vouches for it, not the path.
+  const mine=file.replace('YE64DS62MHZYUQJZIPYR63D5P4',session.id),png=await page.screenshot({clip:{x:0,y:0,width:900,height:560}});
+  const theirs=session.pending[0].requestId;
+  await page.route('**/ReadAttachment',route=>route.request().postData()?.includes(session.id)?route.fulfill({json:{name:'shot.png',mediaType:'image/png',data:png.toString('base64')}}):route.fulfill({status:400,json:{code:'invalid_argument',message:'not a retained message attachment'}}));
+  session.pending=[{...session.pending[0],requestId:'read-mine',providerDataJson:b64({tool:'Read',input:{file_path:mine},blockedPath:mine,always:always.map(a=>({...a,label:`reading ${mine.slice(0,mine.lastIndexOf('/')+1)}`}))})}];
+  assert.notEqual(theirs,'read-mine');await page.reload();
+  await expect(read.getByText('You attached this to the conversation')).toBeVisible();
+  await expect(read.locator('.approval-risks')).toHaveCount(0);await expect(read).not.toHaveAttribute('data-risk',/./);
+  const picture=read.getByRole('button',{name:/^Open CleanShot/});await expect(picture).toBeVisible();
+  for(const colorScheme of ['light','dark']){await page.emulateMedia({colorScheme});await page.waitForTimeout(400);await reviewShot(read,{path:`.cache/approval-mine-${colorScheme}.png`});}
+  await page.emulateMedia({colorScheme:null});
+  await picture.click();await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('dialog[open]')).toHaveCount(0);
+  // The picture's frame is there before the picture, so nothing moves under the pointer when it arrives.
+  let release;const held=new Promise(resolve=>{release=resolve;});
+  await page.unroute('**/ReadAttachment');await page.route('**/ReadAttachment',async route=>{await held;await route.fulfill({json:{name:'shot.png',mediaType:'image/png',data:png.toString('base64')}});});
+  await page.reload();const allow=read.getByRole('button',{name:'Allow once',exact:true});await expect(read.locator('[data-state=loading]')).toBeVisible();
+  await read.evaluate(node=>Promise.all(node.getAnimations().map(a=>a.finished)));
+  const place=()=>allow.evaluate(node=>{const box=node.getBoundingClientRect(),card=node.closest('.request').getBoundingClientRect();return [box.x-card.x,box.y-card.y].map(Math.round);});
+  const early=await place();release();await expect(read.locator('[data-state=ready]')).toBeVisible();
+  // Only the folder line became "You attached this": the button keeps its place.
+  assert.deepEqual(await place(),early,'Allow once stays where it was when the picture arrives');
+  const wide=page.viewportSize();await page.setViewportSize({width:460,height:900});await reviewShot(read,{path:'.cache/approval-mine-narrow.png'});await page.setViewportSize(wide);
+  await page.unroute('**/ReadAttachment');
+  session.pending=[approval('look','npm run build && rm -rf dist',npmAlways)];await page.reload();await expect(read).toContainText('npm run build');
+  await reviewShot(read,{path:'.cache/approval-command.png'});
+  const size=page.viewportSize();await page.setViewportSize({width:460,height:900});await reviewShot(read,{path:'.cache/approval-narrow.png'});await page.setViewportSize(size);
   session.pending=before;
  }
  session.pending=[{type:'approval',requestId:'edit-with-full-access',text:'Edit',providerDataJson:b64({tool:'Edit',input:{file_path:'README.md',old_string:'old',new_string:'new'}})}];
  await page.reload();
  await expect(fullAccess).toBeVisible();
- // Like every row, it shows its digit and its letter, and the letter picks it.
+ // One key shows on each button, its letter first; the digit still works.
  await expect(fullAccess).toHaveAttribute('aria-keyshortcuts',/^[1-9] f$/);
- await expect(fullAccess.locator('kbd')).toHaveText([/^[1-9]$/,'F']);
+ await expect(fullAccess.locator('kbd')).toHaveText(['F']);
  const editStart=fixture.mutations.length;
  await page.locator('.request.approval-card').focus();
  await page.keyboard.press('f');

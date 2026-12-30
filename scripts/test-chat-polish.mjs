@@ -190,6 +190,13 @@ try{
  await expect(impactList.getByRole('button')).toHaveCount(2);
  await expect(impactList.getByRole('button',{name:/Blocker.*registry access/i})).toBeVisible();
  await expect(chat.locator('p[data-agent-highlight="blocker"]')).toHaveCSS('border-left-width','3px');
+ // The tall quoted draft and live bar compete with this open checklist.
+ // Its contents scroll inside the header, clear of the transcript and bar.
+ await expect.poll(()=>chat.evaluate(node=>{
+   const list=node.querySelector('.completion[open]').getBoundingClientRect();
+   const pane=node.querySelector('.messages-frame').getBoundingClientRect();
+   return list.height>0 && list.bottom<=pane.top+1 && pane.height>0;
+ })).toBe(true);
  await impactList.getByRole('button',{name:/GET .sessions/}).click();
  await expect(impactList).toBeHidden();
  await expect(reply).toHaveClass(/message-flash/);

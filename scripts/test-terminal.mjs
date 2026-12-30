@@ -344,8 +344,20 @@ try {
  await expect(accepted).not.toContainText('typedmarker');
  chatEvents.push({...handoff,requestId:'accepted',status:'finished',text:'interactive-accepted'});
  await expect(accepted).toContainText('Interactive command finished');
+ // A later reply can still point to a finished command. Open its retained output from the tail.
+ fixture.terminals.get('interactive-accepted').done=true;
+ for(let i=0;i<45;i++)chatEvents.push({type:'operation_accepted',text:'After exit '+i});
+ const shortcuts=page.locator('.chat-scroll-actions');
+ const finishedShortcut=shortcuts.getByRole('button',{name:'Show terminal · finished'});
+ await expect(finishedShortcut).toBeVisible({timeout:10000});
+ await page.getByRole('button',{name:'Close Terminal panel',exact:true}).click();
+ await expect(panel).toHaveCount(0);
+ await finishedShortcut.click();
+ await expect(screen).toHaveAttribute('data-terminal-id','interactive-accepted');
+ await expect(shortcuts.getByText('Jump to latest')).toHaveCount(0);
+ await expect(finishedShortcut).toHaveCount(0);
  // Full Access has no prior decision card. Surface its live prompt even outside the mounted tail.
- const direct={...fixture.terminals.get('interactive-accepted'),id:'interactive-direct',title:'Direct command',input:[],clients:new Set(),handoffPrompt:"Type 'render':"};
+ const direct={...fixture.terminals.get('interactive-accepted'),id:'interactive-direct',done:false,title:'Direct command',input:[],clients:new Set(),handoffPrompt:"Type 'render':"};
  fixture.terminals.set(direct.id,direct);
  chatEvents.push({...handoff,requestId:'direct',status:'running',text:direct.id,providerDataJson:Buffer.from(JSON.stringify({cwd:handoff.text,argv:['example','render']})).toString('base64')});
  const prompt=page.getByRole('status').filter({hasText:"Type 'render':"});
@@ -360,15 +372,18 @@ try {
  await waiting.click();
  await expect(waiting).toHaveCount(0,{timeout:3000});
  await expect(screen).toHaveAttribute('data-terminal-id','interactive-accepted');
+ await expect(shortcuts.getByRole('button',{name:'Show terminal',exact:true})).toBeVisible();
  direct.handoffPrompt="Type 'render':";
  await expect(waiting).toBeVisible({timeout:10000});
  await waiting.click();
  await expect(screen).toHaveAttribute('data-terminal-id',direct.id);
  await expect(waiting).toHaveCount(0);
- await expect(prompt).toBeInViewport();
- // Returning to the tail must not ask again about the prompt just opened.
- await page.getByRole('button',{name:'Jump to latest'}).click();
- await expect(prompt).not.toBeInViewport();
+ // Opening a terminal leaves the reader at the tail. The quiet shortcut can reopen it.
+ await expect(shortcuts.getByText('Jump to latest')).toHaveCount(0);
+ const runningShortcut=shortcuts.getByRole('button',{name:'Show terminal',exact:true});
+ await expect(runningShortcut).toBeVisible();
+ await runningShortcut.click();
+ await expect(screen).toHaveAttribute('data-terminal-id',direct.id);
  await expect(waiting).toHaveCount(0);
  direct.output=Buffer.concat([direct.output,Buffer.from('Next prompt: ')]);
  direct.handoffPrompt='Next prompt:';

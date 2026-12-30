@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.2',
+    date: '2026-12-30',
+    title: 'Reach your terminal from chat',
+    items: [
+      { title: 'Show terminal', body: 'Open the latest interactive terminal above the message box without scrolling back. Finished commands are labeled so you can check their output without expecting a live prompt.' },
+    ],
+  },
+  {
     id: '2026-12-23.4',
     date: '2026-12-23',
     title: 'Recaps on demand',

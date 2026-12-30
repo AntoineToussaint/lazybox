@@ -33,7 +33,7 @@ type Transcript = ReturnType<typeof useTranscript>;
  * the agent's pending requests (and a subscription limit) in the scrolling pane, and a way back to the
  * latest message once the reader scrolled away from it.
  */
-export function MessageArea({ api, session, sessionID, transcript, scroll, spoken, agentName, limited, onContinueTurn, nameFor, onOpenFile, onError, onHandoff, onOpenHandoff, onBranch, onOpinion, onEdit, subscription, enableFullAccess, detail = 'quiet', alwaysShowTime }: {
+export function MessageArea({ api, session, sessionID, transcript, scroll, spoken, agentName, limited, onContinueTurn, nameFor, onOpenFile, onError, onHandoff, onOpenHandoff, onBranch, onOpinion, onEdit, editComposer, editKey, subscription, enableFullAccess, detail = 'quiet', alwaysShowTime }: {
   api: RunnerClient;
   alwaysShowTime?: boolean;
   session?: Session;
@@ -55,6 +55,8 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   onOpinion?(text:string): void;
   onBranch?(message: TranscriptMessage, sideQuestion?: boolean): void;
   /** Replace one of the person's messages, and the conversation after it, with a revised one. */
+  editComposer?: React.RefObject<HTMLTextAreaElement | null>;
+  editKey?: string;
   onEdit?(message: TranscriptMessage, text: string): Promise<void>;
   onOpenHandoff?: OpenHandoffConversation;
   /** The subscription limit card and switch dialog, after the requests. */
@@ -153,7 +155,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
           {!transcript.loading && !transcript.error && !spoken && <EmptyConversation agentName={agentName}/>}
           {/* Unmounted history keeps its height: the scrollbar covers the whole conversation. */}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.beforeRef} style={{ height: scroll.before }}/>}
-          <LiveHandoffs.Provider value={live}><MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onOpinion={onOpinion} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider>{spoken && scroll.end >= conversation.length && <LiveEditLines edits={transcript.live?.edits}/>}</ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider></LiveHandoffs.Provider>
+          <LiveHandoffs.Provider value={live}><MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onOpinion={onOpinion} onBranch={onBranch} onEdit={onEdit} editComposer={editComposer} editKey={editKey} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider>{spoken && scroll.end >= conversation.length && <LiveEditLines edits={transcript.live?.edits}/>}</ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider></LiveHandoffs.Provider>
           {scroll.end<conversation.length && <button type="button" className="show-earlier" onClick={scroll.showLater}>Show later messages</button>}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.afterRef} style={{ height: scroll.after }}/>}
           {session?.fault && !limited && <FaultBanner key={JSON.stringify([sessionID, session.fault, conversation.findLast(message => message.type === 'failure')?.id])} onContinueTurn={onContinueTurn} api={api} session={session} sessionID={sessionID} onError={onError}/>}

@@ -1,6 +1,6 @@
 import { closeOthersLine } from './conversation-batch';
 import { CloseOthersOffer } from './CloseOthers';
-import { imeKey } from './keyboard';
+import { imeKey, useKeyboardAction } from './keyboard';
 import { canEditPrompt, canRestartPrompt } from './transcript-model';
 import { ActivityTime, exactTime, localDay, validActivityTime } from './ActivityTime';
 import type { OpenModifiers } from './file-links';
@@ -176,13 +176,22 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
  * is added as the reader scrolls toward it. A render of the window that hosts
  * it (a keystroke in the composer) does not touch the rows.
  */
-export const MessageList = memo(function MessageList({ messages, visible, end: requestedEnd = messages.length, agentName, onOpenFile, onShowEarlier, nameFor, checkpoints, sessionId, conversationId, onReveal, onHandoff, onBranch, onOpinion, onEdit, detail = 'verbose', loadingEarlier = false, alwaysShowTime }: { messages: TranscriptMessage[]; visible: number; end?: number; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; onShowEarlier(): void; /** A subscription's name by profile ID, for switch lines. */ nameFor?(id: string): string; checkpoints?: CheckpointScope; /** The conversation, for Quote in reply. */ sessionId?: string; conversationId: string; /** Scroll a message into view, mounting earlier history when needed. */ onReveal?(id: string): void; onHandoff?(message: HandoffMessage): void; onOpinion?(text:string): void; onBranch?(message: TranscriptMessage, sideQuestion?: boolean): void; /** Replace a delivered message and continue from it. */ onEdit?(message: TranscriptMessage, text: string): Promise<void>; /** How much tool activity to show. */ detail?: ActivityDetail; /** Only the latest turns are in: the earlier history is being read (transcript `partial`). */ loadingEarlier?: boolean; alwaysShowTime?: boolean }) {
+export const MessageList = memo(function MessageList({ messages, visible, end: requestedEnd = messages.length, agentName, onOpenFile, onShowEarlier, nameFor, checkpoints, sessionId, conversationId, onReveal, onHandoff, onBranch, onOpinion, onEdit, editComposer, editKey, detail = 'verbose', loadingEarlier = false, alwaysShowTime }: { messages: TranscriptMessage[]; visible: number; end?: number; agentName: string; onOpenFile?(reference: FileLink, how: OpenModifiers): void; onShowEarlier(): void; /** A subscription's name by profile ID, for switch lines. */ nameFor?(id: string): string; checkpoints?: CheckpointScope; /** The conversation, for Quote in reply. */ sessionId?: string; conversationId: string; /** Scroll a message into view, mounting earlier history when needed. */ onReveal?(id: string): void; onHandoff?(message: HandoffMessage): void; onOpinion?(text:string): void; onBranch?(message: TranscriptMessage, sideQuestion?: boolean): void; /** Replace a delivered message and continue from it. */ editComposer?: React.RefObject<HTMLTextAreaElement | null>; editKey?: string; onEdit?(message: TranscriptMessage, text: string): Promise<void>; /** How much tool activity to show. */ detail?: ActivityDetail; /** Only the latest turns are in: the earlier history is being read (transcript `partial`). */ loadingEarlier?: boolean; alwaysShowTime?: boolean }) {
   const end = Math.min(requestedEnd, messages.length);
   const hidden = Math.max(0, end - visible);
   const checkpoint = useCheckpointUI(messages, checkpoints);
   // One stable menu for every row, so a new message does not re-render the others.
   // The message being edited in place, by id.
   const [editing, setEditing] = useState('');
+  // Check eligibility after selecting the latest prompt. Skipping a steer or
+  // a queued turn here could rewind to an older prompt and remove the new one.
+  const lastPrompt = messages.findLast(m => m.type === 'operation_accepted' && !m.origin);
+  useKeyboardAction('chat.edit-last', () => {
+    if (!lastPrompt || !canEditPrompt(lastPrompt)) return;
+    onReveal?.(lastPrompt.id);
+    setEditing(lastPrompt.id);
+  }, () => !!onEdit && !editing && !!editComposer?.current &&
+    document.activeElement === editComposer.current && !editComposer.current.value);
   const latest = useRef({ messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit });
   latest.current = { messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit };
   const [menu] = useState<MessageMenu>(() => (context: ContextMenuContext<MessageMenuDetail>) => {
@@ -244,8 +253,8 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     </select>;
     if (mode === 'hidden') return <Fragment key={m.id}>{checkpoint.marker(m.id)}</Fragment>;
     // Editing happens where the message is; a restart starts a conversation of its own from it.
-    const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title="Edit this message and continue the conversation from here" onClick={() => setEditing(m.id)}><Icon name="pencil" size={11}/>Edit</button>;
-    const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor text={m.text} onCancel={() => setEditing('')} onSubmit={async text => { await onEdit(m, text); setEditing(''); }}/> : undefined;
+    const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title={m === lastPrompt && editKey ? `Edit last message from the empty message box · ${editKey}` : 'Edit this message and continue the conversation from here'} onClick={() => setEditing(m.id)}><Icon name="pencil" size={11}/>Edit</button>;
+    const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor text={m.text} onCancel={() => { setEditing(''); editComposer?.current?.focus({ preventScroll: true }); }} onSubmit={async text => { await onEdit(m, text); setEditing(''); }}/> : undefined;
     const content = <MessageRow latestReply={m === latestMessage} editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
     // Under the person's own message: "Remember?" when it states a lasting rule.
     const chip = m.type === 'operation_accepted' && !m.origin && !m.command && editing !== m.id && <RememberChipSlot operationId={m.operationId}/>;

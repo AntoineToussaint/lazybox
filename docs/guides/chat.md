@@ -938,8 +938,12 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   In short windows, the preview hides while a question needs an answer so
   you can see and select a choice.
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
-- **Edit a prompt:** click **Edit** on an eligible delivered Claude or Codex message,
-  revise it and press Enter. The current execution stops and the same conversation
+- **Edit your last message** from an empty message box with `⌘⇧E` on Mac or
+  `Ctrl+Shift+E` on Windows and Linux. You can rebind it in Settings → Shortcuts.
+  The shortcut opens the latest eligible Claude or Codex prompt only if it is
+  your most recent message. If a message is queued, use **Edit** on its queue row.
+  You can also click **Edit** on a delivered prompt. Press Escape to cancel or
+  Enter to send the revision. The current execution stops and the same conversation
   continues from your revised message. Later messages leave the active timeline.
   Retained text, supported images and PDFs are carried forward. Other binary
   attachments cannot currently be reloaded for editing. If an attachment cannot be loaded,

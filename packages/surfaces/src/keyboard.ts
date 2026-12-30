@@ -81,7 +81,8 @@ const storageKey = "keyboard:v2";
  * predates ⌘B (the artifact list of an artifact's own window), which a saved keymap
  * may already use: it takes ⌘B only where nothing saved has it.
  */
-const keymapVersion = 12;
+// Version 13 adds Edit last message. Preserve any existing owner of Mod+Shift+E.
+const keymapVersion = 13;
 /**
  * A saved keymap, brought up to date. Saved keys always win. An action the
  * save predates takes its default keys, in the saved leader (`Ctrl+b p` for a
@@ -103,7 +104,7 @@ export function migrateKeymap(raw: unknown, menu: readonly MenuEntry[] = [], mac
   if (!kept.size || version >= keymapVersion) return withFixedKeys(map, mac);
   // ⌘↵ is Send now's since version 10: a saved Send message gives it up, unless it is that action's only key.
   const modEnter = resolveMod("Mod+Enter", mac), sendKeys = bindings(map["chat.send"]);
-  if (kept.has("chat.send") && sendKeys.includes(modEnter) && sendKeys.length > 1) map["chat.send"] = joinBindings(sendKeys.filter((binding) => binding !== modEnter));
+  if (version < 10 && kept.has("chat.send") && sendKeys.includes(modEnter) && sendKeys.length > 1) map["chat.send"] = joinBindings(sendKeys.filter((binding) => binding !== modEnter));
   // ⌘[ and ⌘] as they came move to ⇧⌘[ and ⇧⌘], unless something else has those. Keys the person chose stay.
   if (version < 11) for (const [id, key] of [["conversation.previous", "["], ["conversation.next", "]"]] as const) {
     const before = resolveMod(`Mod+${key}`, mac), after = resolveMod(`Mod+Shift+${key}`, mac);

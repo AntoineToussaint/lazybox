@@ -200,6 +200,7 @@ const tail = [
   { id: 'navigation.previous', title: 'Previous entry', group: 'Sidebar', icon: 'up', keys: 'k', scope: 'navigation', palette: false },
   { id: 'navigation.parent', title: 'Workspace / left pane', group: 'Sidebar', icon: 'back', keys: 'h', scope: 'navigation', palette: false },
   { id: 'navigation.open', title: 'Open entry / agent', group: 'Sidebar', icon: 'chevronRight', keys: 'l', scope: 'navigation', palette: false },
+  { id: 'chat.edit-last', title: 'Edit last message', group: 'Message box', icon: 'pencil', keys: 'Mod+Shift+e', scope: 'agent', palette: false },
   { id: 'chat.send', title: 'Send message', group: 'Message box', icon: 'send', keys: 'Enter', scope: 'agent', palette: false, required: true },
   // While the agent works: the typed message, or else the oldest queued one, goes now; the turn stops for it (QueuedMessages.tsx).
   // While it is idle, a send. Also while dictating: the last words settle first.

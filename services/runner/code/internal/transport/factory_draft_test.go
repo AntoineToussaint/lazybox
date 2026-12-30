@@ -15,6 +15,7 @@ import (
 )
 
 func TestFactoryDraftSurvivesClientLossAndConfirmsOnce(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	req := &pb.CreatePlannedMissionRequest{Title: "Audit", Goal: "Review a service", ProfileId: "claude-default", Permission: "ask", Deliverable: "report", SpendCapMicrousd: 5000000}
@@ -73,6 +74,7 @@ func TestFactoryDraftSurvivesClientLossAndConfirmsOnce(t *testing.T) {
 }
 
 func TestFactoryDraftLostSaveReply(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	r := &pb.SaveFactoryDraftRequest{Slot: "direct", Request: &pb.CreatePlannedMissionRequest{Goal: "Audit", RequestKey: "save-operation"}}
@@ -91,6 +93,7 @@ func TestFactoryDraftLostSaveReply(t *testing.T) {
 }
 
 func TestFactoryDraftUnreadableJournal(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	d, err := f.client.SaveFactoryDraft(ctx, &pb.SaveFactoryDraftRequest{Slot: "direct", Request: &pb.CreatePlannedMissionRequest{Goal: "Audit"}})
@@ -117,6 +120,7 @@ func TestFactoryDraftUnreadableJournal(t *testing.T) {
 }
 
 func TestFactoryDraftSlotIsolation(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	svc := f.service
 	release, err := svc.lockFactoryDraft(t.Context(), "direct")
@@ -137,6 +141,7 @@ func TestFactoryDraftSlotIsolation(t *testing.T) {
 }
 
 func TestFactoryDraftConcurrentConfirmations(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	d, err := f.client.SaveFactoryDraft(ctx, &pb.SaveFactoryDraftRequest{Slot: "direct", Request: &pb.CreatePlannedMissionRequest{Title: "Research", Goal: "Research", ProfileId: "claude-default", Permission: "ask", Deliverable: "report", SpendCapMicrousd: 5000000}})

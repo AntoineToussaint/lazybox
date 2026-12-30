@@ -48,7 +48,7 @@ dialog.shortcuts-overlay[open]{display:flex;flex-direction:column}
 .shortcuts-overlay footer{display:flex;align-items:center;gap:12px;flex:none;padding:10px 14px;border-top:1px solid var(--line-subtle);color:var(--text-faint);font-size:calc(11.5px * var(--text-scale))}
 .shortcuts-overlay footer button{display:inline-flex;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
 
-.toast-stack{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;width:min(380px,calc(100vw - 32px));pointer-events:none}
+.toast-stack{position:fixed;right:16px;bottom:16px;z-index:61;display:flex;flex-direction:column;gap:8px;width:min(380px,calc(100vw - 32px));pointer-events:none}
 .toast{display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 12px;border:1px solid var(--accent-line-subtle);border-radius:10px;background:var(--surface-hover);box-shadow:0 12px 32px color-mix(in srgb,var(--shadow) calc(53% * var(--shadow-strength)),transparent);pointer-events:auto;animation:toast-in .16s ease-out}
 .toast[data-tone=needs-input]{border-left:3px solid var(--attention-input,var(--warn))}
 .toast[data-tone=failed]{border-left:3px solid var(--attention-failed,var(--danger))}

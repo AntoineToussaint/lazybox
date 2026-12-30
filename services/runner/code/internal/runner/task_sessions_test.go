@@ -75,6 +75,7 @@ func TestTaskSessionReplay(t *testing.T) {
 				}
 				defer b.Close()
 				settings := b.Preferences.Snapshot()
+				settings.Developer.Mode = "on"
 				settings.StructuredMemory = mode
 				settings.PlainTitles = true
 				if err := b.Preferences.Save(settings); err != nil {
@@ -211,6 +212,7 @@ func TestTaskSessionSharedSettings(t *testing.T) {
 	}
 	defer b.Close()
 	settings := b.Preferences.Snapshot()
+	settings.Developer.Mode = "on"
 	settings.StructuredMemory = "sessions"
 	settings.Context = "old instructions"
 	settings.PlainTitles = true

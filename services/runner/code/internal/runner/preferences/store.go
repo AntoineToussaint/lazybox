@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 const DefaultContext = "You are running inside Lazybox. The Runner owns your execution; closing a chat window does not stop your work. A workspace may contain several repository worktrees shared by multiple conversations. Use the supplied workspace facts to locate repositories, read their applicable agent instructions, and respect the resolved work policies. Keep changes scoped to the requested task and report what you verified. Lazybox displays tool approvals and managed command output; use the exposed tools rather than inventing UI actions."
 
 type Data struct {
+	Developer     Developer          `json:"developer"`
 	Revision      uint64             `json:"revision"`
 	Naming        string             `json:"naming"`
 	Permission    string             `json:"permission"`
@@ -337,6 +339,15 @@ func (s *Store) now() time.Time {
 
 var ErrConflict = errors.New("settings changed in another window; reload before saving")
 
+func installationChannel() string {
+	switch channel := os.Getenv("LAZYBOX_V2_CHANNEL"); channel {
+	case "dev", "working":
+		return channel
+	default:
+		return "standalone"
+	}
+}
+
 func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	s := &Store{path: path, base: base, data: Data{Revision: 1, Naming: "repositories", Context: DefaultContext, Prices: telemetry.RateCard{}}}
 	raw, err := os.ReadFile(path)
@@ -350,13 +361,24 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	channel := installationChannel()
+	s.data.Developer.DefaultEnabled = channel == "dev"
+	// A build change can turn Developer Mode on. Keep the destination,
+	// but never carry feedback consent to another installation.
+	if s.data.Developer.Workspace == "" || s.data.Developer.FeedbackChannel != channel {
+		s.data.Developer.FeedbackChannel = ""
+		delete(s.data.Developer.Choices, Feedback)
+	}
 	if err = validate(s.data); err != nil {
 		return nil, err
 	}
-	s.memory.Store(&memorySetting{mode: s.data.StructuredMemory, reset: s.data.MemoryEpoch})
+	s.memory.Store(&memorySetting{mode: s.data.effectiveMemory(), reset: s.data.MemoryEpoch})
 	return s, nil
 }
 func validate(d Data) error {
+	if err := d.Developer.validate(); err != nil {
+		return err
+	}
 	switch d.StructuredMemory {
 	case "", "off", "shadow", "recall", "sessions", "auto":
 	default:
@@ -443,6 +465,7 @@ func validateRate(key string, r telemetry.Rate) error {
 	return nil
 }
 func clone(d Data) Data {
+	d.Developer.Choices = maps.Clone(d.Developer.Choices)
 	copy := telemetry.RateCard{}
 	for k, v := range d.Prices {
 		copy[k] = v
@@ -479,15 +502,21 @@ func (s *Store) SnapshotRates() (Data, telemetry.RateCard) {
 func (s *Store) Rates() telemetry.RateCard                 { _, rates := s.SnapshotRates(); return rates }
 func (s *Store) Price(r telemetry.Record) telemetry.Record { return s.Rates().Price(r) }
 func (s *Store) commit(next Data) error {
+	next.Developer.DefaultEnabled = s.data.Developer.DefaultEnabled
+	next.Developer.Choices = maps.Clone(next.Developer.Choices)
+	next.Developer.FeedbackChannel = ""
+	if next.Developer.Choices[Feedback] {
+		next.Developer.FeedbackChannel = installationChannel()
+	}
 	if err := validate(next); err != nil {
 		return err
 	}
 	next.MemoryEpoch = s.data.MemoryEpoch
-	if next.StructuredMemory != s.data.StructuredMemory {
+	if next.effectiveMemory() != s.data.effectiveMemory() {
 		// Only preview and recall share an index. Switching to or from either
 		// session mode must forget parked references, even between turns.
 		excerpts := func(mode string) bool { return mode == "shadow" || mode == "recall" }
-		if !excerpts(s.data.StructuredMemory) || !excerpts(next.StructuredMemory) {
+		if !excerpts(s.data.effectiveMemory()) || !excerpts(next.effectiveMemory()) {
 			next.MemoryEpoch++
 		}
 	}
@@ -514,8 +543,8 @@ func (s *Store) commit(next Data) error {
 	if err != nil {
 		return err
 	}
-	if next.StructuredMemory != s.data.StructuredMemory {
-		s.memory.Store(&memorySetting{mode: next.StructuredMemory, reset: next.MemoryEpoch})
+	if next.effectiveMemory() != s.data.effectiveMemory() {
+		s.memory.Store(&memorySetting{mode: next.effectiveMemory(), reset: next.MemoryEpoch})
 	}
 	s.data = next
 	return nil

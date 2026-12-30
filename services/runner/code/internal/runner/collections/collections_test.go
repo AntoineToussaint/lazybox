@@ -721,6 +721,14 @@ func TestArchivedWorkspaceFreesAnActiveSlot(t *testing.T) {
 	if _, err := m.Archive(first, func(string) bool { return false }); err != nil {
 		t.Fatal(err)
 	}
+	before, err := m.Get(first)
+	if err != nil || before.ArchiveReceipt == "" {
+		t.Fatal("missing archive receipt", err)
+	}
+	after, err := m.Archive(first, func(string) bool { return false })
+	if err != nil || after.ArchiveReceipt != before.ArchiveReceipt {
+		t.Fatal("archive retry changed the receipt", err)
+	}
 	if _, err := m.Create(ctx, "next", Spec{Name: "next"}); err != nil {
 		t.Fatal(err)
 	}

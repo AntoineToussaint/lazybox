@@ -126,6 +126,7 @@ func TestStructuredMemoryResetSurvivesRestart(t *testing.T) {
 	save := func(mode string) uint64 {
 		s := open()
 		next := s.Snapshot()
+		next.Developer.Mode = "on"
 		next.StructuredMemory = mode
 		if err := s.Save(next); err != nil {
 			t.Fatal(err)
@@ -144,5 +145,107 @@ func TestStructuredMemoryResetSurvivesRestart(t *testing.T) {
 	again := save("sessions")
 	if again == original || save("auto") == again {
 		t.Fatal("mode change left old task references valid")
+	}
+}
+
+func TestDeveloperModeDefaultsAndPersistence(t *testing.T) {
+	for _, channel := range []string{"dev", "working", "release", ""} {
+		t.Run(channel, func(t *testing.T) {
+			t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+			path := filepath.Join(t.TempDir(), "settings.json")
+			open := func() *Store {
+				s, err := Open(path, telemetry.DefaultRates)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			s := open()
+			d := s.Snapshot()
+			if d.Developer.Active() != (channel == "dev") || d.Developer.Enabled(Factory) != (channel == "dev") || d.Developer.Enabled(Feedback) {
+				t.Fatal(d.Developer)
+			}
+			d.Developer.Mode = "on"
+			d.StructuredMemory = "sessions"
+			d.Developer.Choices = map[string]bool{Factory: false}
+			if err := s.Save(d); err != nil {
+				t.Fatal(err)
+			}
+			d.Developer.Choices[Factory] = true
+			if s.Snapshot().Developer.Enabled(Factory) {
+				t.Fatal("mutable choice leaked")
+			}
+			s = open()
+			d = s.Snapshot()
+			if mode, _ := s.StructuredMemory(); mode != "sessions" || d.Developer.Enabled(Factory) || !d.Developer.Active() {
+				t.Fatal(d.Developer, mode)
+			}
+			d.Developer.Mode = "off"
+			if err := s.Save(d); err != nil {
+				t.Fatal(err)
+			}
+			if mode, _ := s.StructuredMemory(); mode != "" || open().Snapshot().Developer.Active() {
+				t.Fatal("mode still active")
+			}
+			if s.Snapshot().StructuredMemory != "sessions" {
+				t.Fatal("lost selection")
+			}
+		})
+	}
+}
+
+func TestDeveloperModeSwapWithoutDestination(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"developer":{"mode":"default","choices":{"workspace-feedback":true}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, telemetry.DefaultRates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Snapshot()
+	if !d.Developer.Active() || d.Developer.Enabled(Feedback) {
+		t.Fatal(d.Developer)
+	}
+	d.Developer.Mode = "off"
+	d.Developer.Choices = map[string]bool{Feedback: true}
+	if err = s.Save(d); err == nil {
+		t.Fatal("saved feedback without a destination")
+	}
+}
+
+func TestDeveloperFeedbackConsentFollowsChannel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	open := func(channel string) *Store {
+		t.Helper()
+		t.Setenv("LAZYBOX_V2_CHANNEL", channel)
+		s, err := Open(path, telemetry.DefaultRates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open("working")
+	d := s.Snapshot()
+	d.Developer.Mode = "on"
+	d.Developer.Workspace = "destination"
+	d.Developer.Choices = map[string]bool{Feedback: true}
+	if err := s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	s = open("working")
+	d = s.Snapshot()
+	if !d.Developer.Enabled(Feedback) {
+		t.Fatal("lost consent on ordinary restart")
+	}
+	d.Developer.Mode = "default"
+	if err := s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	s = open("dev")
+	d = s.Snapshot()
+	if !d.Developer.Active() || d.Developer.Enabled(Feedback) || d.Developer.Workspace != "destination" {
+		t.Fatal("channel switch must keep destination but require fresh consent", d.Developer)
 	}
 }

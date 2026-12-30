@@ -1,3 +1,4 @@
+import { DeveloperSettings } from './DeveloperSettings';
 import { panelError } from './human-error';
 import { WebSettings } from './WebSettings';
 import { BrowserSettingsPanel } from './BrowserSettingsPanel';
@@ -74,7 +75,7 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'integrations' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'power' | 'extensions' | 'learning' | 'about';
+export type SettingsTab = 'developer' | 'appearance' | 'chat' | 'subscriptions' | 'integrations' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'power' | 'extensions' | 'learning' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
@@ -97,6 +98,7 @@ export const settingsTabs: { id: SettingsTab; label: string; icon: string; group
   { id: 'extensions', label: 'Extensions', icon: 'puzzle', group: 'Preferences' },
   { id: 'devices', label: 'Devices', icon: 'phone', group: 'System' },
   { id: 'runners', label: 'Runners', icon: 'collections', group: 'System' },
+  { id: 'developer', label: 'Developer Mode', icon: 'sliders', group: 'System' },
   { id: 'about', label: 'About & updates', icon: 'sparkle', group: 'System' },
 ];
 
@@ -567,6 +569,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('learning', <LearningSettings lessonsOn={lessonsOn} extensions={extensions?.extensions || []} lessons={lessons} onOpenExtension={id => { select('extensions'); setExtensionPage(id); }}/>)}
     {panel('extensions', <ExtensionsSettings initialExtension={extensionPage} chooseMarkdownFile={chooseMarkdownFile} onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
     {panel('about', <AboutSettings app={app}/>)}
+    {panel('developer', <DeveloperSettings/>)}
     {panel('agents', <><ProviderUpdates onOpenAbout={() => select('about', true)}/><AgentSettings/><ClaudeAuthSettings onRunInShell={onRunInShell}/><AcpAgentsSettings/><TerminalSettings/></>)}
     {panel('mcp', <McpSettings onOpenAgents={() => select('agents', true)}/>)}
     {panel('skills', <SkillSettings/>)}

@@ -57,6 +57,7 @@ func TestRealTaskSessions(t *testing.T) {
 					}
 				}()
 				settings := b.Preferences.Snapshot()
+				settings.Developer.Mode = "on"
 				settings.StructuredMemory = mode
 				settings.PlainTitles = true
 				if err := b.Preferences.Save(settings); err != nil {

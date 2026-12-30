@@ -1,3 +1,5 @@
+import { useRunnerSettings } from './RunnerSettings';
+import { experimentEnabled } from './experiments';
 import { artifactHandoff } from './artifact-handoff';
 import { RoadmapLaunch, type RoadmapSource } from './RoadmapLaunch';
 import { missionPlanMarkdown } from './mission-plan';
@@ -249,6 +251,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     const parsed = JSON.parse(content);
     return parsed.schema === 'roadmap.v1' ? parsed : undefined;
   }, [artifact?.kind, structured, content]);
+  const {settings:factorySettings} = useRunnerSettings(!!roadmap);
   const fieldDocument = useMemo(() => {
     if (!structured || !content || (artifact?.kind !== 'spec' && artifact?.kind !== 'plan' && artifact?.kind !== 'report' && artifact?.kind !== 'notes')) return;
     return typedFieldDocument(JSON.parse(content));
@@ -503,7 +506,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           title={onDiscuss ? 'Discuss this version with the agent companion' : conversationId ? `Put a reference in the message box of “${conversationTitle || 'the conversation'}” (not sent)` : 'Copy a reference an agent can read'}>
           <Icon name={onDiscuss ? 'chat' : 'send'} size={14}/><span className={onDiscuss ? 'artifact-companion-label' : 'artifact-tool-label'}>{onDiscuss ? (chatOpen ? 'Add to companion' : 'Agent companion') : conversationId ? (excerpt ? 'Send selection' : 'Send to agent') : 'Copy reference'}</span>
         </button>
-        {roadmap && !artifact.retired && <button type="button" className="artifact-tool"
+        {roadmap && experimentEnabled(factorySettings, 'factory') && !artifact.retired && <button type="button" className="artifact-tool"
           disabled={!roadmap.milestones.some(m => m.status !== 'accepted')}
           onClick={() => setLaunch({ plan: roadmap, id: artifactId, version: shown, title: artifact.title, workspace: collectionId })}>
           <Icon name="target"/>Start Factory project <span className="factory-stage">Experimental</span></button>}

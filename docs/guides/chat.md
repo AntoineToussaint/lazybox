@@ -193,6 +193,10 @@ time in the output toolbar.
 
 ## Try structured memory
 
+Enable **Structured memory** in **Settings → Developer Mode** and save.
+Turning off Developer Mode pauses matching and resets the index. Your choice
+of memory mode is saved for when you turn it back on.
+
 In **Settings → Agents & workspaces → Conversations**, choose **Structured
 memory (experimental)** and save. It starts **Off**. Changes apply to the next message
 sent to Claude or Codex in open and new coding conversations. Switching

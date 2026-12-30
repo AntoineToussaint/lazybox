@@ -21,6 +21,7 @@ func TestStructuredMemoryDispatch(t *testing.T) {
 				}
 				defer b.Close()
 				settings := b.Preferences.Snapshot()
+				settings.Developer.Mode = "on"
 				settings.StructuredMemory = mode
 				if err := b.Preferences.Save(settings); err != nil {
 					t.Fatal(err)
@@ -59,6 +60,7 @@ func TestStructuredMemoryDispatch(t *testing.T) {
 				// The sidebar answer is now a non-adjacent match. Turning
 				// memory off must suppress both delivery and the journal entry.
 				settings = b.Preferences.Snapshot()
+				settings.Developer.Mode = "on"
 				settings.StructuredMemory = "off"
 				if err := b.Preferences.Save(settings); err != nil {
 					t.Fatal(err)
@@ -178,6 +180,7 @@ func TestTaskMemoryLivePreferences(t *testing.T) {
 	set := func(mode string) {
 		t.Helper()
 		s := b.Preferences.Snapshot()
+		s.Developer.Mode = "on"
 		s.StructuredMemory = mode
 		if err := b.Preferences.Save(s); err != nil {
 			t.Fatal(err)

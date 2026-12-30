@@ -52,6 +52,7 @@ func TestPlannedDuplicateCheck(t *testing.T)  { plannedDeliveryScenario(t, "dupl
 func TestPlannedRepositoryAudit(t *testing.T) { plannedDeliveryScenario(t, "audit") }
 func plannedDeliveryScenario(t *testing.T, kind string) {
 	publish := kind == "pull-requests" || kind == "merged"
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	if publish {
@@ -651,6 +652,7 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 }
 
 func TestPlannedConsultantReadsOnlyAssignedSnapshotAndCanSubmit(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	ws := f.createWorkspace(t, "Council").Collection
@@ -798,6 +800,7 @@ func TestPlannedConsultantReadsOnlyAssignedSnapshotAndCanSubmit(t *testing.T) {
 }
 
 func TestPlannedQuiesceFencesAndDrainsOnlyMissionResources(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	ws := f.createWorkspace(t, "Existing").Collection
@@ -925,6 +928,7 @@ func TestPlannedMissionBrowserFixture(t *testing.T) {
 	if path == "" {
 		t.Skip("started by test-planned-mission-flow.mjs")
 	}
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ws := f.createWorkspace(t, "Planned source").Collection
 	server := grpc.NewServer(LocalAuthority(ownerToken, f.bench)...)
@@ -997,6 +1001,7 @@ func TestPlannedMissionBrowserFixture(t *testing.T) {
 // stands: its marker keeps the downgrade closed, without anything reading the
 // legacy logs. The operations that drained and retired them are gone.
 func TestMaintenanceHonoursAnEarlierLegacyRetirement(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
 	maintain := func(action string) (*pb.MissionMaintenanceStatus, error) {

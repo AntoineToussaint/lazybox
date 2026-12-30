@@ -1,3 +1,4 @@
+import { experimentEnabled } from './experiments';
 import { useEffect, useRef, useState } from 'react';
 import type { Artifact } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -23,6 +24,7 @@ export function TaskNotes(props: Props) {
   const notes = artifacts.filter(a => a.kind === 'notes' && a.title.startsWith(prefix) && a.format === 'markdown' && !a.trackedPath);
   const { settings } = useRunnerSettings(!!props.task || notes.length > 0);
   const [open, setOpen] = useState(false);
+  if (!experimentEnabled(settings,'memory')) return null;
   if ((!notes.length && !props.task) || !['auto', 'sessions'].includes(settings?.structuredMemory ?? '')) return null;
   return <>
     <button type="button" className="link-button task-notes" disabled={props.disabled} onClick={() => setOpen(true)}>Task memory{notes.length ? ' · ' + notes.length : ''}</button>

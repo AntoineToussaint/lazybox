@@ -102,7 +102,7 @@ export async function stopDev(lock, beforeStop, wait = delay, log = message => c
     if (waited && waited % 10_000 === 0) {
       const progress = `launcher pid ${pid}, ${waited / 1000} s`;
       if (waited >= 60_000) {
-        const runnerLock = join(dirname(lock), 'state', 'runner.lock').replaceAll("'", "'\\''");
+        const runnerLock = join(environmentPaths(dirname(dirname(lock)), 'dev').state, 'runner.lock').replaceAll("'", "'\\''");
         log(`[Dev] Shutdown is taking longer than expected (${progress}). Keep this update open so it can restart Dev when the launcher exits. Check Dev’s startup log. If stuck, run lsof -- '${runnerLock}' to identify the Dev Runner. In Activity Monitor, use Force Quit only on that Runner. If no process holds the lock, verify and end the stuck Dev launcher (PID ${pid}). Agents keep running in session hosts.`);
       } else {
         log(`[Dev] Still waiting for the running Dev to stop (${progress}). Agents keep running in session hosts.`);

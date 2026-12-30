@@ -44,7 +44,12 @@ func wireClaudeAuth(a runner.ClaudeAuth) *pb.ClaudeAuth {
 
 func (s *Service) GetRunnerSettings(context.Context, *pb.InfoRequest) (*pb.RunnerSettings, error) {
 	d, rates := s.Bench.Preferences.SnapshotRates()
-	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, StructuredMemory: d.StructuredMemory, IgnoreLocalMcpServers: d.IgnoreLocalMCP, SuggestedName: petname.Generate(3, "-"),
+	dev := d.Developer
+	developer := &pb.DeveloperSettings{Mode: firstNonEmptyString(dev.Mode, "default"), DefaultEnabled: dev.DefaultEnabled, ArtifactStyle: dev.Style, FeedbackWorkspace: dev.Workspace}
+	for _, e := range preferences.Experiments() {
+		developer.Experiments = append(developer.Experiments, &pb.Experiment{Id: e.ID, Title: e.Title, Description: e.Description, Graduation: e.Graduation, Enabled: dev.Selected(e), DefaultEnabled: e.Default})
+	}
+	w := &pb.RunnerSettings{Developer: developer, Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, StructuredMemory: d.StructuredMemory, IgnoreLocalMcpServers: d.IgnoreLocalMCP, SuggestedName: petname.Generate(3, "-"),
 		ClaudeSubscriptionSignIn: d.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: d.ClaudeSignInCarriedOver, Notices: d.Notices, AutomaticSwitchingProviders: s.Bench.AutomaticSwitchingProviders(),
 		Review:   &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel},
 		AboutYou: wireAbout(d.About), SkillSources: wireSkillSources(s.Bench.SkillSources(), s.Bench.PersonalSkills())}
@@ -120,7 +125,35 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 			notices = append(notices, id)
 		}
 	}
-	err := s.Bench.Preferences.Save(preferences.Data{Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles, StructuredMemory: memory, IgnoreLocalMCP: r.IgnoreLocalMcpServers,
+	dev := current.Developer
+	if v := r.Developer; v != nil {
+		dev.Mode, dev.Style, dev.Workspace = v.Mode, v.ArtifactStyle, v.FeedbackWorkspace
+		if dev.Choices == nil {
+			dev.Choices = make(map[string]bool)
+		}
+		for _, opt := range v.Experiments {
+			experiments := preferences.Experiments()
+			i := slices.IndexFunc(experiments, func(e preferences.Experiment) bool { return e.ID == opt.GetId() })
+			if i < 0 {
+				return nil, grpcError(codes.InvalidArgument, errors.New("unknown experiment"))
+			}
+			if opt.Enabled == experiments[i].Default {
+				delete(dev.Choices, opt.Id)
+			} else {
+				dev.Choices[opt.Id] = opt.Enabled
+			}
+		}
+		if dev.Workspace != "" && (dev.Workspace != current.Developer.Workspace || dev.Enabled(preferences.Feedback) && !current.Developer.Enabled(preferences.Feedback)) {
+			if s.Bench.Collections == nil {
+				return nil, grpcError(codes.FailedPrecondition, errors.New("workspaces unavailable"))
+			}
+			ws, err := s.Bench.Collections.Get(dev.Workspace)
+			if err != nil || ws.State != "ready" {
+				return nil, grpcError(codes.InvalidArgument, errors.New("choose an active feedback workspace"))
+			}
+		}
+	}
+	err := s.Bench.Preferences.Save(preferences.Data{Developer: dev, Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles, StructuredMemory: memory, IgnoreLocalMCP: r.IgnoreLocalMcpServers,
 		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review, About: about, SkillSources: sources})
 	if err != nil {
 		return nil, settingsError(err)

@@ -156,7 +156,12 @@ function PromptEditor({ id, drafts, text, onCancel, onSubmit }: { id: string; dr
     {/* The browser owns the live edit. Transcript renders must not restore a
         stale draft between a native edit and its input event. */}
     <textarea aria-label="Edit message" ref={field} disabled={busy} defaultValue={initial} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
-      onChange={event => { drafts.set(id, event.target.value); setDraft(event.target.value); setError(''); }}
+      onChange={event => {
+        const value = event.target.value;
+        if (value === text.replace(/\r\n?/g, '\n')) drafts.delete(id);
+        else drafts.set(id, value);
+        setDraft(value); setError('');
+      }}
       onKeyDown={event => {
         // An input method's own keys: the Enter that accepts its text sends nothing, its Escape closes nothing.
         if (imeKey(event.nativeEvent)) return;
@@ -182,23 +187,23 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
   const end = Math.min(requestedEnd, messages.length);
   const hidden = Math.max(0, end - visible);
   const checkpoint = useCheckpointUI(messages, checkpoints);
-  // One stable menu for every row, so a new message does not re-render the others.
-  // Keep unsent edits across virtual row unmounts, scoped to this conversation.
+  // A rewind reuses cursor IDs. Only the original operation may resume a draft.
   const drafts = useRef(new Map<string, string>()).current;
-  const [editState, setEdit] = useState<{id: string; restore?: () => void}>();
-  const editing = editState?.id;
+  const sendingEdits = useRef(new Set<string>()).current;
+  const [editState, setEdit] = useState<{operationId: string; restore?: () => void}>();
+  const editing = editState?.operationId;
   useEffect(() => {
     if (!editing) return;
-    const index = messages.findIndex(m => m.id === editing);
+    const index = messages.findIndex(m => m.operationId === editing && canEditPrompt(m));
     // Once the editor unmounts, its old ID must not block the next edit.
-    if (!onEdit || index < 0 || !canEditPrompt(messages[index])) {
+    if (!onEdit || index < 0) {
       drafts.delete(editing);
       setEdit(undefined);
     } else if (index < hidden || index >= end) {
-      if (drafts.has(editing)) showToast({ id: 'edit-last', tone: 'info', title: 'Draft kept. Choose Edit on that message to resume.' });
+      if (drafts.has(editing) && !sendingEdits.has(editing)) showToast({ id: 'edit-last', tone: 'info', title: 'Draft kept. Choose Edit on that message to resume.' });
       setEdit(undefined);
     }
-  }, [editing, messages, onEdit, hidden, end, drafts]);
+  }, [editing, messages, onEdit, hidden, end, drafts, sendingEdits]);
   // Check eligibility after selecting the latest prompt. Skipping a steer or
   // a queued turn here could rewind to an older prompt and remove the new one.
   const lastPrompt = messages.findLast(m => m.type === 'operation_accepted' && !m.origin);
@@ -209,7 +214,7 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
       showToast({ id: 'edit-last', tone: 'info', title: reason || 'The last message cannot be edited.' });
       return;
     }
-    setEdit({ id: lastPrompt.id, restore: revealForEdit?.(lastPrompt.id) });
+    setEdit({ operationId: lastPrompt.operationId, restore: revealForEdit?.(lastPrompt.id) });
   }, () => !!onEdit && !!editComposer?.current && document.activeElement === editComposer.current);
   const latest = useRef({ messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit });
   latest.current = { messages, checkpoint, onReveal, onHandoff, onBranch, onOpinion, onEdit };
@@ -220,7 +225,7 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     const retry = role === 'user' && canRestartPrompt(message);
     const fork = role === 'agent' && !!message.turnId;
     const actions = checkpoint.items(id);
-    if (onEdit && role === 'user' && canEditPrompt(message)) actions.push({ label: 'Edit message', run: () => setEdit({ id }) });
+    if (onEdit && role === 'user' && canEditPrompt(message)) actions.push({ label: 'Edit message', run: () => setEdit({ operationId: message.operationId }) });
     if (onBranch && (retry || fork)) actions.push({
       label: retry ? 'Edit and restart here…' : 'Fork after this turn…',
       run: () => onBranch(message),
@@ -272,21 +277,29 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     </select>;
     if (mode === 'hidden') return <Fragment key={m.id}>{checkpoint.marker(m.id)}</Fragment>;
     // Editing happens where the message is; a restart starts a conversation of its own from it.
-    const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title={m === lastPrompt && editKey ? `Edit last message from the empty message box · ${editKey}` : 'Edit this message and continue the conversation from here'} onClick={() => setEdit({ id: m.id })}><Icon name="pencil" size={11}/>Edit</button>;
-    const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor id={m.id} drafts={drafts} text={m.text}
+    const edit = onEdit && canEditPrompt(m) && editing !== m.operationId && <button type="button" className="prompt-edit" aria-label="Edit message" title={m === lastPrompt && editKey ? `Edit last message from the empty message box · ${editKey}` : 'Edit this message and continue the conversation from here'} onClick={() => setEdit({ operationId: m.operationId })}><Icon name="pencil" size={11}/>Edit</button>;
+    const editor = onEdit && editing && editing === m.operationId && canEditPrompt(m) ? <PromptEditor key={editing} id={editing} drafts={drafts} text={m.text}
       onCancel={() => {
-        drafts.delete(m.id);
+        drafts.delete(editing);
         setEdit(undefined);
         if (editState?.restore) { editState.restore(); editComposer?.current?.focus({ preventScroll: true }); }
       }}
       onSubmit={async text => {
-        await onEdit(m, text);
-        drafts.delete(m.id);
-        setEdit(current => current?.id === m.id ? undefined : current);
+        sendingEdits.add(editing);
+        try {
+          await onEdit(m, text);
+          // The revised prompt and everything after it leave the active timeline.
+          for (const prompt of messages.slice(messages.indexOf(m))) {
+            if (prompt.operationId) drafts.delete(prompt.operationId);
+          }
+          setEdit(current => current?.operationId === editing ? undefined : current);
+        } finally {
+          sendingEdits.delete(editing);
+        }
       }}/> : undefined;
     const content = <MessageRow latestReply={m === latestMessage} editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
     // Under the person's own message: "Remember?" when it states a lasting rule.
-    const chip = m.type === 'operation_accepted' && !m.origin && !m.command && editing !== m.id && <RememberChipSlot operationId={m.operationId}/>;
+    const chip = m.type === 'operation_accepted' && !m.origin && !m.command && (!editing || editing !== m.operationId) && <RememberChipSlot operationId={m.operationId}/>;
     return <Fragment key={m.id}>{mode && m.type === 'tools'
       ? <ToolLineContext.Provider value={{ ...scope, detail: mode }}>{content}</ToolLineContext.Provider>
       : content}{chip}{checkpoint.marker(m.id)}</Fragment>;

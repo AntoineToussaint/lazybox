@@ -410,6 +410,12 @@ try{
   await expect(editPage.getByRole('button',{name:'Open previous conversation'})).toHaveCount(0);
   // A stable handler must still use the successor, not the session it first captured.
   const retainedPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  // The next rewind can reuse a later prompt's cursor for a different operation.
+  f.eventsOf(rewound.id).push({type:'operation_accepted',operationId:'later',text:'Later prompt'});
+  const laterPrompt=chat.getByRole('article',{name:'You: Later prompt'});
+  const laterCursor=await laterPrompt.getAttribute('data-message-id');
+  await laterPrompt.getByRole('button',{name:'Edit message'}).click();
+  await editor.fill('Private correction to later prompt');
   await retainedPrompt.getByRole('button',{name:'Edit message'}).click();
   await editor.fill('Draft a smaller plan.');
   await editor.press('Enter');
@@ -418,6 +424,13 @@ try{
   const editedAgain=f.sessions.find(s=>s.previousExecutionId===rewound.id);
   assert.equal(f.mutations.findLast(m=>m.method==='Apply').body.sessionId,editedAgain.id);
   await expect(editor).toHaveCount(0);
+  const successor=f.eventsOf(editedAgain.id);
+  for(let i=1;i<Number(laterCursor);i++)successor.push({type:'message_delta',text:'New reply'});
+  successor.push({type:'operation_accepted',operationId:'replacement',text:'Different prompt'});
+  const replacement=chat.getByRole('article',{name:'You: Different prompt'});
+  await expect(replacement).toHaveAttribute('data-message-id',laterCursor);
+  await replacement.getByRole('button',{name:'Edit message'}).click();
+  await expect(editor).toHaveValue('Different prompt');
   await drainPageErrors(editErrors);assert.deepEqual(editErrors,[]);
   await editPage.close();
  }

@@ -760,7 +760,7 @@ function boundedActivity(record:JournalEvent):JournalEvent {
  * the agent was working is recorded inside the turn it waited for, so the
  * conversation cannot be cut just before it.
  */
-export function canEditPrompt(message: TranscriptMessage): boolean {
+export function canEditPrompt(message: TranscriptMessage): message is TranscriptMessage & { operationId: string } {
   return canRevisePrompt(message) && !message.waited;
 }
 

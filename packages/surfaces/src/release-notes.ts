@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.1',
+    date: '2026-12-30',
+    title: 'Recover a saved chat',
+    items: [
+      { title: 'Agent startup', body: 'Retry the connection or open saved workspace messages as a draft in a fresh chat. You can review the text before sending anything.' },
+    ],
+  },
+  {
     id: '2026-12-23.4',
     date: '2026-12-23',
     title: 'Recaps on demand',

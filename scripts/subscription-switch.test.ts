@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, otherModelNote, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText, runningSubagents, subagentsRunningText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
-import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
+import { continuationPrompt, recoveryDraft } from '../packages/surfaces/src/continuation-prompt.ts';
 import { deriveAttention } from '../packages/surfaces/src/attention.ts';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
@@ -307,4 +307,20 @@ test('running sub-agents are the ones a switch would stop', () => {
   assert.deepEqual(runningSubagents(undefined), []);
   assert.equal(subagentsRunningText(1), '1 sub-agent is running');
   assert.equal(subagentsRunningText(2), '2 sub-agents are running');
+});
+
+test('startup recovery copies bounded conversation text without commands or automated events', () => {
+  const user = { id: 'a', turnId: '1', type: 'operation_accepted', text: 'Opening question' };
+  const excluded = [
+    { ...user, command: true, text: '/command' },
+    { ...user, type: 'tools', text: 'tool output' },
+    { ...user, type: 'queued_message', text: 'still queued' },
+  ];
+  assert.equal(recoveryDraft(excluded), '');
+  const text = recoveryDraft([user, ...excluded,
+    ...Array.from({length: 12}, () => ({ ...user, type: 'message_delta', text: 'x'.repeat(15_000) })),
+    { ...user, text: 'Latest question' }]);
+  assert.match(text, /Opening question[\s\S]*older exchanges omitted[\s\S]*Latest question/);
+  assert.doesNotMatch(text, /command|tool output|still queued/);
+  assert.ok(text.length < 57_000);
 });

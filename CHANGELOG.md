@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.1] - 2026-12-30 · Recover a saved chat
+
+- **Agent startup** Retry the connection or open saved workspace messages as a draft in a fresh chat. You can review the text before sending anything.
+
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 
 - **Reply actions** Open ⋯ on a reply to copy it or track it as an artifact. Right-click opens the same menu.

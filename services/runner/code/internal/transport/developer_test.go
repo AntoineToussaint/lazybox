@@ -27,6 +27,9 @@ func TestDeveloperModeFactory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if choices := f.bench.Preferences.Snapshot().Developer.Choices; len(choices) != 0 {
+		t.Fatalf("saving defaults pinned experiments: %v", choices)
+	}
 	settings.Developer = nil
 	settings, err = f.client.SaveRunnerSettings(ctx, settings)
 	if err != nil || settings.Developer.Mode != "on" || settings.Permission != original {

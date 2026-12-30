@@ -621,6 +621,7 @@ func New(cfg Config) (*Bench, error) {
 		_ = b.Detach()
 		return nil, err
 	}
+	wasBeforeDeveloperMode := b.Preferences.Snapshot().Migration == reviewLoopMigration
 	b.Reviews, err = reviews.New(filepath.Join(cfg.State, "reviews"))
 	if err != nil {
 		_ = b.Detach()
@@ -657,6 +658,13 @@ func New(cfg Config) (*Bench, error) {
 	b.watchAccountModels()
 	if err = b.migrateAccounts(); err == nil {
 		err = b.migrateReviewLoop()
+	}
+	if err == nil {
+		err = b.Preferences.Migrate(3, func(d *preferences.Data) {
+			if wasBeforeDeveloperMode && !d.Developer.Active() && len(d.Notices) < 16 {
+				d.Notices = append(d.Notices, "developer-mode-paused")
+			}
+		})
 	}
 	if err != nil {
 		_ = b.Detach()

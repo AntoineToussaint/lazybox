@@ -13,7 +13,7 @@ import './claude-auth.css';
  * dismisses it for good (the Runner keeps the dismissal, so every window and
  * device agrees).
  */
-export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions' | 'agents' | 'disk-cleanup'): /** Whether it opened. */ boolean }) {
+export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions' | 'agents' | 'developer' | 'disk-cleanup'): /** Whether it opened. */ boolean }) {
   const { api, info, connection } = useRunner();
   const { settings, setSettings } = useRunnerSettings(true, 60_000);
   const [busy, setBusy] = useState(''), [error, setError] = useState('');

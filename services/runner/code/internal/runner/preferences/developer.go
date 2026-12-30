@@ -60,7 +60,7 @@ func (d Developer) validate() error {
 	if len(d.Style) > 4096 {
 		return errors.New("artifact design guidance exceeds 4096 bytes")
 	}
-	if d.Enabled(Feedback) && d.Workspace == "" {
+	if d.Choices[Feedback] && d.Workspace == "" {
 		return errors.New("choose a feedback workspace")
 	}
 	return nil

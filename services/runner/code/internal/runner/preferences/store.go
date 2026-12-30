@@ -353,6 +353,11 @@ func Open(path string, base func() telemetry.RateCard) (*Store, error) {
 		return nil, err
 	}
 	s.data.Developer.DefaultEnabled = os.Getenv("LAZYBOX_V2_CHANNEL") == "dev"
+	// An older client could select feedback with no destination while
+	// experiments were paused. Moving that state to Dev must stay opt-in.
+	if s.data.Developer.Workspace == "" {
+		delete(s.data.Developer.Choices, Feedback)
+	}
 	if err = validate(s.data); err != nil {
 		return nil, err
 	}

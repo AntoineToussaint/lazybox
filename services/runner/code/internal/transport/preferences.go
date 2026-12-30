@@ -132,10 +132,16 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 			dev.Choices = make(map[string]bool)
 		}
 		for _, opt := range v.Experiments {
-			if !slices.ContainsFunc(preferences.Experiments(), func(e preferences.Experiment) bool { return e.ID == opt.GetId() }) {
+			experiments := preferences.Experiments()
+			i := slices.IndexFunc(experiments, func(e preferences.Experiment) bool { return e.ID == opt.GetId() })
+			if i < 0 {
 				return nil, grpcError(codes.InvalidArgument, errors.New("unknown experiment"))
 			}
-			dev.Choices[opt.Id] = opt.Enabled
+			if opt.Enabled == experiments[i].Default {
+				delete(dev.Choices, opt.Id)
+			} else {
+				dev.Choices[opt.Id] = opt.Enabled
+			}
 		}
 		if dev.Workspace != "" && (dev.Workspace != current.Developer.Workspace || dev.Enabled(preferences.Feedback) && !current.Developer.Enabled(preferences.Feedback)) {
 			if s.Bench.Collections == nil {

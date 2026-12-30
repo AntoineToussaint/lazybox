@@ -782,7 +782,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   available. **Structured memory** still requires a memory mode in Agents &
   workspaces. Disabling it resets the index but keeps the selected mode.
   Both features are selected by default inside Developer Mode. On upgrade,
-  Working and release users must opt in to resume using them.
+  Working and release users must opt in to resume using them. A notice
+  points users upgrading from the previous settings version to this page.
 - **Artifact design preferences** adds optional guidance to coding agents
   at start and on the next message after a change. User requests and
   repository styles take priority. Existing documents are unchanged.
@@ -796,6 +797,9 @@ share the setting. Reopen a panel in another window to refresh its controls.
   entries and the latest 128 KiB per timeline. Counts can be incomplete.
   The report omits names, prompt text and commands. Anyone who can read
   the destination can see previous versions even after you switch it off.
+  The report uses agent artifact permissions. Agents there can read or retire
+  it. The source metadata includes a hash of the workspace ID to prevent
+  duplicates. Readers who know workspace IDs can match them to versions.
   Collection is best effort and requires the destination to remain active.
 - **Diagnostics** lets you inspect configured Runner instructions and recent
   event metadata from a selected conversation. It uses existing owner

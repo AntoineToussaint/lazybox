@@ -193,3 +193,24 @@ func TestDeveloperModeDefaultsAndPersistence(t *testing.T) {
 		})
 	}
 }
+
+func TestDeveloperModeSwapWithoutDestination(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"developer":{"mode":"default","choices":{"workspace-feedback":true}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, telemetry.DefaultRates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Snapshot()
+	if !d.Developer.Active() || d.Developer.Enabled(Feedback) {
+		t.Fatal(d.Developer)
+	}
+	d.Developer.Mode = "off"
+	d.Developer.Choices = map[string]bool{Feedback: true}
+	if err = s.Save(d); err == nil {
+		t.Fatal("saved feedback without a destination")
+	}
+}

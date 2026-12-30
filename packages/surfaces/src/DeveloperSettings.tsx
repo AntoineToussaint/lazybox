@@ -35,7 +35,11 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
     event.preventDefault();
     setBusy(true); setError('');
     try {
-      onSave(await api.saveRunnerSettings({...settings, developer:dev}, {timeoutMs:10000}));
+      // A paused, incomplete selection must never activate after switching channels.
+      const developer = !active && !dev.feedbackWorkspace
+        ? {...dev, experiments:dev.experiments.map(e => e.id === 'workspace-feedback' ? {...e, enabled:false} : e)}
+        : dev;
+      onSave(await api.saveRunnerSettings({...settings, developer}, {timeoutMs:10000}));
       window.dispatchEvent(new Event('lazybox-settings-saved'));
     } catch (failure) { setError(settingsError(failure)); }
     finally { setBusy(false); }

@@ -16,6 +16,7 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 let browser;
 try{
  await server.listen();browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1450,height:1000}});page.setDefaultTimeout(10000);
+ fixture.runnerSettings.notices=['developer-mode-paused'];
  fixture.runnerSettings.developer={mode:'default',defaultEnabled:false,experiments:[
   {id:'factory',title:'Factory',enabled:true},
   {id:'memory',title:'Structured memory',enabled:true},
@@ -33,8 +34,8 @@ try{
  // Double-clicking a repository chooses it and creates the workspace at once, keeping the typed name.
  await dialog.locator('label').filter({has:page.getByRole('checkbox',{name:'team/api',exact:true})}).dblclick();await expect(dialog).toHaveCount(0);
  await expect(page.locator('.workspace-row').filter({hasText:'My feature'})).toBeVisible();
- await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Agents & workspaces',exact:true}).click();
- await page.getByRole('tab',{name:'Developer Mode',exact:true}).click();
+ await page.getByRole('button',{name:'Open Developer Mode',exact:true}).click();
+ await expect(page.getByRole('tab',{name:'Developer Mode',exact:true})).toHaveAttribute('aria-selected','true');
  const mode=page.getByRole('combobox',{name:'Developer Mode',exact:true});
  await expect(page.getByRole('switch',{name:'Factory',exact:true})).toBeDisabled();
  await mode.selectOption('on');

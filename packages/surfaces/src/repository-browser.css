@@ -124,6 +124,13 @@
   padding: 16px;
   margin: 0 0 12px;
 }
+.connections-dialog > footer {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px;
+  background: var(--surface-raised);
+}
 .connections-github-heading {
   display: flex;
   align-items: center;

@@ -105,7 +105,7 @@ export function lineageLabel(session: Session): string {
 
 /** The rows in reading order, skipping folded sections: what j/k walk. */
 export function visibleRows(sections: readonly AgentSection[], folded: readonly string[]): Attention[] {
-  return sections.filter(section => !folded.includes(section.id)).flatMap(section => section.id === 'recent' ? section.rows : nestByLineage(section.rows).map(item => item.row));
+  return sections.filter(section => !folded.includes(section.id)).flatMap(section => section.id === 'recent' || section.id === 'inbox' ? section.rows : nestByLineage(section.rows).map(item => item.row));
 }
 
 export type SubagentRow = { id: string; name: string; status: string; tone: 'busy' | 'waiting' | 'saved' | 'failed' | 'idle'; detail: string; since: number };

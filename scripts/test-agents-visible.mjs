@@ -111,6 +111,12 @@ try {
       await expect(running).toHaveAttribute('aria-pressed', 'true');
       await expect(active.locator('.agent-row')).toHaveCount(1);
       await shot(page, 'running');
+      await page.locator('.inbox-action').click();
+      await expect(active.locator('.agent-row').first()).toBeFocused();
+      await expect(active.locator('.agent-row').first()).toContainText('Ship release notes');
+      await shot(page, 'inbox');
+      await page.keyboard.press('Escape');
+      await expect(running).toHaveAttribute('aria-pressed','true');
       const current = f.sessions[0], previous = {...current};
       Object.assign(current, {busy:false, status:'done', agents:[root('done', Date.now(), {lastTurnStatus:'completed', turnEndedAtUnixMillis:ms(Date.now())})]});
       await expect(active.getByText('No agents running.')).toBeVisible({timeout:10000});
@@ -142,8 +148,19 @@ try {
   await expect(agents.locator('[data-state="review"] .agent-highlight-preview')).toContainText('GET /tokens');
   await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
+  const search = agents.getByRole('searchbox');
+  await agents.getByRole('button', {name:'Inbox 2'}).click();
+  await expect(agents.locator('.agent-row')).toHaveCount(2);
+  await shot(page, 'mailbox');
+  await page.keyboard.press('Escape');
+  await search.fill('nothing-matches');
+  await expect(agents.locator('.agents-mark-all')).toBeDisabled();
+  await search.fill('release notes');
+  await expect(agents.locator('.agents-mark-all')).toBeDisabled();
+  await search.fill('');
+  await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible();
   const catchUp = page.getByRole('dialog', {name:'Catch up'});
-  await agents.getByRole('button', {name:/Catch up/}).click();
+  await agents.getByRole('button', {name:'Preview unread updates'}).click();
   const overview = catchUp.getByRole('group', {name:'Catch up filters'});
   await expect(overview.getByRole('button', {name:'Needs you 1'})).toBeVisible();
   await overview.getByRole('button', {name:'Daily brief 2'}).click();
@@ -279,28 +296,20 @@ try {
   await expect(filter).toHaveValue('');
   await expect(rows).toHaveCount(5);
 
-  const status = agents.getByRole('group', { name: 'Filter by agent status' });
-  await status.getByRole('button', { name: 'Failed (1)' }).click();
+  const status = agents.getByRole('combobox', { name: 'Filter by agent status' });
+  await status.selectOption('failed');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Deploy preview');
-  const indicator = status.locator('.agent-selection');
-  await expect(indicator).toHaveCSS('opacity', '1');
-  await expect.poll(async () => Math.abs((await indicator.boundingBox()).x - (await status.locator('[aria-pressed=true]').boundingBox()).x)).toBeLessThan(1);
-  await page.emulateMedia({reducedMotion:'reduce'});
-  // The appearance reset uses 0.01 ms so transitionend can still fire.
   const maxTransition = (node, pseudo) => Math.max(...getComputedStyle(node, pseudo).transitionDuration.split(',').map(s => parseFloat(s) * (s.endsWith('ms') ? 1 : 1000)));
-  await expect.poll(() => indicator.evaluate(maxTransition)).toBeLessThanOrEqual(0.01);
-  await filter.fill('flaky');
-  await expect(status.locator('.attention-working svg')).toHaveCSS('animation-name','none');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect.poll(() => agents.locator('.agent-views button').first().evaluate(maxTransition)).toBeLessThanOrEqual(0.01);
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await filter.fill('deploy preview');
-  await expect(status.locator('[data-empty] .attention-working svg')).toHaveCSS('animation-name','none');
   await filter.fill('flaky');
   await expect(rows).toHaveCount(0);
-  await expect(status.getByRole('button', { name: 'Failed (0)' })).toHaveAttribute('aria-pressed','true');
+  await expect(status).toHaveValue('failed');
   await filter.press('Escape');
   await expect(rows).toHaveCount(5);
-  await expect(status.locator('[aria-pressed=true]')).toHaveCount(0);
+  await expect(status).toHaveValue('');
 
   // Every conversation row has the same menu, in one order, Delete last.
   const menu = page.locator('.context-menu[data-depth="0"]');
@@ -531,7 +540,7 @@ try {
   // Parser split is open beside the chat and automatically seen. Fail a background session.
   Object.assign(session('failing-session'), {agents:[root('failed', Date.now())]});
   await expect(agents.locator('.agent-row', {hasText:'Deploy preview'}).locator('.unread-dot')).toBeVisible({timeout:10000});
-  await agents.getByRole('button', {name:/Catch up/}).click();
+  await agents.getByRole('button', {name:'Preview unread updates'}).click();
   await expect(catchUp).toHaveCSS('animation-name','none');
   await catchUp.getByRole('button', {name:/Deploy preview/}).click();
   await page.keyboard.press('m');

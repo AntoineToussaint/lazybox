@@ -801,6 +801,14 @@ Choose **Show terminal** on the command card to switch to it.
 
 ## Sub-agents and background commands
 
+When a managed command watches checks, chat shows **Waiting on CI** with
+the pull request number when available. Expand the line to see each command,
+open its output or stop it individually. The time on the collapsed line is
+the longest wait. Grouping leaves the processes independent. A watch can
+include a later merge step, so stopping it also cancels any steps it has
+yet to run. The label describes the command, not GitHub’s current verdict.
+Builds and queued commands keep their own rows.
+
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
 Expand a conversation in **Agents** to see its active sub-agents and up to

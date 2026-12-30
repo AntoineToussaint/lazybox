@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
-import { CommandStatusSchema, JournalEventSchema, type JournalEvent } from '@lazybox/protocol';
+import { withCommands, sessionStatus } from '../packages/surfaces/src/agent-status.ts';
+import { CommandStatusSchema, SessionSchema, JournalEventSchema, type JournalEvent } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { commandParts, mayNeverEnd, offersBackground, outputLines, QUIET_MS, rootStep, runningCommand, stepDetail } from '../packages/surfaces/src/live-step.ts';
@@ -69,4 +70,15 @@ test('Move to background: a following lazybox run that listens, looks like a ser
 
 test('output reads as lines: colour codes gone, redraws resolved', () => {
   assert.deepEqual(outputLines('\x1b[32mok\x1b[0m one\nprogress 10%\rprogress 100%\nlast\n\n', 2), ['progress 100%', 'last']);
+});
+
+test('the chat separates CI waits from running, queued and finished commands', () => {
+  const session = create(SessionSchema, {status:'done'});
+  const watch = create(CommandStatusSchema, {argv:['sh','-c','gh run watch 123 && lazybox items wait 469 --head abc']});
+  const status = (...commands: typeof watch[]) => sessionStatus(withCommands(session, commands));
+  assert.equal(status(watch, watch), 'Waiting on CI for #469');
+  assert.equal(status(watch, {...watch,argv:['lazybox','items','wait','470']}), 'Waiting on CI');
+  assert.equal(status(watch, {...watch,argv:['make','test']}, {...watch,queued:'Memory'}, {...watch,done:true}),
+    '1 command running · Waiting on CI for #469 · 1 command queued');
+  assert.equal(status({...watch,argv:['echo','gh run watch 123']}), '1 command running');
 });

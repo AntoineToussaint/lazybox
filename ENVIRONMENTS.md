@@ -252,6 +252,40 @@ an excluded state/build directory, so a snapshot cannot include itself.
 `make environments` shows the selected releases and every resolved path, with
 where it came from.
 
+## Switch Dev and Working data
+
+Use this once if you develop Lazybox in Working and do your regular work
+in Dev. The assignment covers **every workspace** in each Runner, including
+conversations, artifacts, settings, local subscriptions and repository
+records. Nothing is copied or moved. Existing paths can therefore have
+`working` in their name while open in Dev. Shared subscriptions, release
+pins, app names, window preferences and the installed app stay in place.
+
+1. Update both channels and the checkout you launch from to a version with
+   this feature. Use the same environments root throughout. Check
+   `make environments` against `lazybox runners` and note a workspace and
+   conversation from each side. Set `LAZYBOX_V2_ENVIRONMENTS` explicitly
+   if this checkout defaults to a different root.
+2. Use a terminal outside both Runners. Close both desktops and stop both
+   launchers. If Working uses the Codefly service, stop and uninstall that
+   service first. Let managed builds finish. Session hosts can stay in place.
+3. Run `make swap-data`. It checks both stores, workspace paths, registrations,
+   launch and Runner locks, and service status. A single `data-assignment`
+   marker selects both stores. Running the command again keeps the same
+   assignment and refreshes both CLI registrations.
+4. Launch Working and Dev again with the updated launchers (`make working`
+   and `make dev` in separate terminals). Reinstall the service instead of
+   using the Working terminal launcher if needed. Check both Runner names,
+   the two conversations, workspace paths and live agent status before
+   resuming. In **Settings → Developer Mode**, **Runner default** follows
+   the build (Dev on, Working off). Explicit On or Off follows the data.
+
+Subsequent **latest-to-dev** and **latest-to-working** builds keep the
+assignment. Older launchers ignore the marker. To roll back, repeat the
+shutdown, run `make restore-data` from the updated checkout, and restart
+and verify both sides. This restores the original assignment and preserves
+any new work. Neither command stops or starts an app.
+
 ## Where Lazybox keeps its data
 
 One file says it for every checkout, launcher, the `lazybox` CLI and the

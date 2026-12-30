@@ -520,9 +520,10 @@ test('a refused Dev shutdown leaves the watched checkout on its previous revisio
 });
 
 test('an older unresponsive launcher warns after 60 s and still hands off its recovery receipt', async t => {
-  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  const f = await fixture(t), lock = join(f.root, 'dev', 'launch.lock');
   const control = { nonce: randomUUID(), source: f.home, revision: 'previous', prepared: true };
-  await mkdir(lock);
+  await mkdir(lock, { recursive: true });
+  await writeFile(join(f.root, 'data-assignment'), 'swapped-v1\n');
   await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
   await writeFile(join(lock, 'control.json'), JSON.stringify(control));
   let elapsed = 0;
@@ -538,7 +539,7 @@ test('an older unresponsive launcher warns after 60 s and still hands off its re
   });
   assert.deepEqual(previous, control);
   assert.match(warnings[0], new RegExp('launcher pid ' + process.pid + '.*60 s.*restart Dev'));
-  assert.ok(warnings[0].includes(join(f.root, 'state', 'runner.lock')));
+  assert.ok(warnings[0].includes(join(f.root, 'working', 'state', 'runner.lock')));
   assert.match(warnings[0], /Force Quit.*Runner.*Agents keep running in session hosts/);
   assert.match(warnings[1], /70 s/);
 });

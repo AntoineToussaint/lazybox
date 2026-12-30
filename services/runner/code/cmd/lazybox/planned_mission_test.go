@@ -30,6 +30,7 @@ func TestMissionPilotListJSON(t *testing.T) {
 }
 
 func TestMissionReportPlanningLoop(t *testing.T) {
+	t.Setenv("LAZYBOX_V2_CHANNEL", "dev")
 	r := newTestRunner(t)
 	env := r.owner()
 	run := func(input string, args ...string) string {

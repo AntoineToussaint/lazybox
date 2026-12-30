@@ -6,7 +6,7 @@ import { Decision, type AgentEvent } from '@lazybox/protocol';
 import { CodeBlock } from './RichContent';
 import { Icon } from './Icons';
 import { isSettingsUpdate, SettingsProposal } from './SettingsProposal';
-import { approvalOf, decisionForKey, decisionRows, questionsOf, scopeWords, type Approval, type AnswerNote, type DecisionRow, type Question } from './request-model';
+import { approvalOf, decisionForKey, decisionRows, fileChoiceLabel, fileRequest, wordsBeside, questionsOf, scopeWords, type Approval, type AnswerNote, type DecisionRow, type Question } from './request-model';
 import { shortPath } from './tool-lines';
 import { arrowIntoCard, CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus, type RequestPosition } from './request-parts';
 import { RepositoryRequestCard } from './RepositoryRequestCard';
@@ -77,12 +77,14 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   const data = useMemo(() => providerData(request.providerDataJson), [request.providerDataJson]);
   const approval = useMemo(() => approvalOf(data, request.text, root), [data, request.text, root]);
   const settings = isSettingsUpdate(data.tool);
+  const file = settings ? undefined : fileRequest(approval, root);
   const [waiting, setWaiting] = useState(false);
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
   const card = useRef<HTMLElement>(null);
   // Default-to-no: only Deny has a key; allowing takes a click or Tab and Enter.
-  const rows = decisionRows(approval, agentName, { fullAccess: !!enableFullAccess && !settings && !approval.acceptUnsupported });
+  const rows = decisionRows(approval, agentName, { fullAccess: !!enableFullAccess && !settings && !approval.acceptUnsupported })
+    .map(row => row.choice && file ? { ...row, label: fileChoiceLabel(row.label, approval.file) } : row);
   const sent = useRef(false);
   const decide = async (decision: Decision, extra: { always?: string; reason?: string; fullAccess?: boolean } = {}) => {
     if (sent.current) return;
@@ -124,16 +126,18 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   };
   // Keys answer the first waiting request; later ones show none.
   const keys = !position || position.index === 0;
-  const heading = settings ? 'Change Lazybox settings' : approval.description || approval.title || `Allow ${approval.tool}?`;
+  const heading = settings ? 'Change Lazybox settings' : file ? file.heading : approval.description || approval.title || `Allow ${approval.tool}?`;
   return <article ref={card} tabIndex={-1} className="request approval-card" data-risk={approval.risks.length ? 'flagged' : undefined} aria-label={`Approval required: ${heading}`} onKeyDown={cardKeys}>
     <CardHead eyebrow="Approval required" tool={approval.tool} position={position}/>
     <h3>{heading}</h3>
-    {approval.title && approval.title !== heading && <p className="approval-description">{approval.title}</p>}
+    {file?.folder && <p className="approval-folder mono" title={approval.file}>{file.folder}</p>}
+    {file ? wordsBeside(approval) && <p className="approval-description">{wordsBeside(approval)}</p>
+      : approval.title && approval.title !== heading && <p className="approval-description">{approval.title}</p>}
     {settings ? <SettingsProposal input={approval.input} api={api}/>
       : approval.command ? <div className="approval-what"><CodeBlock text={approval.command} language="bash" label="Command"/>{approval.cwd && <small className="approval-cwd mono" title={approval.cwd}>in {shortPath(approval.cwd)}</small>}</div>
-      : approval.patch ? <div className="approval-what"><CodeBlock text={approval.patch} language="diff" label={`Changes${approval.file ? ' to ' + shortPath(approval.file, root) : ''} · +${approval.added} −${approval.removed}`}/></div>
-      : <CodeBlock text={JSON.stringify(approval.input, null, 2)} language="json" label="Requested input"/>}
-    {approval.risks.length > 0 && <ul className="approval-risks" aria-label="Worth a second look">{approval.risks.map(r => <li key={r.kind} data-kind={r.kind}><Icon name="alert" size={12}/>{r.text}</li>)}</ul>}
+      : approval.patch ? <div className="approval-what"><CodeBlock text={approval.patch} language="diff" label={`Changes${approval.file && !file ? ' to ' + shortPath(approval.file, root) : ''} · +${approval.added} −${approval.removed}`}/></div>
+      : file?.whole ? null : <CodeBlock text={JSON.stringify(approval.input, null, 2)} language="json" label="Requested input"/>}
+    {approval.risks.length > 0 && <ul className="approval-risks" aria-label="Worth a second look">{approval.risks.map(r => <li key={r.kind} data-kind={r.kind}><Icon name="alert" size={12}/>{file && r.path === approval.file ? 'Outside the workspace' : r.text}</li>)}</ul>}
     <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>
     {!denying ? <div className="decision-rows" role="group" aria-label="Your decision">
       {rows.map(row => <button key={row.id} type="button" className="decision-row" data-row={row.tone === 'always' && !row.fullAccess ? 'always' : row.id} data-tone={row.tone} aria-label={row.tone === 'deny' ? 'Deny…' : row.label} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
@@ -310,6 +314,6 @@ function AnsweredBy({ note }: { note: Extract<AnswerNote, { kind: 'answered' }> 
 /** How a request was answered: one quiet line where it was asked. */
 export function AnsweredLine({ note }: { note: AnswerNote }) {
   if (note.kind === 'answered') return <div className="request-answered" role="note" data-kind="answered"><Icon name="check" size={13}/><span><AnsweredBy note={note}/>{note.answers.map((a, i) => <span key={i}>{i > 0 && ' · '}{a.question}: <strong>{a.answer}</strong></span>)}</span></div>;
-  if (note.kind === 'always') return <div className="request-answered" role="note" data-kind="always"><Icon name="shield" size={13}/><span>Always allowed <strong><CodeText text={note.label}/></strong>{note.scope ? ` ${scopeWords(note.scope)}` : ''}</span></div>;
+  if (note.kind === 'always') return <div className="request-answered" role="note" data-kind="always"><Icon name="shield" size={13}/><span>Always allowed <strong title={note.label}><CodeText text={fileChoiceLabel(note.label, '')}/></strong>{note.scope ? ` ${scopeWords(note.scope)}` : ''}</span></div>;
   return <div className="request-answered" role="note" data-kind="declined"><Icon name="close" size={13}/><span>Denied {note.tool}{note.target ? <> · <code>{note.target.length > 80 ? note.target.slice(0, 79) + '…' : note.target}</code></> : null}{note.reason ? <> — “{note.reason}”</> : null}</span></div>;
 }

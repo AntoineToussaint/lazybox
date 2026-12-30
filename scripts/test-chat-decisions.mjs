@@ -305,6 +305,25 @@ try{
  assert.equal(session.permission,'yolo');
  // A file edit has no command string. Its agent can still change permissions live.
  session.provider='claude';session.profileId='claude-default';session.permission='ask';
+ // A file outside the workspace: its name, its folder once, no raw input, no path in the warning.
+ {
+  const folder='/Users/me/state/attachments/YE64DS62MHZYUQJZIPYR63D5P4/48ce2e5ff54adf2dff25720da1347181b8c246145f811b8c8777d59fbfe8cf33',file=`${folder}/CleanShot 2026-12-30 at 4.07.58 PM@2x.png`;
+  const always=['conversation','workspace'].map(scope=>({id:scope,scope,label:`reading ${folder}/`,detail:scope==='conversation'?'Claude stops asking for the rest of this conversation, also after it restarts.':'Saved to this workspace’s .claude/settings.local.json; later conversations here follow it too.'}));
+  const before=session.pending;
+  session.pending=[{type:'approval',requestId:'read-shot',text:'Read',providerDataJson:b64({tool:'Read',input:{file_path:file},description:file.replace('/Users/me','~'),blockedPath:file,always})}];
+  await page.reload();
+  const read=page.locator('.request.approval-card');
+  await expect(read.getByRole('heading')).toHaveText('Read CleanShot 2026-12-30 at 4.07.58 PM@2x.png');
+  await expect(read.locator('.approval-folder')).toHaveText('~/state/attachments/YE64DS62…/48ce2e5f…');
+  await expect(read.locator('.approval-risks li')).toHaveText('Outside the workspace');
+  await expect(read.getByText('Requested input')).toHaveCount(0);
+  await expect(read.getByRole('button',{name:'Always allow reading anything in this folder'})).toHaveCount(2);
+  // The whole path is one click away.
+  await read.getByText('Request details').click();await expect(read.locator('.request-metadata')).toContainText(file);await read.getByText('Request details').click();
+  await reviewShot(read,{path:'.cache/approval-read.png'});
+  await page.emulateMedia({colorScheme:'dark'});await reviewShot(read,{path:'.cache/approval-read-dark.png'});await page.emulateMedia({colorScheme:null});
+  session.pending=before;
+ }
  session.pending=[{type:'approval',requestId:'edit-with-full-access',text:'Edit',providerDataJson:b64({tool:'Edit',input:{file_path:'README.md',old_string:'old',new_string:'new'}})}];
  await page.reload();
  await expect(fullAccess).toBeVisible();

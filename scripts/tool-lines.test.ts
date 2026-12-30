@@ -4,7 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema } from '@lazybox/protocol';
 import { emptyTranscript, foldTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { applyToolPayload, artifactOutcomes, describeGroup, describeTool, groupTools, kindOf, latestPlanId, lineChange, publishedArtifacts, retiredArtifacts, shortPath, type ToolEntry } from '../packages/surfaces/src/tool-lines.ts';
-import { answerNote, approvalOf, decisionForKey, decisionRows, questionsOf, requestNote, risksOf } from '../packages/surfaces/src/request-model.ts';
+import { answerNote, approvalOf, fileChoiceLabel, fileRequest, wordsBeside, decisionForKey, decisionRows, questionsOf, requestNote, risksOf } from '../packages/surfaces/src/request-model.ts';
 
 const ROOT = '/Users/me/ws/alpha';
 const call = (payload: Record<string, unknown>, previous?: ToolEntry, at?: number) => applyToolPayload(previous, payload, at)!;
@@ -194,6 +194,23 @@ test('questions and approvals read the same for Claude and Codex', () => {
   assert.equal(approvalOf({}, 'item/permissions/requestApproval', '').acceptUnsupported, true);
   const access = approvalOf({ grantable: true, title: 'More access: network access', reason: 'needs the registry', always: [{ id: 'session', scope: 'conversation', label: 'network access' }] }, 'item/permissions/requestApproval', '/w');
   assert.deepEqual([access.acceptUnsupported, access.title, access.description, access.always.map(a => a.id)], [false, 'More access: network access', 'needs the registry', ['session']]);
+});
+
+test('a file request names the file once, its folder short, and never hides words or other paths', () => {
+  const folder = '/Users/me/dev/state/attachments/YE64DS62MHZYUQJZIPYR63D5P4/48ce2e5ff54adf2dff25720da1347181b8c246145f811b8c8777d59fbfe8cf33';
+  const path = `${folder}/Shot 1.png`;
+  const read = approvalOf({ tool: 'Read', input: { file_path: path }, description: path.replace('/Users/me', '~') }, 'Read', ROOT);
+  assert.deepEqual(fileRequest(read, ROOT), { heading: 'Read Shot 1.png', folder: '~/dev/state/attachments/YE64DS62…/48ce2e5f…', whole: true });
+  assert.equal(wordsBeside(read), '');
+  assert.equal(read.risks[0].path, path);
+  assert.equal(fileChoiceLabel(`reading ${folder}/`, path), 'reading anything in this folder');
+  // A wider folder is never called this one.
+  assert.equal(fileChoiceLabel('reading /Users/me/dev/', path), 'reading ~/dev/');
+  assert.equal(fileChoiceLabel(`reading ${folder}/deeper/`, path), 'reading ~/dev/state/attachments/YE64DS62…/48ce2e5f…/deeper/');
+  // More than a path was asked: the input is shown. A command is not a file request.
+  assert.equal(fileRequest(approvalOf({ tool: 'Read', input: { file_path: path, limit: 5 } }, 'Read', ROOT), ROOT)?.whole, false);
+  assert.equal(wordsBeside(approvalOf({ tool: 'Edit', input: { file_path: path }, description: 'Fix the typo' }, 'Edit', ROOT)), 'Fix the typo');
+  assert.equal(fileRequest(approvalOf({ tool: 'Bash', input: { command: 'cat x' } }, 'Bash', ROOT), ROOT), undefined);
 });
 
 test('an approval’s keys: 1–9 and y/a/n pick a row, but a default-to-no request is never approved by one key', () => {

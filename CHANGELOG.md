@@ -28,6 +28,7 @@ leave out.
 - **Setup, one step at a time** Setup now has four screens, starting with GitHub. Each check shows its progress, and you can skip any screen. Reopen it from Help.
 - **Connections & folders** Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.
 - **Add subscription** Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.
+- **Clearer file approvals** A request to read or change a file shows its name, then its folder once. The full path stays in Request details.
 
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 

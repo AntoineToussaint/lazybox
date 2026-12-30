@@ -19,7 +19,9 @@ export type Question = {
   secret: boolean;
 };
 export type AlwaysChoice = { id: string; scope: string; label: string; detail?: string };
-export type Risk = { kind: 'delete' | 'network' | 'outside' | 'root' | 'discard' | 'remote-code' | 'publish'; text: string };
+export type Risk = { kind: 'delete' | 'network' | 'outside' | 'root' | 'discard' | 'remote-code' | 'publish'; text: string;
+  /** `outside`: the path that is. */
+  path?: string };
 export type Approval = {
   tool: string;
   /** What the agent says it is doing ("Run the test suite"). */
@@ -70,6 +72,39 @@ export function questionsOf(data: Record<string, any>): Question[] {
 
 const NETWORK = /\b(curl|wget|ssh|scp|rsync|nc|ncat|telnet|ftp|sftp|http|https?:\/\/)\b|\bgit\s+(push|fetch|pull|clone)\b|\b(npm|pnpm|yarn|bun)\s+(install|add|i)\b|\bpip3?\s+install\b|\bbrew\s+install\b|\bcargo\s+(install|add)\b|\bgo\s+get\b|\bdocker\s+(pull|push)\b/;
 
+/** A path to read at a glance: `~` for home, and machine-made names (a hash, an ID) cut to their start. The whole path stays in Request details. */
+export const elidePath = (path: string, root = '') => shortPath(path, root).split('/').map(part => /^(?=.*\d)(?:[0-9a-f]{24,}|[0-9A-Z]{24,})$/.test(part) ? part.slice(0, 8) + '…' : part).join('/');
+
+const FILE_VERBS: Record<string, string> = { Read: 'Read', Edit: 'Edit', MultiEdit: 'Edit', Write: 'Write', NotebookEdit: 'Edit' };
+export type FileRequest = {
+  /** "Read notes.md": the file by its name. */
+  heading: string;
+  /** Where it is, on a line of its own. */
+  folder: string;
+  /** The heading and folder say everything asked: the raw input adds nothing. */
+  whole: boolean;
+};
+/** A request about one file, said by name and folder once. Undefined for anything else. */
+export function fileRequest(a: Approval, root: string): FileRequest | undefined {
+  const verb = FILE_VERBS[a.tool];
+  if (!verb || !a.file || a.command) return;
+  const at = a.file.lastIndexOf('/');
+  return { heading: `${verb} ${a.file.slice(at + 1) || a.file}`, folder: at > 0 ? elidePath(a.file.slice(0, at), root) : '',
+    whole: a.tool === 'Read' && Object.keys(object(a.input)).every(key => key === 'file_path') };
+}
+
+/** The provider's own words, unless they only say the file again. */
+export function wordsBeside(a: Approval): string {
+  const says = (value: string) => value.includes(a.file) || value.includes(shortPath(a.file));
+  return [a.description, a.title].find(value => value && !says(value)) || '';
+}
+
+/** An "always" choice's label on a file request: its own folder is "this folder", any other path is short. */
+export function fileChoiceLabel(label: string, file: string): string {
+  const folder = file.slice(0, file.lastIndexOf('/') + 1);
+  return label.split(' and ').map(part => folder.length > 1 && part.endsWith(' ' + folder) ? part.slice(0, -folder.length) + 'anything in this folder' : part.replace(/(^|\s)(\/\S+)/g, (_, space, path) => space + elidePath(path))).join(' and ');
+}
+
 /** What could make a command or edit worth a second look, in plain words. */
 export function risksOf(command: string, paths: string[], root: string, extra: { network?: string; outside?: string } = {}): Risk[] {
   const risks: Risk[] = [];
@@ -89,7 +124,7 @@ export function risksOf(command: string, paths: string[], root: string, extra: {
   if (extra.network) add({ kind: 'network', text: extra.network });
   const home = /^~\//;
   const outside = [extra.outside, ...paths].filter((p): p is string => !!p && (home.test(p) || p.startsWith('/')) && !(root && (p === root || p.startsWith(root.endsWith('/') ? root : root + '/'))) && !/^\/dev\/null$/.test(p));
-  if (outside.length && root) add({ kind: 'outside', text: `Outside the workspace: ${shortPath(outside[0])}` });
+  if (outside.length && root) add({ kind: 'outside', text: `Outside the workspace: ${elidePath(outside[0])}`, path: outside[0] });
   return risks;
 }
 

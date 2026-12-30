@@ -123,6 +123,11 @@ beside it dictates text into your draft.
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
   attachment store and can still be edited after reloading.
+- **Undo a draft action** with ⌘Z (Ctrl+Z on Windows or Linux). Adding,
+  removing, editing or moving attachments shares the same order as typing.
+  If you paste a picture and type a caption, undo once for the caption and
+  again for the picture. Redo with ⌘⇧Z or Ctrl+Shift+Z. Ctrl+Y also works.
+  Attachment history stays in this window and clears on send or reload.
 - **Paste a copied terminal prompt** and its theme's icons (Powerline
   separators, Nerd Font folder and git icons, which other fonts draw as empty
   boxes) are left out: `▯ alex ▯ ~/projects ▯ make test` pastes as

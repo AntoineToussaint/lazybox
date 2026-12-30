@@ -6,7 +6,10 @@ it did.
 
 If session details repeatedly time out, **Retrying…** appears in the header.
 Lazybox keeps the last known details and refreshes them automatically.
-You can keep reading. A failed send still shows its own error.
+An incoming approval or question triggers an immediate refresh, even while
+retries are spaced out. In a standalone window, **Commands & output** reports
+its own delays so you can still answer requests. A failed send still shows
+its own error.
 
 While a new conversation starts, choose **Start in background** to keep
 working in this window. When the agent is ready, choose **Open conversation**

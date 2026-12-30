@@ -329,8 +329,8 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
     return () => { control.abort(); lifetime.current = null; };
   }, []);
 
-  const { refreshSession, missing, delayed } = useSessionRefresh({
-    api, sessionID, connected: !!info, showCommands, reader: transcript.reader, sending: sendingRef, setSession, setCommands, setRefreshError,
+  const { refreshSession, missing, delayed, commandError } = useSessionRefresh({
+    api, sessionID, connected: !!info, showCommands, requestCursor: transcript.requestCursor, reader: transcript.reader, sending: sendingRef, setSession, setCommands, setRefreshError,
     onSuccessor: next => { setSessionID(next.id); onSessionChange?.(next.id); },
   });
   const unavailable = missing && transcript.missing && info && !session && !info.sessions.some(value => value.id === sessionID)
@@ -995,7 +995,14 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
 
   const title = <ConversationTitle api={api} session={session} sessionID={sessionID} realTitle={realTitle} suggestedTitle={titleFromMessage(firstPrompt)} firstMessage={firstPrompt} firstMessageLoading={!!transcript.partial} branch={branch}
     onRenamed={renamed => { setSession(renamed); refresh(); }} onError={setError}/>;
-  const status = <>{delayed && !disconnected && !connectionError && <span className="chat-status" role="status" title="Session details may be out of date. Lazybox is retrying automatically.">Retrying…</span>}<ChatStatus session={session} live={live}/><BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/><SubagentAttention/></>;
+  const status = <>
+    <ChatStatus session={session} live={live}/>
+    <span className="chat-status-extras">
+      {delayed && !disconnected && !connectionError && <span className="chat-status" role="status" title="Session details may be out of date. Lazybox is retrying automatically.">Retrying…</span>}
+      <BrowsingBadge session={session} agentName={agentName} onShow={onShowBrowser}/>
+      <SubagentAttention/>
+    </span>
+  </>;
   const inspection = <><BackgroundWorkButton/><SessionInspection messages={transcript.messages} sessionID={sessionID} session={session} activity={transcript.activity} activityTruncated={transcript.activityTruncated}/></>;
   const canRequestProgress = session && canCompose && !sending && !restoring && !session.busy && !message && !files.length && !missingFiles.length && !uncertainSend && !draftAddition?.files?.length;
   const completion = purpose === 'coding' && session && !session.lessonReview && session.id === sessionID && <CompletionBar workspaceWindow={embedded} key={sessionID} onSession={next => { transcript.reader.session = next; setSession(next); }} session={chatSession ?? session} messages={conversation} reveal={scroll.revealMessage}
@@ -1184,7 +1191,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
             onInterrupt={() => void interrupt()}
             interruptInBar={!transcript.error && !disconnected && !!session?.busy && (live.tone === 'busy' || live.tone === 'external')}
             onError={setError}/>}
-          {!compactTalk && showCommands && !assistant && <SessionCommands api={api} session={session} sessionID={sessionID} commands={commands} currentCommand={currentCommand} open={commandsOpen} viewState={viewState}
+          {!compactTalk && showCommands && !assistant && <SessionCommands refreshError={commandError} api={api} session={session} sessionID={sessionID} commands={commands} currentCommand={currentCommand} open={commandsOpen} viewState={viewState}
             onToggle={setCommandsOpen} onSelect={setCommand} onError={setError} onOpenViewer={onOpenViewer}
             onSendToAgent={canCompose && !sending ? text => { addToDraft(text, HANDOVER_NOTICE); return ''; } : undefined}/>}
           {!compactTalk && !embedded && <EventLog events={events}/>}

@@ -69,11 +69,7 @@ export function refreshFailure(failingSince: number | undefined, sentAt: number,
 // Only the automatic session read gets this treatment. A command or write
 // that timed out still needs its own error and must never be replayed here.
 export function sessionRefreshFailure(since: number | undefined, sentAt: number, now: number, error: unknown) {
-  const failure = ConnectError.from(error);
-  const deadline = failure.code === Code.DeadlineExceeded ||
-    ([Code.Unknown, Code.Internal, Code.Unavailable, Code.FailedPrecondition].includes(failure.code) &&
-      /\bcontext deadline exceeded\b/i.test(failure.rawMessage));
-  if (deadline && !isCancellation(error)) {
+  if (ConnectError.from(error).code === Code.DeadlineExceeded && !isCancellation(error)) {
     const delayed = since !== undefined && now - since >= REFRESH_FAILURE_GRACE_MS;
     return { failingSince: since ?? sentAt, shown: delayed ? '' : undefined, delayed };
   }

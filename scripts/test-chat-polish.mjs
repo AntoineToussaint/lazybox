@@ -328,7 +328,7 @@ try{
  await page.route('**/GetSession',route=>{
    if(route.request().postDataJSON().sessionId!=='alpha-session') return route.continue();
    misses++;
-   return route.fulfill({status:400,json:{code:'failed_precondition',message:'get session: context deadline exceeded'}});
+   return route.fulfill({status:504,json:{code:'deadline_exceeded',message:'context deadline exceeded'}});
  });
  await expect.poll(()=>misses,{timeout:10000}).toBeGreaterThanOrEqual(2);
  const retrying=header.getByText('Retrying…',{exact:true});
@@ -337,9 +337,28 @@ try{
  await page.clock.setFixedTime(new Date(Date.now()+30000));
  await expect(retrying).toBeVisible();
  await expect(chat.locator('.error[role=alert]')).toHaveCount(0);
+ // After another missed poll the timer is at least six seconds away.
+ const prior=misses;
+ await expect.poll(()=>misses,{timeout:14000}).toBeGreaterThan(prior);
  await page.unroute('**/GetSession');
- await expect(retrying).toHaveCount(0,{timeout:15000});
- await expect(header.locator('.chat-status')).toBeVisible();
+ const recovered=approvalOf('recovered','npm run recovered');
+ f.sessions[0].pending=[recovered];
+ alpha.push(recovered);
+ await expect(card('npm run recovered')).toBeVisible({timeout:3000});
+ await expect(retrying).toHaveCount(0);
+
+ // Only the standalone window polls the command list for Commands & output.
+ // No stream event here: the next normal session poll must deliver this card.
+ f.sessions[0].pending=[];
+ await page.route('**/ListCommands',route=>route.fulfill({status:504,json:{code:'deadline_exceeded',message:'context deadline exceeded'}}));
+ await page.goto(`${base}/?view=agent&collection=alpha&session=alpha-session#token=${f.token}`);
+ const commands=page.locator('.session-commands');
+ await expect(commands).toContainText('Command list delayed');
+ f.sessions[0].pending=[approvalOf('independent','npm run independent')];
+ await expect(page.locator('.request').filter({hasText:'npm run independent'})).toBeVisible();
+ await expect(page.getByText('Retrying…',{exact:true})).toHaveCount(0);
+ await page.unroute('**/ListCommands');
+ await expect(commands).not.toContainText('Command list delayed');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS compact header, live status (header, row, inbox; reduced motion), inline rename, prompt recall, snippet usage, equal workspace cards, Name it, workspace home, Ready fresh session, name→branch creation; the box keeps its focus after a send and text quoted while sending; a failure in words; an idle stream that reconnects reads live; a page key answers the approval of the chat in front only. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

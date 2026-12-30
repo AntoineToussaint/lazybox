@@ -259,17 +259,18 @@ test('the Runner\'s own Go context errors read in words, never raw', () => {
   assert.doesNotMatch(humanError(new ConnectError('context canceled', Code.Unknown)), /context/);
 });
 
-test('a wrapped Runner deadline is transient even when sent as a failed precondition', () => {
-  const slow = new ConnectError('get session: context deadline exceeded', Code.FailedPrecondition);
-  assert.equal(isTransient(slow), false, 'never broaden retries for writes');
-  for (const failure of [slow, new ConnectError('timeout', Code.DeadlineExceeded), new ConnectError('context deadline exceeded', Code.Internal)]) {
-    const first = sessionRefreshFailure(undefined, 0, 500, failure);
-    assert.equal(first.shown, undefined);
-    const sustained = sessionRefreshFailure(first.failingSince, 10000, 18000, failure);
-    assert.equal(sustained.delayed, true);
-    assert.equal(sustained.shown, '');
-    assert.equal(sessionRefreshFailure(undefined, 0, 18000, failure).delayed, false, 'one slow read');
-  }
+test('only a typed session deadline gets the quiet retry indicator', () => {
+  const precondition = new ConnectError('context deadline exceeded', Code.FailedPrecondition);
+  const other = sessionRefreshFailure(undefined, 0, 500, precondition);
+  assert.ok(other.shown);
+  assert.equal(other.delayed, false);
+  const failure = new ConnectError('timeout', Code.DeadlineExceeded);
+  const first = sessionRefreshFailure(undefined, 0, 500, failure);
+  assert.equal(first.shown, undefined);
+  const sustained = sessionRefreshFailure(first.failingSince, 10000, 18000, failure);
+  assert.equal(sustained.delayed, true);
+  assert.equal(sustained.shown, '');
+  assert.equal(sessionRefreshFailure(undefined, 0, 18000, failure).delayed, false, 'one slow read');
   const refused = sessionRefreshFailure(0, 10000, 18000, new ConnectError('access denied', Code.PermissionDenied));
   assert.equal(refused.shown, 'access denied');
   assert.equal(refused.delayed, false);

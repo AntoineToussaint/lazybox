@@ -3,7 +3,7 @@ import { create } from '@bufbuild/protobuf';
 import { AgentEventSchema, ItemLinkSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, pullTriggerNotices, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
+import { applyReads, ageLabel, buildInbox, defaultNotificationPreferences, deriveAttention, isListed, lastLine, markSeen, observeAttention, noticeFor, parseSeen, pullTriggerNotices, reachesInbox, seenAt, seenMark, type Seen } from '../packages/surfaces/src/attention.ts';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 type Agent = { id?: string; status?: string; updated?: number; ended?: number; lastTurnStatus?: string; parentId?: string };
@@ -300,4 +300,14 @@ test('one-shot notices survive reconnects and skip waiting and cancelled trigger
   link.triggers[0].active = false;
   link.triggers[0].status = 'Merged';
   assert.equal(read()[0].kind, 'review');
+});
+
+test('bulk undo respects a same-turn view from a second window', () => {
+  const entries = ['opened', 'newer', 'untouched'].map(key => ({ key, at: 500 }));
+  const batch = applyReads({ since: 1, marks: { untouched: 200 } }, entries, 'batch');
+  const other = parseSeen(JSON.stringify(batch.seen), 900);
+  const { seen } = applyReads(other, [{ key: 'opened', at: 500 }, { key: 'newer', at: 600 }]);
+  const restored = batch.undo(parseSeen(JSON.stringify(seen), 900));
+  assert.deepEqual(restored.marks, { opened: 500, newer: 600, untouched: 200 });
+  assert.deepEqual(restored.batches, {});
 });

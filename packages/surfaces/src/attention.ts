@@ -179,7 +179,7 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
  * which everything counts as seen — so the first run, or a conversation whose
  * mark was pruned, does not flood the inbox with old turns.
  */
-export type Seen = { since: number; marks: Readonly<Record<string, number>> };
+export type Seen = { since: number; marks: Readonly<Record<string, number>>; batches?: Readonly<Record<string, string>> };
 export function seenAt(seen: Seen, key: string): number {
   return Math.max(seen.since, seen.marks[key] || 0);
 }
@@ -196,11 +196,48 @@ export function markSeen(seen: Seen, key: string, at: number): Seen {
   for (const dropped of keys.slice(seenLimit)) { since = Math.max(since, marks[dropped]); delete marks[dropped]; }
   return { since, marks };
 }
+/** A bulk mark is reversible only until another window reads that turn.
+ * Store ownership alongside the timestamp, which cannot distinguish two reads. */
+export function applyReads(before: Seen, entries: { key: string; at: number }[], batch?: string) {
+  let next = before;
+  const batches = { ...before.batches };
+  let cleared = false;
+  for (const { key, at } of entries) {
+    const updated = markSeen(next, key, at);
+    if (updated !== next && batch) batches[key] = batch;
+    else if (!batch && at >= seenAt(next, key) && Object.hasOwn(batches, key)) {
+      delete batches[key];
+      cleared = true;
+    }
+    next = updated;
+  }
+  for (const key of Object.keys(batches)) if (!Object.hasOwn(next.marks, key)) delete batches[key];
+  const seen = next !== before || cleared ? { ...next, batches } : before;
+  function undo(latest: Seen): Seen {
+    if (!batch) return latest;
+    const marks = { ...latest.marks }, owners = { ...latest.batches };
+    for (const { key, at } of entries) {
+      if (owners[key] !== batch || marks[key] !== at) continue;
+      delete owners[key];
+      if (before.marks[key] === undefined) delete marks[key];
+      else marks[key] = before.marks[key];
+    }
+    return { ...latest, marks, batches: owners };
+  }
+  return { seen, undo };
+}
+
 export function parseSeen(text: string | null, now: number): Seen {
   try {
     const value = text && text.length < 1 << 20 ? JSON.parse(text) : null;
-    if (value && Number.isFinite(value.since) && value.marks && typeof value.marks === 'object' && !Array.isArray(value.marks))
-      return { since: value.since, marks: Object.fromEntries(Object.entries(value.marks).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))) };
+    if (value && Number.isFinite(value.since) && value.marks && typeof value.marks === 'object' && !Array.isArray(value.marks)) {
+      const marks = Object.fromEntries(Object.entries(value.marks).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1])));
+      const seen: Seen = { since: value.since, marks };
+      if (value.batches && typeof value.batches === 'object') {
+        seen.batches = Object.fromEntries(Object.entries(value.batches).filter((entry): entry is [string, string] => Object.hasOwn(marks, entry[0]) && typeof entry[1] === 'string'));
+      }
+      return seen;
+    }
   } catch { /* A corrupt record starts over from now, never from zero. */ }
   return { since: now, marks: {} };
 }

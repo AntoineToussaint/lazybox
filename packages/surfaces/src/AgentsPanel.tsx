@@ -147,7 +147,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const unread = displayed.filter(row => row.unread && row.state !== 'needs-input');
   const [receipt, setReceipt] = useState<{ count: number; undo(): void }>();
   const markAll = () => {
-    const undo = inbox.mark(unread.map(row => ({ key: row.key, at: seenMark(row) })));
+    const undo = inbox.mark(unread.map(row => ({ key: row.key, at: seenMark(row) })), crypto.randomUUID());
     setReceipt({ count: unread.length, undo });
   };
   useEffect(() => {

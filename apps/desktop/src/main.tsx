@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { closeDetachedWindow } from './close-window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { runnerFetch } from './runner-fetch';
-import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, ArtifactExportContext, ArtifactWindow, OpenHtmlInBrowserContext, PREFERENCE_EVENT, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureContextMenus, configureExternalTerminal, configureSystemSounds, configureTitleBar, configureVoice, installLinkRouting, openInViewer, runMenuAction, useActionRevision, useNativeActionMenu, useRunnerLocator, type NativeMenuItem } from '@lazybox/surfaces';
+import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, ArtifactExportContext, ArtifactWindow, OpenHtmlInBrowserContext, PREFERENCE_EVENT, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureContextMenus, configureExternalTerminal, configureSystemSounds, configureTitleBar, configureVoice, draftFilesSaved, installLinkRouting, openInViewer, runMenuAction, useActionRevision, useNativeActionMenu, useRunnerLocator, type NativeMenuItem } from '@lazybox/surfaces';
 import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } from '@lazybox/platform';
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
 import { FirstRun } from './FirstRun';
@@ -203,9 +203,9 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     saveTarget: target => invoke<void>('save_surface', { target }),
     reopenAgent: () => invoke<void>('reopen_agent'),
     reopenClosed: () => invoke<void>('reopen_closed'),
-    reconnect: async () => { await writer.flush(); await invoke<void>('reconnect_view'); },
+    reconnect: async () => { await draftFilesSaved(); await writer.flush(); await invoke<void>('reconnect_view'); },
     // A chat's window only: the host closes it and tells the window it came from (host.rs `return_chat`).
-    putBack: async () => { await writer.flush(); await invoke<void>('return_chat'); },
+    putBack: async () => { await draftFilesSaved(); await writer.flush(); await invoke<void>('return_chat'); },
   }), [writer]);
   const retained = useRef(new Map(Object.entries(bootstrap.viewState)));
   const viewState = useMemo<ViewStateStore>(() => ({ key: bootstrap.viewKey, scope: bootstrap.viewScope, root: bootstrap.viewRoot,
@@ -217,6 +217,11 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     },
     // Other windows reread an app-wide preference (appearance, shortcuts) once it is saved.
     share: (key, value) => writer.share(key, value),
+    // Dev's page has a new origin at every launch: its IndexedDB would not come back.
+    files: {
+      load: key => invoke<ArrayBuffer>('load_draft_files', { key }),
+      save: (key, bytes) => invoke<void>('save_draft_files', bytes, { headers: { 'draft-key': encodeURIComponent(key) } }),
+    },
   }), [bootstrap.viewKey, bootstrap.viewScope, bootstrap.viewRoot, writer]);
   const saveTarget = useCallback((target: SurfaceTarget) => host.saveTarget(target), [host]);
   // The main window alone notifies and owns the dock badge; every other window shows the inbox only.

@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.4] - 2026-12-30 · Draft attachments stay attached
+
+- **Drawings and files in a draft** Restart the desktop app and unsent attachments come back with your text, in Lazybox Dev too. You no longer need to attach them again.
+
 ## [2026-12-30.3] - 2026-12-30 · Reach your terminal from chat
 
 - **Show terminal** Open the latest interactive terminal above the message box without scrolling back. Finished commands are labeled so you can check their output without expecting a live prompt.

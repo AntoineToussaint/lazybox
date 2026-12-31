@@ -77,7 +77,7 @@ import type { PanelTitle } from './PanelRegistry';
 import { TaskNotes } from './TaskNotes';
 import { TaskPicker } from './TaskPicker';
 import { revealMessage } from './artifact-events';
-import { continuationPrompt } from './continuation-prompt';
+import { continuationPrompt, recoveryDraft } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { TranscriptMessage } from './transcript-model';
 import { MessageArea } from './MessageArea';
@@ -265,7 +265,8 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
   const [clearing, setClearing] = useState(false);
   const activeSession = useRef(sessionID);
   activeSession.current = sessionID;
-  const canCompose = !clearing && !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
+  const [recovering, setRecovering] = useState(false);
+  const canCompose = !recovering && !clearing && !restoring && !permissionRestarting && !!session && (!session.closed || canResumeOnSend);
   const canAttach = !!session?.capabilities?.files && !!info?.attachmentLimits && canCompose && !sending;
   const boxes = useComposerAttachments({ restoring, draft: { draftSnippet, reviewDrafts, message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft }, limits: info?.attachmentLimits, canAttach, textarea: composer, sessionID, onError: setError });
   // At a subscription limit a message waits and is sent once the conversation continues.
@@ -678,7 +679,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
     const result = await api.resumeSession({ sessionId: sessionID, processesStopped }, { signal: lifetime.current!.signal });
     if (!result.session) return false;
     continueConversation(api, sessionID, result.session); setSessionID(result.session.id); onSessionChange?.(result.session.id); refresh();
-    return true;
+    return !result.session.closed;
   };
   const drop = useFileDrop({ canAttach, onFiles: selectFiles, onError: setError });
   const insertSnippet = (body: string, key: string) => {
@@ -762,6 +763,21 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
     setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
     setSessionID(id); onSessionChange?.(id); refresh();
   };
+  const recoverDraft = session?.closed && session.id === sessionID && allowStart && viewState && session.collectionId &&
+    purpose === 'coding' && (!session.purpose || session.purpose === 'coding') && !session.lineage?.missionId && !session.lessonReview && !chatReview.asReviewer
+    ? async () => {
+      const source = transcript.reader.getSnapshot();
+      if (source.loading || source.partial || source.error) throw new Error('Wait for the saved history to load, then try again.');
+      const text = recoveryDraft(source.messages);
+      if (!text) throw new Error('No saved messages to copy. Start a new conversation instead.');
+      const opened = await api.openSession({ profileId: session.profileId, collectionId: session.collectionId,
+        options: { permission: 'ask', workflow: 'execute' } }, { signal: lifetime.current!.signal });
+      const child = opened.session;
+      if (!child || child.closed) throw new Error('Could not start a new conversation. Check the saved account in Settings.');
+      writeDraft(viewState, child.id, { text, files: [], operationId: '' });
+      if (readDraft(viewState, child.id).text !== text) throw new Error('Could not save the draft. The original history is still available.');
+      displayHere(child.id);
+    } : undefined;
   const openFreshConversation = async (source: Session, profileId: string) => {
     const sameAccount = source.profileId === profileId;
     const opened = await api.openSession({ profileId, collectionId: source.collectionId, cwd: source.collectionId ? '' : source.workingDirectory,
@@ -1069,7 +1085,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
-          {session?.closed && <ResumeBar session={session} canResumeOnSend={canResumeOnSend} onContinue={purpose === 'coding' ? chooseElsewhere : undefined} onResume={resumeSession} onError={setError}/>}
+          {session?.closed && <ResumeBar key={session.id} busy={sending || recovering} onBusy={setRecovering} onRecover={recoverDraft} session={session} canResumeOnSend={canResumeOnSend} onContinue={purpose === 'coding' ? chooseElsewhere : undefined} onResume={resumeSession} onError={setError}/>}
           {deletion.ownership}
           {fileLinks.element}
           {slash.dialogs}

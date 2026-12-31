@@ -248,6 +248,9 @@ try{
   const prompt=page.getByLabel('First message',{exact:true});
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue(/Suggest three small coding tasks/);
+  // The prompt can receive focus before the account check permits submission.
+  await expect(page.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Start ↵',exact:true})).toBeEnabled();
+  await expect(prompt).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.sessions.length).toBe(1);
   const session=fixture.sessions[0];

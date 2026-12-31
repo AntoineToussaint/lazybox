@@ -187,6 +187,18 @@ beside it dictates text into your draft.
 - **End session** stops the agent but keeps the conversation; sending a new
   message resumes it. **Delete conversation…** removes it.
 
+If the agent couldn’t start, open **Show details** for setup guidance.
+**Retry connection** uses the saved account and permissions when the provider
+can resume. A failed retry shows the Runner’s error. Older attempts may have
+only a generic startup failure on record.
+
+In a workspace coding chat, **Recover as draft** opens a new conversation
+with the saved account and **Ask for approval**. Review the draft and add
+your next instruction before sending it. It keeps the opening question and
+recent exchanges when history is long. Attachments, tool records, queued
+messages and unsent edits stay behind. The original chat stays available.
+Resolve any process ownership warning first.
+
 Recognized GPT model IDs use the same hyphenated name in conversation lists,
 the header, the composer, switch confirmations, and the model picker. The header and composer show
 the configured reasoning effort when it is known. During a pending switch, the header shows the

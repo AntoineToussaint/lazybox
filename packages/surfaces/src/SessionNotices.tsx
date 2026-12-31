@@ -7,7 +7,10 @@ import { OwnershipPanel } from './OwnershipPanel';
 import { useRunner } from './RunnerContext';
 
 /** A saved conversation: continue it by sending, or resume it explicitly when it needs recovery first. */
-export function ResumeBar({ session, canResumeOnSend, onContinue, onResume, onError }: {
+export function ResumeBar({ busy, onBusy, onRecover, session, canResumeOnSend, onContinue, onResume, onError }: {
+  busy: boolean;
+  onBusy(value: boolean): void;
+  onRecover?: () => Promise<void>;
   session: Session;
   canResumeOnSend: boolean;
   onContinue?(): void;
@@ -26,6 +29,28 @@ export function ResumeBar({ session, canResumeOnSend, onContinue, onResume, onEr
     try { await onResume(false); }
     catch (error) { onError(humanError(error)); } finally { setResuming(false); }
   };
+  const [failure, setFailure] = useState('');
+  if (session.fault === 'provider startup failed' && !session.resumeBlocked && !session.recoveryRequired) {
+    const tryRecovery = async (action: () => Promise<boolean | void>) => {
+      if (busy) return;
+      onBusy(true); setFailure(''); onError('');
+      try {
+        if (await action() === false) setFailure('The Runner did not return a live conversation.');
+      } catch (error) { setFailure(humanError(error)); }
+      finally { onBusy(false); }
+    };
+    return <div className="resume-bar startup-recovery">
+      <strong>The agent couldn’t start</strong>
+      {canResumeOnSend && <button type="button" disabled={busy} onClick={() => void tryRecovery(() => onResume(false))}>Retry connection</button>}
+      {onRecover && <button type="button" disabled={busy} onClick={() => void tryRecovery(onRecover)}>Recover as draft</button>}
+      <details><summary>Show details</summary>
+        {canResumeOnSend ? 'Retry uses the saved account and permissions without sending a message.' : 'The provider has no resumable session here.'}
+        {' Check the account sign-in and provider setup in Settings.'}
+        {onRecover && ' Recover as draft opens a new chat with Ask for approval and copies saved messages for review. Long histories are shortened. Nothing is sent.'}
+      </details>
+      {failure && <span role="alert">{failure}</span>}
+    </div>;
+  }
   return <div className="resume-bar">
     <span>{'Saved conversation'}</span>
     {session.resumeBlocked

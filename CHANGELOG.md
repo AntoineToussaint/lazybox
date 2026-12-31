@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.6] - 2026-12-30 · Recover a saved chat
+
+- **Agent startup** Retry the connection or open saved workspace messages as a draft in a fresh chat. You can review the text before sending anything.
+
 ## [2026-12-30.5] - 2026-12-30 · A new first run
 
 - **Try Lazybox before signing in** Run a sample task, close the example window and come back to review the fix. Skip the tour to go straight to setup, or replay it from Help → Welcome & getting started.

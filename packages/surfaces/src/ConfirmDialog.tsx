@@ -28,12 +28,12 @@ export function ConfirmWarning({ title, children, tone }: { title: ReactNode; to
  * harmless; the confirm button is a deliberate danger (or primary) fill, and
  * a plain grey while it cannot be pressed. Confirming shows it working, and a
  * failure says why in the dialog without closing it. When `details` asks for
- * two or more consents (`consents`), a "Check all" button in the footer
- * ticks every one while any is unticked and moves the focus to the confirm
+ * two or more choices, a "Check all" button in the footer
+ * ticks the required consents and moves the focus to the confirm
  * button; it never confirms by itself, and a held Enter does not carry on
  * into the confirm button.
  */
-export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', option, alternative, onClose, onConfirm }: {
+export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], hasOptionalChoice = false, warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', option, alternative, onClose, onConfirm }: {
   title: string;
   /** The dialog's accessible name, when it is not the title ("Delete conversation"). */
   label?: string;
@@ -53,6 +53,8 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
    * the person's, so it is left out.
    */
   consents?: { checked: boolean; onChange(checked: boolean): void }[];
+  /** A separate visible checkbox counts toward showing the shortcut but is never selected by it. */
+  hasOptionalChoice?: boolean;
   /** The warning above `check` ("This conversation has an active session or command."). */
   warning?: ReactNode;
   /** A choice the person ticks; `required` keeps the confirm button off until they do. */
@@ -90,9 +92,9 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
   const [optedIn, setOptedIn] = useState(false);
   // Losing the extension while opted in must never switch the action back to deletion.
   const allowed = optedIn ? !!option : canConfirm && (!check?.required || check.checked);
-  const canCheckAll = !optedIn && consents.length > 1 && consents.some(box => !box.checked);
+  const canCheckAll = !optedIn && (hasOptionalChoice || consents.length > 1) && consents.some(box => !box.checked);
   const confirmButton = useRef<HTMLButtonElement>(null), cancelButton = useRef<HTMLButtonElement>(null);
-  // Check all hides itself once it has ticked every box: in the render that
+  // Check all hides itself once it has ticked every required box: in the render that
   // shows them ticked, the focus goes on to confirm, or to Cancel when
   // something else still keeps it off. A count, so only a Check all moves it.
   const [handOff, setHandOff] = useState(0);
@@ -137,7 +139,7 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
     {alternative?.hint && <p className="confirm-alternative-hint">{alternative.hint}</p>}
     {shownError && <p className="confirm-error" role="alert">{shownError}</p>}
     <footer>
-      {canCheckAll && <button type="button" className="confirm-check-all" disabled={busy} onClick={checkAll}>Check all</button>}
+      {canCheckAll && <button type="button" className="confirm-check-all" title="Select all required confirmations" disabled={busy} onClick={checkAll}>Check all</button>}
       {alternative && <button type="button" className="confirm-alternative" disabled={busy} onClick={() => void attempt(alternative.run, true)}>{choosing ? alternative.working : alternative.label}</button>}
       <button type="button" ref={cancelButton} data-autofocus={first === 'cancel' || undefined} disabled={busy} onClick={onClose}>{cancelLabel}</button>
       <button type="button" ref={confirmButton} className={optedIn ? 'primary' : tone} data-autofocus={first === 'confirm' || undefined} disabled={busy || !allowed}

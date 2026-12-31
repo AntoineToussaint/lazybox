@@ -1472,7 +1472,9 @@ detached (its commits may be on no branch) or with a rebase, merge,
 cherry-pick, revert or bisect stopped part-way counts as changed too, even
 when `git status` is clean: removing the worktree deletes its HEAD history and
 the operation's state, so deleting asks you to discard first. When the dialog offers multiple
-options, **Check all** selects them together, including artifact deletion.
+options, **Check all** selects the required confirmations for active sessions
+and workspace files. It also appears for one required confirmation alongside
+optional artifact deletion. It leaves the artifact choice unchanged.
 You can untick any option before choosing **Delete workspace**. Selecting
 the options moves focus to Delete workspace, or Cancel if deletion is blocked.
 Cleanup first fences new workspace

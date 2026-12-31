@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-31.2',
+    date: '2026-12-31',
+    title: 'Workspace deletion confirmations',
+    items: [
+      { title: 'Check all', body: 'The shortcut appears again when deleting a workspace with artifacts and one required confirmation. It leaves the optional artifact deletion choice unchanged.' },
+    ],
+  },
+  {
     id: '2026-12-31.1',
     date: '2026-12-31',
     title: 'Pull request activity in chat',

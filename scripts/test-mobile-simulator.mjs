@@ -10,7 +10,7 @@
 // can open on the desktop during a run), and Maestro (`MAESTRO=/path/to/maestro`,
 // Java 17+). The simulator runs headless: `xcrun simctl boot`, no Simulator.app.
 //
-//   node scripts/test-mobile-simulator.mjs [--appearance dark|light|both] [--flow main|lifecycle|gateway|all]
+//   node scripts/test-mobile-simulator.mjs [--appearance dark|light|both] [--flow main|lifecycle|gateway|all] [--review-layout compact|wide]
 //
 // `lifecycle` (apps/mobile/e2e/stream-lifecycle.yaml) is the streaming
 // spike's evidence: a stream idle for LAZYBOX_IDLE_MS (default 3 minutes)
@@ -37,6 +37,10 @@ const maestro = process.env.MAESTRO || 'maestro';
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const appearances = (arg('--appearance') || 'both') === 'both' ? ['dark', 'light'] : [arg('--appearance')];
 const which = arg('--flow') || 'all';
+const layout = process.argv.includes('--review-layout') ? arg('--review-layout') : 'compact';
+assert.ok(layout === 'compact' || layout === 'wide', 'Expected --review-layout compact or wide');
+assert.ok(appearances.every(value => ['dark', 'light'].includes(value)), 'Expected --appearance dark, light or both');
+assert.ok(['main', 'lifecycle', 'gateway', 'all'].includes(which), 'Unknown simulator flow');
 const until = async (check, timeout, what) => { const end = Date.now() + timeout; while (!check()) { assert.ok(Date.now() < end, `timed out waiting for ${what}`); await new Promise(resolve => setTimeout(resolve, 200)); } };
 const flatten = async out => { for (const entry of await readdir(out, { recursive: true })) if (entry.endsWith('.png') && entry.includes('/')) await rename(join(out, entry), join(out, entry.split('/').at(-1))); };
 
@@ -58,13 +62,13 @@ assert.equal(run('xcrun', ['simctl', 'get_app_container', device, 'ai.lazybox.mo
 const maestroFlow = async (out, link, flow, timeout) => {
   run('xcrun', ['simctl', 'terminate', device, 'dev.mobile.maestro-driver-iosUITests.xctrunner']);
   await new Promise(resolve => setTimeout(resolve, 2000));
-  return runAsync(maestro, ['--device', device, 'test', '--headless', '--test-output-dir', out, '-e', `LINK=${encodeURIComponent(link)}`, flow], timeout);
+  return runAsync(maestro, ['--device', device, 'test', '--headless', '--test-output-dir', out, '-e', `LINK=${encodeURIComponent(link)}`, '-e', `REVIEW_LAYOUT=${layout}`, flow], timeout);
 };
 
 for (const appearance of which === 'all' || which === 'main' ? appearances : []) {
   run('xcrun', ['simctl', 'ui', device, 'appearance', appearance]);
   const phone = await startPhoneFixture();
-  const out = join(root, '.cache/mobile', appearance);
+  const out = join(root, '.cache/mobile', layout === 'wide' ? 'wide' : '', appearance);
   await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
   try {
     const result = await maestroFlow(out, phone.link, flows.main, 600_000);
@@ -79,6 +83,8 @@ for (const appearance of which === 'all' || which === 'main' ? appearances : [])
     assert.deepEqual(f.remote.deviceDenied, [], 'the app only called RPCs a device may call');
     const fromApp = f.calls.filter(call => call.device === deviceId);
     assert.ok(fromApp.length > 0 && f.calls.filter(call => !call.device && call.method !== 'BeginDevicePairing').length === 0, 'no owner-bearer call came from the phone');
+    assert.ok(fromApp.some(call => call.method === 'ReadCommand' && call.body.commandId === 'deps-check'), 'read the selected command');
+    assert.ok(fromApp.some(call => call.method === 'ReadWorkspaceDiff' && call.body.collectionId === 'beta' && call.body.path === 'package.json'), 'read the selected workspace diff');
     const applied = f.mutations.filter(m => m.method === 'Apply' && m.device === deviceId).map(m => m.body);
     assert.deepEqual(applied.filter(b => b.approval).map(b => [b.sessionId, b.approval.requestId, b.approval.decision]), [['deps', 'a-deps', 'DECISION_ACCEPT']]);
     assert.deepEqual(applied.filter(b => b.message).map(b => [b.sessionId, b.message.text]), [['deps', 'Ship it and open a pull request.'], ['index', 'Skip the admin routes for now.']]);

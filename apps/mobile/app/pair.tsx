@@ -24,7 +24,7 @@ export default function PairScreen() {
   const { pair } = useRunner();
   const url = Linking.useLinkingURL();
   const [link, setLink] = useState(() => deepLinkedPairing(url));
-  const [name, setName] = useState('iPhone');
+  const [name, setName] = useState(Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [paired, setPaired] = useState<DeviceRecord>();
@@ -50,7 +50,7 @@ export default function PairScreen() {
   const submit = async () => {
     if (busy) return;
     setBusy(true); setError('');
-    try { setPaired(await pair(link, name.trim() || 'iPhone')); haptic.success(); }
+    try { setPaired(await pair(link, name.trim() || (Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone'))); haptic.success(); }
     catch (e) { haptic.error(); setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -58,7 +58,7 @@ export default function PairScreen() {
   if (paired) return <View style={[styles.done, { backgroundColor: theme.bg }]} testID="paired">
     <View style={[styles.check, { backgroundColor: theme.okBg }]}><Icon name="checkmark" size={30} color={theme.ok} weight="bold"/></View>
     <Text style={[styles.title, { color: theme.textStrong }]}>Paired</Text>
-    <Text style={[styles.body, { color: theme.secondary }]}>Your computer shows this phone as <Text style={{ fontWeight: '700', color: theme.text }}>{paired.name}</Text> with key</Text>
+    <Text style={[styles.body, { color: theme.secondary }]}>Your computer shows this device as <Text style={{ fontWeight: '700', color: theme.text }}>{paired.name}</Text> with key</Text>
     <Text style={[styles.fingerprint, { color: theme.text, backgroundColor: theme.codeBg }]} selectable>{paired.fingerprint}</Text>
     <Text style={[styles.hint, { color: theme.muted }]}>Check that both screens show the same key.</Text>
     <Button label="Open Inbox" tone="primary" onPress={() => router.dismissTo('/')} style={styles.wide} testID="open-inbox"/>
@@ -92,19 +92,19 @@ export default function PairScreen() {
         autoCapitalize="none" autoCorrect={false} keyboardType="url" multiline testID="link"
         style={[styles.input, styles.linkInput, { color: theme.text, backgroundColor: theme.surface, borderColor: link && !parsed ? theme.danger : theme.line }]}/>
       {!!link && !parsed && !error && <Text style={[styles.error, { color: theme.danger }]} accessibilityRole="alert" testID="invalid-pairing-link">
-        Use Copy link in the Pair a phone dialog on your computer. The gateway address alone cannot pair this phone.
+        Use Copy link in the Pair a phone dialog on your computer. The gateway address alone cannot pair this device.
       </Text>}
       {parsed && <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.lineSubtle }]}>
         <Text style={[styles.cardTitle, { color: theme.textStrong }]}>{parsed.baseUrl.replace(/^https?:\/\//, '')}</Text>
-        <Text style={[styles.hint, { color: theme.muted, textAlign: 'left' }]}>This phone will be able to</Text>
+        <Text style={[styles.hint, { color: theme.muted, textAlign: 'left' }]}>This device will be able to</Text>
         {parsed.offer.grants.map(grant => <View key={grant} style={styles.grant}><Icon name="checkmark" size={13} color={theme.ok} weight="bold"/><Text style={{ color: theme.text, fontSize: 15 }}>{grantText[grant] || grant}</Text></View>)}
       </View>}
-      <Text style={[styles.label, { color: theme.muted }]}>NAME THIS PHONE</Text>
-      <TextInput value={name} onChangeText={setName} accessibilityLabel="Name this phone" maxLength={64} autoCorrect={false} testID="name" returnKeyType="done"
+      <Text style={[styles.label, { color: theme.muted }]}>NAME THIS DEVICE</Text>
+      <TextInput value={name} onChangeText={setName} accessibilityLabel="Name this device" maxLength={64} autoCorrect={false} testID="name" returnKeyType="done"
         style={[styles.input, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.line }]}/>
       {error ? <Text style={[styles.error, { color: theme.danger }]} accessibilityRole="alert">{error}</Text> : null}
-      <Button label={busy ? 'Pairing…' : 'Pair this phone'} tone="primary" busy={busy} disabled={!parsed || !name.trim()} onPress={() => void submit()} style={styles.wide} testID="pair-submit"/>
-      <Text style={[styles.hint, { color: theme.muted }]}>A key is created on this phone and kept in its Keychain; it never leaves the phone. You can revoke this phone at any time in Settings → Devices on your computer.</Text>
+      <Button label={busy ? 'Pairing…' : 'Pair this device'} tone="primary" busy={busy} disabled={!parsed || !name.trim()} onPress={() => void submit()} style={styles.wide} testID="pair-submit"/>
+      <Text style={[styles.hint, { color: theme.muted }]}>A key is created on this device and kept in its Keychain; it never leaves the device. You can revoke this device at any time in Settings → Devices on your computer.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }

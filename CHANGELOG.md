@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.3] - 2026-12-30 · Reach your terminal from chat
+
+- **Show terminal** Open the latest interactive terminal above the message box without scrolling back. Finished commands are labeled so you can check their output without expecting a live prompt.
+
 ## [2026-12-30.2] - 2026-12-30 · Slash command suggestions
 
 - **Commands in replies** Click a recognized command like `/review` to open its choices in the message box. Escape restores your draft.

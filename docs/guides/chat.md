@@ -824,7 +824,12 @@ first.
 
 When an agent starts an interactive command in the background, its tab
 appears in the Terminal panel without switching away from your current tab.
-Choose **Show terminal** on the command card to switch to it.
+Choose **Show terminal** on the command card to switch to it. When the card
+is out of view, a shortcut above the message box opens the latest interactive
+terminal without moving the conversation. A waiting prompt or approval takes
+priority. **Show terminal · finished** opens retained output once from the
+shortcut. It cannot restart an expired sign-in. The original card remains
+available while the terminal is kept.
 
 ## Sub-agents and background commands
 

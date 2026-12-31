@@ -63,12 +63,27 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
     ready: { text: 'Your first task', state: '' },
   };
   const back = step === 'tour' || index === 0 ? undefined : () => onStep(setupStep(step, -1));
+  // Keep the last screen's promise and its action together, even after a skipped check.
+  const finish = !connected ? {
+    heading: 'Connect to a Runner', lead: 'Choose a connected Runner to start your first task.',
+    label: 'Manage Runners', run: onRunners,
+  } : account ? {
+    heading: account.state === 'unverified' ? 'Try your first task' : 'You’re ready',
+    lead: account.state === 'unverified' ? 'We couldn’t verify your sign-in. If the task fails, reconnect in Settings → Subscriptions.'
+      : collections.length ? 'Start a task, with a repository or without one.' : 'Your first task comes with a read-only example. Send it as it is, or write your own.',
+    label: 'New task', run: () => onTask(collections.length ? undefined : account.profileId),
+  } : error ? {
+    heading: 'Choose an agent', lead: 'Lazybox couldn’t check your agents. You can choose one when you start a task.',
+    label: 'Choose agent manually', run: () => onTask(),
+  } : looking ? {
+    heading: 'Checking your agents', lead: 'Lazybox is looking for an agent you can use for your first task.',
+    label: 'Checking agents…', run: undefined,
+  } : {
+    heading: 'Connect an agent to start', lead: 'Set up Claude or Codex on the Agents screen. You only need one.',
+    label: 'Set up an agent', run: () => onStep('agents'),
+  };
   const next = step === 'tour' ? undefined : step !== 'ready' ? { label: settled ? 'Continue' : 'Skip for now', run: () => onStep(setupStep(step, 1)), lead: settled }
-    : !connected ? { label: 'Manage Runners', run: onRunners, lead: true }
-    : account ? { label: 'New task', run: () => onTask(collections.length ? undefined : account.profileId), lead: true }
-    : error ? { label: 'Choose agent manually', run: () => onTask(), lead: true }
-    : looking ? { label: 'Checking agents…', run: undefined, lead: true }
-    : { label: 'Set up an agent', run: () => onStep('agents'), lead: true };
+    : { label: finish.label, run: finish.run, lead: true };
 
   return <DraggableDialog ref={dialog} className="onboarding-welcome" aria-label="Welcome to Lazybox"
     // The first thing a person sees does not vanish on a stray click; Escape and × close it.
@@ -102,7 +117,7 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
         </details>
       </>}
       {step === 'style' && <StyleScreen title={heading} viewState={viewState}/>}
-      {step === 'ready' && <ReadyScreen title={heading} viewState={viewState} collections={collections} onWorkspace={onWorkspace} onDocs={onDocs}/>}
+      {step === 'ready' && <ReadyScreen finish={finish} title={heading} viewState={viewState} collections={collections} onWorkspace={onWorkspace} onDocs={onDocs}/>}
     </div>
     <footer>
       {back && <button type="button" onClick={back}>Back</button>}
@@ -178,11 +193,11 @@ function StyleScreen({ title, viewState }: { title: TitleRef; viewState?: ViewSt
   </>;
 }
 
-function ReadyScreen({ title, viewState, collections, onWorkspace, onDocs }: { title: TitleRef; viewState?: ViewStateStore; collections: readonly Collection[]; onWorkspace?(id: string): void; onDocs(): void }) {
+function ReadyScreen({ finish, title, viewState, collections, onWorkspace, onDocs }: { finish: { heading: string; lead: string }; title: TitleRef; viewState?: ViewStateStore; collections: readonly Collection[]; onWorkspace?(id: string): void; onDocs(): void }) {
   const lessons = useMemo(() => essentialKeys(readKeymap(viewState), shortcut('Mod+P'), binding => displayBinding(binding)), [viewState]);
   const available = collections.filter(collection => collection.state === 'ready');
   return <>
-    <Title title={title} lead={collections.length ? 'Start a task, with a repository or without one.' : 'Your first task comes with a read-only example. Send it as it is, or write your own.'}>You’re ready</Title>
+    <Title title={title} lead={finish.lead}>{finish.heading}</Title>
     <section className="setup-panel">
       <h3>The five keys that matter</h3>
       <dl className="onboarding-key-list" aria-label="The five keys that matter">

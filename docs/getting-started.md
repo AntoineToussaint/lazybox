@@ -87,7 +87,9 @@ the list of steps. While Lazybox is still checking something, its step says so.
    [Subscriptions and limits](guides/subscriptions.md).
 3. **Your style.** Preview how much detail you see. Open **Agent preferences**
    to change personality or delegation, or continue with the defaults.
-4. **Ready.** The five keys that matter, and **New task**.
+4. **Ready.** Review the five shortcuts and choose **New task**. If you
+   skipped agent setup, choose **Set up an agent**. If the Runner is
+   disconnected, choose **Manage Runners**.
 
 ### Get your first reply
 

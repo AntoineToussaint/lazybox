@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
+import { AgentEventSchema, LessonReviewSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInbox, type Seen } from '../packages/surfaces/src/attention.ts';
@@ -155,4 +155,19 @@ test('lineage keeps grandchildren and never borrows a parent from another Runner
   });
   const rows = [row('a', '1'), row('b', '3', '2'), row('b', '1'), row('b', '2', '1')];
   assert.deepEqual(nestByLineage(rows).map(({ row, depth }) => [row.key, depth]), [['a1', 0], ['b1', 0], ['b2', 1], ['b3', 1]]);
+});
+
+test('Agents and Inbox leave finished lesson reviews to Lessons but keep questions and failures', () => {
+  const lessonReview = create(LessonReviewSchema);
+  const ended = [{ ended: 1000, updated: 1000 }];
+  const list = buildInbox([
+    session('normal', { agents: ended }),
+    session('lesson', { lessonReview, agents: ended }),
+    session('question', { lessonReview, pending: [question] }),
+    session('failure', { lessonReview, status: 'failed', fault: 'failed' }),
+  ], none);
+  assert.equal(list.rows.find(row => row.key === 'lesson')?.unread, true);
+  const expected = ['failure', 'normal', 'question'];
+  assert.deepEqual(catchUpRows(list.rows).map(row => row.key).sort(), expected);
+  assert.deepEqual(agentSections(list, 'priority', workspace).flatMap(group => group.rows.map(row => row.key)).sort(), expected);
 });

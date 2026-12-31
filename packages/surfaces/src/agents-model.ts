@@ -32,6 +32,11 @@ export function matchesFilter(row: Attention, workspace: string, filter: string)
   return words.every(word => text.includes(word));
 }
 
+/** Lessons has its own panel. Keep actionable problems visible here too. */
+export function eligibleAgent(row: Attention): boolean {
+  return !isArchivedAway(row.session) && (!row.session.lessonReview || row.state === 'needs-input' || row.state === 'failed');
+}
+
 /**
  * The list's sections. Pinned conversations come first, oldest pin first, so
  * a pin stays where it was put. By priority, the rest follow the Inbox's
@@ -40,9 +45,7 @@ export function matchesFilter(row: Attention, workspace: string, filter: string)
  * urgent conversation, its rows in the same urgency order.
  */
 export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, workspaceName: (row: Attention) => string, filter = '', runnerName: (row: Attention) => string = () => ''): AgentSection[] {
-  // Lessons has its own panel. Keep actionable problems visible here too.
-  const rows = inbox.rows.filter(row => (!row.session.lessonReview || row.state === 'needs-input' || row.state === 'failed') &&
-    !isArchivedAway(row.session) && matchesFilter(row, workspaceName(row), filter));
+  const rows = inbox.rows.filter(row => eligibleAgent(row) && matchesFilter(row, workspaceName(row), filter));
   const pins = rows.filter(row => isPinned(row.session)).sort((a, b) => pinnedAt(a.session) - pinnedAt(b.session) || (a.key < b.key ? -1 : 1));
   const rest = rows.filter(row => !isPinned(row.session));
   const sections: AgentSection[] = pins.length ? [{ id: 'pinned', title: 'Pinned', rows: pins }] : [];
@@ -156,7 +159,7 @@ export const lineageIcon: Record<string, string> = { agent_spawned: 'subagent', 
 export function catchUpRows<T extends Attention>(rows: readonly T[]): T[] {
   const waiting: T[] = [], failures: T[] = [], impact: T[] = [], reviews: T[] = [];
   for (const row of rows) {
-    if (isArchivedAway(row.session)) continue;
+    if (!eligibleAgent(row)) continue;
     if (row.state === 'needs-input') waiting.push(row);
     else if (row.unread && row.state === 'failed') failures.push(row);
     else if (row.unread && row.state === 'review') {

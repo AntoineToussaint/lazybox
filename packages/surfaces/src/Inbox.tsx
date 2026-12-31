@@ -24,7 +24,7 @@ import { RunnerBadge, useMergedInbox, useRunnerActionHosts, useRunnerDirectory }
 import { rowTarget, type RunnerRow } from './runner-directory';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
-import { isArchivedAway, lineageLabel } from './agents-model';
+import { eligibleAgent, lineageLabel } from './agents-model';
 import type { ViewTarget } from './workspace-model';
 import './inbox.css';
 import { contextMenu } from './ContextMenu';
@@ -61,7 +61,7 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   useKeyboardAction('inbox.open', show);
   const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const unread = inbox.rows.filter(row => row.unread && !isArchivedAway(row.session)).length;
+  const unread = inbox.rows.filter(row => row.unread && eligibleAgent(row)).length;
   const needsInput = inbox.counts['needs-input'], count = unread + pulls + github + reminders.length;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);

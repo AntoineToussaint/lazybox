@@ -265,7 +265,7 @@ async function tabsOn(){
  } finally {refresh.release();}
  // Another workspace's conversation, ⌘-clicked in Agents: the window goes to that workspace; this one's page does not get it.
  const pagesOf=w=>page.evaluate(key=>localStorage.getItem(key)||'',`${scope}:workspace:${w}:pages`);
- await page.getByRole('textbox',{name:/Filter agents/}).or(page.getByPlaceholder('Filter agents')).first().fill('Beta');
+ await page.getByRole('searchbox',{name:'Filter agents'}).fill('Beta');
  await page.locator('.agent-row').filter({hasText:'Prepare Beta release'}).click({modifiers:['Meta']});
  await expect(page.getByRole('combobox',{name:'Workspace',exact:true})).toHaveValue('beta');
  assert.ok(!(await pagesOf('alpha')).includes('beta-session'),'alpha’s pages hold no beta conversation');

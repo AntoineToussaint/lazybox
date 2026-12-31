@@ -41,7 +41,8 @@ export async function startRunnerFixture(nowMs = Date.now) {
   // A restarted Runner has a new bearer, and a launcher restart a new port: both change.
   let token = randomUUID(), url = '';
   const calls = [], mutations = [], pins = [];
-  const receipts = new Map(), runnerId = randomUUID();
+  // Desktop validates the endpoint identity as alphanumeric and scopes its saved views by it.
+  const receipts = new Map(), runnerId = randomUUID().replaceAll('-', '');
   const observation = pr => createHash('sha256').update(JSON.stringify(pr)).digest('hex');
   // Tracked pull requests (ListLinks): links the test sets, the reactions sent.
   const tracked = { links: [], events: [], trackingError: '', refusal: '', externalReviewOnly: false, requests: [], sent: [] };
@@ -1650,7 +1651,15 @@ actions:
           session.briefingUpdate='';session.instructionsPending=false;
         }
         // Like the Runner, which journals every message it accepts; opt-in (runner.journalMessages) so tests that count events keep theirs.
-        else if(session&&body.message&&runner.journalMessages)eventStreams.get(session.id)?.push({type:'operation_accepted',operationId:body.operationId,text:body.message.text||''});
+        else if (session && body.message && runner.journalMessages) {
+          const channel = eventStreams.get(session.id);
+          channel?.push({type:'operation_accepted',operationId:body.operationId,text:body.message.text||''});
+          if (channel && runner.exampleReply) {
+            channel.push({type:'turn_started'});
+            channel.push({type:'message_delta', text:runner.exampleReply});
+            channel.push({type:'turn_ended', status:'completed'});
+          }
+        }
         return json({ operationId: body.operationId, delivery: 'accepted' });
       }
       // Like the Runner (runner/home_run.go): a command the person ran from a home ended. Lazybox writes
@@ -1772,7 +1781,7 @@ actions:
   url = `http://127.0.0.1:${server.address().port}`;
   const directory = await mkdtemp(join(tmpdir(), 'lazybox-workspace-ui-'));
   const endpoint = join(directory, 'endpoint.json');
-  const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
+  const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId }), { mode: 0o600 });
   await publish();
   return { unlisted, skillFolders, skillPersonal, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, holdRequest, holdSessionReads, holdCommandReads, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,

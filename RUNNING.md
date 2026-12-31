@@ -8,6 +8,21 @@ Runner admission and process cleanup are described in
 [resource ownership](RESOURCE_OWNERSHIP.md), including configurable live limits
 and the remaining crash-recovery boundaries.
 
+## Preview this checkout on macOS
+
+Choose **Run → preview-branch-with-fake-accounts** in this workspace, or run `make preview`.
+Approve the workspace scripts when prompted. The action builds the current
+checkout, including local edits, and opens **Lazybox Preview** with its own
+simulated Runner. The first build needs Node, npm, Rust and the macOS build
+tools and can take several minutes.
+
+Each launch starts at the welcome tour with simulated GitHub, Claude and
+Codex accounts. Try **New task** for a sample reply. Leave real credentials
+out of the preview. It skips the installed app’s service installer.
+Use **Help → Welcome & getting started** to replay the tour, or quit
+**Lazybox Preview** with ⌘Q to stop the simulated Runner. Dev and Working
+keep running independently.
+
 ## Prerequisites and launch
 
 The verified versions are in [runtime evidence](RUNTIME_EVIDENCE.md). Install Go, Node/npm, Codefly, and the provider harnesses you intend to exercise. Codefly's protocol generation uses its supported companion backend. Claude uses the pinned `@anthropic-ai/claude-agent-sdk` worker; it does not reimplement a private CLI protocol.

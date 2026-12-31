@@ -1,6 +1,6 @@
 import { doubleClickTo } from './double-click';
 import {useExtensions} from './useExtensions';
-import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { providerData, type RunnerClient } from '@lazybox/client-core';
 import { Decision, type AgentEvent } from '@lazybox/protocol';
 import { CodeBlock } from './RichContent';
@@ -135,8 +135,15 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   // Outside the workspace is no warning for a file the person gave this very conversation.
   const risks = given ? approval.risks.filter(r => r.path !== approval.file) : approval.risks;
   const words = file ? wordsBeside(approval) : approval.title !== heading ? approval.title : '';
+  const grantId = useId();
+  const detailId = (row: DecisionRow) => row.tone === 'always' && row.detail ? `${grantId}-${rows.indexOf(row)}` : undefined;
+  const grant = (row: DecisionRow, className: string, label: string, name = row.label) =>
+    <div key={row.id} className="approval-grant">
+      {button(row, className, label, name)}
+      {row.detail && <small id={detailId(row)}>{row.detail}</small>}
+    </div>;
   const button = (row: DecisionRow, className: string, content: ReactNode, name = row.label) => <button key={row.id} type="button" className={`decision-row ${className}`} data-row={row.choice ? 'always' : row.id} data-tone={row.tone}
-    aria-label={name} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
+    aria-label={name} aria-describedby={detailId(row)} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
     disabled={waiting || (row.tone !== 'deny' && approval.acceptUnsupported)} title={row.tone !== 'deny' && approval.acceptUnsupported ? 'Lazybox cannot grant this kind of permission yet' : row.detail} onClick={() => activate(row)}>
     {content}{keys && (row.key || row.digit) && <Kbd>{(row.key || row.digit || '').toUpperCase()}</Kbd>}
   </button>;
@@ -168,11 +175,11 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
       {!picture && main}
       {alwaysGroups(rows).map(group => <div key={group.label} className="approval-always">
         <span><CodeText text={group.label}/></span>
-        <div>{group.rows.map(r => { const scope = SCOPE_CHIP[r.choice?.scope || ''] || 'Always'; return button(r, 'approval-scope', scope, `${r.label}: ${scope}`); })}</div>
+        <div>{group.rows.map(r => { const scope = SCOPE_CHIP[r.choice?.scope || ''] || 'Always'; return grant(r, 'approval-scope', scope, `${r.label}: ${scope}`); })}</div>
       </div>)}
       <div className="approval-foot">
         <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>
-        {full && button(full, 'approval-full', full.label)}
+        {full && grant(full, 'approval-full', full.label)}
       </div>
     </div> : <form className="deny-reason" onSubmit={event => { event.preventDefault(); deny(); }}>
       <label>Why not? <small>Optional. {agentName} is told, and can try another way.</small>

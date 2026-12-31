@@ -43,8 +43,8 @@ const write = (store: ViewStateStore | undefined, name: string, value: string) =
 export function Onboarding({ viewState, collections, collectionsLoaded, automatic, settingsOpen, onOpenSettings, onWorkspace, host, sessionId, workspaceId }: { workspaceId?: string; viewState?: ViewStateStore; collections: readonly Collection[]; collectionsLoaded: boolean; automatic: boolean; settingsOpen?: boolean; onOpenSettings(tab: SettingsTab): void; onWorkspace?(id: string): void; /** The window's host: the app (updates, diagnostics) and its screenshot. */ host?: WorkspaceHost; /** The conversation in front, which a feedback report may name. */ sessionId?: string }) {
   const [welcome, setWelcome] = useState(false);
   // The setup's screen lives here, so a trip to Settings comes back to it.
-  const [step, setStep] = useState<SetupStep>('github');
-  const startWelcome = () => { setStep('github'); setWelcome(true); };
+  const [step, setStep] = useState<SetupStep | 'tour'>('tour');
+  const startWelcome = () => { setStep('tour'); setWelcome(true); };
   const [setupInSettings, setSetupInSettings] = useState(false);
   useEffect(() => {
     if (setupInSettings && !settingsOpen) { setSetupInSettings(false); setWelcome(true); }

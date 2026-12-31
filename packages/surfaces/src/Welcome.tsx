@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import type { Collection } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { BEHAVIOR_PROFILES, BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDefaultBehavior, readDelegation, saveDefaultBehavior, saveDelegation } from './BehaviorProfile';
+import { WelcomeTour } from './WelcomeTour';
 import { ConnectionsDialog } from './ConnectionsDialog';
 import { DISPLAY_PRESETS, useDisplayDetail } from './display-detail';
 import { DisplayPresetPicker } from './DisplayPresetPicker';
@@ -20,13 +21,13 @@ import { useProviderAvailability } from './useProviderAvailability';
 import { shortcut } from './workbench';
 
 /**
- * The first-run setup: one thing per screen, GitHub first. Every check starts
+ * The first-run setup: a skippable demo, then one thing per screen. Every check starts
  * when it opens, so an answer is often there before its screen is; until
  * then the screen, and its step on the left, say it is being looked for. No
  * screen holds a person back: each can be skipped, and any step opened.
  */
 export function Welcome({ step, onStep, viewState, collections, onClose, onRunners, onSubscription, onClaude, onTask, onWorkspace, onDocs }: {
-  step: SetupStep; onStep(step: SetupStep): void;
+  step: SetupStep | 'tour'; onStep(step: SetupStep): void;
   viewState?: ViewStateStore; collections: readonly Collection[]; onClose(): void; onRunners(): void;
   onSubscription(): void; onClaude(): void; onTask(starterProfile?: string): void; onWorkspace?(id: string): void; onDocs(): void;
 }) {
@@ -47,7 +48,7 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
 
   useEffect(() => { const node = dialog.current; if (node && !node.open) node.showModal(); }, []);
   // Each screen starts on its way forward, or on its title while there is something to do or wait for first.
-  const settled = step === 'github' ? github.connected : step === 'agents' ? !!account : step === 'style' || !!(account || error);
+  const settled = step === 'tour' || (step === 'github' ? github.connected : step === 'agents' ? !!account : step === 'style' || !!(account || error));
   useEffect(() => {
     const active = document.activeElement;
     // An answer that arrives never takes the focus from what the person is using.
@@ -61,7 +62,8 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
     style: { text: 'Look and personality', state: index > 2 ? 'done' : '' },
     ready: { text: 'Your first task', state: '' },
   };
-  const next = step !== 'ready' ? { label: settled ? 'Continue' : 'Skip for now', run: () => onStep(setupStep(step, 1)), lead: settled }
+  const back = step === 'tour' || index === 0 ? undefined : () => onStep(setupStep(step, -1));
+  const next = step === 'tour' ? undefined : step !== 'ready' ? { label: settled ? 'Continue' : 'Skip for now', run: () => onStep(setupStep(step, 1)), lead: settled }
     : !connected ? { label: 'Manage Runners', run: onRunners, lead: true }
     : account ? { label: 'New task', run: () => onTask(collections.length ? undefined : account.profileId), lead: true }
     : error ? { label: 'Choose agent manually', run: () => onTask(), lead: true }
@@ -81,7 +83,8 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
         </button></li>)}</ol>
       <p className="setup-reopen">Reopen from Help anytime.</p>
     </aside>
-    <DialogHeader><span className="setup-count">Step {index + 1} of {SETUP_STEPS.length}</span><button type="button" className="onboarding-close" aria-label="Close welcome" onClick={onClose}><Icon name="close" size={16}/></button></DialogHeader>
+    <DialogHeader><span className="setup-count">{step === 'tour' ? 'Welcome to Lazybox' : `Step ${index + 1} of ${SETUP_STEPS.length}`}</span><button type="button" className="onboarding-close" aria-label="Close welcome" onClick={onClose}><Icon name="close" size={16}/></button></DialogHeader>
+    {!next ? <WelcomeTour primary={primary} onFinish={() => onStep('github')}/> : <>
     <div className="setup-screen" key={step}>
       {(runner.error || !runner.info) && <div className="setup-runner" role="status">
         {runner.error ? <><Icon name="alert" size={14}/><span>The Runner is disconnected. Check the connection and retry.</span><button type="button" onClick={onRunners}>Manage Runners</button></>
@@ -102,10 +105,10 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
       {step === 'ready' && <ReadyScreen title={heading} viewState={viewState} collections={collections} onWorkspace={onWorkspace} onDocs={onDocs}/>}
     </div>
     <footer>
-      {index > 0 && <button type="button" onClick={() => onStep(setupStep(step, -1))}>Back</button>}
+      {back && <button type="button" onClick={back}>Back</button>}
       <span/>
       <button type="button" ref={primary} className={next.lead ? 'primary' : ''} aria-disabled={!next.run} onClick={next.run}>{next.label}</button>
-    </footer>
+    </footer></>}
   </DraggableDialog>;
 }
 
@@ -118,8 +121,8 @@ function GitHubScreen({ title, github, repositories, finding }: { title: TitleRe
   const [folders, setFolders] = useState(false);
   const owners = [...new Set(repositories.map(name => name.split('/')[0]))];
   return <>
-    <Title title={title} lead={github.connected ? 'Pick any of your repositories when you start a task. Nothing is cloned until then.' : 'Connect GitHub, and every repository you work on is one search away.'}>
-      {github.connected ? 'Your code is here' : 'Welcome. Let’s bring your code.'}</Title>
+    <Title title={title} lead={github.connected ? 'Pick any of your repositories when you start a task. Nothing is cloned until then.' : 'Connect GitHub to search your repositories, or skip this step to try a task without code.'}>
+      {github.connected ? 'Your code is here' : 'Let’s bring your code.'}</Title>
     {github.connected ? <div className="setup-connected" role="status">
       <span className="setup-mark"><GitHubMark size={34}/><span className="setup-tick"><Icon name="check" size={13}/></span></span>
       <div><strong>Connected as {github.connection!.login}</strong>
@@ -159,18 +162,18 @@ function StyleScreen({ title, viewState }: { title: TitleRef; viewState?: ViewSt
   const example = BEHAVIOR_PROFILES.find(profile => profile.id === behavior)?.example;
   const save = (action: () => void, message: string) => { try { action(); setFailed(''); } catch { setFailed(message); } };
   return <>
-    <Title title={title} lead="Choose how much you see and how your agents talk. You can change both later.">Make it yours</Title>
+    <Title title={title} lead="Choose how much detail to see while your agent works. You can change this later.">Make it yours</Title>
     <section className="setup-panel"><DisplayPresetPicker value={display.preset} onChange={preset => save(() => {
       display.save({ preset });
       writeActivityDefault(viewState, DISPLAY_PRESETS.find(choice => choice.id === preset)!.activity);
     }, 'Could not save your display choice. Try again in Settings → Appearance.')}/></section>
-    <section className="setup-panel">
+    <details className="setup-panel"><summary>Agent preferences</summary>
       <label className="setup-choice">Agent personality
         <select value={behavior} onChange={event => { const next = event.target.value; save(() => { saveDefaultBehavior(viewState, next); setBehavior(next); }, 'Could not save your personality choice. You can choose it when starting a conversation.'); }}><BehaviorOptions/></select></label>
       <div className="display-preview" aria-label="Personality preview"><p><strong>You</strong> · Fix the failing test.</p><div><strong>Agent</strong> · {example}</div></div>
       <label className="setup-choice">Delegation<DelegationSelect enabled={parallel} onChange={next => save(() => { saveDelegation(viewState, next); setParallel(next); }, 'Could not save delegation. Choose it when starting a conversation.')}/></label>
       {parallel && <p className="setup-note">{PARALLEL_HINT}</p>}
-    </section>
+    </details>
     {failed && <p role="alert">{failed}</p>}
   </>;
 }

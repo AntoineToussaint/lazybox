@@ -140,3 +140,43 @@ html[data-motion=reduce] .setup-skeleton{animation:none}
 .setup-choice{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-weight:600}
 .setup-choice select{max-width:100%}
 
+
+/* A miniature workspace above a persistent Runner. */
+.tour-stage {
+  position:relative; isolation:isolate; display:grid; justify-items:center;
+  padding:26px 16px 20px; border-radius:18px; border:1px solid var(--line);
+  background:
+    radial-gradient(circle, var(--line) 1px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse at 50% 90%, color-mix(in srgb,var(--ok) 22%,transparent),transparent 60%),
+    linear-gradient(125deg,color-mix(in srgb,var(--accent) 18%,transparent),transparent 80%),var(--surface-sunken);
+}
+.tour-window {
+  width:min(100%,360px); min-height:170px; transform-origin:50% 120%;
+  border:1px solid var(--line-strong); border-radius:13px; background:var(--surface-raised);
+  box-shadow:0 12px 30px #0002; overflow:hidden;
+}
+.tour-caption { display:flex; align-items:center; gap:36px; padding:10px 14px; border-bottom:1px solid var(--line); font-weight:600 }
+.tour-caption i { width:8px; height:8px; border-radius:50%; background:#fa746c; box-shadow:13px 0 #ecb948,26px 0 #41bf83 }
+.tour-message,.tour-diff { display:grid; gap:8px; padding:14px }
+.tour-message span { background:var(--surface-selected); border-radius:12px 12px 2px 12px; padding:10px 14px; margin-left:12% }
+.tour-message strong,.tour-diff strong { color:var(--ok); font-size:.95em }
+.tour-diff :is(del,ins) { font-family:monospace; padding:2px 10px; border-radius:4px; text-decoration:none }
+.tour-diff del { background:color-mix(in srgb,#fa746c 18%,transparent) }
+.tour-diff ins { background:var(--ok-bg) }
+.tour-line { height:38px; border-left:2px dashed var(--ok); position:relative }
+.tour-runner { display:flex; align-items:center; gap:8px; padding:8px 16px; font-weight:600; background:var(--surface-raised); border:1px solid var(--line); border-radius:24px }
+.tour-runner svg { color:var(--ok) }
+.tour-stage[data-scene="2"] .tour-window { opacity:0 }
+.tour-away { position:absolute; top:35%; color:var(--text) }
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .tour-stage:is([data-scene="0"],[data-scene="3"]) .tour-window { animation:tour-open .6s cubic-bezier(.18,.85,.22,1.14) both }
+  html:not([data-motion=reduce]) .tour-stage[data-scene="2"] .tour-window { animation:tour-fold .45s ease-in both }
+  html:not([data-motion=reduce]) :is(.tour-away,.tour-diff strong,.tour-stage[data-scene="0"] .tour-message span) { animation:setup-in .3s .45s backwards }
+  html:not([data-motion=reduce]) .tour-stage:is([data-scene="1"],[data-scene="2"]) .tour-line::before {
+    content:""; position:absolute; left:-5px; width:8px; height:8px; background:var(--ok); border-radius:50%;
+    box-shadow:0 0 10px var(--ok); animation:tour-signal .85s ease-in-out 4 both;
+  }
+}
+@keyframes tour-open { from { opacity:0; transform:perspective(600px) rotateX(42deg) scale(.5) } }
+@keyframes tour-fold { from { opacity:1 } to { opacity:0; transform:perspective(600px) rotateX(-65deg) scale(.15) } }
+@keyframes tour-signal { from { opacity:0 } 50% { opacity:1 } to { opacity:0; transform:translateY(30px) } }

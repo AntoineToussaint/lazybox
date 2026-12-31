@@ -102,7 +102,7 @@ test('size comparison ignores the sidebar share and tolerates rounding', () => {
 });
 
 test('presets: every built-in is valid, and applying one keeps the panels the page has', () => {
-  assert.deepEqual(builtinPresets.map(preset => preset.name), ['Chat focus', 'Chat + Changes', 'Chat + Editor + Terminal', 'Review', 'Everything']);
+  assert.deepEqual(builtinPresets.map(preset => preset.name), ['Chat focus', 'Chat + Changes', 'Chat + Editor + Terminal', 'Review', 'Delivery', 'Everything']);
   const page = work(), chat = shownPanels(page).find(panel => panel.kind === 'chat')!;
   for (const preset of builtinPresets) {
     const applied = applyTemplate(page, preset.layout, id);

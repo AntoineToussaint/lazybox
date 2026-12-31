@@ -139,8 +139,24 @@ try{
  // Presets: pictures in the Layout menu; applying one keeps panels; save, rename, delete; reset.
  const layoutMenu=page.locator('summary[aria-label="Layout"]');
  await layoutMenu.click();
- await expect(page.getByRole('button',{name:/^Apply layout /})).toHaveCount(5);
+ await expect(page.getByRole('button',{name:/^Apply layout /})).toHaveCount(6);
  await shot(page,'presets');
+ await page.getByRole('button',{name:'Apply layout Delivery',exact:true}).click();
+ await expect(page.locator('.dv-tab .dock-tab-title')).toHaveText(['Workspaces','Agents','Agent chat','Command output','Changes','Pull requests','Preview']);
+ await kept('Delivery preset');
+ const commandWindow=page.waitForEvent('popup');
+ await tab('console').click({button:'right'});
+ await page.getByRole('menuitem',{name:'Open in new window',exact:true}).click();
+ const second=await commandWindow;
+ await expect(second.locator('.panel-console')).toBeVisible();
+ await expect(page.locator('.panel-chat')).toBeVisible();
+ await expect(page.locator('.panel-changes')).toBeVisible();
+ await kept('second display');
+ const returned=second.waitForEvent('close');
+ await second.getByRole('button',{name:'Put back in main window'}).click();
+ await returned;
+ await expect(page.locator('.panel-console')).toBeVisible();
+ await layoutMenu.click();
  await page.getByRole('button',{name:'Apply layout Review',exact:true}).click();
  await expect(page.locator('.dv-tab .dock-tab-title')).toHaveText(['Workspaces','Agents','Changes','Editor','Agent chat']);
  await kept('Review preset');

@@ -29,6 +29,7 @@ export const builtinPresets: readonly LayoutPreset[] = [
   { id: 'chat-changes', name: 'Chat + Changes', description: 'Talk on the left, review what changed on the right', layout: row([0.2, 0.44, 0.36], sidebar, g('chat'), g('changes')) },
   { id: 'chat-editor-terminal', name: 'Chat + Editor + Terminal', description: 'Code beside the conversation, a shell under it', layout: row([0.18, 0.34, 0.48], sidebar, g('chat'), column([0.64, 0.36], g('editor'), g('terminal'))) },
   { id: 'review', name: 'Review', description: 'Changes, the file, and the conversation side by side', layout: row([0.16, 0.32, 0.3, 0.22], sidebar, g('changes'), g('editor'), g('chat')) },
+  { id: 'delivery', name: 'Delivery', description: 'Chat and command output beside changes, pull requests and the preview', layout: row([0.17, 0.43, 0.40], sidebar, column([0.62, 0.38], g('chat'), g('console')), column([0.54, 0.46], g('changes', 'pulls'), g('preview'))) },
   { id: 'everything', name: 'Everything', description: 'Every working panel at once', layout: row([0.16, 0.34, 0.5], sidebar, column([0.7, 0.3], g('chat'), g('console')), column([0.62, 0.38], row([0.3, 0.7], g('files'), g('editor')), g('terminal', 'changes'))) },
 ];
 

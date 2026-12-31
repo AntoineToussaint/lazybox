@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.2',
+    date: '2026-12-30',
+    title: 'Slash command suggestions',
+    items: [
+      { title: 'Commands in replies', body: 'Click a recognized command like `/review` to open its choices in the message box. Escape restores your draft.' },
+      { title: 'Short searches', body: 'Common commands and ones you use often can appear ahead of closer matches. Exact names and aliases keep their meaning.' },
+    ],
+  },
+  {
     id: '2026-12-30.1',
     date: '2026-12-30',
     title: 'Workspace choices and conversation recovery',

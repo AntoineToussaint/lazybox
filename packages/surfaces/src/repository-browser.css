@@ -358,7 +358,7 @@
   font-size: calc(13px * var(--text-scale));
   background: var(--surface-sunken);
 }
-.repository-browser-row .unselect-repository { flex: none; width: 28px; height: 28px; padding: 0; font-size: 18px; }
+.repository-browser-row .unselect-repository { flex: none; width: 28px; height: 28px; padding: 0; font-size: calc(18px * var(--text-scale)); }
 @media (max-height: 540px) {
   .workspace-repository-dialog.unified-workspace-dialog[open] { overflow-y: auto; }
   .unified-workspace-dialog .workspace-picker-body { min-height: 160px; }

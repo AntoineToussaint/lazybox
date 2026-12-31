@@ -523,6 +523,14 @@ export function useSlashCommands(o: Options) {
     models: { sync: session?.profileId && !availability.checking ? async () => notice(await availability.syncModels(session.profileId)) : undefined, choices: modelMenuChoices, efforts: effortChoices, live: context.liveModel, disabled: modelCommand.disabled, choose: (value: string) => { void switchModel(value); }, pick: () => fromPalette('model') },
     pickPermissions: byName('permissions').disabled ? undefined : () => fromPalette('permissions'),
     find: (name: string) => findCommand(commands, name),
+    insertCommand(command: SlashCommand) {
+      const current = latest.current;
+      if (!current.enabled || !current.canCompose || current.textarea.current?.disabled) return;
+      // Only replace a partial command. Keep a draft (including arguments)
+      // available on Escape and never execute text from a reply on click.
+      if (stash.current === null && current.message && !/^\/[\w:.-]*$/.test(current.message)) stash.current = current.message;
+      borrow(`/${typedName(command)}${command.choices?.length || command.needsArgument || command.argumentHint ? ' ' : ''}`);
+    },
   };
 }
 

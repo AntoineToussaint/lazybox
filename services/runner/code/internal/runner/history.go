@@ -152,6 +152,30 @@ func (b *Bench) successorSource(ctx context.Context, e *Execution) (sessionstore
 	return saved, profile, b.validateSavedRoute(profile, &saved)
 }
 
+// bindSwitchTarget extends the launch-time pool without replacing an existing
+// binding. Resume and reattachment must never infer identity from today's registry.
+func (b *Bench) bindSwitchTarget(id string, target accounts.Profile) error {
+	var binding string
+	err := b.History.Amend(b.ctx, id, func(saved *sessionstore.Record) {
+		if saved.ProfileBindings == nil {
+			saved.ProfileBindings = make(map[string]string)
+		}
+		var known bool
+		binding, known = saved.ProfileBindings[target.ID]
+		if !known {
+			binding = profileBinding(target)
+			saved.ProfileBindings[target.ID] = binding
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !sameAccount(target, binding) {
+		return errors.New("subscription configuration changed since the conversation started")
+	}
+	return nil
+}
+
 func (b *Bench) validateSavedRoute(profile accounts.Profile, saved *sessionstore.Record) error {
 	if profile.ID == "" || profile.Provider != saved.Provider {
 		return errors.New("original account profile is unavailable")

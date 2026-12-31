@@ -501,12 +501,18 @@ Type `/` at the start of the message box for a menu of what you can run, in
 three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Enter`
 runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
 
+Click a command such as `/review` in an agent reply to put it in the message
+box. Choose the reviewer or open the review tray. Escape brings your draft
+back. Clicking the suggestion alone sends nothing. To review a specific pull
+request, use **Review the PR** on its card.
+
 The menu recognizes abbreviations and small typos, including swapped letters.
 Moving the pointer selects a suggestion. A stationary pointer leaves the keyboard selection in place.
 
 Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
-unselected typo sends the text as typed. When suggestions are close, commands
-you use often get a boost. For example, `/rev` can highlight a frequently used
+unselected typo sends the text as typed. Short searches favor common commands and ones
+you use often. For example, `/rei` highlights `/review` even if a rarely used
+command starts with those three letters. Likewise, `/rev` can highlight a frequently used
 `/review` ahead of a `/rev` snippet. Exact command names and aliases still
 follow your choices in Settings → Shortcuts.
 

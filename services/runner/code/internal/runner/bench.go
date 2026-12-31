@@ -1028,7 +1028,11 @@ func (b *Bench) openWithID(ctx context.Context, markStarted func(), id string, o
 		return nil, errors.New("unknown account profile")
 	}
 	if source := origin.source; source != nil {
-		if err := b.validateSavedRoute(selected, &source.Saved); err != nil {
+		saved, err := b.History.Get(ctx, source.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := b.validateSavedRoute(selected, &saved); err != nil {
 			return nil, err
 		}
 	}

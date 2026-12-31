@@ -53,6 +53,9 @@ try {
   const create = d.getByRole("button", { name: "Create workspace", exact: true });
   await expect(d.getByRole("checkbox", { name: "codefly-dev/module-datasource", exact: true })).toBeVisible();
   const bounds = () => Promise.all([d, search, nameField, create].map(locator => locator.boundingBox()));
+  await d.getByRole('combobox', { name: 'Agent', exact: true }).click({ timeout: 3000 });
+  await d.getByRole('option', { name: /^Codex/ }).click();
+  await d.getByRole('combobox', { name: 'Account' }).selectOption('codex-default');
   const unfiltered = await bounds();
   await search.fill("codefly-dev");
   await expect(d.getByRole("checkbox", { name: "codefly-dev/module-datasource", exact: true })).toHaveCount(0);
@@ -115,6 +118,7 @@ try {
   const created = f.collections.find((c) => c.name === "Datasource work");
   assert.equal(created.members.length, 2);
   await expect.poll(() => f.mutations.filter(m => m.method === "OpenSession" && m.body.collectionId === created.id).length).toBe(1);
+  assert.equal(f.mutations.find(m => m.method === 'OpenSession' && m.body.collectionId === created.id).body.profileId, 'codex-default');
   // The extensions list is polled every two seconds, never once per render: the page goes idle between polls.
   const asked = () => f.calls.filter((c) => c.method === "ListExtensions").length;
   const askedBefore = asked();
@@ -267,7 +271,13 @@ try {
   await page.getByRole('button',{name:'New workspace',exact:true}).click();
   const quick=page.getByRole('dialog',{name:'New workspace',exact:true});
   const selected = quick.getByRole('region', {name: 'Selected repositories', exact:true}).getByRole('checkbox', {checked:true});
-  while (await selected.count()) await selected.first().uncheck();
+  await expect(selected.first()).toBeChecked();
+  const rememberedCount = await selected.count();
+  await quick.getByRole('button', { name: /^Unselect / }).first().click();
+  await expect(selected).toHaveCount(rememberedCount - 1);
+  await quick.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(selected).toHaveCount(0);
+  await expect(quick.getByRole('button', { name: 'Create workspace' })).toBeDisabled();
   await quick.getByRole('searchbox',{name:'Find repositories'}).fill('fixture-team/api');
   await quick.locator('.repository-browser-row label').filter({has:page.getByRole('checkbox',{name:'fixture-team/api',exact:true})}).dblclick();
   await expect(quick).toHaveCount(0);

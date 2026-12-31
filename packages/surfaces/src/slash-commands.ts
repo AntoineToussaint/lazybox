@@ -151,6 +151,10 @@ function commandMatch(q: string, name: string, runs: boolean) {
   return { score, positions: match?.positions || [] };
 }
 
+// Short prefixes should surface everyday actions even before this person
+// has any usage history. Never promote destructive commands or keyword hits.
+const commonCommands = new Set(['lazybox:review', 'lazybox:model', 'lazybox:permissions', 'lazybox:compact', 'lazybox:subscription', 'lazybox:diff', 'lazybox:help']);
+
 type CommandUsage = Readonly<Record<string, { count: number }>>;
 /** Group by source but select the strongest enabled match across all groups.
  * Only suggestions use spelling distance. Sending still resolves literal names. */
@@ -169,9 +173,16 @@ export function rankCommands(query: string, commands: readonly SlashCommand[], u
     // text, and can yield to a more frequently used command prefix.
     const exactCommand = command.group !== 'snippet' && runs && names(command).includes(q);
     if (command.group === 'snippet' && command.name.toLowerCase() === q && runs) score = 2410;
-    // Diminishing returns let habit resolve similarly good matches without
-    // letting a frequent but distant name win or promoting keyword-only hits.
     const count = usage[command.key]?.count || 0;
+    const common = commonCommands.has(command.key);
+    if (!exactCommand && runs && !command.disabled && q.length <= 3 && (common || count >= 3)) {
+      // A missing letter in a short prefix (/rei → /review) can beat a
+      // literal prefix of a rare command. Longer input narrows normally.
+      if (q.length === 3 && positions[0] === 0 && positions[2] === 3) {
+        score = Math.max(score, 2390);
+      }
+      if (common && score >= 2390) score += 10;
+    }
     if (!exactCommand && count > 0) score += Math.min(90, 18 * Math.log2(1 + count));
     // Words of the description or keywords: only a whole word start, so a stray letter run does not match.
     if (score === -Infinity && q.length >= 3) {

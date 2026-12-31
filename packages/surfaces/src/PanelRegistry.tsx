@@ -52,7 +52,7 @@ export type ModuleProps = {
   viewState?: ViewStateStore;
   onOpenViewer?(sessionId: string, commandId: string): Promise<void>;
   onOpenChat?(): void;
-  onWorkspaceCreated?(workspaceId: string): void;
+  onWorkspaceCreated?(workspaceId: string, launch?: import('./view-state').LaunchChoices): void;
   onNewConversation?(workspaceId: string): void;
   openMission?(id: string): Promise<void>;
   onShowSession?(target: ViewTarget): void;

@@ -362,7 +362,9 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   const usage = useUsageCheck(profiles);
   const now = Date.now();
   const provider = session.provider || profiles.find(p => p.id === session.profileId)?.provider || '';
-  const choices = continuationChoices(usage.profiles, session.profileId, now);
+  // A closed thread can have a changed account binding. A fresh conversation
+  // can use today's configuration, even when this is the only subscription.
+  const choices = continuationChoices(usage.profiles, session.closed ? '' : session.profileId, now);
   // The person's pick while it can take work, else the best other agent: also
   // once the list arrives, or after a refresh says the pick is limited.
   const [choice, setChoice] = useState('');
@@ -372,22 +374,23 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   const [checking, setChecking] = useState(false);
   const agent = target ? agentTitle(target.provider, profiles) : '';
   const go = async (to = target) => {
-    if (!to || busy) return;
+    if (!to?.ready || busy || checking) return;
     setChoice(to.id); setBusy(true); setError('');
     try { await onContinue(to.id); onClose(); } catch (e) { setError(failureText(e)); setBusy(false); }
   };
   return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-labelledby="continue-elsewhere-title" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
-    <DialogHeader><h2 id="continue-elsewhere-title">Continue in another agent</h2><span className="switch-subscription-tools">
+    <DialogHeader><h2 id="continue-elsewhere-title">{session.closed ? 'Continue with context' : 'Continue in another agent'}</h2><span className="switch-subscription-tools">
       {targets.length > 0 && <button type="button" className={checking ? 'is-refreshing' : undefined} aria-label="Refresh usage" title="Refresh usage" aria-busy={checking || undefined} disabled={busy || checking}
         onClick={() => { setChecking(true); setError(''); void usage.check(targets).catch(e => setError(failureText(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
       <button type="button" disabled={busy} aria-label="Close continue in another agent" onClick={onClose}>×</button>
     </span></DialogHeader>
+    {session.closed && <p>Choose who receives the context. Each account uses its current settings. This leaves the saved provider session untouched.</p>}
     <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>
     {session.busy && !sessionLimit(session) && <p className="limit-card-note">This conversation is still working. Stop it first, so two agents do not edit the same files.</p>}
-    {choices.length > 0 ? <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`elsewhere-${session.id}`} disabled={busy}/>
+    {choices.length > 0 ? <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`elsewhere-${session.id}`} disabled={busy || checking}/>
       : <p className="limit-card-detail">No other subscription is signed in. Add one in Settings → Subscriptions.</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={() => void go()}>{busy && target ? `Sending context to ${agent}…` : target ? `Continue in ${agent}` : 'Continue'}</button></footer>
+    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || checking || !target} onClick={() => void go()}>{busy && target ? `Sending context to ${agent}…` : target ? `Continue in ${agent}` : 'Continue'}</button></footer>
   </DraggableDialog>;
 }
 

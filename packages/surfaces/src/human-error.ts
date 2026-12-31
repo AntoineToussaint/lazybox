@@ -6,6 +6,8 @@ import { Code, ConnectError } from '@lazybox/client-core';
  * the few that only make sense to a developer.
  */
 const PLAIN: readonly [RegExp, string][] = [
+  [/^saved account configuration changed/, 'The original account settings have changed. Restore them to resume, or continue with context in a new conversation.'],
+  [/^original account profile is unavailable/, 'The original account is missing. Restore it to resume, or continue with context in a new conversation.'],
   // client-core `follow` and the transcript's pages (transcript-cache.ts).
   [/^Replay gap\b/i, 'Part of this conversation’s history is missing, so it cannot be shown in order.'],
   // An interrupt, or Send now, with no turn running (the Runner's engine).

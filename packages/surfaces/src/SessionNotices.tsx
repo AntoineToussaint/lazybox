@@ -7,9 +7,10 @@ import { OwnershipPanel } from './OwnershipPanel';
 import { useRunner } from './RunnerContext';
 
 /** A saved conversation: continue it by sending, or resume it explicitly when it needs recovery first. */
-export function ResumeBar({ session, canResumeOnSend, onResume, onError }: {
+export function ResumeBar({ session, canResumeOnSend, onContinue, onResume, onError }: {
   session: Session;
   canResumeOnSend: boolean;
+  onContinue?(): void;
   /** Resumes the conversation; true once it continues in a new execution. */
   onResume(processesStopped: boolean): Promise<boolean>;
   onError(message: string): void;
@@ -35,6 +36,8 @@ export function ResumeBar({ session, canResumeOnSend, onResume, onError }: {
         : recovery
           ? <OwnershipPanel key={session.id} target={{ sessionId: session.id }} what="Resuming this conversation waits" autoFocus={false} onSettled={() => { setSettled(session.id); refresh(); }}/>
           : <button disabled={resuming || !session.providerReference || !session.capabilities?.resume} onClick={() => void resume()}>{resuming ? 'Resuming…' : 'Resume conversation'}</button>}
+    {onContinue && !recovery && !session.resumeBlocked &&
+      <button type="button" disabled={resuming} onClick={onContinue}>Continue with context…</button>}
   </div>;
 }
 

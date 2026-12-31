@@ -637,3 +637,11 @@ updated through Lazybox. Version checks send no account details and do not
 install updates or restart agents.
 
 In Settings → Subscriptions, filter cards by their reported status. Sort within each provider by availability, account name, or earliest limit reset. Accounts without a reported limit reset follow timed resets.
+
+### Recovery after account changes
+
+A saved coding conversation still needs its original account binding to resume.
+**Continue with context…** opens an account picker, including the current
+configuration of the original account. Confirming starts a separate conversation
+in the same workspace and shares the conversation brief, queued messages and
+draft text. The original thread stays available. Cancelling shares nothing.

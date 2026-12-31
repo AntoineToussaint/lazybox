@@ -1061,7 +1061,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
-          {session?.closed && <ResumeBar session={session} canResumeOnSend={canResumeOnSend} onResume={resumeSession} onError={setError}/>}
+          {session?.closed && <ResumeBar session={session} canResumeOnSend={canResumeOnSend} onContinue={purpose === 'coding' ? chooseElsewhere : undefined} onResume={resumeSession} onError={setError}/>}
           {deletion.ownership}
           {fileLinks.element}
           {slash.dialogs}

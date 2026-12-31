@@ -1,3 +1,4 @@
+import { DraftHistory } from '../packages/surfaces/src/draft-history.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { highlightCode } from '../packages/surfaces/src/syntax-highlight.ts';
@@ -187,4 +188,38 @@ test('a prompt is labelled by its first line with text, without prompt icons', (
   assert.equal(promptLabel('   alex  make test  \nmore'), 'alex make test');
   assert.equal(promptLabel('x'.repeat(200)).length, 120);
   assert.equal(promptLabel(''), '');
+});
+
+test('draft undo groups typing across no file changes and branches after undo', () => {
+  const history = new DraftHistory();
+  const a = new File(['a'], 'same.png'), b = new File(['b'], 'same.png');
+  const step = (text: string, files: File[]) => ({text, files, missing:[], rejected:[], start:text.length, end:text.length});
+  history.record(step('old', []), 0);
+  assert.equal(history.move(false), undefined);
+  history.record(step('old', [a,b]), 10);
+  history.record(step('old', [b,a]), 20);
+  history.record(step('oldX', [b,a]), 30, 'insertText');
+  history.record(step('oldXY', [b,a]), 40, 'insertText');
+  assert.equal(history.move(false)?.text, 'old');
+  assert.equal(history.move(false)?.files[0], a);
+  assert.equal(history.move(true)?.files[0], b);
+  history.record(step('old', [b]), 50);
+  assert.equal(history.move(true), null);
+  assert.equal(history.move(false)?.files[1], a);
+  history.move(false);
+  assert.deepEqual(history.move(false)?.files, []);
+  assert.equal(history.move(false), null);
+});
+
+test('a large removed file ages out of the bounded draft history', () => {
+  const history = new DraftHistory();
+  const file = {size: 70 * 1024 * 1024} as File;
+  const step = {text:'', files:[file], missing:[], rejected:[], start:0, end:0};
+  history.record(step, 0);
+  history.record({...step,files:[]}, 1);
+  assert.equal(history.move(false)?.files[0],file);
+  history.move(true);
+  history.record({...step,files:[],text:'new'}, 2);
+  assert.equal(history.move(false)?.text,'');
+  assert.equal(history.move(false),null);
 });

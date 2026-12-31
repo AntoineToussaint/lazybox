@@ -17,7 +17,7 @@ export const SETUP_STEPS = [
   { id: 'github', title: 'GitHub' },
   { id: 'agents', title: 'Agents' },
   { id: 'style', title: 'Your style' },
-  { id: 'ready', title: 'Ready' },
+  { id: 'ready', title: 'Review' },
 ] as const;
 export type SetupStep = typeof SETUP_STEPS[number]['id'];
 /** The screen `by` places away, held at either end. */

@@ -16,10 +16,10 @@ checkout, including local edits, and opens **Lazybox Preview** with its own
 simulated Runner. The first build needs Node, npm, Rust and the macOS build
 tools and can take several minutes.
 
-Each launch starts at the welcome tour with simulated GitHub, Claude and
-Codex accounts. Try **New task** for a sample reply. Leave real credentials
+Each launch starts at the setup overview with simulated GitHub, Claude and
+Codex accounts. Choose **Next** through setup, then **Finish**. Leave real credentials
 out of the preview. It skips the installed app’s service installer.
-Use **Help → Welcome & getting started** to replay the tour, or quit
+Use **Help → Guided tour** for the interactive demo, or quit
 **Lazybox Preview** with ⌘Q to stop the simulated Runner. Dev and Working
 keep running independently.
 

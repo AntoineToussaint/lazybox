@@ -8,6 +8,7 @@ import { useRunner } from './RunnerContext';
 import { useConversationIndex } from './useConversationIndex';
 import type { SettingsTab } from './SettingsPage';
 import { releaseGroups, welcomeDecision, whatsNewDecision, WELCOME_PREFERENCE, WHATS_NEW_PREFERENCE, type Release, type ReleaseNote, type SetupStep } from './onboarding-model';
+import { WelcomeTour } from './WelcomeTour';
 import { Welcome } from './Welcome';
 import { releaseNotes } from './release-notes';
 import { checkForUpdate, takeInstalling, useUpdatePreferencesStore } from './app-update';
@@ -40,11 +41,12 @@ const write = (store: ViewStateStore | undefined, name: string, value: string) =
  * (Send feedback among them). Mounted once per main window; `automatic` is
  * false in a workspace window, which only answers Help.
  */
-export function Onboarding({ viewState, collections, collectionsLoaded, automatic, settingsOpen, onOpenSettings, onWorkspace, host, sessionId, workspaceId }: { workspaceId?: string; viewState?: ViewStateStore; collections: readonly Collection[]; collectionsLoaded: boolean; automatic: boolean; settingsOpen?: boolean; onOpenSettings(tab: SettingsTab): void; onWorkspace?(id: string): void; /** The window's host: the app (updates, diagnostics) and its screenshot. */ host?: WorkspaceHost; /** The conversation in front, which a feedback report may name. */ sessionId?: string }) {
+export function Onboarding({ viewState, collections, collectionsLoaded, automatic, settingsOpen, onOpenSettings, host, sessionId, workspaceId }: { workspaceId?: string; viewState?: ViewStateStore; collections: readonly Collection[]; collectionsLoaded: boolean; automatic: boolean; settingsOpen?: boolean; onOpenSettings(tab: SettingsTab): void; /** The window's host: the app (updates, diagnostics) and its screenshot. */ host?: WorkspaceHost; /** The conversation in front, which a feedback report may name. */ sessionId?: string }) {
+  const [tour, setTour] = useState(false);
   const [welcome, setWelcome] = useState(false);
   // The setup's screen lives here, so a trip to Settings comes back to it.
-  const [step, setStep] = useState<SetupStep | 'tour'>('tour');
-  const startWelcome = () => { setStep('tour'); setWelcome(true); };
+  const [step, setStep] = useState<SetupStep | 'intro'>('intro');
+  const startWelcome = () => { setStep('intro'); setWelcome(true); };
   const [setupInSettings, setSetupInSettings] = useState(false);
   useEffect(() => {
     if (setupInSettings && !settingsOpen) { setSetupInSettings(false); setWelcome(true); }
@@ -99,6 +101,7 @@ export function Onboarding({ viewState, collections, collectionsLoaded, automati
   // Help in the command palette and the desktop menu bar.
   useActions({
     'help.welcome': startWelcome,
+    'help.tour': () => setTour(true),
     'help.whats-new': () => setWhatsNew({ releases: releaseNotes, asked: true }),
     'help.docs': () => setDocs('README.md'),
     'help.feedback': () => void openFeedback(),
@@ -116,12 +119,11 @@ export function Onboarding({ viewState, collections, collectionsLoaded, automati
       setDecided(true);
       if (show) setWelcome(true); else write(viewState, WELCOME_PREFERENCE, 'existing');
     }}/>}
-    {welcome && <Welcome step={step} onStep={setStep} onDocs={() => setDocs('README.md')} viewState={viewState} collections={collections} onClose={closeWelcome}
+    {tour && <WelcomeTour onFinish={() => setTour(false)}/>}
+    {welcome && <Welcome step={step} onStep={setStep} onDocs={() => setDocs('README.md')} viewState={viewState} onClose={closeWelcome}
       onRunners={() => setupSettings('runners')}
       onSubscription={() => setupSettings('subscriptions')}
-      onClaude={() => { setupSettings('agents'); requestAnimationFrame(() => document.getElementById('claude-settings')?.scrollIntoView?.({ block: 'start' })); }}
-      onTask={starterProfile => { closeWelcome(); requestAnimationFrame(() => runAction('task.new', { starterProfile })); }}
-      onWorkspace={onWorkspace ? id => { closeWelcome(); onWorkspace(id); } : undefined}/>}
+      onClaude={() => { setupSettings('agents'); requestAnimationFrame(() => document.getElementById('claude-settings')?.scrollIntoView?.({ block: 'start' })); }}/>}
     {whatsNew && <WhatsNew releases={whatsNew.releases} focus={whatsNew.asked} updated={whatsNew.updated} failed={whatsNew.failed} onDismiss={dismissWhatsNew} onUpdates={() => { setWhatsNew(undefined); openUpdates(); }}/>}
     {docs && <Suspense fallback={null}><DocsViewer key={docs} initial={docs} onClose={() => setDocs('')}/></Suspense>}
     {feedback && <Suspense fallback={null}><FeedbackDialog workspaceId={workspaceId} host={host} shot={feedback} sessionId={sessionId} onClose={() => setFeedback(undefined)}/></Suspense>}

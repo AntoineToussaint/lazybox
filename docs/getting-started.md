@@ -61,24 +61,18 @@ done this, so the app opens straight to the welcome.
 If setup finishes but the Runner is still unreachable, choose **Start the
 Runner**. Use **Run diagnostics** if it keeps failing.
 
-### Try a task before signing in
+### Set up Lazybox
 
-Choose **Run example** to try a simulated cart fix. Close the example window
-and reopen it to see the change and test results. This uses no credits and
-changes no files. Choose **Skip tour** or any setup step to jump ahead.
-Replay it from **Help → Welcome & getting started**.
+![The setup overview and Next button](images/welcome.webp)
 
-### Set up in four screens
-
-![The example task with four setup steps on the left](images/welcome.webp)
-
-The welcome takes one thing at a time. Skip any screen, or open another from
-the list of steps. While Lazybox is still checking something, its step says so.
+Choose **Next** to move through setup and **Back** to revisit a choice.
+You can leave connections for later. Checks run while you move between
+screens, and you can jump directly to any step in the list.
 
 1. **GitHub.** Choose **Create a token on GitHub**, paste the token and choose
    **Connect with token**. The output of `gh auth token` works too. Lazybox then
    says how many repositories it found; nothing is cloned until you use one. No
-   GitHub? Choose **Add folders from this computer**, or **Skip for now**.
+   GitHub? Choose **Add folders from this computer**, or choose **Next**.
 2. **Agents.** Claude Code and Codex each have a card: ready, or what it needs.
    **Connect Claude** opens the Claude settings and **Connect Codex** opens
    Subscriptions; leave Settings to come back to this screen. For a missing
@@ -87,16 +81,23 @@ the list of steps. While Lazybox is still checking something, its step says so.
    [Subscriptions and limits](guides/subscriptions.md).
 3. **Your style.** Preview how much detail you see. Open **Agent preferences**
    to change personality or delegation, or continue with the defaults.
-4. **Ready.** Review the five shortcuts and choose **New task**. If you
-   skipped agent setup, choose **Set up an agent**. If the Runner is
-   disconnected, choose **Manage Runners**.
+4. **Review.** Check your GitHub and agent connections. Choose **Finish**
+   to close setup, even if you plan to connect an account later.
+
+### Explore Lazybox
+
+**Help → Guided tour** lets you try a simulated cart fix. Close the example
+window and reopen it to see the change and test results. This uses no
+credits and changes no files.
 
 ### Get your first reply
 
-1. **Choose New task** on the last screen.
-2. **Review the first message.** With no workspace yet, **New task** offers a
-   read-only example asking for coding ideas without a repository. The example leaves the mode and repository choices for your next task unchanged. Edit it or
-   choose your own repositories and task. An unfinished draft takes priority.
+1. After setup, choose **New task** to write your own message. With an
+   available account and no workspaces, you can also choose **Try a read-only
+   example** in the empty Agent chat panel.
+2. **Review the first message.** The example asks for coding ideas without a
+   repository and leaves your usual mode and repository choices unchanged.
+   An unfinished draft takes priority.
 3. **Choose Start** or press Return in the message box. The conversation opens
    and the reply appears there. Escape before sending cancels the sheet.
    Reopen **New task** to resume edits in this window.

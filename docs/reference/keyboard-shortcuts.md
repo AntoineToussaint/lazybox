@@ -43,6 +43,7 @@ Work from anywhere in the window, including while a dialog is open for the palet
 | Training Wheels | — | — |
 | Ask Lazybox | `]] h` | `]] h` |
 | Welcome and getting started | — | — |
+| Guided tour | — | — |
 | What's new | — | — |
 | Documentation | — | — |
 | Send feedback | — | — |

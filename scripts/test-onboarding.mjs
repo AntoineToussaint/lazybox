@@ -37,7 +37,7 @@ try{
   return {page,errors};
  };
  const help=async(page,item)=>{await page.locator('summary[aria-label="Help"]').click();await page.getByRole('button',{name:item,exact:true}).click();};
- const forward=(welcome,name='Continue')=>welcome.locator('footer').getByRole('button',{name,exact:true}).click();
+ const forward=(welcome,name='Next')=>welcome.locator('footer').getByRole('button',{name,exact:true}).click();
  const at=(welcome,title)=>expect(welcome.getByRole('heading',{name:title,level:2})).toBeVisible();
  // Holds a Runner answer until the test lets it go.
  const hold=async(page,method)=>{let release;const gate=new Promise(resolve=>{release=resolve;});await page.route(`**/${method}`,async route=>{await gate;await route.continue();});return ()=>release();};
@@ -51,18 +51,10 @@ try{
   const {page,errors}=await open(context,undefined,async page=>{answerGitHub=await hold(page,'GetGitHubConnection');answerAgents=await hold(page,'GetProviderAvailability');});
   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
   const steps=welcome.getByRole('list',{name:'Setup steps'});
-  await at(welcome,'Give your agent a task');
-  await expect(welcome.getByRole('button',{name:'Run example'})).toBeFocused();
-  await reviewShot(page,{path:'.cache/onboarding-tour.png',animations:'disabled'});
+  await at(welcome,'Set up Lazybox');
+  await expect(welcome.getByRole('button',{name:'Next',exact:true})).toBeFocused();
+  await expect(welcome.getByText('Run example')).toHaveCount(0);
   await page.keyboard.press('Enter');
-  await at(welcome,'Your agent is working');
-  await forward(welcome,'Close example window');
-  await at(welcome,'The work continues');
-  await forward(welcome,'Reopen example');
-  await at(welcome,'Review the fix');
-  await expect(welcome).toContainText('2 tests passed');
-  assert.equal(fixture.sessions.length,0);
-  await forward(welcome,'Start setup');
   // GitHub is the first setup step, even while the Runner is still checking.
   await at(welcome,/bring your code/);
   await expect(welcome.getByRole('list',{name:'Agents on this computer'})).toHaveCount(0);
@@ -71,7 +63,7 @@ try{
   await expect(steps.getByRole('button',{name:/Agents/})).toContainText('Checking…');
   answerGitHub();
   await expect(welcome.getByRole('heading',{name:'Connect with a personal token'})).toBeVisible();
-  await expect(welcome.getByRole('button',{name:'Skip for now'})).toBeVisible();
+  await expect(welcome.getByRole('button',{name:'Next'})).toBeVisible();
   await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/onboarding-welcome.png'});
   await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(500);await reviewShot(page, {path:'.cache/onboarding-welcome-dark.png'});await page.emulateMedia({colorScheme:null});
   // A click outside does not throw the setup away.
@@ -90,7 +82,7 @@ try{
   await at(welcome,'Your code is here');
   await expect(welcome.getByRole('status').filter({hasText:'Connected as fixture-user'})).toContainText(/\d+ repositories ready/);
   await expect(steps.getByRole('button',{name:/GitHub/})).toContainText('fixture-user');
-  await expect(welcome.getByRole('button',{name:'Continue'})).toBeFocused();
+  await expect(welcome.getByRole('button',{name:'Next'})).toBeFocused();
   await page.waitForTimeout(600);await reviewShot(page, {path:'.cache/onboarding-github-connected.png'});
   await page.keyboard.press('Enter');
   // Agents: a card for each from the first frame, pending until the check answers.
@@ -103,7 +95,7 @@ try{
   await expect(agents.getByRole('listitem')).toHaveText([/Claude Code 2\.1\.311 installed/,/Codex 0\.98\.0 installed/]);
   await expect(agents).toHaveAttribute('aria-busy','false');
   await expect(steps.getByRole('button',{name:/Agents/})).toContainText('2 ready');
-  await expect(welcome.getByRole('button',{name:'Continue'})).toBeFocused();
+  await expect(welcome.getByRole('button',{name:'Next'})).toBeFocused();
   await page.waitForTimeout(300);await reviewShot(page, {path:'.cache/onboarding-agents.png'});
   await forward(welcome);
   await at(welcome,'Make it yours');
@@ -118,7 +110,9 @@ try{
   await welcome.getByLabel('Agent personality').selectOption('hands-on-v2');
   await expect(welcome.getByLabel('Personality preview')).toContainText('make a reversible fix');
   await forward(welcome);await at(welcome,'You’re ready');
+  await expect(welcome.getByRole('button',{name:'New task'})).toHaveCount(0);
   await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/onboarding-ready.png'});
+  await welcome.getByText('Keyboard shortcuts',{exact:true}).click();
   // The five keys, from the default (vim) keymap, and Go to file for this platform.
   const list=welcome.locator('dl[aria-label="The five keys that matter"]');
   await expect(list.locator('dt')).toHaveCount(5);
@@ -152,18 +146,38 @@ try{
   await expect(page.getByText('Start a task: its repositories, an agent and your first message, in a workspace of its own.')).toBeVisible();
   await page.waitForTimeout(600);
   await expect(page.getByRole('dialog',{name:'Welcome to Lazybox'})).toHaveCount(0);
-  // Help reopens it at the start, already connected; Escape closes it; New task opens the New task sheet (one name for starting work).
+  // The demo lives in Help and never starts a real task or takes us into setup.
+  await help(page,'Guided tour');
+  const tour=page.getByRole('dialog',{name:'Guided tour'});
+  await at(tour,'Give your agent a task');
+  await expect(tour.getByRole('button',{name:'Run example'})).toBeFocused();
+  await reviewShot(page,{path:'.cache/onboarding-tour.png',animations:'disabled'});
+  await page.keyboard.press('Enter');
+  await at(tour,'Your agent is working');
+  await forward(tour,'Close example window');
+  await at(tour,'The work continues');
+  await forward(tour,'Reopen example');
+  await at(tour,'Review the fix');
+  await expect(tour).toContainText('2 tests passed');
+  assert.equal(fixture.sessions.length,0);
+  await forward(tour,'Done');
+  await expect(tour).toHaveCount(0);
+  await expect(welcome).toHaveCount(0);
   await help(page,'Welcome & getting started');
-  await forward(welcome,'Skip tour');
+  await forward(welcome);
   await at(welcome,'Your code is here');
+  await forward(welcome,'Back');await at(welcome,'Set up Lazybox');
   await page.keyboard.press('Escape');
   await expect(welcome).toHaveCount(0);
   await help(page,'Welcome & getting started');
-  await steps.getByRole('button',{name:/Ready/}).click();
-  await expect(welcome.getByRole('button',{name:'New task',exact:true})).toBeFocused();
-  await welcome.getByRole('button',{name:'New task',exact:true}).click();
+  await steps.getByRole('button',{name:/Review/}).click();
+  await expect(welcome.getByRole('button',{name:'Finish'})).toBeFocused();
+  await forward(welcome,'Finish');
   await expect(welcome).toHaveCount(0);
   const task=page.getByRole('dialog',{name:'New task'});
+  await expect(task).toHaveCount(0);
+  assert.equal(fixture.sessions.length,0);
+  await page.keyboard.press('Meta+n');
   await expect(task).toBeVisible();
   await expect(task.getByLabel('Delegation')).toHaveValue('parallel');
   await expect(task.getByLabel('Personality')).toHaveValue('hands-on-v2');
@@ -197,22 +211,21 @@ try{
   const {page,errors}=await open(context);
   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await at(welcome,'Give your agent a task');
+  await at(welcome,'Set up Lazybox');
+  await expect(welcome.locator('.setup-intro li').first()).toHaveCSS('animation-name','none');
   assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth && node.querySelector('.setup-screen').scrollWidth<=node.querySelector('.setup-screen').clientWidth));
-  await forward(welcome,'Run example');
-  await forward(welcome,'Close example window');
-  await expect(welcome.locator('.tour-window')).toHaveCSS('animation-name','none');
-  await forward(welcome,'Skip tour');
+  await forward(welcome);
   await forward(welcome);await at(welcome,'Meet your agents');
   await expect(welcome).toContainText('npm install -g @openai/codex');
-  await expect(welcome.getByRole('button',{name:'Skip for now'})).toBeVisible();
+  await expect(welcome.getByRole('button',{name:'Next'})).toBeVisible();
   assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth));
   await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/onboarding-agents-narrow.png'});
-  await forward(welcome,'Skip for now');
+  await forward(welcome,'Next');
   await forward(welcome);
   await at(welcome,'Connect an agent to start');
   await expect(welcome).not.toContainText('read-only example');
-  await forward(welcome,'Set up an agent');
+  await expect(welcome.getByRole('button',{name:'Finish'})).toBeEnabled();
+  await welcome.getByRole('button',{name:'Set up an agent'}).click();
   await at(welcome,'Meet your agents');
   fixture.availability.codex.installed=true;
   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state:'sign_in'};
@@ -225,7 +238,7 @@ try{
   await at(welcome,'Meet your agents');
   delete fixture.availability.states['codex-default'];
   await welcome.getByRole('button',{name:'Check again'}).click();
-  await expect(welcome.locator('button.primary')).toHaveText('Continue');
+  await expect(welcome.locator('button.primary')).toHaveText('Next');
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   await context.close();
  }
@@ -237,17 +250,22 @@ try{
   const start=performance.now();
   const {page,errors}=await open(context,permission);
   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
-  await forward(welcome,'Skip tour');
+  await forward(welcome);
   // Return, screen by screen, is enough once everything is connected.
   for(const title of ['Your code is here','Meet your agents','Make it yours']){
-   await at(welcome,title);await expect(welcome.getByRole('button',{name:'Continue'})).toBeFocused();await page.keyboard.press('Enter');
+   await at(welcome,title);await expect(welcome.getByRole('button',{name:'Next'})).toBeFocused();await page.keyboard.press('Enter');
   }
-  await expect(welcome.getByRole('button',{name:'New task'})).toBeFocused();
+  await expect(welcome.getByRole('button',{name:'Finish'})).toBeFocused();
   assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth));
   await page.keyboard.press('Enter');
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'New task'})).toHaveCount(0);
+  assert.equal(fixture.sessions.length,0);
+  await page.getByRole('button',{name:'Try a read-only example'}).click();
   const prompt=page.getByLabel('First message',{exact:true});
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue(/Suggest three small coding tasks/);
+  await expect(page.getByRole('dialog',{name:'New task'}).locator('button[type=submit].primary')).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.sessions.length).toBe(1);
   const session=fixture.sessions[0];

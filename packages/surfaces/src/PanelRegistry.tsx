@@ -76,7 +76,7 @@ function ChatModule({ target, onTarget, viewState, collections, onOpenChat, onNe
   // A workspace with no conversation open shows what it holds and how to start, not a form.
   if (collection && !target.sessionId) return <WorkspaceHome workspace={collection} viewState={viewState} onNewConversation={onNewConversation} onShowModule={onShowModule} onTarget={onTarget}/>;
   // Nothing chosen yet: how to start, not an empty chat.
-  if (!target.collectionId && !target.sessionId) return <NewTaskStart viewState={viewState}/>;
+  if (!target.collectionId && !target.sessionId) return <NewTaskStart viewState={viewState} offerExample={!collections.length}/>;
   return <ChatPanel key={JSON.stringify([target.collectionId, conversationReader(api, target.sessionId).identity])} embedded showCommands={false} onOpenChat={onOpenChat}
     collectionId={target.collectionId} collectionName={collection?.name} initialSessionId={target.sessionId}
     onMissingSession={forgetMissingChat} onOpenHandoff={onOpenHandoff} onChatTitle={onPanelTitle}

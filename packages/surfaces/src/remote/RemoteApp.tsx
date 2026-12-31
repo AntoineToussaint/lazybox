@@ -50,7 +50,7 @@ const RENEW_BEFORE_MS = 90_000;
 function defaultDeviceName(): string {
   const agent = navigator.userAgent;
   if (/iPhone/.test(agent)) return 'iPhone';
-  if (/iPad/.test(agent)) return 'iPad';
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return 'iPad';
   if (/Android/.test(agent)) return /Mobile/.test(agent) ? 'Android phone' : 'Android tablet';
   return 'Phone';
 }
@@ -287,13 +287,23 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   // turns (or that there are none) and its commands strip. Shown earlier, a
   // question's Send answer moved under the person's thumb as they arrived.
   const settled = commandsLoaded && (transcript.messages.length > 0 || !transcript.loading || !!transcript.error);
-  useMarkViewed(commandId ? undefined : session);
+  // Split View can change width without changing route or device identity.
+  const media = useMemo(() => window.matchMedia('(min-width: 52em) and (min-height: 30em)'), []);
+  const [wide, setWide] = useState(media.matches);
+  useEffect(() => {
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [media]);
+  const showChat = !commandId || wide;
+  useMarkViewed(showChat ? session : undefined);
   const [visible, setVisible] = useState(60);
   const end = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const count = transcript.messages.length + (session?.pending.length || 0);
   // The end once it is there, and with each new message or request.
-  useEffect(() => { if (!commandId && settled) end.current?.scrollIntoView({ block: 'end' }); }, [count, commandId, settled]);
+  useEffect(() => { if (showChat && settled) end.current?.scrollIntoView({ block: 'end' }); }, [count, showChat, settled]);
   const agentName = agentTitle(session?.provider || info?.profiles.find(p => p.id === session?.profileId)?.provider, info?.profiles);
   const respond = device.grants.includes('respond'), start = device.grants.includes('start');
   const workspace = collections.find(value => value.id === session?.collectionId)?.name || '';
@@ -301,7 +311,7 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   const queued = queuedMessages(session?.queuedMessages, transcript);
   const queueDelivery = useQueuedDelivery(api, sessionId, queued, transcript.turnBoundary);
   // The phone asks before allowing what the computer flags; the computer shows the same flags.
-  const actionable = confirming && respond && !down && !commandId && stillPending(live, confirming.request);
+  const actionable = confirming && respond && !down && showChat && stillPending(live, confirming.request);
   useEffect(() => {
     if (confirming && !actionable) {
       confirming.resolve(false);
@@ -312,8 +322,8 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   const latestReply = latestAgentReply(transcript.messages);
   const readingAvailable = !!latestReply && !!synthesizer();
   const recording = voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'stopping';
-  if (commandId) return <PhoneCommand commandId={commandId} commands={commands} onBack={() => go({ session: sessionId })}/>;
-  return <main className="remote-conversation" aria-label={conversationName(session, 'Conversation')}>
+  return <div className={commandId && wide ? 'remote-split' : 'remote-single'}>
+    {showChat && <main className="remote-conversation" aria-label={conversationName(session, 'Conversation')}>
     <div className="remote-chat-header">
       <header className="remote-bar">
         <button className="remote-icon-button" aria-label="Back to inbox" onClick={() => go({})}><Icon name="back" size={20}/></button>
@@ -353,7 +363,9 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
       detail={<><code className="remote-sheet-code">{confirming.approval.command || confirming.approval.file || confirming.approval.description || confirming.approval.tool}</code><ul className="remote-risks">{confirming.approval.risks.map(risk => <li key={risk.kind}><Icon name="alert" size={12}/>{risk.text}</li>)}{confirming.approval.defaultToNo && !confirming.approval.risks.length && <li><Icon name="alert" size={12}/>{agentName} suggests saying no unless you are sure</li>}</ul></>}
       onConfirm={() => confirming.resolve(true)} onClose={() => { confirming.resolve(false); setConfirming(undefined); }}/>}
     <PhoneVoicePill/>
-  </main>;
+    </main>}
+    {commandId && <PhoneCommand key={commandId} commandId={commandId} commands={commands} onBack={() => go({ session: sessionId })}/>}
+  </div>;
 }
 
 /** The recording light and the live words' controls, on the phone too. */

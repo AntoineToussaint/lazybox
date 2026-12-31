@@ -221,3 +221,11 @@
 .remote-console .console-tools input{flex:1 1 140px;min-height:40px}
 .remote-offline{display:flex;align-items:center;justify-content:center;gap:8px}
 .remote-offline button{min-height:32px!important;padding:0 10px;background:transparent;border-color:currentColor;color:inherit;font-size:calc(12.5px * var(--text-scale))}
+
+/* Give each pane its own scrolling surface. The composer stays with its chat. */
+.remote-single{display:contents}
+.remote-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:calc(100dvh - env(safe-area-inset-top));overflow:hidden}
+.remote-split .remote-conversation,.remote-split .remote-command{min-height:0;height:100%;overflow:auto;overscroll-behavior:contain}
+.remote-split .remote-command{border-inline-start:1px solid var(--remote-line)}
+.remote-split .remote-chat-header,.remote-split .remote-composer{flex-shrink:0}
+.remote-split .remote-transcript{flex:1 0 auto;min-width:0;overflow-wrap:anywhere}

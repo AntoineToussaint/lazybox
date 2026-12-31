@@ -173,6 +173,15 @@ export async function createExtensionsFake({ mutations }) {
           return {value:view()};
         }
         case 'ListExtensions': return { value: await list() };
+        case 'InstallGithubExtension': {
+          mutations.push({method, body});
+          const id = 'gh-acme-tools-reader';
+          await fake.addFolder(id, {
+            'extension.yaml': 'lazybox: 1\nname: Public reader\nversion: 1.0.0\npanels:\n  - id: reader\n    title: Reader\n    entry: index.html\ngrants: [read:sessions]\n',
+            'index.html': '<p>Reader</p>',
+          });
+          return {value: {id, catalog: await list()}};
+        }
         case 'InstallExampleExtension': {
           mutations.push({ method, body });
           if (!examples.some(x => x.id === body.example)) return { error: { code: 'failed_precondition', message: `there is no example "${body.example}"` } };

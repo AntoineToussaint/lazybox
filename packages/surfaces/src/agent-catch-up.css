@@ -1,9 +1,9 @@
 .agent-shortcuts{display:flex;flex-wrap:wrap;gap:5px}
 .agent-shortcuts:empty{display:none}
 .workspace-shell .agent-shortcuts .agents-highlights{flex:1;width:auto;white-space:nowrap}
-.workspace-shell .catch-trigger,.agent-catch footer button{border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:calc(12px * var(--text-scale));font-weight:550;color:var(--text);background:var(--surface)}
-.workspace-shell .catch-trigger,.agent-catch footer button:last-child{color:var(--accent);background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
-.workspace-shell .catch-trigger:hover,.agent-catch footer button:hover{border-color:var(--accent)}
+.agent-catch footer button{border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:calc(12px * var(--text-scale));font-weight:550;color:var(--text);background:var(--surface)}
+.agent-catch footer button:last-child{color:var(--accent);background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.agent-catch footer button:hover{border-color:var(--accent)}
 .agent-catch[open]{display:flex;flex-direction:column;width:min(860px,94vw);height:min(510px,85dvh);margin:auto;padding:0;border:1px solid var(--line);border-radius:16px;color:var(--text);background:var(--surface);font-size:calc(14px * var(--text-scale));text-align:left;white-space:normal}
 .agent-catch::backdrop{background:color-mix(in srgb,var(--shadow) calc(38% * var(--shadow-strength)),transparent);backdrop-filter:blur(4px)}
 .agent-catch header,.agent-catch footer,.agent-catch aside{display:flex;align-items:center;gap:12px;padding:12px 20px}

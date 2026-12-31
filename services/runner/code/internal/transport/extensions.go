@@ -264,3 +264,11 @@ func wireExtensions(snap power.ExtensionsSnapshot) *pb.Extensions {
 	}
 	return out
 }
+
+func (s *Service) InstallGithubExtension(ctx context.Context, r *pb.InstallGithubExtensionRequest) (*pb.InstallGithubExtensionResponse, error) {
+	id, snap, err := s.Bench.Extensions().InstallGithub(ctx, r.Repository, r.Commit, r.Directory)
+	if err != nil {
+		return nil, extensionError(err)
+	}
+	return &pb.InstallGithubExtensionResponse{Id: id, Catalog: wireExtensions(snap)}, nil
+}

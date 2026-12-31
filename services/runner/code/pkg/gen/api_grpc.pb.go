@@ -281,6 +281,7 @@ const (
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
 	RunnerService_RemoveExtension_FullMethodName              = "/lazybox.bench.v1.RunnerService/RemoveExtension"
+	RunnerService_InstallGithubExtension_FullMethodName       = "/lazybox.bench.v1.RunnerService/InstallGithubExtension"
 	RunnerService_InstallExampleExtension_FullMethodName      = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
 	RunnerService_DiffShippedExtension_FullMethodName         = "/lazybox.bench.v1.RunnerService/DiffShippedExtension"
 	RunnerService_OpenExtensionPanel_FullMethodName           = "/lazybox.bench.v1.RunnerService/OpenExtensionPanel"
@@ -928,6 +929,8 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(ctx context.Context, in *SetExtensionEnabledRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(ctx context.Context, in *RemoveExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
+	// Owner only. Install a public GitHub snapshot pending access review.
+	InstallGithubExtension(ctx context.Context, in *InstallGithubExtensionRequest, opts ...grpc.CallOption) (*InstallGithubExtensionResponse, error)
 	// Owner only. Copies one of the bundled examples into the folder, not yet
 	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(ctx context.Context, in *InstallExampleExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
@@ -3681,6 +3684,16 @@ func (c *runnerServiceClient) RemoveExtension(ctx context.Context, in *RemoveExt
 	return out, nil
 }
 
+func (c *runnerServiceClient) InstallGithubExtension(ctx context.Context, in *InstallGithubExtensionRequest, opts ...grpc.CallOption) (*InstallGithubExtensionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InstallGithubExtensionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_InstallGithubExtension_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, in *InstallExampleExtensionRequest, opts ...grpc.CallOption) (*Extensions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
@@ -4605,6 +4618,8 @@ type RunnerServiceServer interface {
 	SetExtensionEnabled(context.Context, *SetExtensionEnabledRequest) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *RemoveExtensionRequest) (*Extensions, error)
+	// Owner only. Install a public GitHub snapshot pending access review.
+	InstallGithubExtension(context.Context, *InstallGithubExtensionRequest) (*InstallGithubExtensionResponse, error)
 	// Owner only. Copies one of the bundled examples into the folder, not yet
 	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error)
@@ -5476,6 +5491,9 @@ func (UnimplementedRunnerServiceServer) SetExtensionEnabled(context.Context, *Se
 }
 func (UnimplementedRunnerServiceServer) RemoveExtension(context.Context, *RemoveExtensionRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveExtension not implemented")
+}
+func (UnimplementedRunnerServiceServer) InstallGithubExtension(context.Context, *InstallGithubExtensionRequest) (*InstallGithubExtensionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method InstallGithubExtension not implemented")
 }
 func (UnimplementedRunnerServiceServer) InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method InstallExampleExtension not implemented")
@@ -10241,6 +10259,24 @@ func _RunnerService_RemoveExtension_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_InstallGithubExtension_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InstallGithubExtensionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).InstallGithubExtension(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_InstallGithubExtension_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).InstallGithubExtension(ctx, req.(*InstallGithubExtensionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_InstallExampleExtension_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(InstallExampleExtensionRequest)
 	if err := dec(in); err != nil {
@@ -11775,6 +11811,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveExtension",
 			Handler:    _RunnerService_RemoveExtension_Handler,
+		},
+		{
+			MethodName: "InstallGithubExtension",
+			Handler:    _RunnerService_InstallGithubExtension_Handler,
 		},
 		{
 			MethodName: "InstallExampleExtension",

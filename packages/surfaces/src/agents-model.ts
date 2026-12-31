@@ -32,6 +32,11 @@ export function matchesFilter(row: Attention, workspace: string, filter: string)
   return words.every(word => text.includes(word));
 }
 
+/** Lessons has its own panel. Keep actionable problems visible here too. */
+export function eligibleAgent(row: Attention): boolean {
+  return !isArchivedAway(row.session) && (!row.session.lessonReview || row.state === 'needs-input' || row.state === 'failed');
+}
+
 /**
  * The list's sections. Pinned conversations come first, oldest pin first, so
  * a pin stays where it was put. By priority, the rest follow the Inbox's
@@ -40,9 +45,7 @@ export function matchesFilter(row: Attention, workspace: string, filter: string)
  * urgent conversation, its rows in the same urgency order.
  */
 export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, workspaceName: (row: Attention) => string, filter = '', runnerName: (row: Attention) => string = () => ''): AgentSection[] {
-  // Lessons has its own panel. Keep actionable problems visible here too.
-  const rows = inbox.rows.filter(row => (!row.session.lessonReview || row.state === 'needs-input' || row.state === 'failed') &&
-    !isArchivedAway(row.session) && matchesFilter(row, workspaceName(row), filter));
+  const rows = inbox.rows.filter(row => eligibleAgent(row) && matchesFilter(row, workspaceName(row), filter));
   const pins = rows.filter(row => isPinned(row.session)).sort((a, b) => pinnedAt(a.session) - pinnedAt(b.session) || (a.key < b.key ? -1 : 1));
   const rest = rows.filter(row => !isPinned(row.session));
   const sections: AgentSection[] = pins.length ? [{ id: 'pinned', title: 'Pinned', rows: pins }] : [];
@@ -67,16 +70,31 @@ export function agentSections(inbox: Pick<Inbox, 'rows'>, grouping: Grouping, wo
  * whose orchestrator is elsewhere keeps its place and says who started it.
  */
 export function nestByLineage(rows: readonly Attention[]): { row: Attention; depth: 0 | 1 }[] {
-  const conversation = (row: Attention) => row.session.conversationId || row.session.id;
-  const present = new Set(rows.map(conversation));
-  // Review peers only group in the workspace sidebar. Keep them at the top
-  // level here so their own native reviewers remain reachable.
-  const nested = (row: Attention) => row.session.lineage?.role !== 'review-peer' && !!row.session.lineage?.parentConversationId && present.has(row.session.lineage.parentConversationId);
-  const out: { row: Attention; depth: 0 | 1 }[] = [];
+  const identity = (row: Attention, id: string) => JSON.stringify([row.runner, id]);
+  const byId = new Map(rows.map(row => [identity(row, row.session.conversationId || row.session.id), row]));
+  const children = new Map<Attention, Attention[]>();
+  const roots: Attention[] = [];
   for (const row of rows) {
-    if (nested(row)) continue;
-    out.push({ row, depth: 0 });
-    for (const child of rows) if (nested(child) && child.session.lineage!.parentConversationId === conversation(row)) out.push({ row: child, depth: 1 });
+    const link = row.session.lineage;
+    const parent = link?.parentConversationId && link.role !== 'review-peer' && byId.get(identity(row, link.parentConversationId));
+    if (!parent) roots.push(row);
+    else {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(row);
+    }
+  }
+  const out: { row: Attention; depth: 0 | 1 }[] = [];
+  const seen = new Set<Attention>();
+  // Flatten deeper descendants visually. Even malformed cycles remain reachable.
+  for (const root of [...roots, ...rows]) {
+    const stack = [root];
+    while (stack.length) {
+      const row = stack.pop()!;
+      if (seen.has(row)) continue;
+      seen.add(row);
+      out.push({ row, depth: row === root ? 0 : 1 });
+      stack.push(...(children.get(row) || []).reverse());
+    }
   }
   return out;
 }
@@ -90,7 +108,7 @@ export function lineageLabel(session: Session): string {
 
 /** The rows in reading order, skipping folded sections: what j/k walk. */
 export function visibleRows(sections: readonly AgentSection[], folded: readonly string[]): Attention[] {
-  return sections.filter(section => !folded.includes(section.id)).flatMap(section => section.id === 'recent' ? section.rows : nestByLineage(section.rows).map(item => item.row));
+  return sections.filter(section => !folded.includes(section.id)).flatMap(section => section.id === 'recent' || section.id === 'inbox' ? section.rows : nestByLineage(section.rows).map(item => item.row));
 }
 
 export type SubagentRow = { id: string; name: string; status: string; tone: 'busy' | 'waiting' | 'saved' | 'failed' | 'idle'; detail: string; since: number };
@@ -141,7 +159,7 @@ export const lineageIcon: Record<string, string> = { agent_spawned: 'subagent', 
 export function catchUpRows<T extends Attention>(rows: readonly T[]): T[] {
   const waiting: T[] = [], failures: T[] = [], impact: T[] = [], reviews: T[] = [];
   for (const row of rows) {
-    if (isArchivedAway(row.session)) continue;
+    if (!eligibleAgent(row)) continue;
     if (row.state === 'needs-input') waiting.push(row);
     else if (row.unread && row.state === 'failed') failures.push(row);
     else if (row.unread && row.state === 'review') {

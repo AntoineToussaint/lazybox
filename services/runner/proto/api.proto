@@ -616,6 +616,8 @@ service RunnerService {
   rpc SetExtensionEnabled(SetExtensionEnabledRequest) returns (Extensions);
   // Owner only. Deletes an extension's folder and its approval.
   rpc RemoveExtension(RemoveExtensionRequest) returns (Extensions);
+  // Owner only. Install a public GitHub snapshot pending access review.
+  rpc InstallGithubExtension(InstallGithubExtensionRequest) returns (InstallGithubExtensionResponse);
   // Owner only. Copies one of the bundled examples into the folder, not yet
   // approved; with replace_edited, replaces the installed copy with it.
   rpc InstallExampleExtension(InstallExampleExtensionRequest) returns (Extensions);
@@ -5050,6 +5052,17 @@ message SetExtensionEnabledRequest {
   bool enabled = 2;
 }
 message RemoveExtensionRequest { string id = 1; }
+message InstallGithubExtensionRequest {
+  string repository = 1;
+  // Empty selects the default branch. Otherwise a full commit SHA.
+  string commit = 2;
+  // Optional relative directory containing extension.yaml.
+  string directory = 3;
+}
+message InstallGithubExtensionResponse {
+  string id = 1;
+  Extensions catalog = 2;
+}
 message InstallExampleExtensionRequest {
   string example = 1;
   // Replace the installed copy (one the person edited) with the version

@@ -61,9 +61,16 @@ done this, so the app opens straight to the welcome.
 If setup finishes but the Runner is still unreachable, choose **Start the
 Runner**. Use **Run diagnostics** if it keeps failing.
 
+### Try a task before signing in
+
+Choose **Run example** to try a simulated cart fix. Close the example window
+and reopen it to see the change and test results. This uses no credits and
+changes no files. Choose **Skip tour** or any setup step to jump ahead.
+Replay it from **Help → Welcome & getting started**.
+
 ### Set up in four screens
 
-![The first-run setup opens on GitHub, with its four steps on the left](images/welcome.webp)
+![The example task with four setup steps on the left](images/welcome.webp)
 
 The welcome takes one thing at a time. Skip any screen, or open another from
 the list of steps. While Lazybox is still checking something, its step says so.
@@ -78,8 +85,8 @@ the list of steps. While Lazybox is still checking something, its step says so.
    tool, run the command shown on the Runner computer, then choose
    **Check again**. One agent is enough. See
    [Subscriptions and limits](guides/subscriptions.md).
-3. **Your style.** Preview how much detail you see and how agents talk. You can
-   leave both as they are.
+3. **Your style.** Preview how much detail you see. Open **Agent preferences**
+   to change personality or delegation, or continue with the defaults.
 4. **Ready.** The five keys that matter, and **New task**.
 
 ### Get your first reply

@@ -647,7 +647,7 @@ test('two launchers that find the same dead environment lock never both take it'
 });
 
 // The Dev Runner of 2026-12-07 hung in its shutdown (a window's live stream
-// kept gRPC's GracefulStop waiting), held Dev's launch lock, and latest-to-dev
+// kept gRPC's GracefulStop waiting), held Dev's launch lock, and update-dev-from-main
 // left the app Not connected. The launcher ends a Runner that does not stop in
 // time; a session host, in its own process group, keeps running.
 test('a Runner that ignores its stop is ended in time, and its session host survives', async () => {

@@ -270,6 +270,7 @@ try {
         }};
       });
       await page.goto(origin + '/?kind=setup');
+      await expect(page.getByRole('heading', { name: 'Close the window. Keep the work going.' })).toBeVisible();
       await page.getByRole('button', { name: 'Set up Lazybox' }).click();
       await expect(page.getByRole('button', { name: 'Start the Runner' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Open Lazybox' })).toHaveCount(0);

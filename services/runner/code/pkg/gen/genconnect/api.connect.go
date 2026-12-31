@@ -1514,10 +1514,10 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet
-	// approved; with replace_edited, replaces the installed copy with it.
 	// Owner only. Install a public GitHub snapshot pending access review.
 	InstallGithubExtension(context.Context, *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error)
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. How an installed copy of a bundled example differs from the
 	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
@@ -5721,10 +5721,10 @@ type RunnerServiceHandler interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet
-	// approved; with replace_edited, replaces the installed copy with it.
 	// Owner only. Install a public GitHub snapshot pending access review.
 	InstallGithubExtension(context.Context, *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error)
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. How an installed copy of a bundled example differs from the
 	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox

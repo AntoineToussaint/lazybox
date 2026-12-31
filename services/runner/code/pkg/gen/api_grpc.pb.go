@@ -929,10 +929,10 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(ctx context.Context, in *SetExtensionEnabledRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(ctx context.Context, in *RemoveExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet
-	// approved; with replace_edited, replaces the installed copy with it.
 	// Owner only. Install a public GitHub snapshot pending access review.
 	InstallGithubExtension(ctx context.Context, in *InstallGithubExtensionRequest, opts ...grpc.CallOption) (*InstallGithubExtensionResponse, error)
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(ctx context.Context, in *InstallExampleExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. How an installed copy of a bundled example differs from the
 	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
@@ -4618,10 +4618,10 @@ type RunnerServiceServer interface {
 	SetExtensionEnabled(context.Context, *SetExtensionEnabledRequest) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *RemoveExtensionRequest) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet
-	// approved; with replace_edited, replaces the installed copy with it.
 	// Owner only. Install a public GitHub snapshot pending access review.
 	InstallGithubExtension(context.Context, *InstallGithubExtensionRequest) (*InstallGithubExtensionResponse, error)
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error)
 	// Owner only. How an installed copy of a bundled example differs from the
 	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox

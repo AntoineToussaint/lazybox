@@ -616,10 +616,10 @@ service RunnerService {
   rpc SetExtensionEnabled(SetExtensionEnabledRequest) returns (Extensions);
   // Owner only. Deletes an extension's folder and its approval.
   rpc RemoveExtension(RemoveExtensionRequest) returns (Extensions);
-  // Owner only. Copies one of the bundled examples into the folder, not yet
-  // approved; with replace_edited, replaces the installed copy with it.
   // Owner only. Install a public GitHub snapshot pending access review.
   rpc InstallGithubExtension(InstallGithubExtensionRequest) returns (InstallGithubExtensionResponse);
+  // Owner only. Copies one of the bundled examples into the folder, not yet
+  // approved; with replace_edited, replaces the installed copy with it.
   rpc InstallExampleExtension(InstallExampleExtensionRequest) returns (Extensions);
   // Owner only. How an installed copy of a bundled example differs from the
   // version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox

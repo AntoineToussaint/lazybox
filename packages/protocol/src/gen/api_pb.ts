@@ -27481,8 +27481,6 @@ export const RunnerService: GenService<{
     output: typeof ExtensionsSchema;
   },
   /**
-   * Owner only. Copies one of the bundled examples into the folder, not yet
-   * approved; with replace_edited, replaces the installed copy with it.
    * Owner only. Install a public GitHub snapshot pending access review.
    *
    * @generated from rpc lazybox.bench.v1.RunnerService.InstallGithubExtension
@@ -27493,6 +27491,9 @@ export const RunnerService: GenService<{
     output: typeof InstallGithubExtensionResponseSchema;
   },
   /**
+   * Owner only. Copies one of the bundled examples into the folder, not yet
+   * approved; with replace_edited, replaces the installed copy with it.
+   *
    * @generated from rpc lazybox.bench.v1.RunnerService.InstallExampleExtension
    */
   installExampleExtension: {

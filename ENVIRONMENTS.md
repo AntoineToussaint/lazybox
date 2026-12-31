@@ -280,7 +280,7 @@ pins, app names, window preferences and the installed app stay in place.
    resuming. In **Settings → Developer Mode**, **Runner default** follows
    the build (Dev on, Working off). Explicit On or Off follows the data.
 
-Subsequent **latest-to-dev** and **latest-to-working** builds keep the
+Subsequent **update-dev-from-main** and **update-working-from-main** builds keep the
 assignment if the selected revision supports it. **Run `make restore-data`
 before downgrading either channel or launching from an older checkout.**
 Older launchers ignore the marker and can silently register the original
@@ -680,9 +680,9 @@ reinstalling dependencies underneath a running development environment.
 
 ### Latest main to Dev and to Working, from a conversation
 
-In the Lazybox workspace Actions panel, run **latest-to-dev**
-(`lazybox/latest-to-dev`) to build and launch Dev from the latest main, or
-**latest-to-working** (`lazybox/latest-to-working`) to build and open Working
+In the Lazybox workspace Actions panel, run **update-dev-from-main**
+(`lazybox/update-dev-from-main`) to build and launch Dev from the latest main, or
+**update-working-from-main** (`lazybox/update-working-from-main`) to build and open Working
 from it. Both actions fetch `origin/main` and build its archived revision using
 the existing environment root. If the only local change is an unstaged Runner
 manifest that already matches the fetched revision, the update proceeds and

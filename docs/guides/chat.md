@@ -315,7 +315,7 @@ the current view. Ratings disappear when the picker unmounts or the page
 reloads. A message that stayed put produces no new visit, so count missed
 switches separately. Use explicit names for work with overlapping terms.
 
-The **memory-qa** log compares all five modes on two cohorts of 30 coding
+The **test-memory-offline** log compares all five modes on two cohorts of 30 coding
 tasks in mixed and oldest-first order. Each run has 180 synthetic messages
 and includes returns after 58 intervening messages. The labelled control
 adds explicit task names. Compare mixed histories, missed returns, opens,
@@ -345,13 +345,13 @@ Use **Artifacts** to compare versions or retire a note.
 ### Run and check the experiment from a Lazybox checkout
 
 In the feature workspace, review and approve the changed workspace scripts.
-In **Actions**, start **memory-runner**. Once the test Runner is listening,
-start **memory-desktop**. These use the current checkout and the test bench
+In **Actions**, start **start-test-runner**. Once the test Runner is listening,
+start **open-test-desktop**. These use the current checkout and the test bench
 described in [Running](../../RUNNING.md). Dev and Working keep their own state.
 Use a disposable workspace and a read-only profile for checks. Stop both
 actions when finished. The bench retains local history between runs.
 
-- **memory-qa** runs the offline checks for routing, settings, reattachment
+- **test-memory-offline** runs the offline checks for routing, settings, reattachment
   and two-client sharing. It uses stand-in providers and browser fixtures.
 - For the live test, use the repository target `make test-real-task-sessions`.
   It uses existing provider logins and can incur charges for six short turns

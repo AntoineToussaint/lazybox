@@ -111,26 +111,43 @@
   padding: 2px 5px;
   text-decoration: underline;
 }
-.repository-sources {
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+/* Connections & folders: a dialog over the picker, or over the first-run setup. */
+.connections-dialog {
+  width: min(520px, calc(100vw - 32px));
+  font-family: var(--font-ui);
+  font-size: calc(13px * var(--text-scale));
+}
+.connections-dialog > section {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
   padding: 16px;
-  max-height: 45dvh;
-  overflow: auto;
+  margin: 0 0 12px;
 }
-.repository-sources .github-settings {
-  padding: 0;
+.connections-dialog > footer {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px;
+  background: var(--surface-raised);
 }
-.repository-sources h2 {
-  font-size: calc(15px * var(--text-scale));
+.connections-github-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.repository-sources .subscriptions-heading {
-  margin: 0 0 10px;
+.connections-github-heading > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
+.connections-github-heading small { color: var(--text-muted); }
+.connections-github-heading small.github-connected { color: var(--ok); }
+.connections-github .github-actions { margin: 12px 0 0; }
+.connections-github .github-connect :is(.github-setup, .github-sign-in) { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.connections-dialog .local-discovery button { justify-self: start; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface-hover); }
+.local-discovery .local-found { color: var(--ok); }
 .local-discovery {
-  border-top: 1px solid var(--line-strong);
-  padding-top: 16px;
-  margin-top: 16px;
   display: grid;
   gap: 8px;
   font-size: calc(12px * var(--text-scale));

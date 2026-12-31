@@ -19,7 +19,9 @@ export type Question = {
   secret: boolean;
 };
 export type AlwaysChoice = { id: string; scope: string; label: string; detail?: string };
-export type Risk = { kind: 'delete' | 'network' | 'outside' | 'root' | 'discard' | 'remote-code' | 'publish'; text: string };
+export type Risk = { kind: 'delete' | 'network' | 'outside' | 'root' | 'discard' | 'remote-code' | 'publish'; text: string;
+  /** `outside`: the path that is. */
+  path?: string };
 export type Approval = {
   tool: string;
   /** What the agent says it is doing ("Run the test suite"). */
@@ -70,6 +72,67 @@ export function questionsOf(data: Record<string, any>): Question[] {
 
 const NETWORK = /\b(curl|wget|ssh|scp|rsync|nc|ncat|telnet|ftp|sftp|http|https?:\/\/)\b|\bgit\s+(push|fetch|pull|clone)\b|\b(npm|pnpm|yarn|bun)\s+(install|add|i)\b|\bpip3?\s+install\b|\bbrew\s+install\b|\bcargo\s+(install|add)\b|\bgo\s+get\b|\bdocker\s+(pull|push)\b/;
 
+/** A path to read at a glance: `~` for home, and machine-made names (a hash, an ID) cut to their start. The whole path stays in Request details. */
+export const elidePath = (path: string, root = '') => shortPath(path, root).split('/').map(part => /^(?=.*\d)(?:[0-9a-f]{24,}|[0-9A-Z]{24,})$/.test(part) ? part.slice(0, 8) + '…' : part).join('/');
+
+const FILE_VERBS: Record<string, string> = { Read: 'Read', Edit: 'Edit', MultiEdit: 'Edit', Write: 'Write', NotebookEdit: 'Edit' };
+export type FileRequest = {
+  name: string;
+  /** "Read notes.md": the request in one breath, for a screen reader. */
+  heading: string;
+  /** Where it is, on a line of its own. */
+  folder: string;
+  /** The heading and folder say everything asked: the raw input adds nothing. */
+  whole: boolean;
+};
+/** A request about one file, said by name and folder once. Undefined for anything else. */
+export function fileRequest(a: Approval, root: string): FileRequest | undefined {
+  const verb = FILE_VERBS[a.tool];
+  if (!verb || !a.file || a.command) return;
+  const at = a.file.lastIndexOf('/');
+  const name = a.file.slice(at + 1) || a.file;
+  return { name, heading: `${verb} ${name}`, folder: at > 0 ? elidePath(a.file.slice(0, at), root) : '',
+    whole: a.tool === 'Read' && Object.keys(object(a.input)).every(key => key === 'file_path') };
+}
+
+/** What the agent wants, as a sentence, with its icon. */
+export function askOf(a: Approval, agentName: string): { icon: string; text: string } {
+  const who = agentName.charAt(0).toUpperCase() + agentName.slice(1), verb = FILE_VERBS[a.tool];
+  // An MCP tool can also take a command argument. Its identity still matters.
+  if (a.command && !a.tool.startsWith('mcp__')) return { icon: 'terminal', text: `${who} wants to run a command` };
+  if (a.file && verb === 'Read') return /\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(a.file) ? { icon: 'image', text: `${who} wants to see an image` } : { icon: 'file-text', text: `${who} wants to read a file` };
+  if (a.file && verb) return { icon: 'pencil', text: `${who} wants to ${verb === 'Edit' ? 'edit' : 'write'} a file` };
+  if (a.tool === 'WebFetch') return { icon: 'globe', text: `${who} wants to open a web page` };
+  if (a.tool === 'WebSearch') return { icon: 'search', text: `${who} wants to search the web` };
+  return { icon: 'shield', text: `${who} wants to use ${a.tool}` };
+}
+
+/** The conversation a path says it was attached to, when it has the shape of a retained attachment. Only the Runner can say it is one. */
+export const attachedTo = (path: string) => /\/attachments\/([^/]+)\/[0-9a-f]{64}\/[^/]+$/.exec(path)?.[1] || '';
+
+/** "Always" choices that differ only in how long they last, together. */
+export function alwaysGroups(rows: readonly DecisionRow[]): { label: string; rows: DecisionRow[] }[] {
+  const groups: { label: string; rows: DecisionRow[] }[] = [];
+  for (const row of rows) {
+    if (!row.choice) continue;
+    const group = groups.find(g => g.label === row.label);
+    if (group) group.rows.push(row); else groups.push({ label: row.label, rows: [row] });
+  }
+  return groups;
+}
+
+/** The provider's own words, unless they only say the file again. */
+export function wordsBeside(a: Approval): string {
+  const says = (value: string) => value.includes(a.file) || value.includes(shortPath(a.file));
+  return [a.description, a.title].find(value => value && !says(value)) || '';
+}
+
+/** An "always" choice's label on a file request: its own folder is "this folder", any other path is short. */
+export function fileChoiceLabel(label: string, file: string): string {
+  const folder = file.slice(0, file.lastIndexOf('/') + 1);
+  return label.split(' and ').map(part => folder.length > 1 && part.endsWith(' ' + folder) ? part.slice(0, -folder.length) + 'anything in this folder' : part.replace(/(^|\s)(\/\S+)/g, (_, space, path) => space + elidePath(path))).join(' and ');
+}
+
 /** What could make a command or edit worth a second look, in plain words. */
 export function risksOf(command: string, paths: string[], root: string, extra: { network?: string; outside?: string } = {}): Risk[] {
   const risks: Risk[] = [];
@@ -89,7 +152,7 @@ export function risksOf(command: string, paths: string[], root: string, extra: {
   if (extra.network) add({ kind: 'network', text: extra.network });
   const home = /^~\//;
   const outside = [extra.outside, ...paths].filter((p): p is string => !!p && (home.test(p) || p.startsWith('/')) && !(root && (p === root || p.startsWith(root.endsWith('/') ? root : root + '/'))) && !/^\/dev\/null$/.test(p));
-  if (outside.length && root) add({ kind: 'outside', text: `Outside the workspace: ${shortPath(outside[0])}` });
+  if (outside.length && root) add({ kind: 'outside', text: `Outside the workspace: ${elidePath(outside[0])}`, path: outside[0] });
   return risks;
 }
 

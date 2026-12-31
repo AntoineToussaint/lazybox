@@ -107,6 +107,8 @@ export function RepositoryStartChooser({
  * focused chosen repository, else of the first. True when it took the key.
  */
 export function startFromKey(event: KeyboardEvent, chosen: readonly string[], open: (identity: string) => void): boolean {
+  // A key in a dialog opened over the sheet (Connections & folders) is that dialog's.
+  if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget.closest("dialog")) return false;
   if (!event.altKey || event.metaKey || event.ctrlKey || event.code !== "KeyB" || !chosen.length) return false;
   event.preventDefault();
   event.stopPropagation();

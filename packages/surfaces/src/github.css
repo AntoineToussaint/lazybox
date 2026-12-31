@@ -6,3 +6,31 @@
 .integrations-list .github-settings p { margin: 4px 0 12px; }
 .github-settings .github-inbox-options label { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
 .github-settings .github-inbox-options input[type=checkbox] { flex: none; padding: 0; margin: 0; width: 14px; height: 14px; }
+
+/* The way in (GitHubConnect): Settings, the first-run setup and Connections & folders. */
+.github-connect{color:var(--text-secondary);font-size:calc(13px * var(--text-scale));line-height:1.55}
+.github-connect p{margin:0 0 10px}
+.github-connect .github-setup,.github-connect .github-sign-in{padding:16px;margin:14px 0 0}
+.github-connect h3{margin:0 0 4px;font-size:calc(14px * var(--text-scale));font-weight:600;color:var(--text)}
+.github-connect .github-setup form{display:block;max-width:none;margin:12px 0}
+.github-connect .github-token-steps{list-style:none;counter-reset:token;margin:0;padding:0;display:grid;gap:14px}
+.github-connect .github-token-steps>li{counter-increment:token;position:relative;display:grid;justify-items:start;gap:6px;padding-left:34px}
+.github-connect .github-token-steps>li::before{content:counter(token);position:absolute;left:0;top:3px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-bg);color:var(--accent-soft);font-size:calc(11px * var(--text-scale));font-weight:600}
+.github-connect .github-token-steps button{margin:0;padding:8px 14px}
+.github-connect :is(.github-token-steps button:not(.primary),.github-app-button,.device-code-control button,.github-actions button),.connections-dialog .github-actions button{border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-hover);color:var(--text)}
+.github-connect .github-token-steps label{display:grid;gap:6px;width:100%;font-size:calc(12px * var(--text-scale))}
+.github-connect .github-token-steps input{box-sizing:border-box;width:100%;padding:9px 11px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-sunken);color:var(--text)}
+.github-connect small{color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
+.github-connect details{margin:6px 0}
+.github-connect summary{cursor:pointer;color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
+.github-connect details p{margin:8px 0 0;font-size:calc(12px * var(--text-scale))}
+.github-connect .github-link{display:inline;padding:0;border:0;background:none;color:var(--accent-text,var(--accent));text-decoration:underline}
+.github-connect .github-private{margin:12px 0 0;color:var(--text-muted);font-size:calc(11px * var(--text-scale))}
+.github-connect .github-app-button{margin-top:14px}
+.github-connect code{background:var(--surface-selected);padding:1px 5px;border-radius:4px;font-size:calc(12px * var(--code-scale))}
+.github-connect .github-checking{display:flex;align-items:center;gap:9px;margin:12px 0 0;color:var(--text-muted)}
+.github-spinner{flex:none;box-sizing:border-box;width:14px;height:14px;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%;animation:github-spin .8s linear infinite}
+@keyframes github-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.github-spinner{animation:none}}
+html[data-motion=reduce] .github-spinner{animation:none}
+.github-connect .settings-error button{margin-left:12px}

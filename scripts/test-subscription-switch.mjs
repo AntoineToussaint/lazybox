@@ -251,8 +251,29 @@ try{
  await expect(statusDialog.getByRole('region',{name:'Claude'})).toContainText('Limit reached');
  await expect(statusDialog.getByRole('region',{name:'Codex'})).toBeVisible();
  await expect(statusDialog).toContainText('· current');
+ // Adding one starts here: the sign-in opens, and only when asked (not each time Settings opens after).
+ // It opens on a button, never on its title bar.
+ await expect(statusDialog.getByRole('button',{name:'Close',exact:true})).toBeFocused();
+ await reviewShot(page, {path:'.cache/subscription-all.png'});
+ // Settings can refresh usage before we return. Keep this scenario at the
+ // limit instead of letting the default fixture restore every Claude account.
+ await page.route('**/RefreshSubscription',route=>route.fulfill({json:f.profiles.find(p=>p.id===route.request().postDataJSON().profileId)}));
+ await statusDialog.getByRole('button',{name:'Add subscription…'}).click();
+ await expect(statusDialog).toHaveCount(0);
+ const connect=page.getByRole('dialog',{name:'Connect a subscription'});
+ await expect(connect).toBeVisible();
+ await reviewShot(page, {path:'.cache/subscription-add.png'});
+ await connect.getByRole('button',{name:'Close subscription dialog'}).click();
+ const pagesNav=page.getByRole('navigation',{name:'Pages'});
+ await pagesNav.getByRole('button',{name:'Work'}).click();
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.getByRole('tab',{name:'Subscriptions',exact:true})).toHaveAttribute('aria-selected','true');
+ await expect(connect).toBeHidden();
+ await pagesNav.getByRole('button',{name:'Work'}).click();
+ await deltaCard.getByRole('button',{name:'Show all subscriptions'}).click();
  await statusDialog.getByRole('button',{name:'Close subscription status'}).click();
  await expect(statusDialog).toHaveCount(0);
+ await expect(deltaCard.getByRole('radio')).toHaveCount(0);
  const fallback=deltaCard.getByRole('button',{name:'Continue in a new Codex conversation'});
  await reviewShot(page, {path:'.cache/subscription-codex-fallback-light.png'});
  await page.emulateMedia({colorScheme:'dark'});

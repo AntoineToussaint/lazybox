@@ -47,3 +47,15 @@ body { margin: 0; background: Canvas; }
 .first-run-title-bar { display: none; }
 :root[data-title-bar="overlay"] .first-run-title-bar { display: block; position: fixed; top: 0; left: 0; right: 0; height: var(--title-bar-height); }
 :root[data-title-bar="overlay"] .first-run { padding-top: calc(var(--title-bar-height) + 8px); }
+
+.first-run-header {
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--fr-accent) 15%, transparent), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .first-run-header img { animation: fr-arrive .65s cubic-bezier(.2,.85,.25,1.2) both; }
+}
+@keyframes fr-arrive {
+  from { opacity: 0; transform: translateY(8px) rotate(-12deg) scale(.75); }
+}

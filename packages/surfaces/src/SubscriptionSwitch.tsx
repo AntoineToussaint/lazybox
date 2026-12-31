@@ -11,6 +11,7 @@ import { useRunnerSettings } from './RunnerSettings';
 import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, otherModelNote, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, withConnectorNotes, type ConnectorListing, type SubscriptionChoice, runningSubagents, subagentsRunningText } from './subscription-model';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icons';
+import { actionEnabled, runAction } from './actions';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
 import { agentTitle } from './providers';
 import { ProviderGroups } from './SubscriptionGroups';
@@ -201,6 +202,13 @@ function useUsageCheck(profiles: readonly Profile[]) {
   return { profiles: current, updated, adopt, check };
 }
 
+/** Opens the add-a-subscription sign-in from a list of them. A window without Settings has nowhere to open it. */
+const canAddSubscription = () => actionEnabled('settings.open');
+function AddSubscriptionButton({ disabled, onClose }: { disabled: boolean; onClose(): void }) {
+  if (!canAddSubscription()) return null;
+  return <button type="button" className="add-subscription" disabled={disabled} onClick={() => { onClose(); runAction('settings.open', 'add-subscription'); }}><Icon name="plus" size={13}/>Add subscription…</button>;
+}
+
 /**
  * Every subscription and how it stands. A ready one is a choice: the agent's
  * own switches this conversation to it; another agent's continues in a new
@@ -235,6 +243,7 @@ function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit,
     })}</ul>}</ProviderGroups>
     {!profiles.length && <p>No subscriptions reported.</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
+    <footer><AddSubscriptionButton disabled={!!busy} onClose={onClose}/><button type="button" data-autofocus disabled={!!picked} onClick={onClose}>Close</button></footer>
   </DraggableDialog>;
 }
 
@@ -396,9 +405,9 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
     <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>
     {session.busy && !sessionLimit(session) && <p className="limit-card-note">This conversation is still working. Stop it first, so two agents do not edit the same files.</p>}
     {choices.length > 0 ? <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`elsewhere-${session.id}`} disabled={busy || checking}/>
-      : <p className="limit-card-detail">No other subscription is signed in. Add one in Settings → Subscriptions.</p>}
+      : <p className="limit-card-detail">No other subscription is signed in. {canAddSubscription() ? 'Add one to continue.' : 'Add one in Settings → Subscriptions, in the main window.'}</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || checking || !target} onClick={() => void go()}>{busy && target ? `Sending context to ${agent}…` : target ? `Continue in ${agent}` : 'Continue'}</button></footer>
+    <footer><AddSubscriptionButton disabled={busy} onClose={onClose}/><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || checking || !target} onClick={() => void go()}>{busy && target ? `Sending context to ${agent}…` : target ? `Continue in ${agent}` : 'Continue'}</button></footer>
   </DraggableDialog>;
 }
 
@@ -478,10 +487,10 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
     </span></DialogHeader>
     <p>The conversation continues on the subscription you choose, with everything so far. {session.busy ? 'The current turn moves with it.' : session.fault === 'model_required' && session.queued > 0 ? 'Your held message is sent there at once.' : 'Your next message goes to the new subscription.'}</p>
     {(choices.length > 1 || choices.some(c => c.clear)) && <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`switch-${session.id}`} disabled={busy} action={rowAction}/>}
-    {choices.length <= 1 && <p className="limit-card-detail">No other {providerName(provider)} subscription is signed in. Add one in Settings → Subscriptions.</p>}
+    {choices.length <= 1 && <p className="limit-card-detail">No other {providerName(provider)} subscription is signed in. {canAddSubscription() ? 'Add one to continue.' : 'Add one in Settings → Subscriptions, in the main window.'}</p>}
     {automatic ? <label className="limit-card-auto"><input type="checkbox" checked={rotating} disabled={busy || (!rotating && others.every(c => profiles.find(p => p.id === c.id)?.isolation !== 'environment'))} onChange={event => void toggle(event.target.checked)}/>Switch automatically when a subscription reaches its limit</label>
       : others.length > 0 && <p className="limit-card-note">Lazybox switches only when you ask. Switching by itself at a limit is an extension: Settings → Extensions.</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={() => void go()}>{busy && target ? `Switching to ${target.name}…` : target ? switchLabel(target.name) : 'Switch'}</button></footer>
+    <footer><AddSubscriptionButton disabled={busy} onClose={onClose}/><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={() => void go()}>{busy && target ? `Switching to ${target.name}…` : target ? switchLabel(target.name) : 'Switch'}</button></footer>
   </DraggableDialog>;
 }

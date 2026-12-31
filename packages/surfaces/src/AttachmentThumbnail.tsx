@@ -8,6 +8,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { Icon } from './Icons';
 import { pdfFirstPage } from './pdf-page';
 import { useRunner } from './RunnerContext';
+import type { RunnerClient } from '@lazybox/client-core';
 import './attachments.css';
 
 /** The preview fits in this share of the window. */
@@ -22,7 +23,7 @@ type Loading = { state: 'loading' } | { state: 'ready'; image: LoadedImage } | {
  * keyboard focus to it, shows the image larger in a floating card; clicking
  * (or Enter) opens it full size.
  */
-function ImageThumbnail({ name, size, loading, variant, note, onRemove, onMove }: { name: string; size: number; loading: Loading; variant: 'composer' | 'sent'; note?: string; onRemove?(): void; onMove?(by: -1 | 1): void }) {
+function ImageThumbnail({ name, size, loading, variant, note, onRemove, onMove }: { name: string; size?: number; loading: Loading; variant: 'composer' | 'sent'; note?: string; onRemove?(): void; onMove?(by: -1 | 1): void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState(false);
   const [open, setOpen] = useState(false);
@@ -33,7 +34,8 @@ function ImageThumbnail({ name, size, loading, variant, note, onRemove, onMove }
   const image = loading.state === 'ready' ? loading.image : undefined;
   // A sent image keeps its shape at a fixed height; a composer chip is a square.
   const style: CSSProperties | undefined = variant === 'sent' && image?.width && image.height ? { width: `${Math.min(200, Math.max(48, Math.round(88 * image.width / image.height)))}px` } : undefined;
-  const label = loading.state === 'failed' ? `${name}, ${formatBytes(size)} · preview unavailable` : `${name}, ${formatBytes(size)}`;
+  const sized = size === undefined ? name : `${name}, ${formatBytes(size)}`;
+  const label = loading.state === 'failed' ? `${sized} · preview unavailable` : sized;
   return <>
     <button ref={button} type="button" className={`attachment-thumb ${variant === 'composer' ? 'draft-thumb' : 'sent-thumb'}`} data-state={loading.state} style={style}
       aria-label={`Open ${label}`} aria-haspopup="dialog" disabled={!image} title={note}
@@ -248,6 +250,31 @@ function SentImage({ file }: { file: SentFile & { path: string } }) {
       preview={<DetailsPreview name={file.name} lines={[`${file.mediaType || 'Image'} · ${formatBytes(file.size)}`, `Preview unavailable: ${loading.reason}`, note]}/>}/>
   </li>;
   return <li ref={holder} className="attachment-chip image" data-kind="image"><ImageThumbnail name={file.name} size={file.size} loading={loading} variant="sent" note={note}/></li>;
+}
+
+/**
+ * The attachment an agent asks to read. `known` once the Runner has served it:
+ * it serves only files it keeps, so a path that merely looks like one never is.
+ */
+export function useRequestedAttachment(path: string, api: Pick<RunnerClient, 'readAttachment'>): { known: boolean; loading: boolean; image?: LoadedImage } {
+  const [found, setFound] = useState<{ path: string; image?: LoadedImage }>();
+  useEffect(() => {
+    if (!path) return;
+    let alive = true;
+    const held = sentImages.acquire(path, async () => {
+      const content = await api.readAttachment({ path });
+      return new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType });
+    });
+    held.image.then(image => { if (alive) setFound({ path, image }); }, () => { /* Not one, or gone: the card names the file and its folder. */ if (alive) setFound({ path }); });
+    return () => { alive = false; held.release(); };
+  }, [path, api]);
+  if (!path || found?.path !== path) return { known: false, loading: !!path };
+  return { known: !!found.image, loading: false, image: found.image?.width ? found.image : undefined };
+}
+
+/** Its frame has one size from the start, so the picture arriving moves no button. */
+export function RequestedImage({ image, name }: { image?: LoadedImage; name: string }) {
+  return <div className="attachment-chip approval-image"><ImageThumbnail name={name} loading={image ? { state: 'ready', image } : { state: 'loading' }} variant="sent"/></div>;
 }
 
 /** Sent text by Runner path, shared by every row of a window; a few of the latest are kept. */

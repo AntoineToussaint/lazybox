@@ -23,6 +23,14 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.5] - 2026-12-30 · A new first run
+
+- **Try Lazybox before signing in** Run a sample task, close the example window and come back to review the fix. Skip the tour to go straight to setup, or replay it from Help → Welcome & getting started.
+- **Connections & folders** Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.
+- **Add subscription** Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.
+- **Approvals at a glance** Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.
+- **See what you share** When an agent asks to view an image you attached, the card shows the picture and says it came from you.
+
 ## [2026-12-30.4] - 2026-12-30 · Draft attachments stay attached
 
 - **Drawings and files in a draft** Restart the desktop app and unsent attachments come back with your text, in Lazybox Dev too. You no longer need to attach them again.

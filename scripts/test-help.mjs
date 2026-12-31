@@ -200,8 +200,10 @@ try {
   // (5) The welcome shows the same check.
   fixture.availability.codex.installed = false;
   await helpMenu('Welcome & getting started');
-  const agents = page.getByRole('dialog', {name: 'Welcome to Lazybox'}).getByRole('list', {name: 'Agents on this computer'});
-  await expect(agents.getByRole('listitem')).toHaveText(['Claude Code 2.1.311 installed · signed in', 'Codex not installed']);
+  const welcome = page.getByRole('dialog', {name: 'Welcome to Lazybox'});
+  await welcome.getByRole('list', {name: 'Setup steps'}).getByRole('button', {name: /Agents/}).click();
+  const agents = welcome.getByRole('list', {name: 'Agents on this computer'});
+  await expect(agents.getByRole('listitem')).toContainText(['Claude Code 2.1.311 installed · signed in', 'Codex not installed']);
   await reviewShot(page, {path: '.cache/help-welcome.png'});
   await page.keyboard.press('Escape');
 

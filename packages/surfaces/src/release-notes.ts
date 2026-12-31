@@ -9,6 +9,18 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-30.5',
+    date: '2026-12-30',
+    title: 'A new first run',
+    items: [
+      { title: 'Try Lazybox before signing in', body: 'Run a sample task, close the example window and come back to review the fix. Skip the tour to go straight to setup, or replay it from Help → Welcome & getting started.' },
+      { title: 'Connections & folders', body: 'Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.' },
+      { title: 'Add subscription', body: 'Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.' },
+      { title: 'Approvals at a glance', body: 'Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.' },
+      { title: 'See what you share', body: 'When an agent asks to view an image you attached, the card shows the picture and says it came from you.' },
+    ],
+  },
+  {
     id: '2026-12-30.4',
     date: '2026-12-30',
     title: 'Draft attachments stay attached',

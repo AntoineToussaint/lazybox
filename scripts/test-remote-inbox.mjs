@@ -89,7 +89,7 @@ try {
   await approvalRow.locator('.remote-row-open').click();
   await expect(phone.getByRole('heading', { name: 'Bump dependencies' })).toBeVisible();
   assert.equal(new URL(phone.url()).searchParams.get('session'), 'approval-session');
-  const approval = phone.locator('.request').filter({ hasText: 'Approval required' });
+  const approval = phone.locator('.request').and(phone.locator('.approval-card'));
   await expect(approval).toContainText('npm update');
   await expect(phone.locator('.message').first()).toContainText('Retained conversation for approval-session');
   const pinned = phone.getByRole('button', { name: 'Jump to prompt: Check the dependency changes.' });

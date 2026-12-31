@@ -82,10 +82,10 @@ export function FirstRun() {
       <p>The background service is installed{status.running ? ' and running' : ''}, but it is not answering{status.problem ? `: ${status.problem}` : '.'}</p>
       <p className="first-run-muted">Your agents, conversations and settings are safe. Starting the Runner again re-attaches agents that are still running.</p>
     </section> : <section>
-      <h2>Set up the Runner to start your first task</h2>
-      <p>Lazybox runs your agents in a small background service, the <strong>Runner</strong>.</p>
+      <h2>Close the window. Keep the work going.</h2>
+      <p>Give Claude or Codex a task and come back to review the result. Setup installs the <strong>Runner</strong>, a small background service on this Mac.</p>
       <ul className="first-run-points">
-        <li><strong>Agents keep working</strong> when you close this window or quit Lazybox.</li>
+        <li><strong>Agents keep working</strong> even if you quit Lazybox while this Mac stays awake.</li>
         <li><strong>It starts when you log in</strong> and listens only on this Mac, never on your network.</li>
         <li><strong>Your data stays here</strong>, in your Library: conversations, subscriptions and workspaces.</li>
         <li><strong>You stay in control:</strong> Use <code>lazybox service stop</code> to stop the Runner.</li>

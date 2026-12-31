@@ -1,4 +1,4 @@
-// Entry point for the latest-to-dev and latest-to-working workspace actions: each takes the latest origin/main first.
+// Entry point for the update-dev-from-main and update-working-from-main workspace actions: each takes the latest origin/main first.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';

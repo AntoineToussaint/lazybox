@@ -115,7 +115,7 @@
 .agent-scope{position:relative;color:var(--text-muted)}
 .agent-scope select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .agent-scope:focus-within{outline:2px solid var(--accent)}
-.workspace-shell .agent-reset{align-self:flex-start;background:var(--accent-bg);color:var(--accent);border:0;font-size:11px;padding:4px 8px;margin-bottom:4px}
+.workspace-shell .agent-reset{align-self:flex-start;background:var(--accent-bg);color:var(--accent);border:0;font-size:calc(11px * var(--text-scale));padding:4px 8px;margin-bottom:4px}
 .agents-group[data-group=inbox] li+li{border-top:1px solid var(--line-subtle)}
 .workspace-shell .agents-group[data-group=inbox] .agent-row{padding-block:9px}
 .agents-group[data-group=inbox] :is(.agent-recent-line,.agent-meta>span:last-child){display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:calc(12px * var(--text-scale));line-height:1.4}

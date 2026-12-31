@@ -57,10 +57,14 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [conducting, conduct] = useState(false);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
-  const [scope, changeScope] = useState<Scope>(() => read(viewState, 'agents.runningOnly', false) ? 'working' : undefined);
+  const [scope, changeScope] = useState<Scope>(() => {
+    const saved = read<string>(viewState, 'agents.view', '');
+    if (saved === 'working' || saved === 'inbox') return saved;
+    return !saved && read(viewState, 'agents.runningOnly', false) ? 'working' : undefined;
+  });
   const setScope = (next: Scope) => {
     changeScope(next);
-    if (scope === 'working' || scope === 'inbox' || next === 'working') write(viewState, 'agents.runningOnly', next === 'working');
+    if (!next || next === 'working' || next === 'inbox') write(viewState, 'agents.view', next || 'all');
   };
   const previous = useRef<{ scope: Scope; filter: string } | undefined>(undefined);
   const clearFilters = () => { setScope(undefined); setFilter(''); };
@@ -159,7 +163,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [focusRequest, requestFocus] = useState(0);
   const showInbox = (resetSearch = true) => {
     if (scope !== 'inbox') previous.current = { scope, filter };
-    changeScope('inbox');
+    // The header is a temporary jump. Only choosing the view itself changes the preference.
+    if (resetSearch) changeScope('inbox');
+    else setScope('inbox');
     if (resetSearch) setFilter('');
     requestFocus(n => n + 1);
   };
@@ -207,7 +213,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     if (event.key === 'Escape' && (scope || filter) && !renaming) {
       event.preventDefault(); event.stopPropagation();
       if (scope === 'inbox' && !filter && previous.current) {
-        changeScope(previous.current.scope); setFilter(previous.current.filter);
+        setScope(previous.current.scope); setFilter(previous.current.filter); previous.current = undefined;
       } else if (scope === 'inbox') setFilter('');
       else clearFilters();
       filterInput.current?.focus(); return;

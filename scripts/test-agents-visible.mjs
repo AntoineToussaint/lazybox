@@ -104,6 +104,15 @@ try {
     await expect(busy.locator('.live-indicator')).toHaveCSS('width', '14px');
     await expect(busy).not.toHaveCSS('background-image', 'none');
     if (scheme === 'dark' && width === 1024) {
+      const all = active.getByRole('button', {name:/^All [0-9]/});
+      const inboxView = active.getByRole('button', {name:/^Agent inbox/});
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+      await inboxView.click();
+      await page.reload();
+      await expect(inboxView).toHaveAttribute('aria-pressed', 'true');
+      await all.click();
+      await page.reload();
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
       await running.click();
       await expect(active.locator('.agent-row')).toHaveCount(1);
       await expect(active.locator('.agent-row')).toContainText('Index the API');

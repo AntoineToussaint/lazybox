@@ -213,8 +213,8 @@ export function costLine(report: Pick<TelemetryReport, 'groups'> | undefined): {
   if (!report) return;
   const usage = usageBreakdown(report.groups);
   if (usage.nanos === undefined) return;
-  const partly = usage.unpriced.length > 0;
-  return { text: `${dollars(usage.nanos)} so far`, label: `${partly ? 'At least ' : ''}${dollars(usage.nanos)} in tokens so far (API-equivalent estimate${partly ? '; some usage has no price' : ''})` };
+  const partly = usage.partial;
+  return { text: `${dollars(usage.nanos)}${partly ? ' (partial)' : ''} so far`, label: `${partly ? 'At least ' : ''}${dollars(usage.nanos)} in tokens so far (API-equivalent estimate${partly ? '; some usage is incomplete or has no price' : ''})` };
 }
 
 type Rect = { left: number; top: number; right: number; bottom: number };

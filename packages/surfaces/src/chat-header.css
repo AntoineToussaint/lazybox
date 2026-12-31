@@ -48,7 +48,9 @@
 .chat-heading-about>*{flex:none;min-width:0}
 .chat-heading-about>*+*::before{content:'·';margin:0 6px;color:var(--text-disabled)}
 .chat-heading-status{display:inline-flex;align-items:center;min-width:0;flex:0 1 auto!important}
-.chat-heading-status>*+*{margin-left:6px}
+.chat-status-extras{display:inline-flex;align-items:center;flex:none;gap:6px}
+.chat-status-extras:not(:empty){padding-left:6px}
+.chat-heading-meta .chat-status-extras>.browsing-badge,.chat-status-extras>.subagent-attention{margin-left:0}
 .chat-status{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;overflow:hidden;font-variant-numeric:tabular-nums;color:var(--text-muted)}
 /* A ticking status keeps a fixed slot: its neighbours never move because a clock ticked. */
 .chat-heading-meta .chat-status[data-tone=busy],.chat-heading-meta .chat-status[data-tone=waiting]{width:27ch;max-width:100%;box-sizing:border-box}

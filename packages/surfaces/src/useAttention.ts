@@ -3,7 +3,7 @@ import type { Session } from '@lazybox/protocol';
 import type { AttentionHost } from '@lazybox/platform';
 import { useRunner } from './RunnerContext';
 import { mergeConversations } from './conversation-model';
-import { buildInbox, conversationKey, defaultNotificationPreferences, deriveAttention, markSeen, reachesInbox, parseSeen, seenAt, seenMark, type Inbox, type NotificationPreferences, type Seen } from './attention';
+import { buildInbox, conversationKey, defaultNotificationPreferences, deriveAttention, applyReads, reachesInbox, parseSeen, seenAt, seenMark, type Inbox, type NotificationPreferences, type Seen } from './attention';
 
 /**
  * Attention state is shared by every window of one Runner, live: reading a
@@ -60,11 +60,11 @@ function read(key: string): string | null {
 /** The raw seen record of a Runner's root (another Runner of the window: RunnerDirectory.tsx). */
 export function readSeenText(root: string): string | null { return read(seenKey(root)); }
 /** Marks conversations of the Runner kept under `root` as seen. */
-export function markSeenIn(root: string, entries: { key: string; at: number }[]) {
+export function markSeenIn(root: string, entries: { key: string; at: number }[], batch?: string) {
   const current = loadSeen(root);
-  let next = current;
-  for (const entry of entries) next = markSeen(next, entry.key, entry.at);
-  if (next !== current) write(seenKey(root), JSON.stringify(next));
+  const { seen, undo } = applyReads(current, entries, batch);
+  if (seen !== current) write(seenKey(root), JSON.stringify(seen));
+  return () => write(seenKey(root), JSON.stringify(undo(loadSeen(root))));
 }
 function loadSeen(root: string): Seen {
   const text = read(seenKey(root));
@@ -80,13 +80,15 @@ export function useSeen() {
   const seen = useMemo(() => parseSeen(text, Date.now()), [text]);
   // The first look starts the record: what happened before it counts as seen.
   useEffect(() => { if (text === null) loadSeen(root); }, [root, text]);
-  const mark = useCallback((entries: { key: string; at: number }[]) => markSeenIn(root, entries), [root]);
+  const mark = useCallback((entries: { key: string; at: number }[]) => { markSeenIn(root, entries); }, [root]);
   /** Undoes a mark: a conversation's mark goes back to what it was (undefined: none). */
   const restore = useCallback((key: string, previous: number | undefined) => {
     const current = loadSeen(root);
     const marks = { ...current.marks };
     if (previous === undefined) delete marks[key]; else marks[key] = previous;
-    write(seenKey(root), JSON.stringify({ since: current.since, marks }));
+    const batches = { ...current.batches };
+    delete batches[key];
+    write(seenKey(root), JSON.stringify({ ...current, marks, batches }));
   }, [root]);
   return { seen, mark, restore };
 }

@@ -41,6 +41,40 @@ try {
     const chat = view === 'workspace' ? page.getByRole('region', { name: 'Agent chat', exact: true }) : page.locator('.agent-window');
     const composer = chat.getByRole('textbox', { name: 'Message', exact: true });
     await expect(composer).toBeEnabled();
+    // A paste is a draft action. Undoing it must never consume the preceding text.
+    await composer.pressSequentially('keep');
+    await composer.evaluate(node => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.of(1,2,3)], 'undo.png', {type:'image/png'}));
+      node.dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
+    });
+    const picture = chat.getByRole('list',{name:'Attached files'}).locator('li');
+    await expect(picture).toHaveCount(1);
+    await composer.press('Control+z');
+    await expect(composer).toHaveValue('keep');
+    await expect(picture).toHaveCount(0);
+    await composer.press('Control+Shift+z');
+    await expect(picture).toHaveCount(1);
+    await composer.pressSequentially(' after');
+    await composer.press('Meta+z');
+    await expect(composer).toHaveValue('keep');
+    await expect(picture).toHaveCount(1);
+    await composer.press('Meta+z');
+    await expect(picture).toHaveCount(0);
+    await composer.press('Control+y');
+    await expect(picture).toHaveCount(1);
+    const menuHistory = inputType => composer.evaluate((node, inputType) =>
+      node.dispatchEvent(new InputEvent('beforeinput', {inputType, bubbles:true, cancelable:true})), inputType);
+    assert.equal(await menuHistory('historyUndo'), false);
+    await expect(picture).toHaveCount(0);
+    assert.equal(await menuHistory('historyRedo'), false);
+    await expect(picture).toHaveCount(1);
+    await picture.getByRole('button',{name:/Remove/}).click();
+    await composer.press('Control+z');
+    await expect(picture).toHaveCount(1);
+    await composer.press('Control+Shift+z');
+    await expect(picture).toHaveCount(0);
+    await composer.fill('');
     if (drawingLimits) {
       await chat.getByRole('button', { name: 'Draw', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Drawing editor' });

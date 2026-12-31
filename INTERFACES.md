@@ -417,6 +417,12 @@ The native `save_view_state` command runs serialization, atomic replacement and
 disk synchronization on a blocking worker. Each completed call still confirms
 that the view-state repository was persisted.
 
+A draft's attached files are too large for that repository. The native
+`save_draft_files` and `load_draft_files` commands keep them as bytes, one file
+per draft, through `ViewStateStore.files`. A host without it (a browser) uses
+the page's IndexedDB. Reconnecting a view or returning a detached chat waits for
+these saves too.
+
 The Edit Messages callback retains its identity while using the current
 conversation and handlers. Editing availability can change, but typing a draft
 does not invalidate the memoized message list just because editing is enabled.

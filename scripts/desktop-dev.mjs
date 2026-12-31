@@ -69,7 +69,7 @@ export async function startDesktopDevServer(source, { cacheDir, still = false } 
       server: {
         // Tauri owns native source/build watching. Do not poll its build tree.
         watch: still ? null : { ...watcher.options, ignored: [`${sourceGlob}/apps/desktop/src-tauri/**`, `${sourceGlob}/**/.cache/**`] },
-        middlewareMode: { server: http }, hmr: { server: http },
+        middlewareMode: { server: http }, ws: { server: http },
         host: '127.0.0.1', port: address.port,
         // The app bundles its documentation (Help → Documentation): docs/, nothing else.
         fs: { strict: true, allow: ['apps/desktop', 'packages', 'node_modules', 'docs'].map(path => join(source, path)), deny: privatePaths },

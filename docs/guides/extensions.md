@@ -43,6 +43,15 @@ When you state a lasting rule in a message ("Always run make check-release befor
 **Settings → Learning** lists every pending lesson across your workspaces: **Accept** opens a pull request for a repository lesson, **Add to Know Me** files a lesson about you as an item of your Know Me profile, **Edit** changes the exact edit first, and **Reject** is remembered so the lesson is not proposed again. On the **Lessons** page, choose a workspace to read each of its reviews.
 
 
+## Install from a public GitHub repository
+
+1. Open **Extensions → Install from GitHub**. Enter a public GitHub URL or `owner/repo`.
+2. If `extension.yaml` is in a subfolder, enter its path from the repository root. The repository must already contain the panel files. Lazybox does not run build scripts.
+3. For a reproducible snapshot, enter the full 40-character commit SHA. Leave it blank to download the default branch once.
+4. Choose **Install snapshot**. Check the source and requested permissions before choosing **Allow and turn on**. **Not now** leaves the extension disabled.
+
+The Runner downloads anonymously. A private repository, a branch URL or a link to a file will not work. Each install is a local copy. To change versions, keep a copy of any local edits before removing the extension and installing another snapshot. Removal deletes the installed files and approval.
+
 ## Try one
 
 1. Open **Extensions** in the main navigation, or **Panels → New Extensions panel** to browse the same catalog beside your conversation.

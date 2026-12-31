@@ -255,6 +255,9 @@ try{
  // It opens on a button, never on its title bar.
  await expect(statusDialog.getByRole('button',{name:'Close',exact:true})).toBeFocused();
  await reviewShot(page, {path:'.cache/subscription-all.png'});
+ // Settings can refresh usage before we return. Keep this scenario at the
+ // limit instead of letting the default fixture restore every Claude account.
+ await page.route('**/RefreshSubscription',route=>route.fulfill({json:f.profiles.find(p=>p.id===route.request().postDataJSON().profileId)}));
  await statusDialog.getByRole('button',{name:'Add subscription…'}).click();
  await expect(statusDialog).toHaveCount(0);
  const connect=page.getByRole('dialog',{name:'Connect a subscription'});
@@ -270,6 +273,7 @@ try{
  await deltaCard.getByRole('button',{name:'Show all subscriptions'}).click();
  await statusDialog.getByRole('button',{name:'Close subscription status'}).click();
  await expect(statusDialog).toHaveCount(0);
+ await expect(deltaCard.getByRole('radio')).toHaveCount(0);
  const fallback=deltaCard.getByRole('button',{name:'Continue in a new Codex conversation'});
  await reviewShot(page, {path:'.cache/subscription-codex-fallback-light.png'});
  await page.emulateMedia({colorScheme:'dark'});

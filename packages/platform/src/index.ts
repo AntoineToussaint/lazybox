@@ -259,6 +259,14 @@ export type ViewStateStore = {
   setItem(key: string, value: string): void;
   /** Tells this host's other windows that an app-wide preference changed (they reread it). */
   share?(key: string, value: string): void;
+  /** Bytes the host keeps itself (a draft's files). Without it they stay in the page's IndexedDB, which belongs to its web origin. */
+  files?: DraftFileStore;
+};
+export type DraftFileStore = {
+  /** The bytes saved under a draft's key; empty when there are none. */
+  load(key: string): Promise<ArrayBuffer>;
+  /** Replaces them; empty bytes remove them. */
+  save(key: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
 };
 /**
  * The room a window's header leaves the native window controls drawn over

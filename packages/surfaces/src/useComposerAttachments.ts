@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useEffect, useRef, useState, type RefObject } from 'react';
+import { DraftHistory } from './draft-history';
 import { inheritKey } from './attachment-images';
 import { admitFiles, insertText, moveItem, pastedTextFile, type AttachmentLimits, type RejectedFile } from './attachment-boxes';
-import type { FileReference } from './view-state';
+import type { FileReference, ReviewDraft } from './view-state';
 
 /** The draft state the boxes change, owned by the chat (useComposerDraft). */
 type Draft = {
+  draftSnippet: RefObject<{key: string; text: string} | undefined>;
+  reviewDrafts: RefObject<ReviewDraft[]>;
   message: string; setMessage(text: string): void;
   files: File[]; setFiles(files: File[]): void;
   missingFiles: FileReference[]; setMissingFiles(files: FileReference[]): void;
@@ -13,9 +16,6 @@ type Draft = {
   persistDraft(text: string, files: File[], missing: FileReference[], operationId?: string): void;
 };
 
-/** A paste just made into a box, which ⌘Z right after puts back as text. */
-type PasteUndo = { file: File; text: string; start: number; end: number; message: string };
-
 /**
  * The attachment boxes of a message being written: files chosen, dropped or
  * pasted, a large text paste as a box of its own, the error boxes of files
@@ -23,19 +23,47 @@ type PasteUndo = { file: File; text: string; start: number; end: number; message
  * a paste). The Runner's limits apply to every box alike: a pasted text is
  * one attachment.
  */
-export function useComposerAttachments({ draft, limits, canAttach, textarea, sessionID, onError }: { draft: Draft; limits?: { maxFiles: number; maxFileBytes: bigint; maxMessageBytes: bigint }; canAttach: boolean; textarea: RefObject<HTMLTextAreaElement | null>; sessionID: string; onError(message: string): void }) {
-  const { message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft } = draft;
+export function useComposerAttachments({ draft, limits, restoring, canAttach, textarea, sessionID, onError }: { draft: Draft; restoring: boolean; limits?: { maxFiles: number; maxFileBytes: bigint; maxMessageBytes: bigint }; canAttach: boolean; textarea: RefObject<HTMLTextAreaElement | null>; sessionID: string; onError(message: string): void }) {
+  const { draftSnippet, reviewDrafts, message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft } = draft;
   const [rejected, setRejected] = useState<RejectedFile[]>([]);
-  const pasteUndo = useRef<PasteUndo | null>(null);
-  useEffect(() => { setRejected([]); pasteUndo.current = null; }, [sessionID]);
+  const history = useRef(new DraftHistory());
+  const inputType = useRef('');
+  const reset = () => { history.current = new DraftHistory(); inputType.current = ''; };
+  useEffect(() => { setRejected([]); reset(); }, [sessionID]);
+  useLayoutEffect(() => {
+    if (restoring || uncertainSend) { reset(); return; }
+    const node = textarea.current;
+    history.current.record({ text: message, files, missing: missingFiles, rejected,
+      snippet: draftSnippet.current, reviews: [...reviewDrafts.current],
+      start: node?.selectionStart ?? message.length, end: node?.selectionEnd ?? message.length }, performance.now(), inputType.current);
+    inputType.current = '';
+  }, [message, files, missingFiles, rejected, restoring, uncertainSend, textarea]);
+  const undo = (redo: boolean) => {
+    const step = history.current.move(redo);
+    if (step === undefined) return false;
+    if (!step) return true;
+    sendAttempt.current = null;
+    onError('');
+    draftSnippet.current = step.snippet; reviewDrafts.current = [...(step.reviews ?? [])];
+    setMessage(step.text); setFiles(step.files); setMissingFiles(step.missing); setRejected(step.rejected);
+    persistDraft(step.text, step.files, step.missing);
+    const node = textarea.current;
+    if (node) {
+      node.value = step.text;
+      node.focus({ preventScroll: true });
+      node.setSelectionRange(step.start, step.end);
+    }
+    return true;
+  };
   const bounds: AttachmentLimits | undefined = limits && { maxFiles: limits.maxFiles, maxFileBytes: Number(limits.maxFileBytes), maxMessageBytes: Number(limits.maxMessageBytes) };
   // A changed set of files is a new message: a retry of the last send no longer applies.
-  const changed = (next: File[], missing = missingFiles, text = message) => { setFiles(next); setUncertainSend(''); sendAttempt.current = null; persistDraft(text, next, missing); };
+  const changed = (next: File[], missing = missingFiles, text = message) => { history.current.rememberSelection(textarea.current); setFiles(next); setUncertainSend(''); sendAttempt.current = null; persistDraft(text, next, missing); };
   const caret = (at: number) => requestAnimationFrame(() => { const node = textarea.current; if (node) { node.focus(); node.setSelectionRange(at, at); } });
 
   /** Files chosen, dropped or pasted: those that fit are attached, the rest become error boxes. */
   const select = (selected: FileList | File[] | null, text = message) => {
     if (!bounds) return false;
+    history.current.rememberSelection(textarea.current);
     const incoming = Array.from(selected || []);
     // A file a reloaded draft names, chosen again, takes its place.
     const remaining = [...missingFiles];
@@ -63,18 +91,13 @@ export function useComposerAttachments({ draft, limits, canAttach, textarea, ses
     if (!bounds || !canAttach) return false;
     const file = pastedTextFile(text);
     if (admitFiles([...files, ...missingFiles], [file], bounds).rejected.length) return false;
+    // Undo the automatic boxing first, then undo the paste itself.
+    history.current.rememberSelection(textarea.current);
+    const inline = insertText(message, text, start, end);
+    history.current.record({ text: inline.message, files, missing: missingFiles, rejected,
+      snippet: draftSnippet.current, reviews: [...reviewDrafts.current],
+      start: inline.caret, end: inline.caret }, performance.now());
     changed([...files, file]);
-    pasteUndo.current = { file, text, start, end, message };
-    return true;
-  };
-
-  /** ⌘Z right after a paste became a box: the text goes where it was pasted instead. */
-  const undoPaste = (): boolean => {
-    const last = pasteUndo.current;
-    pasteUndo.current = null;
-    if (!last || last.message !== message || !files.includes(last.file)) return false;
-    const { message: next, caret: at } = insertText(message, last.text, last.start, last.end);
-    setMessage(next); changed(files.filter(file => file !== last.file), missingFiles, next); caret(at);
     return true;
   };
 
@@ -86,8 +109,9 @@ export function useComposerAttachments({ draft, limits, canAttach, textarea, ses
   };
 
   return {
-    files, rejected, select, pasteText, undoPaste, inline,
-    remove: (index: number) => changed(files.filter((_, i) => i !== index)),
+    files, rejected, select, pasteText, undo, inline,
+    noteInput: (type: string) => { inputType.current = type; },
+    remove: (index: number) => { changed(files.filter((_, i) => i !== index)); textarea.current?.focus({ preventScroll: true }); },
     move: (from: number, to: number) => changed(moveItem(files, from, to)),
     replace: (index: number, file: File) => {
       if (!bounds) return false;
@@ -100,7 +124,7 @@ export function useComposerAttachments({ draft, limits, canAttach, textarea, ses
     },
     dismiss: (index: number) => setRejected(current => current.filter((_, i) => i !== index)),
     /** After a send: the error boxes went with the message that left them out. */
-    clearRejected: () => { setRejected([]); pasteUndo.current = null; },
+    clearRejected: () => { setRejected([]); reset(); },
   };
 }
 

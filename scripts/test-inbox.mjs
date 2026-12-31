@@ -85,7 +85,20 @@ try {
   const agentsList = page.locator('.panel-agents');
   await inboxButton.click();
   await expect(agentsList.locator('.agent-row').first()).toBeFocused();
-  await expect(agentsList.locator('.agent-row').first()).toContainText('Bump dependencies');
+  // The mailbox follows the reader's order, oldest outstanding request first.
+  await expect(agentsList.locator('.agent-row').first()).toContainText('Ship release notes');
+  await expect(agentsList.locator('.agent-row').nth(1)).toContainText('Bump dependencies');
+  const result = agentsList.locator('li[data-state=review]');
+  await expect(result).toContainText('All 42 tests pass.');
+  await expect(result).not.toContainText('Turn ended');
+  const search = agentsList.getByRole('searchbox');
+  await search.fill('parser');
+  await agentsList.getByRole('button', {name:'Mark 1 visible update as read'}).click();
+  await search.fill('');
+  await expect(result).toHaveCount(0);
+  await expect(agentsList.locator('li[data-state=failed] .unread-dot')).toBeVisible();
+  await agentsList.getByRole('button', {name:'Undo',exact:true}).click();
+  await expect(result.locator('.unread-dot')).toBeVisible();
   await expect(page.getByRole('dialog', {name: 'Inbox'})).toHaveCount(0);
   // With the Agents panel closed, the Inbox is a list over the page.
   await page.locator('.dv-tab').filter({has: page.locator('[data-kind="agents"]')}).locator('.dock-tab-close').click();
@@ -162,6 +175,8 @@ try {
   await expect(agentsList).toBeVisible();
   await page.locator('.inbox-action').click();
   await expect(inbox).toHaveCount(0);
+  await expect(agentsList.locator('li[data-state="failed"]')).toHaveCount(0);
+  await agentsList.getByRole('button', { name: /^All [0-9]/ }).click();
   await expect(agentsList.locator('li[data-state="failed"]')).not.toHaveAttribute('data-unread', /.+/);
   await expect(agentsList.locator('li[data-state="failed"] .agent-row[aria-current]')).toHaveCount(1);
   await page.locator('.dv-tab').filter({has: page.locator('[data-kind="agents"]')}).locator('.dock-tab-close').click();

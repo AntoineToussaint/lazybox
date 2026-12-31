@@ -1,3 +1,4 @@
+import { percentLabel } from './usage-model';
 import { useMemo, useState } from 'react';
 import { describeToolBrief, THINKING } from './tool-lines';
 import type { TranscriptMessage } from './transcript-model';
@@ -63,21 +64,39 @@ function ContributorGroup({group, tool}: {group: Group; tool?: boolean}) {
 export function ObservedContributors({messages}: {messages: readonly TranscriptMessage[]}) {
   const {tools, chat} = useMemo(() => contributors(messages), [messages]);
   const mcp = messages.findLast(message => message.mcp)?.mcp;
+  const sections = [
+    {label:'Tool calls', groups:tools, color:'var(--chart-3)', tool:true},
+    {label:'Messages', groups:chat, color:'var(--chart-5)', tool:false},
+  ].filter(section => section.groups.length).map(section => ({
+    ...section, bytes:section.groups.reduce((sum,group)=>sum+group.bytes,0),
+  }));
+  const total = sections.reduce((sum,section)=>sum+section.bytes,0);
   return <>
-    {(tools.length > 0 || chat.length > 0) && <section className="context-contributors" aria-label="Transcript size">
-      {tools.length > 0 && <><strong>Tools used</strong>{tools.map(group => <ContributorGroup key={group.name} group={group} tool/>)}</>}
-      {chat.length > 0 && <><strong>Messages</strong>{chat.map(group => <ContributorGroup key={group.name} group={group}/>)}</>}
-      <p className="telemetry-note">Loaded text since the last observed compaction. Codex doesn’t report tokens per tool.</p>
+    {sections.length > 0 && <section className="context-deferred" aria-label="Transcript size">
+      <div className="context-section-label">Loaded transcript<span>Size · % of text</span></div>
+      {sections.map(({label,groups,bytes,color,tool}) =>
+        <details className="context-category" key={label}>
+          <summary className="context-row">
+            <span className="context-swatch" style={{background:color}}/>
+            <span>{label} <span className="context-chevron">›</span></span>
+            <span title={bytes.toLocaleString()+' bytes'}>{textSize(bytes)}</span>
+            <span>{bytes < total && bytes / total > 0.999 ? '>99.9%' : percentLabel(total ? bytes * 100 / total : undefined)}</span>
+          </summary>
+          <div className="context-contributors">
+            {groups.map(group => <ContributorGroup key={group.name} group={group} tool={tool}/>)}
+          </div>
+        </details>)}
+      <p className="telemetry-note">Text since the last observed compaction. Codex reports token counts for the whole request only.</p>
     </section>}
     {!!mcp?.servers.length && <section className="context-contributors" aria-label="MCP tools">
-      <strong>MCP tools</strong>
+      <details><summary>MCP tools<small>{mcp.servers.length} {mcp.servers.length===1 ? 'server' : 'servers'}</small></summary>
       {mcp.servers.map(server => <details key={server.name}>
         <summary><span>{server.name}</span><small>{server.status} · {server.tools} tools</small></summary>
         <div className="context-items">{server.toolNames.map(name => <div key={name}>{name}</div>)}
           {server.tools > server.toolNames.length && <small>Some tool names were not reported.</small>}
         </div>
       </details>)}
-      <p className="telemetry-note">{mcp.more ? 'Partial list' : 'Inventory'} from the latest /mcp report. Availability alone doesn’t imply context usage.</p>
+      <p className="telemetry-note">{mcp.more ? 'Partial list' : 'Inventory'} from the latest /mcp report. Availability alone doesn’t imply context usage.</p></details>
     </section>}
   </>;
 }

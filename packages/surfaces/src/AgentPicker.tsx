@@ -1,11 +1,39 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { revealAcpAgents } from './AcpAgentsSettings';
 import { actionEnabled, runAction } from './actions';
 import { Icon } from './Icons';
 import { agentChoices, agentTitle, isAcp, type AgentChoice } from './providers';
 import { useRunner } from './RunnerContext';
+import { helpChoices } from './help-availability';
+import { launchProfile, subscriptionDetail, subscriptionReady } from './subscription-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import './agent-picker.css';
+
+// Info carries usage windows. The provider report also checks the program and
+// sign-in. Older or restricted Runners can still use the Info observations.
+export function useLaunchAccounts(provider: string, preferred: string, enabled = true) {
+  const { info } = useRunner();
+  const { report, error } = useProviderAvailability(enabled && !!info);
+  const all = enabled ? info?.profiles || [] : [];
+  const profiles = all.filter(p => p.provider === provider);
+  const now = Date.now();
+  const blocked = new Map<string, string>();
+  for (const p of all) {
+    if (!subscriptionReady(p, now)) blocked.set(p.id, subscriptionDetail(p, now));
+  }
+  for (const status of helpChoices(report, provider, now)) {
+    if (!status.usable && !blocked.has(status.profileId)) blocked.set(status.profileId, status.detail);
+  }
+  const choices = agentChoices(all, report).map(choice => {
+    const accounts = all.filter(p => p.provider === choice.provider);
+    if (!choice.ready || !accounts.length || accounts.some(p => !blocked.has(p.id))) return choice;
+    return { ...choice, ready: false, detail: choice.detail || blocked.get(accounts[0].id) || 'No available account' };
+  });
+  const checking = enabled && !report && !error;
+  const ready = choices.some(c => c.provider === provider && c.ready);
+  const selected = ready ? launchProfile(profiles.filter(p => !blocked.has(p.id)), preferred, now) : '';
+  return { selected, profiles, choices, blocked, checking };
+}
 
 /** ACP agents are a preview: tested against Lazybox's fixtures, not each real agent (ACP.md). */
 export function PreviewTag() {
@@ -19,11 +47,9 @@ export function PreviewTag() {
  * through the list, Enter or Space picks, Escape closes, a letter jumps.
  * "Add an agent…" closes the dialog it is in and opens Settings → Agents.
  */
-export function AgentPicker({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange(provider: string): void }) {
+export function AgentPicker({ choices, value, disabled, onChange }: { choices: AgentChoice[]; value: string; disabled?: boolean; onChange(provider: string): void }) {
   const { info } = useRunner();
-  const { report } = useProviderAvailability(!!info);
   const profiles = info?.profiles || [];
-  const choices = useMemo(() => agentChoices(profiles, report), [profiles, report]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);

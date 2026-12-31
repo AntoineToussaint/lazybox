@@ -441,6 +441,9 @@ func TestApproveExtensionNeedsWhatTheSheetShowed(t *testing.T) {
 	if _, err := f.client.ApproveExtension(f.owner(t), &pb.ApproveExtensionRequest{Id: "nope"}); status.Code(err) != codes.NotFound {
 		t.Fatalf("missing: %v", err)
 	}
+	if _, err := f.client.InstallGithubExtension(f.owner(t), &pb.InstallGithubExtensionRequest{Repository: "not a repository"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("invalid GitHub repository: %v", err)
+	}
 	list, err := f.client.InstallExampleExtension(f.owner(t), &pb.InstallExampleExtensionRequest{Example: "agent-board"})
 	if err != nil || len(list.Examples) != len(power.ExtensionExamples()) {
 		t.Fatalf("%+v %v", list, err)

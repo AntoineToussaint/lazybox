@@ -4,6 +4,13 @@ The chat replaces the agent's own terminal interface, so everything you would
 do there — answer, approve, steer, stop — is here, plus a clearer view of what
 it did.
 
+If session details repeatedly time out, **Retrying…** appears in the header.
+Lazybox keeps the last known details and refreshes them automatically.
+An incoming approval or question triggers an immediate refresh, even while
+retries are spaced out. In a standalone window, **Commands & output** reports
+its own delays so you can still answer requests. A failed send still shows
+its own error.
+
 While a new conversation starts, choose **Start in background** to keep
 working in this window. When the agent is ready, choose **Open conversation**
 in the notification. Your current view stays in place until you open it.
@@ -28,7 +35,7 @@ the tab open.
 
 The coding chat header shows the status and completed step count. When some steps are complete, expand the checklist and select **Remaining only** to focus on open steps. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
-Running conversations have a tinted row and a ring with a solid center in the sidebar. In **Agents**, choose **Running** to see only conversations doing work across workspaces, including those with a running sub-agent. The list updates as agents start and finish. Lazybox remembers this filter when you reopen the app. Choose **Running** again to turn it off, or press Escape in **Agents** to clear all filters.
+Running conversations have a tinted row and a ring with a solid center in the sidebar. In **Agents**, choose **Running** to see only conversations doing work across workspaces, including those with a running sub-agent. The list updates as agents start and finish. Agents starts in **All** so you can see running conversations alongside requests and results. It remembers your choice of **Inbox**, **Running**, or **All** across reloads. Opening Inbox from the header is temporary. Folded groups still count toward the review total. Choose **Running** again to turn it off, or press Escape in **Agents** to clear all filters.
 
 In **Agents**, choose **Unfinished** to find conversations where a turn ended with open checklist steps. Reading a reply clears its unread dot and keeps the open count visible. **3 open · 1 for you** means one of those three is yours. The Runner counts ordinary steps across conversation resumes. Open the chat for tracked pull requests, which require current GitHub evidence. An older Runner omits this filter.
 
@@ -123,6 +130,11 @@ beside it dictates text into your draft.
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
   attachment store and can still be edited after reloading.
+- **Undo a draft action** with ⌘Z (Ctrl+Z on Windows or Linux). Adding,
+  removing, editing or moving attachments shares the same order as typing.
+  If you paste a picture and type a caption, undo once for the caption and
+  again for the picture. Redo with ⌘⇧Z or Ctrl+Shift+Z. Ctrl+Y also works.
+  Attachment history stays in this window and clears on send or reload.
 - **Paste a copied terminal prompt** and its theme's icons (Powerline
   separators, Nerd Font folder and git icons, which other fonts draw as empty
   boxes) are left out: `▯ alex ▯ ~/projects ▯ make test` pastes as
@@ -501,12 +513,18 @@ Type `/` at the start of the message box for a menu of what you can run, in
 three groups. It filters as you type; `↑`/`↓` choose, `Tab` completes, `Enter`
 runs and `Esc` closes it and leaves your text. It works in Vim insert mode too.
 
+Click a command such as `/review` in an agent reply to put it in the message
+box. Choose the reviewer or open the review tray. Escape brings your draft
+back. Clicking the suggestion alone sends nothing. To review a specific pull
+request, use **Review the PR** on its card.
+
 The menu recognizes abbreviations and small typos, including swapped letters.
 Moving the pointer selects a suggestion. A stationary pointer leaves the keyboard selection in place.
 
 Type `/revw` and press `Tab` to complete `/review`. Pressing `Enter` on an
-unselected typo sends the text as typed. When suggestions are close, commands
-you use often get a boost. For example, `/rev` can highlight a frequently used
+unselected typo sends the text as typed. Short searches favor common commands and ones
+you use often. For example, `/rei` highlights `/review` even if a rarely used
+command starts with those three letters. Likewise, `/rev` can highlight a frequently used
 `/review` ahead of a `/rev` snippet. Exact command names and aliases still
 follow your choices in Settings → Shortcuts.
 
@@ -654,7 +672,7 @@ the agent goes on.
 
 ## Spot important changes
 
-In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. **Daily brief** shows today’s unread updates in local time, plus outstanding requests and unread failures from earlier days. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
+In **Agents → Inbox**, scan pending questions and approvals across connected runners, oldest first, then unread failures, highlighted changes and other unread replies. Choose **Running** to monitor progress or **All** to find earlier work. The header Inbox temporarily leaves your search or Running view. Press Escape to return. Search narrows the list and **Mark visible updates as read** only affects displayed results. You have ten seconds to undo a bulk read. Conversations you open during that time stay read, even if you open them in another window. Use the eye button to preview unread updates without opening chats. **Daily brief** shows today’s unread updates in local time, plus outstanding requests and unread failures from earlier days. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 
@@ -701,7 +719,12 @@ reload its history to restore the message you were reading.
 - **The live bar** at the bottom of a running conversation says what is
   happening now, in words, with the command and the folder it runs in, the last
   lines of its output, and the right stop button (**Stop command** for a
-  command Lazybox runs, otherwise **Interrupt**). A server or watcher the agent
+  command Lazybox runs, otherwise **Interrupt**). During a turn, the bar
+  reserves space for the latest three lines so automatic updates keep the
+  conversation steady. Scroll inside the bar for additional activity, or
+  choose **More output** for a larger view. The bar keeps your chosen size
+  between commands. Choose **Less output** or **Compact** to shrink it.
+  A server or watcher the agent
   started with `lazybox run` in the foreground (it listens on a port, looks
   like a server, or has been quiet for 20 seconds) offers **Move to
   background**: the agent's turn goes on and the command keeps running, in
@@ -801,7 +824,12 @@ first.
 
 When an agent starts an interactive command in the background, its tab
 appears in the Terminal panel without switching away from your current tab.
-Choose **Show terminal** on the command card to switch to it.
+Choose **Show terminal** on the command card to switch to it. When the card
+is out of view, a shortcut above the message box opens the latest interactive
+terminal without moving the conversation. A waiting prompt or approval takes
+priority. **Show terminal · finished** opens retained output once from the
+shortcut. It cannot restart an expired sign-in. The original card remains
+available while the terminal is kept.
 
 ## Sub-agents and background commands
 
@@ -927,12 +955,23 @@ yet (add one in Settings → Pricing), a provider that reports only a running
 total for the session (Codex without the metered gateway), a fee Lazybox does
 not price — and how many tokens that leaves out.
 
-For Codex, **Latest request** shows cached and uncached input, reasoning,
-other output and free space when reported. **Tools used** lists each tool
-in the loaded transcript since the last observed compaction. Expand a tool
-to inspect individual calls, their status, inputs and outputs. The sizes
-measure text in bytes. Previews can be shortened, and Codex doesn’t report
-a token count for each tool. Run `/mcp` to include the latest available MCP
+Expand a context row for its details. Claude estimates categories such as
+system tools, skills and messages. Codex reports the latest request. Expand
+**Input** for cached and uncached tokens or **Output** for reasoning and
+other output. Both views show tokens and the percentage of the window.
+
+Expand **Token cost** to see a snapshot of recorded conversation turns.
+Only turns with both timestamps contribute to timing. Turn time counts
+overlapping windows once and includes waits inside a turn. Elapsed time
+also includes the gaps between turns. A usage record can cover several
+requests. Its count does not tell you how many turns ran. An asterisk
+marks a partial price. A dash means the count was unavailable.
+
+For Codex, **Loaded transcript** shows how much of the recorded text comes
+from tool calls and messages since the last observed compaction. These
+percentages use bytes of loaded text. Only the provider knows which text
+remains in context. Expand a row to inspect tools, calls and messages.
+Previews can be shortened. Run `/mcp` to include the latest available MCP
 tool names grouped by server, including tools you haven’t used.
 
 Select text in a workspace shell beside your chat and click **Send to agent** to append the selection to the conversation draft. You can add a question before sending it.

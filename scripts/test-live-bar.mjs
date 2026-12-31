@@ -67,6 +67,34 @@ try{
  await checkPosition('command exit');
  await page.setViewportSize({width:390,height:740});
  await expect(marker).toBeInViewport();
+ {
+ const watch='gh event listen --resource https://github.com/example/project/pull/482 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.state.changed.v1 --timeout 23h';
+ const watcher=f.streamCommand(steady.id,watch,watch.split(' '));
+ watcher.background=true;
+ watcher.startedAtUnixMillis=String(now-18600000);
+ const runs=page.locator('.active-runs');
+ await expect(runs).toContainText('Watching PR #482',{timeout:5000});
+ await expect(runs).toContainText('reviews, commits, or state changes');
+ await expect(runs.getByRole('button',{name:/Stop watching/})).toBeVisible();
+ await expect(runs.getByTitle(watch)).toBeVisible();
+ const merge='cd project && gh pr merge 482 --squash --match-head-commit '+ 'a'.repeat(40)+' && gh pr view 482 --json state';
+ stream.push({type:'tool_activity',providerDataJson:b64({type:'tool_call',id:'merge',name:'Bash',status:'running',input:{command:merge}})});
+ const action=page.locator('.live-bar-command');
+ await expect(action).toContainText('Merging PR #482');
+ await expect(action).toContainText('then verify');
+ await expect(action).toHaveAttribute('title',merge);
+ await expect(page.getByRole('button',{name:'Interrupt turn'})).toBeVisible();
+ for(const width of [390,1440]){
+   await page.setViewportSize({width,height:800});
+   await expect(runs.locator('.pr-run')).toBeInViewport({ratio:1});
+   assert.ok(await page.locator('.execution-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await reviewShot(page,{path:'.cache/live-pr-'+width+'.png'});
+ }
+ await page.setViewportSize({width:390,height:740});
+ stream.push({type:'tool_activity',providerDataJson:b64({type:'tool_call',id:'merge',status:'completed'})});
+ watcher.finish();
+ await expect(runs).toHaveCount(0);
+ }
  const second=f.streamCommand(steady.id,'npm test');
  await expect(tail).toBeVisible();
  await page.getByRole('button',{name:'More output'}).click();

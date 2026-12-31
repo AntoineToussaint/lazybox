@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-31.1',
+    date: '2026-12-31',
+    title: 'Pull request activity in chat',
+    items: [
+      { title: 'See which PR is active', body: 'The live bar distinguishes watching for GitHub changes from merging a PR. It shows what the watcher is waiting for and which action you can stop.' },
+    ],
+  },
+  {
     id: '2026-12-30.6',
     date: '2026-12-30',
     title: 'Recover a saved chat',

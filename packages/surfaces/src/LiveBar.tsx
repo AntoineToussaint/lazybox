@@ -190,7 +190,7 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
     !!(managed ? managed.argv.join(' ') || managed.title : detail.full) && { label: 'Copy command', icon: 'copy', run: () => copyText(managed ? managed.argv.join(' ') || managed.title : detail.full!, 'Copied command') },
     managed && !!tail && { label: 'Copy output', icon: 'copy', run: () => copyText(stripAnsi(tail), 'Copied output') },
   ], { sessionId: sessionID, commandId: managed?.id || '' }, 'Running turn actions');
-  return <section className="live-bar" aria-label="What the agent is doing" onContextMenu={menu}>
+  return <section className="live-bar" data-expanded={expanded && !hidden || undefined} aria-label="What the agent is doing" onContextMenu={menu}>
     <div className="live-bar-row" onDoubleClick={event => {
       if (!managed || (event.target instanceof Element && event.target.closest('button, a'))) return;
       if (tailHidden) { showOutput(true); expand(true); }
@@ -204,6 +204,7 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
         : <code className="live-bar-code" title={detail.full}>{detail.code}</code>)}
       {detail.where && <span className="live-bar-where" title={detail.where}>in <code>{detail.where}</code></span>}
       <span className="live-bar-actions">
+        {expanded && !hidden && (!managed || tailHidden) && <button type="button" className="live-bar-button" aria-label="Compact execution bar" title="Compact execution bar" onClick={() => expand(false)}><Icon name="collapse" size={12}/><span>Compact</span></button>}
         {managed && tailHidden && <button type="button" className="live-bar-button" aria-expanded={false} onClick={() => showOutput(true)} title={inConsole === managed.id && !hidden ? 'The output is open in the console. Show its latest lines here too' : 'Show the command’s latest output here'}><Icon name="eye" size={12}/><span>Show output</span></button>}
         {managed && !tailHidden && <button type="button" className="live-bar-button" aria-label={expanded ? 'Less output' : 'More output'} aria-expanded={expanded} aria-controls={outputId} onClick={() => expand(!expanded)}><Icon name={expanded ? 'collapse' : 'expand'} size={12}/><span>{expanded ? 'Less output' : 'More output'}</span></button>}
         {managed && managed.ports.length > 0 && <button type="button" className="live-bar-button live-bar-preview" title={`Open http://localhost:${managed.ports[0]} in the Web panel (or your browser)`}

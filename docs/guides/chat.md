@@ -719,7 +719,12 @@ reload its history to restore the message you were reading.
 - **The live bar** at the bottom of a running conversation says what is
   happening now, in words, with the command and the folder it runs in, the last
   lines of its output, and the right stop button (**Stop command** for a
-  command Lazybox runs, otherwise **Interrupt**). A server or watcher the agent
+  command Lazybox runs, otherwise **Interrupt**). During a turn, the bar
+  reserves space for the latest three lines so automatic updates keep the
+  conversation steady. Scroll inside the bar for additional activity, or
+  choose **More output** for a larger view. The bar keeps your chosen size
+  between commands. Choose **Less output** or **Compact** to shrink it.
+  A server or watcher the agent
   started with `lazybox run` in the foreground (it listens on a port, looks
   like a server, or has been quiet for 20 seconds) offers **Move to
   background**: the agent's turn goes on and the command keeps running, in

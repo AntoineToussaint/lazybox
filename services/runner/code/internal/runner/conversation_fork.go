@@ -109,7 +109,11 @@ func (b *Bench) ForkConversation(ctx context.Context, source, after string, befo
 	}
 	fork.id, fork.source = id, source
 	fork.provider = e.Saved.Provider
-	fork.profileBinding = e.Saved.ProfileBindings[state.Profile]
+	saved, err := b.History.Get(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	fork.profileBinding = saved.ProfileBindings[state.Profile]
 	options := e.Options
 	if options.Permission != "read-only" {
 		options.Permission = "ask"

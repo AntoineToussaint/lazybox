@@ -6,7 +6,7 @@ import type { RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { ModelFields } from './ReasoningEffort';
-import { AgentPicker } from './AgentPicker';
+import { AgentPicker, useLaunchAccounts } from './AgentPicker';
 import { useRunnerSettings } from './RunnerSettings';
 import { conversationDefaults, writeLaunchChoices } from './view-state';
 
@@ -41,13 +41,13 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   collectionId: string;
   emptyWorkspace: boolean;
   allowStart: boolean;
-  autoStart: boolean;
+  autoStart: boolean | import('./view-state').LaunchChoices;
   sessionID: string;
   lifetime: RefObject<AbortController | null>;
   onError(message: string): void;
   onStarted(sessionId: string, collectionId?: string): void;
 }) {
-  const [remembered] = useState(() => { const choices = conversationDefaults(viewState, info); return copy ? { provider: copy.provider, model: copy.model, effort: copy.effort } : agent && agent !== choices.provider ? {} : choices; });
+  const [remembered] = useState(() => { const choices = typeof autoStart === 'object' ? autoStart : conversationDefaults(viewState, info); return copy ? { provider: copy.provider, model: copy.model, effort: copy.effort } : agent && agent !== choices.provider ? {} : choices; });
   const { settings: runnerSettings, loading: settingsLoading } = useRunnerSettings();
   const [provider, setProvider] = useState<string>(agent || remembered.provider || 'claude');
   const [title, setTitle] = useState(copy?.title || '');
@@ -72,13 +72,13 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   const openingRef = useRef(false);
   const detach = useRef<PendingLaunch['detach'] | undefined>(undefined);
 
-  const profiles = info?.profiles.filter(p => p.provider === provider) || [];
+  const accounts = useLaunchAccounts(provider, profile, !sessionID && allowStart);
+  const { profiles, selected: selectedProfile } = accounts;
   const gateways = info?.gateways.filter(g => g.provider === provider) || [];
-  const selectedProfile = profiles.find(p => p.id === profile)?.id || profiles.find(p => p.managed)?.id || profiles[0]?.id || '';
 
   const open = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (openingRef.current || !selectedProfile || !allowStart || (copy && !title.trim())) return;
+    if (accounts.checking || openingRef.current || !selectedProfile || !allowStart || (copy && !title.trim())) return;
     openingRef.current = true; setOpening(true); onError('');
     // Closing normally cancels the request. Explicit backgrounding transfers
     // just this start (including a clone's rename) out of the form's lifetime.
@@ -121,19 +121,19 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   };
 
   useEffect(() => {
-    if (!autoStart || quickStarted.current || sessionID || !info || settingsLoading || !allowStart) return;
-    if (remembered.profile && !profiles.some(p => p.id === remembered.profile)) {
+    if (accounts.checking || !autoStart || quickStarted.current || sessionID || !info || settingsLoading || !allowStart) return;
+    if (remembered.profile && selectedProfile !== remembered.profile) {
       quickStarted.current = true; onError('The last account is no longer available. Choose an account to start this session.'); return;
     }
-    if (!selectedProfile) return;
+    if (!selectedProfile) { quickStarted.current = true; return; }
     let cancelled = false;
     queueMicrotask(() => { if (!cancelled && !quickStarted.current) { quickStarted.current = true; void open(); } });
     return () => { cancelled = true; };
-  }, [autoStart, sessionID, info, settingsLoading, selectedProfile, allowStart]);
+  }, [accounts.checking, autoStart, sessionID, info, settingsLoading, selectedProfile, allowStart]);
 
   return {
     detach, runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway,
-    instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
+    instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, accounts, profiles, gateways, selectedProfile, open,
   };
 }
 
@@ -150,18 +150,20 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
   collectionId: string;
   agentName: string;
 }) {
-  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open } = launcher;
+  const { runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway, instructions, setInstructions, behaviorProfile, setBehaviorProfile, parallelDelegation, setParallelDelegation, autoContinue, setAutoContinue, fullAccess, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, accounts, profiles, gateways, selectedProfile, open } = launcher;
   const assistant = purpose !== 'coding' && purpose !== 'artifact';
   return <section className="session-setup">
     {assistant && <p>{purposeLabel(purpose)}. This conversation runs on the Runner.</p>}
     <form onSubmit={open} className="open-form">
       {copy && <label>Conversation name<input autoFocus required maxLength={128} value={title} disabled={opening} onFocus={event => event.target.select()} onChange={event => setTitle(event.target.value)}/></label>}
       <div className="setup-row">
-        <AgentPicker value={provider} disabled={!info || opening} onChange={next => { setProvider(next); setProfile(''); setModel(''); setEffort(''); setGateway(''); setBehaviorProfile(behaviorForProvider(behaviorProfile, next)); }}/>
+        <AgentPicker choices={accounts.choices} value={provider} disabled={!info || opening} onChange={next => { setProvider(next); setProfile(''); setModel(''); setEffort(''); setGateway(''); setBehaviorProfile(behaviorForProvider(behaviorProfile, next)); }}/>
         <label>Account profile<select value={selectedProfile} disabled={!profiles.length || opening} onChange={e => setProfile(e.target.value)}>
-          <SubscriptionOptions profiles={profiles}/>
+          {!selectedProfile && <option value="" disabled>No available account</option>}
+          <SubscriptionOptions profiles={profiles} blocked={accounts.blocked}/>
         </select></label>
       </div>
+      {profiles.length > 0 && !selectedProfile && <p role="status">No account is available. Choose another agent or check Settings → Subscriptions.</p>}
       {info && !profiles.length && <div className="error">No {agentName} profile is configured on this Runner.</div>}
       {assistant
         ? <p className="collection-context">Advice and proposals · no repository required</p>
@@ -203,7 +205,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
         <small>Shared Lazybox and provider context can be edited in Settings → Agents.</small>
       </details>
       {!assistant && runnerSettings?.automaticSwitchingProviders.includes(provider) && <RotationChoice profiles={profiles} selectedProfile={selectedProfile} excluded={runnerSettings?.rotationExcludedProfileIds} rotate={rotate} disabled={opening} onRotate={setRotate}/>}
-      <button className="primary" disabled={opening || !info || !selectedProfile}>{opening ? `Starting ${agentName}…` : `Start ${agentName} ↗`}</button>
+      <button className="primary" disabled={accounts.checking || opening || !info || !selectedProfile}>{opening ? `Starting ${agentName}…` : `Start ${agentName} ↗`}</button>
     </form>
     <small>Uses the selected Runner account. Closing this window leaves your agent running.</small>
   </section>;

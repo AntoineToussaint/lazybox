@@ -10,7 +10,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { actionEnabled, bindings, displayBinding, runAction, useAction, useActionRevision } from './actions';
 import { useKeymap } from './keyboard';
 import { ModelFields } from './ReasoningEffort';
-import { AgentPicker } from './AgentPicker';
+import { AgentPicker, useLaunchAccounts } from './AgentPicker';
 import { composeInConversation } from './compose';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
 import { Icon } from './Icons';
@@ -260,8 +260,8 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   const chosen = useMemo(() => new Set(draft.identities), [draft.identities]);
   const options = useMemo(() => rankRepositories(entries, { query, recent: remembered.recent, chosen }), [entries, query, chosen]);
 
-  const profiles = (info?.profiles || []).filter(p => p.provider === draft.provider);
-  const profileId = profiles.find(p => p.id === draft.profile)?.id || profiles.find(p => p.managed)?.id || profiles[0]?.id || '';
+  const accounts = useLaunchAccounts(draft.provider, draft.profile);
+  const { profiles, selected: profileId } = accounts;
   const agent = agentTitle(draft.provider, info?.profiles);
 
   // The issue the task starts from: its text for the agent, and the workspaces already started from it.
@@ -318,7 +318,12 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   };
 
   const plan = (): Plan | undefined => {
+    if (accounts.checking) return undefined;
     const found = taskProblem({ identities: draft.identities, empty: draft.empty, profileId, name, branch, ready: !!info });
+    if (found?.field === 'agent' && profiles.length) {
+      setProblem({ field: 'agent', message: 'No account is available. Choose another agent or check Settings → Subscriptions.' });
+      return undefined;
+    }
     setProblem(found);
     if (found) {
       if (found.field === 'repositories') { search.current?.focus(); setListOpen(true); }
@@ -487,7 +492,13 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
           </li>)}
           {!options.length && <li className="new-task-repo-empty" aria-disabled="true">{catalogLoading ? 'Loading your repositories…' : query ? `No repository matches “${query}”` : entries.length ? 'Every repository is chosen' : 'No repositories yet'}</li>}
         </ul>}
-        <div className="new-task-repo-more"><button type="button" disabled={busy} onClick={() => { onClose(); runAction('settings.open', 'repositories'); }}><Icon name="plus" size={12}/>Add repositories…</button></div>
+        <div className="new-task-repo-more">
+          {draft.identities.length > 0 && <button type="button" disabled={busy} onClick={() => {
+            change({ identities: [], starts: {} });
+            setStartPicker(undefined); setProblem(undefined); setError(''); setReplaced(undefined);
+            setQuery(''); setActive(0); setListOpen(true); search.current?.focus();
+          }}>Clear selection</button>}
+          <button type="button" disabled={busy} onClick={() => { onClose(); runAction('settings.open', 'repositories'); }}><Icon name="plus" size={12}/>Add repositories…</button></div>
         {startPicker && draft.identities.includes(startPicker) && !busy && <StartFromPicker api={api} identity={startPicker} repository={label(startPicker)} info={starts[startPicker]} current={startOf(startPicker)}
           onInfo={info => setStartInfo(startPicker, info)} onClose={() => closeStart(startPicker)}
           onPick={picked => { setError(''); change({ starts: { ...draft.starts, [startPicker]: picked } }); closeStart(startPicker); }}/>}
@@ -513,9 +524,10 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       <div className="new-task-field new-task-agent" data-invalid={problem?.field === 'agent' || undefined}>
         <span className="new-task-label" aria-hidden="true"><Icon name="agent" size={13}/>Agent</span>
         <div className="new-task-controls">
-          <AgentPicker value={draft.provider} disabled={!info || busy} onChange={provider => change({ provider, profile: '', model: '', effort: '', gateway: '' })}/>
-          {profiles.length > 1 && <select aria-label="Account" value={profileId} disabled={busy} onChange={event => change({ profile: event.target.value })}>
-            <SubscriptionOptions profiles={profiles}/>
+          <AgentPicker choices={accounts.choices} value={draft.provider} disabled={!info || busy} onChange={provider => { setProblem(undefined); change({ provider, profile: '', model: '', effort: '', gateway: '' }); }}/>
+          {profiles.length > 0 && <select aria-label="Account" value={profileId} disabled={busy} onChange={event => change({ profile: event.target.value })}>
+            {!profileId && <option value="" disabled>No available account</option>}
+          <SubscriptionOptions profiles={profiles} blocked={accounts.blocked}/>
           </select>}
           <ModelFields profile={profileId} onModel={model => change({ model, effort: '' })} provider={draft.provider} model={draft.model || ''} value={draft.effort || ''} disabled={busy} onChange={effort => change({ effort })}/>
         </div>
@@ -550,8 +562,8 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       </div>
       <footer>
         <span className="new-task-keys" aria-hidden="true"><kbd>↵</kbd> start · <kbd>{mod}↵</kbd> in the background · {draft.identities.length && !draft.empty ? <><kbd>⌥B</kbd> start from</> : <><kbd>⇧↵</kbd> new line</>}</span>
-        <button type="button" className="new-task-background" disabled={busy} title={`Start it and keep working here (${mod}↵)`} onClick={() => void start(true)}>Start in background</button>
-        <button type="submit" className="primary" disabled={busy}>{busy ? 'Starting…' : itemRef && startedFrom.length && !another ? 'Start another' : message.trim() ? 'Start' : 'Create'}<kbd>↵</kbd></button>
+        <button type="button" className="new-task-background" disabled={busy || accounts.checking} title={`Start it and keep working here (${mod}↵)`} onClick={() => void start(true)}>Start in background</button>
+        <button type="submit" className="primary" disabled={busy || accounts.checking}>{accounts.checking ? 'Checking accounts…' : busy ? 'Starting…' : itemRef && startedFrom.length && !another ? 'Start another' : message.trim() ? 'Start' : 'Create'}<kbd>↵</kbd></button>
       </footer>
     </form>
   </DraggableDialog>;

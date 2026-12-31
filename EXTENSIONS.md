@@ -170,6 +170,7 @@ It excludes the network, background watcher and panel rendering.
   approval.
 - **Off, and removal.** The switch in Settings turns one off (its panels show
   *Off*); *Remove* deletes its folder and its approval after a confirmation.
+- **Public GitHub repositories.** The owner-only `InstallGithubExtension` RPC downloads a snapshot from GitHub’s archive service without credentials or redirects. It accepts a repository, an optional full commit SHA and an optional relative extension folder. The Runner caps the archive at 32 MiB compressed and 64 MiB expanded, stages regular files under the usual extension limits, and checks the manifest and panel entries before publishing a new `gh-` folder. It rejects collisions and saved approvals. The normal approval sheet controls activation. GitHub snapshots do not track upstream changes. See [the installation guide](docs/guides/extensions.md#install-from-a-public-github-repository).
 - **Examples.** Installing a catalog entry copies it into the extensions folder and opens its approval sheet. Existing installed folders keep their saved approvals.
 
 ### When Lazybox stops shipping an extension

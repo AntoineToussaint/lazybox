@@ -9,11 +9,30 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-30.2',
+    id: '2026-12-30.3',
     date: '2026-12-30',
     title: 'Reach your terminal from chat',
     items: [
       { title: 'Show terminal', body: 'Open the latest interactive terminal above the message box without scrolling back. Finished commands are labeled so you can check their output without expecting a live prompt.' },
+    ],
+  },
+  {
+    id: '2026-12-30.2',
+    date: '2026-12-30',
+    title: 'Slash command suggestions',
+    items: [
+      { title: 'Commands in replies', body: 'Click a recognized command like `/review` to open its choices in the message box. Escape restores your draft.' },
+      { title: 'Short searches', body: 'Common commands and ones you use often can appear ahead of closer matches. Exact names and aliases keep their meaning.' },
+    ],
+  },
+  {
+    id: '2026-12-30.1',
+    date: '2026-12-30',
+    title: 'Workspace choices and conversation recovery',
+    items: [
+      { title: 'Choose your first agent', body: 'Pick an agent and account when creating or cloning a workspace. Remove individual repositories or clear the whole selection.' },
+      { title: 'Account availability', body: 'New tasks and conversations skip accounts with known limits, sign-in failures or billing problems.' },
+      { title: 'Recover saved work', body: 'Conversations can resume after switching to a newly added account. If your account settings changed, choose Continue with context to send a brief to a new conversation in the same workspace.' },
     ],
   },
   {

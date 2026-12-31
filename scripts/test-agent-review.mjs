@@ -25,7 +25,7 @@ const author=fixture.sessions[0];
 Object.assign(author,{title:'Harden the handler',provider:'claude',status:'ready',busy:false,agents:[{id:'root',name:'Main agent',status:'done'}]});
 const events=fixture.openEvents(author.id);
 events.push({type:'operation_accepted',operationId:'op-1',text:'Return errors from Handle instead of logging them'});
-events.push({type:'message_delta',text:'REPLY_ONE: Handle returns its error now.'});events.push({type:'turn_ended'});
+events.push({type:'message_delta',text:'REPLY_ONE: Handle returns its error now. Try `/review`.'});events.push({type:'turn_ended'});
 fixture.setCheckpoints(author.id,{turns:[{operationId:'op-1',prompt:'Return errors from Handle instead of logging them',files:[{member:'api',path:'src/handler.go',status:'M',additions:2,deletions:1}]}]});
 const api=fixture.shipState('alpha','api');
 Object.assign(api,{githubRepository:'fixture-team/api',files:[{path:'src/handler.go',indexStatus:' ',worktreeStatus:'M'}]});
@@ -263,7 +263,10 @@ try{
  // of the address bar: the plain URL loads the page (the same URL with #token= would only change the fragment).
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${author.id}`);
  const message=page.locator('section.panel-chat').getByRole('textbox',{name:'Message',exact:true});
- await message.click();await page.keyboard.type('/review cla');
+ await page.locator('section.panel-chat .messages').getByRole('button',{name:'/review',exact:true}).click();
+ await expect(message).toHaveValue('/review ');
+ await expect(message).toBeFocused();
+ await page.keyboard.type('cla');
  await expect(page.getByRole('option',{name:/Review with Claude/})).toBeVisible();
  await page.keyboard.press('Enter');
  await expect.poll(()=>starts().length).toBe(5);

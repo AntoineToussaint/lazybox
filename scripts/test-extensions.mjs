@@ -223,6 +223,18 @@ async function scenario(browser, scheme, full) {
       await panel.getByRole('button', { name: 'Back to extensions' }).click();
     }
     assert.equal(catalogWrites(), beforePages, 'browsing extension pages must not install or approve anything');
+    await panel.getByText('Install from GitHub', {exact:true}).click();
+    const source = {repository:'https://github.com/acme/tools', directory:'extensions/reader', commit:'a'.repeat(40)};
+    await panel.getByLabel('Public GitHub repository').fill(source.repository);
+    await panel.getByLabel('Extension folder (optional)').fill(source.directory);
+    await panel.getByLabel('Commit SHA (optional)').fill(source.commit);
+    await panel.getByRole('button', {name:'Install snapshot'}).click();
+    const githubSheet = page.getByRole('dialog', {name:'Allow Public reader?'});
+    await expect(githubSheet).toBeVisible();
+    assert.deepEqual(f.mutations.find(m => m.method === 'InstallGithubExtension').body, source);
+    await githubSheet.getByRole('button', {name:'Not now'}).click();
+    assert.equal(f.extensions.approvals.has('gh-acme-tools-reader'), false);
+    await panel.getByRole('button', {name:'Back to extensions'}).click();
     // A separately installed model feed still presents its exact approved URL.
     await f.extensions.installLegacy('model-catalog');
     await catalog.getByRole('button', { name: 'Details for Model catalog' }).click();

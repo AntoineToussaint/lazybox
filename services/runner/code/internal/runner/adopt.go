@@ -49,6 +49,14 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 			if err != nil {
 				return open, err
 			}
+			// A switch can use subscriptions enrolled after the launch snapshot.
+			// Pin the resolved account before rotation can stop the old process.
+			// Reattachment cannot establish a missing historical identity.
+			if open.Host == nil || open.Host.Attach == nil {
+				if err := b.bindSwitchTarget(id, p); err != nil {
+					return open, err
+				}
+			}
 			open.Env = b.executionEnv(next, id, collectionID)
 			open.Tools = b.executionTools(e, append([]string{}, open.Env...))
 			return open, nil

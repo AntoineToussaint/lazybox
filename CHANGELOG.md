@@ -25,7 +25,7 @@ leave out.
 
 ## [2026-12-30.5] - 2026-12-30 · A new first run
 
-- **Setup, one step at a time** Setup now has four screens, starting with GitHub. Each check shows its progress, and you can skip any screen. Reopen it from Help.
+- **Try Lazybox before signing in** Run a sample task, close the example window and come back to review the fix. Skip the tour to go straight to setup, or replay it from Help → Welcome & getting started.
 - **Connections & folders** Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.
 - **Add subscription** Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.
 - **Approvals at a glance** Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.

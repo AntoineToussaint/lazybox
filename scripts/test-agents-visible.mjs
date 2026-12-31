@@ -153,6 +153,17 @@ try {
   await expect(agents.locator('.agent-row')).toHaveCount(2);
   await shot(page, 'mailbox');
   await page.keyboard.press('Escape');
+  const request = f.sessions[1], savedRequest = {...request};
+  const reviewGroup = agents.locator('[data-group="review"] .agents-group-title');
+  Object.assign(request, {status:'ready', pending:[], agents:[]});
+  await expect(agents.locator('.agents-summary')).toHaveText('1 to review', {timeout:10000});
+  await reviewGroup.click();
+  await expect(agents.locator('[data-group="review"] .agent-row')).toHaveCount(0);
+  await expect(agents.locator('.agents-summary')).toHaveText('1 to review');
+  await expect(agents.locator('.agents-mark-all')).toBeDisabled();
+  await reviewGroup.click();
+  Object.assign(request, savedRequest);
+  await expect(agents.locator('.agents-summary')).toHaveText('1 waiting', {timeout:10000});
   await search.fill('nothing-matches');
   await expect(agents.locator('.agents-mark-all')).toBeDisabled();
   await search.fill('release notes');

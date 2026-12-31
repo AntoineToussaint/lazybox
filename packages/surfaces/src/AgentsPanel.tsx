@@ -14,7 +14,7 @@ import { brokenRepositories, healthBadgeTitle } from './workspace-health';
 import { ageLabel, attentionOrder, type AttentionState, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
 import { AgentCatchUp } from './AgentCatchUp';
 import { selectSubagent } from './SubagentHost';
-import { catchUpRows, matchesFilter, agentSections, isPinned, lineageLabel, sidebarSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
+import { catchUpRows, eligibleAgent, matchesFilter, agentSections, isPinned, lineageLabel, sidebarSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -232,11 +232,11 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     else if (event.key === 'ArrowLeft') { event.preventDefault(); toggleExpanded(row.key, false); element.closest<HTMLElement>('[data-key]')?.querySelector<HTMLElement>('.agent-row')?.focus(); }
   };
 
-  const waiting = inbox.counts['needs-input'];
+  const waiting = counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
   const reminders = useNoteInbox(collections, useTrackedItems().links);
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'Nothing needs you' : '';
+  const summary = filtering ? `${visibleCount} of ${inbox.rows.filter(eligibleAgent).length}` : waiting ? `${waiting} waiting` : queue.length ? `${queue.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : reminders.length ? reminders.length + (reminders.length === 1 ? ' workspace reminder' : ' workspace reminders') : inbox.rows.length ? 'Nothing needs you' : '';
   const showExtras = !filter.trim() && (!scope || scope === 'inbox');
   const displayedKeys = new Set(displayed.map(row => row.key));
   const preview = queue.filter(row => displayedKeys.has(row.key));

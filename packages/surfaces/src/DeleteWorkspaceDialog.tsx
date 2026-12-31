@@ -62,6 +62,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     return () => control.abort();
   }, [api, workspace.id, settled, repaired]);
   const hasArtifacts = preview?.artifactCount !== 0;
+  const offersArtifactDeletion = !!preview?.supportsKeepArtifacts && hasArtifacts;
   // Older Runners and mixed workspaces have no per-repository flag. Match
   // only a complete reason paired with its repository, never a substring.
   const repositories = preview?.dirtyRepositories ?? [];
@@ -86,14 +87,14 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
     kept="Source repositories, branches, saved conversations and subscriptions are kept."
     status={!preview && !error ? 'Checking files and running sessions…' : undefined} error={error || (settled && preview?.blocked) || undefined}
     details={busy => <>
-      {preview && hasArtifacts && (preview.supportsKeepArtifacts
-        ? <div><ConfirmCheckbox label="Permanently delete workspace artifacts and all their versions" checked={deleteArtifacts} disabled={busy} onChange={setDeleteArtifacts}/>
-          <p>{preview.artifactCount !== undefined && `${preview.artifactCount} ${preview.artifactCount === 1 ? 'artifact' : 'artifacts'} in this workspace. `}{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}</p></div>
+      {preview && hasArtifacts && (offersArtifactDeletion
+        ? <div className="workspace-artifact-choice"><ConfirmCheckbox label="Permanently delete workspace artifacts and all their versions" checked={deleteArtifacts} disabled={busy} onChange={setDeleteArtifacts}/>
+          <p>Optional. {preview.artifactCount !== undefined && `${preview.artifactCount} ${preview.artifactCount === 1 ? 'artifact' : 'artifacts'} in this workspace. `}{deleteArtifacts ? 'Artifacts will be removed when the one-minute undo period ends.' : 'Keep artifacts and their version history in Artifacts → All workspaces.'}{consents.length > 0 && ' “Check all” leaves this choice unchanged.'}</p></div>
         : <p>This Runner deletes workspace artifacts. Update the Runner to keep them.</p>)}
       {unconfirmed && <OwnershipPanel target={{ collectionId: workspace.id }} what="Deleting this workspace waits" onSettled={() => setSettled(true)}/>}
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
-        <p>After one minute, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
-        <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session' : 'sessions'} and their owned commands`} checked={stop} disabled={busy} onChange={setStop}/>
+        <p>{active === 1 ? 'This session and its commands' : 'These sessions and their commands'} will stop when the one-minute undo period ends.</p>
+        <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session and its commands' : 'sessions and their commands'}`} checked={stop} disabled={busy} onChange={setStop}/>
       </ConfirmWarning>}
       {!unconfirmed && !!preview?.repairs.length && <ConfirmWarning title="Repair instead of deleting">
         <ul className="workspace-repairs">{preview.repairs.map(item => <li key={item.repository}>
@@ -125,7 +126,7 @@ export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, 
         {discardConsent(busy)}
       </ConfirmWarning>}
     </>}
-    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}
+    consents={consents} hasOptionalChoice={offersArtifactDeletion} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} option={review}
     onConfirm={async () => {
       const entry = await api.scheduleDeletion({ target: { case: 'workspace', value: {
         collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && (!hasArtifacts || !deleteArtifacts),

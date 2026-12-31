@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-31.2] - 2026-12-31 · Workspace deletion confirmations
+
+- **Check all** The shortcut appears again when deleting a workspace with artifacts and one required confirmation. It leaves the optional artifact deletion choice unchanged.
+
 ## [2026-12-31.1] - 2026-12-31 · Pull request activity in chat
 
 - **See which PR is active** The live bar distinguishes watching for GitHub changes from merging a PR. It shows what the watcher is waiting for and which action you can stop.

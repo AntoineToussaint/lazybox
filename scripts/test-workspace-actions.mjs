@@ -54,7 +54,30 @@ try{
  await expect(dialog.getByRole('button',{name:'Clone api again',exact:true})).toHaveCount(0);
  await page.unroute('**/ReviveWorkspaceRepository');
  await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
- await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
+ // With only a running session and optional artifacts the shortcut must still be reachable.
+ const sessionOnly=route=>route.fulfill({json:{
+   supportsKeepArtifacts:true,artifactCount:2,activeSessionIds:['beta-session'],dirtyRepositories:[],filesOutsideRepositories:false,
+ }});
+ await page.route('**/PreviewWorkspaceDeletion',sessionOnly);
+ await actions.click();await deleteAction.click();
+ const single=dialog.getByRole('button',{name:'Check all',exact:true});
+ const deleteButton=dialog.getByRole('button',{name:'Delete workspace',exact:true});
+ await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+ await expect(dialog.getByLabel(/Discard these workspace/)).toHaveCount(0);
+ await expect(single).toBeVisible({timeout:3000});
+ await expect(deleteButton).toBeDisabled();
+ await reviewShot(dialog,{path:'.cache/delete-one-session.png'});
+ await single.click();
+ await expect(dialog.getByLabel(/Stop 1 active session/)).toBeChecked();
+ await expect(dialog.getByLabel(/Permanently delete workspace artifacts/)).not.toBeChecked();
+ await expect(deleteButton).toBeFocused();
+ await expect(single).toHaveCount(0);
+ assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,0);
+ await dialog.getByLabel(/Stop 1 active session/).uncheck();
+ await expect(single).toBeVisible();
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ await page.unroute('**/PreviewWorkspaceDeletion',sessionOnly);
+ await actions.click();await deleteAction.click();
  const removeArtifacts=dialog.getByRole('checkbox',{name:'Permanently delete workspace artifacts and all their versions'});
  await expect(dialog).toContainText('2 artifacts in this workspace.');
  await expect(removeArtifacts).not.toBeChecked();

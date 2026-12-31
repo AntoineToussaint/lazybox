@@ -175,7 +175,9 @@ try{
  // Quoting the earlier reply can scroll away from the live tail. Return to
  // it before counting the sent message and waiting for the next reply.
  await chat.locator('.messages').press('End');
- await expect(chat.getByText('And the timeout.',{exact:true})).toHaveCount(1);
+ // A pinned jump button also repeats the prompt when it scrolls out of view.
+ // Count accepted messages only, still rejecting a duplicate transcript entry.
+ await expect(chat.locator('.messages .operation_accepted').getByText('And the timeout.',{exact:true})).toHaveCount(1);
  f.runner.journalMessages=false;
  f.sessions[0].applyDelayMs=0;
  // A later blocker and an earlier API change both remain accessible.

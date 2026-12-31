@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { humanError } from './human-error';
 import { useRunner } from './RunnerContext';
 import { useRepositoryCatalog } from './repository-catalog';
@@ -7,7 +7,8 @@ import { scanFolders } from './repository-model';
 import { isMac } from './workbench';
 
 /** Finds the repositories already in a folder, and offers to make a plain folder one. */
-export function LocalDiscovery({ onRepository, chooseRepositoryFolder }: {
+export function LocalDiscovery({ busy, setBusy, onRepository, chooseRepositoryFolder }: {
+  busy: boolean; setBusy(value: boolean): void;
   /** A plain folder became this repository. */
   onRepository?(identity: string): void;
   chooseRepositoryFolder?(): Promise<string | null>;
@@ -15,7 +16,9 @@ export function LocalDiscovery({ onRepository, chooseRepositoryFolder }: {
   const { api } = useRunner(), host = useContext(RepositoryHostContext);
   const { reload } = useRepositoryCatalog(api);
   const [localPath, setLocalPath] = useState('');
-  const [busy, setBusy] = useState(false);
+  // The picker can re-render with a new selection while Git is working.
+  const repositoryAdded = useRef(onRepository);
+  useLayoutEffect(() => { repositoryAdded.current = onRepository; }, [onRepository]);
   const [error, setError] = useState('');
   // Folders the last search could not search, each named: kept apart from
   // an action's error, so tracking another folder does not hide them.
@@ -55,13 +58,13 @@ export function LocalDiscovery({ onRepository, chooseRepositoryFolder }: {
     try {
       const { repository } = await api.addLocalRepository({ path: folder, name: '', makeRepository: true }, { timeoutMs: 180000 });
       notNow(folder);
-      if (repository?.gitIdentity) onRepository?.(repository.gitIdentity);
+      if (repository?.gitIdentity) repositoryAdded.current?.(repository.gitIdentity);
       setFound('Tracked with Git and added to your list.');
       await reload(true);
     } catch (error) { setError(humanError(error)); }
     finally { setBusy(false); setTracking(''); }
   };
-  return <section className="local-discovery" aria-label="Local repositories">
+  return <section className="local-discovery" aria-label="Local repositories" aria-busy={busy}>
     <strong>Local repositories</strong>
     <p>Discover repositories in a folder. Existing checkouts are not moved.</p>
     {!picks && <input aria-label="Folder to search" value={localPath} onChange={e => setLocalPath(e.target.value)} placeholder="Folder on the Runner"/>}

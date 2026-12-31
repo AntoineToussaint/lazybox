@@ -61,9 +61,16 @@ done this, so the app opens straight to the welcome.
 If setup finishes but the Runner is still unreachable, choose **Start the
 Runner**. Use **Run diagnostics** if it keeps failing.
 
+### Try a task before signing in
+
+Choose **Run example** to try a simulated cart fix. Close the example window
+and reopen it to see the change and test results. This uses no credits and
+changes no files. Choose **Skip tour** or any setup step to jump ahead.
+Replay it from **Help → Welcome & getting started**.
+
 ### Set up in four screens
 
-![The first-run setup opens on GitHub, with its four steps on the left](images/welcome.webp)
+![The example task with four setup steps on the left](images/welcome.webp)
 
 The welcome takes one thing at a time. Skip any screen, or open another from
 the list of steps. While Lazybox is still checking something, its step says so.
@@ -78,9 +85,11 @@ the list of steps. While Lazybox is still checking something, its step says so.
    tool, run the command shown on the Runner computer, then choose
    **Check again**. One agent is enough. See
    [Subscriptions and limits](guides/subscriptions.md).
-3. **Your style.** Preview how much detail you see and how agents talk. You can
-   leave both as they are.
-4. **Ready.** The five keys that matter, and **New task**.
+3. **Your style.** Preview how much detail you see. Open **Agent preferences**
+   to change personality or delegation, or continue with the defaults.
+4. **Ready.** Review the five shortcuts and choose **New task**. If you
+   skipped agent setup, choose **Set up an agent**. If the Runner is
+   disconnected, choose **Manage Runners**.
 
 ### Get your first reply
 
@@ -141,6 +150,8 @@ checked out as its own git worktree, plus every conversation about that work.
 2. To start empty, select **Start without a repository** at the top, enter a name, and choose **Create workspace**. Otherwise, **find your repositories**. The picker searches everything Lazybox knows:
    - **A folder of checkouts:** *Connections & folders → Choose folders…*.
      Lazybox scans it once and remembers what it found. No GitHub needed.
+     The dialog stays open during a scan or while Git starts tracking a
+     folder so you can see the result and correct any errors.
    - **GitHub:** *Connections & folders*, if you skipped it during setup (it is also in
      *Settings → Integrations*). The form links to GitHub with the right scope (`repo`) already set; the output
      of `gh auth token` works too. Nothing is cloned until you create a workspace.

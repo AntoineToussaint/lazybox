@@ -25,7 +25,7 @@
 .approval-image.attachment-chip .attachment-thumb img{object-position:top}
 .approval-card[data-picture] .approval-words{display:flex;flex-direction:column;min-height:150px}
 .approval-card[data-picture] .approval-main{margin-top:auto;padding-top:12px}
-.request.approval-card .request-head .eyebrow{font:500 calc(12px * var(--text-scale)) var(--font-sans,inherit);letter-spacing:0;text-transform:none;color:var(--text-tertiary)}
+.request.approval-card .request-head .eyebrow{overflow-wrap:anywhere;font:500 calc(12px * var(--text-scale)) var(--font-sans,inherit);letter-spacing:0;text-transform:none;color:var(--text-tertiary)}
 .request.approval-card h3{margin-top:2px;font-size:calc(16px * var(--text-scale));line-height:1.35;text-wrap:pretty}
 .approval-given{display:flex;align-items:center;gap:5px;margin:5px 0 0;color:var(--text-tertiary);font-size:calc(12px * var(--text-scale))}
 .approval-ask+.approval-what,.approval-ask+.code-block{margin-top:14px!important}
@@ -40,7 +40,10 @@
 .approval-always{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;padding-top:12px;border-top:1px solid var(--line-subtle);color:var(--text-secondary);font-size:calc(12.5px * var(--text-scale))}
 .approval-always+.approval-always{padding-top:0;border-top:0}
 .approval-always>span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
-.approval-always>div{display:flex;flex-wrap:wrap;gap:6px}
+.approval-always>div{display:flex;flex-wrap:wrap;gap:10px;flex:1 1 340px;min-width:0}
+.approval-grant{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;flex:1 1 155px}
+.approval-grant small{font-size:calc(12px * var(--text-scale));line-height:1.45;color:var(--text-secondary);overflow-wrap:anywhere}
+.approval-foot .approval-grant{flex:0 1 380px}
 .approval-always code{font-family:var(--font-mono);font-size:calc(11.5px * var(--code-scale));color:var(--text);background:var(--surface-selected);border-radius:3px;padding:0 4px}
 .decision-row.approval-scope{width:auto;gap:7px;min-height:28px;padding:3px 7px 3px 11px;border-radius:8px;font-size:calc(12px * var(--text-scale));border-color:var(--line-strong)}
 .approval-foot{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding-top:10px;border-top:1px solid var(--line-subtle)}

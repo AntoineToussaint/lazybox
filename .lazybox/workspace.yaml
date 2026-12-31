@@ -1,19 +1,22 @@
 version: 1
 actions:
+  preview-branch-with-fake-accounts:
+    run: make preview
+    default: true
   # Both take the latest origin/main first: they build a snapshot of the fetched revision.
-  latest-to-dev:
+  update-dev-from-main:
     run: node scripts/managed-build.mjs dev
     concurrent: true
-  latest-to-working:
+  update-working-from-main:
     run: node scripts/managed-build.mjs working
     concurrent: true
   # Use this workspace's checkout and its own test bench, leaving Dev and Working alone.
-  memory-runner:
+  start-test-runner:
     run: make run
     concurrent: true
-  memory-desktop:
+  open-test-desktop:
     run: make desktop
     concurrent: true
-  memory-qa:
+  test-memory-offline:
     run: make test-memory
     concurrent: true

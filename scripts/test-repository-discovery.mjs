@@ -128,10 +128,22 @@ try {
     ).length,
     0,
   );
+  const duringRequest = async (method, action) => {
+    const hold = f.holdRequest(method);
+    try {
+      await action();
+      await expect.poll(() => hold.reads).toBe(1);
+      const dialog = page.locator("dialog.connections-dialog");
+      await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: /^Close / })).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+    } finally { hold.release(); }
+  };
   // A folder that cannot be searched is named, and stays typed so it can be corrected.
   await page.getByRole("button", { name: "Local folders", exact: true }).first().click();
   await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/missing");
-  await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
+  await duringRequest("ScanRepositoryRoot", () => page.getByRole("button", { name: "Find repositories in folder", exact: true }).click());
   await expect(page.getByRole("alert")).toContainText("unavailable");
   await expect(page.getByRole("textbox", { name: "Folder to search", exact: true })).toHaveValue("/fixture/missing");
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -150,7 +162,7 @@ try {
   await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/notes/plain");
   await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
   await expect(ask).toContainText("/fixture/notes/plain");
-  await ask.getByRole("button", { name: "Track with Git and add", exact: true }).click();
+  await duringRequest("AddLocalRepository", () => ask.getByRole("button", { name: "Track with Git and add", exact: true }).click());
   await expect(ask).toHaveCount(0);
   assert.deepEqual(f.mutations.filter((m) => m.method === "AddLocalRepository").map((m) => [m.body.path, m.body.makeRepository]), [["/fixture/notes/plain", true]]);
   await expect(page.locator(".repository-browser-results").getByText("plain", { exact: true })).toHaveCount(1);

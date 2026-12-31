@@ -103,29 +103,24 @@
 .agent-recent-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);font-size:calc(10.5px * var(--text-scale))}
 
 /* One moving selection keeps the status buttons and their focus targets still. */
-.workspace-shell .agents-compare{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;font-size:calc(11.5px * var(--text-scale));border-radius:7px;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 23%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.workspace-shell .agents-compare:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .agents-group-title[aria-expanded=false]>svg:first-child{transform:rotate(-90deg)}
-.agent-counts{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:0 2px 6px;container-type:inline-size;background:var(--surface);border:1px solid var(--line-subtle);border-radius:10px}
-.agent-selection{position:absolute;inset:0 auto 0 0;width:12.5%;pointer-events:none;color:var(--accent);opacity:0}
-.agent-selection[data-state]{opacity:1}
-.agent-selection[data-state=needs-input]{color:var(--attention-input)}
-.agent-selection[data-state=failed]{color:var(--attention-failed)}
-.agent-selection[data-state=working]{color:var(--attention-working)}
-.agent-selection[data-state=working]::before{right:calc(2px - 100%)}
-.agent-selection[data-state=idle]{color:var(--text-muted)}
-.agent-selection::before{content:"";position:absolute;inset:2px;border-radius:7px;background:linear-gradient(color-mix(in srgb,currentColor 18%,transparent),color-mix(in srgb,currentColor 6%,transparent));border:1px solid color-mix(in srgb,currentColor 36%,transparent)}
-.workspace-shell .agent-counts button{position:relative;display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:2px 4px;min-width:0;padding:6px 0;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:calc(12px * var(--text-scale));font-variant-numeric:tabular-nums}
-.agent-counts button>span:last-child{grid-column:1/-1;color:var(--text-muted);font-size:calc(10px * var(--text-scale))}
-.agent-counts button:is(:hover,[aria-pressed=true])>span:last-child{color:var(--text)}
-.workspace-shell .agent-counts button[aria-pressed=false]:hover{background:var(--surface-hover)}
-.agent-counts [data-empty] .attention-icon{color:var(--text-faint)}
-.agent-counts [data-empty] svg,html[data-motion=reduce] .agent-counts svg{animation:none}
-.workspace-shell .agent-counts button[data-state=working]{grid-column:span 2}
-.workspace-shell .agent-counts button[data-state=working]:not([data-empty],[aria-pressed=true],:hover){background:color-mix(in srgb,var(--attention-working) 11%,transparent)}
-.agent-counts button[data-state=working]>span:last-child{font-weight:600;color:var(--text)}
-@container (max-width:390px){.agent-counts button:not([data-state=working])>span:last-child{display:none}}
-@container (max-width:210px){.agent-counts button[data-state=working]>span:last-child{display:none}}
+.agent-receipt{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;color:var(--text-soft);background:var(--accent-bg);font-size:calc(12px * var(--text-scale))}
+.agent-views{display:grid;grid-template-columns:1fr 1.2fr 1fr;margin:0 2px 6px;border-bottom:1px solid var(--line)}
+.workspace-shell .agent-views button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;padding:6px 0;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;font-size:calc(12px * var(--text-scale));color:var(--text-muted)}
+.workspace-shell .agent-views button:hover{background:var(--surface-hover)}
+.workspace-shell .agent-views button[aria-pressed=true]{border-color:var(--accent);color:var(--text);font-weight:600}
+.agent-views strong{border-radius:10px;font-size:.9em;font-variant-numeric:tabular-nums;padding:1px 5px;background:var(--surface-selected)}
+.agent-views button[aria-pressed=true] strong{background:var(--accent-bg);color:var(--accent)}
+.agents-heading .icon-button,.agent-scope{flex:none;display:grid;place-items:center;width:22px;height:26px;padding:0}
+.agent-scope{position:relative;color:var(--text-muted)}
+.agent-scope select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.agent-scope:focus-within{outline:2px solid var(--accent)}
+.workspace-shell .agent-reset{align-self:flex-start;background:var(--accent-bg);color:var(--accent);border:0;font-size:calc(11px * var(--text-scale));padding:4px 8px;margin-bottom:4px}
+.agents-group[data-group=inbox] li+li{border-top:1px solid var(--line-subtle)}
+.workspace-shell .agents-group[data-group=inbox] .agent-row{padding-block:9px}
+.agents-group[data-group=inbox] :is(.agent-recent-line,.agent-meta>span:last-child){display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:calc(12px * var(--text-scale));line-height:1.4}
+.agents-group[data-group=inbox] :is(.agent-title strong,.agent-highlight-preview>span:last-child){display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.agents-group[data-group=inbox] .agent-tools{top:8px}
 .agent-workspace-warning{display:block;color:var(--warn);font-size:calc(11px * var(--text-scale));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .implementation-comparison{width:min(650px,90vw);max-height:85dvh;overflow:auto;box-sizing:border-box;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 40%),var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 80px color-mix(in srgb,var(--shadow) calc(50% * var(--shadow-strength)),transparent);color:var(--text);padding:20px;font-size:calc(14px * var(--text-scale));white-space:normal;overflow-wrap:anywhere}
 .implementation-comparison::backdrop{background:color-mix(in srgb,var(--shadow) calc(38% * var(--shadow-strength)),transparent);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
@@ -148,15 +143,12 @@
 .implementation-comparison .primary{margin-right:8px}
 
 @media (prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduce]) .agent-selection{transition:transform 220ms cubic-bezier(.2,.8,.25,1),opacity 120ms,color 180ms}
-  html:not([data-motion=reduce]) .agent-selection:not([data-state]){transition:opacity 100ms,transform 0s 100ms}
-  html:not([data-motion=reduce]) .agents-panel :is(.agents-filter,.agent-row,.agent-counts button,.agents-compare,.agents-grouping button,.agents-group-title>svg:first-child){transition:background-color 140ms,box-shadow 160ms,transform 160ms,color 140ms}
-  html:not([data-motion=reduce]) .agent-counts strong{animation:agent-count-change 180ms ease-out}
+  html:not([data-motion=reduce]) .agents-panel :is(.agents-filter,.agent-row,.agent-views button,.agents-grouping button,.agents-group-title>svg:first-child){transition:background-color 140ms,box-shadow 160ms,transform 160ms,color 140ms}
   html:not([data-motion=reduce]) .implementation-comparison[open]{animation:compare-enter 200ms cubic-bezier(.17,.85,.32,1)}
   html:not([data-motion=reduce]) .implementation-comparison[open]::backdrop{animation:compare-fade 160ms ease-out}
   html:not([data-motion=reduce]) .implementation-comparison table{animation:compare-fade 180ms ease-out}
 }
-@keyframes agent-count-change{from{opacity:.45;transform:translateY(3px)}}
+
 @keyframes compare-enter{from{opacity:0;transform:translateY(8px) scale(.985)}}
 @keyframes compare-fade{from{opacity:0}}
 

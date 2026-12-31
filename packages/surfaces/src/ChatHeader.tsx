@@ -97,6 +97,7 @@ export function ChatHeader({ completion, agentName, session, sessionID, title, s
   // Which number chips have something to show: an empty one takes no room.
   // 'running': live work, which keeps its place on the line before the other numbers.
   const [present, setPresent] = useState<Record<string, false | 'shown' | 'running'>>({});
+  const [extrasWidth, setExtrasWidth] = useState(0);
   const [width, setWidth] = useState(0);
   // Each number chip renders, once, into a node of its own that the line or "⋯" holds.
   const [chips] = useState(() => {
@@ -107,9 +108,16 @@ export function ChatHeader({ completion, agentName, session, sessionID, title, s
   useLayoutEffect(() => {
     const node = line.current;
     if (!node) return;
-    const measure = () => setWidth(node.clientWidth);
+    // Badges appear independently of the main status. Measure their unshrunk
+    // width including padding and gaps, even when the line itself stays put.
+    const extras = node.querySelector<HTMLElement>('.chat-status-extras');
+    const measure = () => {
+      setWidth(node.clientWidth);
+      setExtrasWidth(Math.ceil(extras?.getBoundingClientRect().width ?? 0));
+    };
     measure();
     const observer = new ResizeObserver(measure); observer.observe(node);
+    if (extras) observer.observe(extras, { box: 'border-box' });
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
@@ -135,14 +143,14 @@ export function ChatHeader({ completion, agentName, session, sessionID, title, s
     // Each width includes what leads it on the line: the "·" before an item about the
     // conversation (16px), the 2px between number chips; the two groups are 12px apart.
     const dot = 16 * scale, chip = 2 * scale;
-    const items: HeaderItem[] = [{ id: 'status', width: Math.max(reserve(textWidth(statusText, font), 12), statusBusy ? textWidth('Running a command · 10m 00s', font) : 0) + 14 * scale }];
+    const items: HeaderItem[] = [{ id: 'status', width: Math.max(reserve(textWidth(statusText, font), 12), statusBusy ? textWidth('Running a command · 10m 00s', font) : 0) + 14 * scale + extrasWidth }];
     if (showBranch) items.push({ id: 'branch', width: dot + textWidth(branch!.name, mono) + 15 * scale });
     items.push({ id: 'model', width: dot + textWidth(model.text, font) + (onPickModel ? 17 : 0) * scale });
     if (shownAccount) items.push({ id: 'account', width: dot + textWidth(shownAccount, font) + (onSwitchSubscription ? 17 : 0) * scale });
     for (const id of ['prompts', 'artifacts', 'background', 'usage', 'tools'] as const) if (present[id]) items.push({ id, width: chip + STAT_WIDTH[id] * scale, urgent: present[id] === 'running' });
     // A little slack: an estimate never runs the line under the panel's edge.
     return fitHeader(items, width - 6 - 12 * scale, 0, MORE_WIDTH * scale);
-  }, [width, present, statusText, statusBusy, showBranch, branch, model.text, onPickModel, shownAccount, !!onSwitchSubscription]);
+  }, [width, extrasWidth, present, statusText, statusBusy, showBranch, branch, model.text, onPickModel, shownAccount, !!onSwitchSubscription]);
   const folded = new Set(plan.folded);
   useEffect(() => {
     const close = () => details.current?.hidePopover?.();

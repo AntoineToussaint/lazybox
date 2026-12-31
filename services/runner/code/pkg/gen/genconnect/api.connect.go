@@ -808,6 +808,9 @@ const (
 	// RunnerServiceRemoveExtensionProcedure is the fully-qualified name of the RunnerService's
 	// RemoveExtension RPC.
 	RunnerServiceRemoveExtensionProcedure = "/lazybox.bench.v1.RunnerService/RemoveExtension"
+	// RunnerServiceInstallGithubExtensionProcedure is the fully-qualified name of the RunnerService's
+	// InstallGithubExtension RPC.
+	RunnerServiceInstallGithubExtensionProcedure = "/lazybox.bench.v1.RunnerService/InstallGithubExtension"
 	// RunnerServiceInstallExampleExtensionProcedure is the fully-qualified name of the RunnerService's
 	// InstallExampleExtension RPC.
 	RunnerServiceInstallExampleExtensionProcedure = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
@@ -1511,6 +1514,8 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. Install a public GitHub snapshot pending access review.
+	InstallGithubExtension(context.Context, *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error)
 	// Owner only. Copies one of the bundled examples into the folder, not yet
 	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
@@ -3169,6 +3174,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("RemoveExtension")),
 			connect.WithClientOptions(opts...),
 		),
+		installGithubExtension: connect.NewClient[gen.InstallGithubExtensionRequest, gen.InstallGithubExtensionResponse](
+			httpClient,
+			baseURL+RunnerServiceInstallGithubExtensionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("InstallGithubExtension")),
+			connect.WithClientOptions(opts...),
+		),
 		installExampleExtension: connect.NewClient[gen.InstallExampleExtensionRequest, gen.Extensions](
 			httpClient,
 			baseURL+RunnerServiceInstallExampleExtensionProcedure,
@@ -3609,6 +3620,7 @@ type runnerServiceClient struct {
 	approveExtension             *connect.Client[gen.ApproveExtensionRequest, gen.Extensions]
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
 	removeExtension              *connect.Client[gen.RemoveExtensionRequest, gen.Extensions]
+	installGithubExtension       *connect.Client[gen.InstallGithubExtensionRequest, gen.InstallGithubExtensionResponse]
 	installExampleExtension      *connect.Client[gen.InstallExampleExtensionRequest, gen.Extensions]
 	diffShippedExtension         *connect.Client[gen.DiffShippedExtensionRequest, gen.ShippedExtensionDiff]
 	openExtensionPanel           *connect.Client[gen.OpenExtensionPanelRequest, gen.ExtensionPanelSession]
@@ -4945,6 +4957,11 @@ func (c *runnerServiceClient) RemoveExtension(ctx context.Context, req *connect.
 	return c.removeExtension.CallUnary(ctx, req)
 }
 
+// InstallGithubExtension calls lazybox.bench.v1.RunnerService.InstallGithubExtension.
+func (c *runnerServiceClient) InstallGithubExtension(ctx context.Context, req *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error) {
+	return c.installGithubExtension.CallUnary(ctx, req)
+}
+
 // InstallExampleExtension calls lazybox.bench.v1.RunnerService.InstallExampleExtension.
 func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, req *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error) {
 	return c.installExampleExtension.CallUnary(ctx, req)
@@ -5704,6 +5721,8 @@ type RunnerServiceHandler interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. Install a public GitHub snapshot pending access review.
+	InstallGithubExtension(context.Context, *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error)
 	// Owner only. Copies one of the bundled examples into the folder, not yet
 	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
@@ -7358,6 +7377,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("RemoveExtension")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceInstallGithubExtensionHandler := connect.NewUnaryHandler(
+		RunnerServiceInstallGithubExtensionProcedure,
+		svc.InstallGithubExtension,
+		connect.WithSchema(runnerServiceMethods.ByName("InstallGithubExtension")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceInstallExampleExtensionHandler := connect.NewUnaryHandler(
 		RunnerServiceInstallExampleExtensionProcedure,
 		svc.InstallExampleExtension,
@@ -8056,6 +8081,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSetExtensionEnabledHandler.ServeHTTP(w, r)
 		case RunnerServiceRemoveExtensionProcedure:
 			runnerServiceRemoveExtensionHandler.ServeHTTP(w, r)
+		case RunnerServiceInstallGithubExtensionProcedure:
+			runnerServiceInstallGithubExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceInstallExampleExtensionProcedure:
 			runnerServiceInstallExampleExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceDiffShippedExtensionProcedure:
@@ -9165,6 +9192,10 @@ func (UnimplementedRunnerServiceHandler) SetExtensionEnabled(context.Context, *c
 
 func (UnimplementedRunnerServiceHandler) RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RemoveExtension is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) InstallGithubExtension(context.Context, *connect.Request[gen.InstallGithubExtensionRequest]) (*connect.Response[gen.InstallGithubExtensionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.InstallGithubExtension is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error) {

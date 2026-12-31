@@ -9,7 +9,7 @@ import { emptyTranscript, foldTranscript, type Transcript } from '../packages/su
 import { peerExcerpt, connectionLine, isSystemEvent, legacyOrigin, messageOrigin, restartTitle, systemEventView } from '../packages/surfaces/src/system-events.ts';
 import { waitSubject } from '../packages/surfaces/src/waits.ts';
 import { backgroundCommands, newestFirstTree, recentWork, runningSummary, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus } from '../packages/surfaces/src/subagent-model.ts';
-import { dollars, unpricedHelp, unpricedLine, usageBreakdown } from '../packages/surfaces/src/usage-model.ts';
+import { turnTiming, dollars, unpricedHelp, unpricedLine, usageBreakdown } from '../packages/surfaces/src/usage-model.ts';
 
 let cursor = 0n;
 const T0 = Date.parse('2026-11-16T10:00:00Z');
@@ -325,4 +325,21 @@ test('peer excerpts decode once and retain literal backslashes and Go escapes', 
   assert.equal(peerExcerpt(envelope + '"\\x01\\a\\v\\U0001F680"'), '\x01\x07\x0b🚀');
   assert.equal(peerExcerpt(envelope + '"unfinished'), undefined);
   assert.equal(peerExcerpt('ordinary text\n"quoted"'), undefined);
+});
+
+test('missing telemetry is not a zero token count or a fully priced conversation', () => {
+  const missing = group({ records:1n, unpriced:1n });
+  assert.equal(usageBreakdown([missing]).tokens, undefined);
+  assert.equal(usageBreakdown([missing]).unpriced[0].tokens, undefined);
+  const priced = group({ records:1n, nanos:20n, tokens:{ input:0n, output:0n } });
+  assert.equal(usageBreakdown([priced]).tokens, 0n);
+  assert.equal(usageBreakdown([priced,missing]).partial,true);
+  assert.equal(usageBreakdown([group({records:1n,nanos:0n,incomplete:1n})]).partial,true);
+});
+
+test('turn count survives missing times and elapsed includes gaps while turn time merges overlaps', () => {
+  const turn = (start:bigint,end:bigint) => ({startedAtUnixMillis:start,endedAtUnixMillis:end});
+  assert.deepEqual(turnTiming([turn(60n,90n),turn(10n,50n),turn(20n,30n),turn(100n,0n)]),
+    {turns:4,timed:3,active:70,elapsed:80});
+  assert.deepEqual(turnTiming([turn(0n,0n)]),{turns:1,timed:0,active:undefined,elapsed:undefined});
 });

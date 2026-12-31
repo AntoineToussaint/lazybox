@@ -614,10 +614,11 @@ origin. Separate Working/Dev identities and state retain separate personal views
 Old layout files remain intact; first adoption of the stable identity starts a
 new scope instead of guessing which old authority's private drafts to import.
 Individual view entries are limited to 256 KiB, with a 4 MiB total budget; failed
-writes are visible. An unreadable view file is retained and reported. Attached files and large pasted boxes save asynchronously in IndexedDB for the
-window origin. Their names survive in the view entry. If the origin changes or
-the window closes before the write finishes, the composer can ask you to
-reattach those files.
+writes are visible. An unreadable view file is retained and reported. Attached files and large pasted boxes save asynchronously, beside the view data
+in `draft-files-<scope>/` (one private file per draft, removed with it), so they
+also survive a changed origin. Their names are in the view entry. If a file could
+not be saved, or the window closes before the write finishes, the composer asks
+you to reattach it. In a browser these files stay in the origin's IndexedDB.
 
 The selected private locator is reread in both Dev and Working, and a different
 Runner identity is rejected. Every Runner start publishes a new bearer: a Codefly
@@ -666,7 +667,7 @@ are separate applications with separate Runners and separate workspace stores
 (`<environments>/dev/collections` and `<environments>/working/collections`): a
 workspace created in one is never listed by the other.
 
-Vite runs in middleware mode under a launcher-owned HTTP/HMR server. Standalone
+Vite runs in middleware mode under a launcher-owned HTTP server shared with HMR through `server.ws.server`. Standalone
 Vite's SIGTERM handler calls `process.exit()`, which previously cut off watcher
 cleanup; middleware mode leaves shutdown with the embedding launcher. A real
 browser CSS-update test verifies that HMR still works on the bound server.
@@ -689,12 +690,9 @@ manifest that already matches the fetched revision, the update proceeds and
 leaves the home checkout and edit in place. Other local changes and local
 commits block the update.
 
-Dev's worker watcher (`tsc --watch` on `workers/claude-sdk`) is told to leave
-every other directory of the checkout alone (`workerWatchExclusions`): left to
-itself it compiles again on a change anywhere in the checkout, such as a Go
-build, a test's `.cache` or an agent's worktree under `.claude/worktrees` being
-deleted. Spotlight needs no exclusion: it does not index `.cache` or `.claude`,
-which are hidden directories.
+Dev polls `workers/claude-sdk` and the shared `tsconfig.json` for edits,
+then runs `tsc -p workers/claude-sdk` after changes settle. Generated output,
+Go builds, test caches and other worktrees do not trigger a worker rebuild.
 
 Latest to Dev builds a snapshot of the fetched revision, then starts its
 packaged desktop and standalone Runner with temporary state. If either
@@ -728,7 +726,9 @@ and a lockfile-keyed npm download cache. After a successful swap it prunes old s
 
 Source-watching Dev uses the Codefly executable on PATH or the absolute
 executable selected by `LAZYBOX_V2_CODEFLY`. The Runner service pins
-go-grpc 0.1.78 for Codefly agent protocol 1.
+go-grpc 0.1.78 for Codefly agent protocol 1. If the CLI expects protocol 2,
+check `codefly version` and `which -a codefly` for a local build shadowing
+a protocol 1 release such as v0.1.278.
 
 If a launcher predates the managed shutdown receipt, close it yourself before
 the first managed rebuild.

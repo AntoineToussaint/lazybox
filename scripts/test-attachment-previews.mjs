@@ -99,7 +99,7 @@ try {
 
   // Resting the pointer shows it larger: fitted in 60% of the window, its shape kept.
   await thumb.hover();
-  const preview = page.getByRole('tooltip');
+  const preview = page.locator('.attachment-preview[role=tooltip]');
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('Pasted image');
   await expect(preview).toContainText('1600 × 900');
@@ -232,7 +232,7 @@ try {
 
     // Hover: a monospace preview that takes the pointer and scrolls.
     await box.hover();
-    const preview = page.getByRole('tooltip');
+    const preview = page.locator('.attachment-preview[role=tooltip]');
     await expect(preview).toBeVisible();
     await expect(preview).toContainText('total_135 = compute(rows, 135)');
     await expect(preview).toContainText('Python');
@@ -341,7 +341,7 @@ try {
     await expect(sentBox).toContainText('def build_report(rows):');
     await expect(sentBox).toHaveAttribute('title', 'The agent got its text');
     await sentBox.hover();
-    await expect(page.getByRole('tooltip')).toContainText('print(os.getcwd())');
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toContainText('print(os.getcwd())');
     await page.mouse.move(5, 5);
     await sentBox.click();
     const sentViewer = page.getByRole('dialog', { name: /^Pasted text .*\.py$/ });
@@ -356,7 +356,7 @@ try {
     await composer.focus();
     await page.keyboard.press('ControlOrMeta+V');
     await attached.getByRole('button', { name: /^Open Pasted shell/ }).hover();
-    const mixedPreview = page.getByRole('tooltip');
+    const mixedPreview = page.locator('.attachment-preview[role=tooltip]');
     await expect(mixedPreview.locator('.language-python .hljs-built_in').first()).toHaveText('print');
     await expect(mixedPreview.locator('pre')).toContainText('echo done');
     await context.close();
@@ -387,17 +387,17 @@ try {
     await settle(page); await reviewShot(page, { path: '.cache/attachment-boxes.png' });
     // Hover a PDF: its pages and size. Focus a file: its details; Enter keeps them open.
     await pdfBox.hover();
-    await expect(page.getByRole('tooltip')).toContainText('PDF · 3 pages');
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toContainText('PDF · 3 pages');
     await page.mouse.move(5, 5);
-    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toHaveCount(0);
     await fileBox.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
     await expect(fileBox).toBeFocused();
-    await expect(page.getByRole('tooltip')).toContainText('archive.bin');
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toContainText('archive.bin');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(fileBox).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('tooltip')).toBeVisible();
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toBeVisible();
     await page.keyboard.press('Escape');
     // Alt+← moves a box; dragging one onto another does too.
     await page.keyboard.press('Alt+ArrowLeft');
@@ -460,7 +460,7 @@ try {
     await copyImage(page); await composer.focus(); await page.keyboard.press('ControlOrMeta+V');
     await expect(attached.getByRole('button', { name: /^Open Pasted image/ })).toBeEnabled();
     await attached.getByRole('button', { name: /^Open Pasted image/ }).hover();
-    await expect(page.getByRole('tooltip')).toBeVisible();
+    await expect(page.locator('.attachment-preview[role=tooltip]')).toBeVisible();
     await page.mouse.move(5, 5);
     await composer.fill(`From the ${view} window`); await composer.press('Enter');
     await expect(attached).toHaveCount(0);
@@ -491,7 +491,7 @@ try {
       const thumb = page.getByRole('button', { name: /^Open diagram\.png/ });
       await expect(thumb).toBeEnabled();
       await expect.poll(() => thumb.locator('img').evaluate(img => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-      await thumb.hover(); await expect(page.getByRole('tooltip')).toContainText('800 × 600');
+      await thumb.hover(); await expect(page.locator('.attachment-preview[role=tooltip]')).toContainText('800 × 600');
       await thumb.click(); await expect(page.getByRole('dialog', { name: 'diagram.png' })).toBeVisible();
       await page.keyboard.press('Escape'); await expect(page.getByRole('dialog', { name: 'diagram.png' })).toHaveCount(0);
     } finally { await engine.close(); }

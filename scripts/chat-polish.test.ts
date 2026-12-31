@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { CollectionSchema, JournalEventSchema, SessionSchema, type JournalEvent, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import { Code, ConnectError } from '@lazybox/client-core';
-import { humanError, isCancellation, isTransient, refreshFailure, REFRESH_FAILURE_GRACE_MS, streamLabel } from '../packages/surfaces/src/human-error.ts';
+import { sessionRefreshFailure, humanError, isCancellation, isTransient, refreshFailure, REFRESH_FAILURE_GRACE_MS, streamLabel } from '../packages/surfaces/src/human-error.ts';
 import assert from 'node:assert/strict';
 import { elapsedLabel, liveStatus, phaseFromEvents } from '../packages/surfaces/src/live-status.ts';
 import { awaitingFirstMessage, sessionStatus } from '../packages/surfaces/src/agent-status.ts';
@@ -257,6 +257,23 @@ test('the Runner\'s own Go context errors read in words, never raw', () => {
   assert.ok(isCancellation(new ConnectError('the operation was aborted', Code.Canceled)));
   assert.ok(!isCancellation(new ConnectError('no such session', Code.NotFound)));
   assert.doesNotMatch(humanError(new ConnectError('context canceled', Code.Unknown)), /context/);
+});
+
+test('only a typed session deadline gets the quiet retry indicator', () => {
+  const precondition = new ConnectError('context deadline exceeded', Code.FailedPrecondition);
+  const other = sessionRefreshFailure(undefined, 0, 500, precondition);
+  assert.ok(other.shown);
+  assert.equal(other.delayed, false);
+  const failure = new ConnectError('timeout', Code.DeadlineExceeded);
+  const first = sessionRefreshFailure(undefined, 0, 500, failure);
+  assert.equal(first.shown, undefined);
+  const sustained = sessionRefreshFailure(first.failingSince, 10000, 18000, failure);
+  assert.equal(sustained.delayed, true);
+  assert.equal(sustained.shown, '');
+  assert.equal(sessionRefreshFailure(undefined, 0, 18000, failure).delayed, false, 'one slow read');
+  const refused = sessionRefreshFailure(0, 10000, 18000, new ConnectError('access denied', Code.PermissionDenied));
+  assert.equal(refused.shown, 'access denied');
+  assert.equal(refused.delayed, false);
 });
 
 test('a refresh that fails only briefly shows nothing; one that keeps failing says so', () => {

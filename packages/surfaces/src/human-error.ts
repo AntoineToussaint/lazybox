@@ -6,6 +6,8 @@ import { Code, ConnectError } from '@lazybox/client-core';
  * the few that only make sense to a developer.
  */
 const PLAIN: readonly [RegExp, string][] = [
+  [/^saved account configuration changed/, 'The original account settings have changed. Restore them to resume, or continue with context in a new conversation.'],
+  [/^original account profile is unavailable/, 'The original account is missing. Restore it to resume, or continue with context in a new conversation.'],
   // client-core `follow` and the transcript's pages (transcript-cache.ts).
   [/^Replay gap\b/i, 'Part of this conversation’s history is missing, so it cannot be shown in order.'],
   // An interrupt, or Send now, with no turn running (the Runner's engine).
@@ -64,6 +66,16 @@ export function refreshFailure(failingSince: number | undefined, sentAt: number,
   if (!isTransient(error)) return { failingSince: since, shown: humanError(error) };
   // Within the grace period nothing changes: no new alert, and a lasting failure already shown stays.
   return { failingSince: since, shown: now - since >= REFRESH_FAILURE_GRACE_MS ? humanError(error) : undefined };
+}
+
+// Only the automatic session read gets this treatment. A command or write
+// that timed out still needs its own error and must never be replayed here.
+export function sessionRefreshFailure(since: number | undefined, sentAt: number, now: number, error: unknown) {
+  if (ConnectError.from(error).code === Code.DeadlineExceeded && !isCancellation(error)) {
+    const delayed = since !== undefined && now - since >= REFRESH_FAILURE_GRACE_MS;
+    return { failingSince: since ?? sentAt, shown: delayed ? '' : undefined, delayed };
+  }
+  return { ...refreshFailure(since, sentAt, now, error), delayed: false };
 }
 
 /**

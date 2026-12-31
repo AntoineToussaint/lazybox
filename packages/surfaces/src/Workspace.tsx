@@ -56,7 +56,7 @@ import { LayoutConfiguration, PageConfig } from './PageEditor';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { WorkspaceTools } from './WorkspaceTools';
 import { WorkspaceHealthBanner } from './WorkspaceHealthBanner';
-import { readPreference, writePreference } from './view-state';
+import { type LaunchChoices, readPreference, writePreference } from './view-state';
 import { clampSidebar, MobilePanel, MobilePanelSwitcher, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from './PanelLayout';
 import { WorkspacePanel, type PanelActions, type SharedModuleProps } from './WorkspacePanel';
 import { usePanelHosts } from './usePanelHosts';
@@ -262,7 +262,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('subscriptions');
   const [newSession, setNewSession] = useState(false);
   const [conversationCopy, setConversationCopy] = useState<ConversationCopy>();
-  const [quickStart, setQuickStart] = useState(false);
+  const [quickStart, setQuickStart] = useState<boolean | LaunchChoices>(false);
   const narrow = useNarrow();
   /** Titles panels give themselves (a web page's), shown on their tabs. */
   const [liveTitles, setLiveTitles] = useState<Record<string, PanelTitle | undefined>>({});
@@ -710,7 +710,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     if (output && group && group.active === output.id && !group.minimized) { setMinimized(group.id, true); return; }
     showModule('console');
   }, () => !!workspaceID && workspaceOpen);
-  const beginConversation = (collectionId = workspaceID, copy?: ConversationCopy, autoStart = false) => {
+  const beginConversation = (collectionId = workspaceID, copy?: ConversationCopy, autoStart: boolean | LaunchChoices = false) => {
     if (collectionId !== workspaceID) select({ collectionId, sessionId: '', commandId: '' });
     setNavigatorOpen(false); setQuickStart(autoStart); setConversationCopy(copy); setNewSession(true);
   };
@@ -1219,7 +1219,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     } : undefined,
     onReviewLayout: workspaceOpen && !locked && !narrow ? setImporting : undefined,
     workspaceId: workspaceID, openMission: host?.openMission, chooseMarkdownFile: host?.chooseMarkdownFile, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
-    onWorkspaceCreated: (id: string) => beginConversation(id, undefined, true),
+    onWorkspaceCreated: (id: string, launch?: LaunchChoices) => beginConversation(id, undefined, launch),
     onNewConversation: beginConversation, onShowSession: showSession,
     onOpenHandoff: target => {
       if (target.collectionId !== workspaceID) {
@@ -1400,6 +1400,6 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       onShowPanel={(kind, target) => kind === 'terminal' ? showTerminal() : kind === 'changes' ? showChanges() : showPanelFor(kind, { ...target, commandId: '' })}
       onOpenSettings={tab => { setSettingsTab(tab); setSettings(true); }} onQuickLook={(path, line) => setQuickLook({ path, line })}
       describe={target => [collections.find(c => c.id === target.collectionId)?.name, info?.sessions.find(s => s.id === target.sessionId)?.title].filter(Boolean).join(' · ') || 'the workspace'}/>
-    {navigatorOpen && <WorkspaceNavigator viewState={viewState} target={page.selection} onTarget={target => target.sessionId ? showSession(target) : select(target)} collections={collections} error={catalogError} loaded={catalogLoaded} refresh={refreshCatalog} chooseRepositoryFolder={host?.chooseRepositoryFolder} onWorkspaceCreated={id => beginConversation(id, undefined, true)} onNewConversation={beginConversation} onClose={() => setNavigatorOpen(false)}/>}
+    {navigatorOpen && <WorkspaceNavigator viewState={viewState} target={page.selection} onTarget={target => target.sessionId ? showSession(target) : select(target)} collections={collections} error={catalogError} loaded={catalogLoaded} refresh={refreshCatalog} chooseRepositoryFolder={host?.chooseRepositoryFolder} onWorkspaceCreated={(id, launch) => beginConversation(id, undefined, launch)} onNewConversation={beginConversation} onClose={() => setNavigatorOpen(false)}/>}
   </main></WorkbenchContext.Provider>;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
+import { subscriptionReady, subscriptionDetail } from './subscription-model';
 import { conversationDefaults } from './view-state';
 import { useRunner } from './RunnerContext';
 import { agentTitle } from './providers';
@@ -13,7 +14,7 @@ import { DraggableDialog, DialogHeader } from './DraggableDialog';
 export function NewConversationDialog({ open, quickStart, copy, workspaceID, workspaceName, viewState, onQuickStart, onClose, onOpen, onStarted }: {
   open: boolean;
   /** Start right away with the last settings. */
-  quickStart: boolean;
+  quickStart: boolean | import('./view-state').LaunchChoices;
   copy?: ConversationCopy;
   workspaceID: string;
   workspaceName?: string;
@@ -44,6 +45,7 @@ export function NewConversationDialog({ open, quickStart, copy, workspaceID, wor
   };
   const last = conversationDefaults(viewState, info);
   const profile = info?.profiles.find(value => value.id === last.profile);
+  const unavailable = profile && !subscriptionReady(profile, Date.now());
   const agent = last.provider ? agentTitle(last.provider, info?.profiles) : "";
   const summary = [agent, profile?.label, last.model].filter(Boolean).join(' · ');
   const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
@@ -52,8 +54,8 @@ export function NewConversationDialog({ open, quickStart, copy, workspaceID, wor
     <DialogHeader><h2 id={titleId}>{copy ? 'Clone conversation' : 'New conversation'}</h2><button aria-label="Close new conversation" onClick={onClose}>×</button></DialogHeader>
     <p className="conversation-scope">{workspaceID ? <>In <strong>{workspaceName || 'this workspace'}</strong></> : 'Starts in a new workspace without repositories.'}</p>
     {open && !quickStart && !copy && <div className="conversation-start-options">
-      <button type="button" className="primary quick-start-option" autoFocus disabled={!!launching} onClick={onQuickStart}><Icon name="play" size={15}/>Start with last settings</button>
-      <p>{summary || "Reuse your last agent, account, and model."}</p>
+      <button type="button" className="primary quick-start-option" autoFocus disabled={!!launching || unavailable} onClick={onQuickStart}><Icon name="play" size={15}/>Start with last settings</button>
+      <p>{unavailable && profile ? `${summary} · ${subscriptionDetail(profile, Date.now())}` : summary || "Reuse your last agent, account, and model."}</p>
     </div>}
     {open && launching && <p className="conversation-scope" role="status">Starting {launching.agentName} in {workspaceID ? workspaceName || 'this workspace' : 'a new workspace'}…{' '}
       <button type="button" onClick={startInBackground}>Start in background</button></p>}

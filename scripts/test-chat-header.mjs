@@ -165,6 +165,24 @@ try {
     }
     await page.keyboard.press('Escape');
 
+    if (scheme === 'light') {
+      session.browser = { status: 'open', controller: 'agent', agentName: 'Claude' };
+      await expect(header.locator('.browsing-badge')).toBeVisible();
+      let misses = 0;
+      await page.route('**/GetSession', route => {
+        misses++;
+        return route.fulfill({ status: 504, json: { code: 'deadline_exceeded', message: 'context deadline exceeded' } });
+      });
+      await expect.poll(() => misses, { timeout: 10000 }).toBeGreaterThanOrEqual(2);
+      await page.clock.setFixedTime(new Date(Date.now() + 30000));
+      await expect(header.getByText('Retrying…', { exact: true })).toBeVisible();
+      for (const extra of [0, 80, 160, 240]) {
+        await page.setViewportSize({ width: width + extra, height: 900 });
+        await page.waitForTimeout(150);
+        await nothingCut(header, 'retrying while browsing +' + extra);
+      }
+    }
+
     // Double-click renames in place; the person's name is what everyone shows.
     if (scheme === 'dark') {
       await page.setViewportSize({ width: 1440, height: 900 });

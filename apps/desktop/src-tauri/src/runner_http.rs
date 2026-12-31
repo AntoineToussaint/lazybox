@@ -278,7 +278,7 @@ pub fn runner_fetch_cancel_body(webview: Webview, requests: State<'_, Requests>,
     }
 }
 
-fn urlencoding_decode(value: &str) -> Option<String> {
+pub fn urlencoding_decode(value: &str) -> Option<String> {
     url::form_urlencoded::parse(format!("v={}", value.replace('+', "%2B")).as_bytes())
         .find(|(key, _)| key == "v")
         .map(|(_, value)| value.into_owned())

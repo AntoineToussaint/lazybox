@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { ProfileSchema, type Profile } from '@lazybox/protocol';
 import { bestOtherAgent, continuationChoices, subscriptionCardGroups, compareProviders, groupByProvider, subscriptionGroups, subscriptionOption } from '../packages/surfaces/src/subscription-groups.ts';
-import { orderSubscriptions, subscriptionChoices } from '../packages/surfaces/src/subscription-model.ts';
+import { launchProfile, orderSubscriptions, subscriptionChoices } from '../packages/surfaces/src/subscription-model.ts';
 
 // 2026-11-16 12:00 local time.
 const noon = new Date(2026, 10, 16, 12, 0, 0).getTime();
@@ -11,6 +11,15 @@ const at = (hours: number) => new Date(2026, 10, 16, hours, 0).getTime() / 1000;
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const profile = (id: string, provider: string, label: string, availability?: Record<string, unknown>): Profile =>
   create(ProfileSchema, { id, provider, label, isolation: 'environment', managed: true, availability: availability as any });
+
+test('launch skips known limits and sign-in failures but accepts an elapsed reset', () => {
+  const full = profile('full', 'claude', 'Full', {state:'available', windows:[{usedPercent:100, resetAt:BigInt(at(18))}]});
+  const offline = ['auth_required','billing_error','throttled','exhausted'].map(state => profile(state, 'claude', state, {state}));
+  const ready = profile('ready', 'claude', 'Ready', {state:'available'});
+  assert.equal(launchProfile([full, ...offline], full.id, noon), '');
+  assert.equal(launchProfile([full, ...offline, ready], full.id, noon), ready.id);
+  assert.equal(launchProfile([full], full.id, at(19)*1000), full.id);
+});
 
 // A flat list as the Runner reports it: providers mixed, in no useful order.
 const mixed = [

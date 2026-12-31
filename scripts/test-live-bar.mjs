@@ -32,6 +32,58 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(15000);
  const errors=[];await collectPageErrors(page, errors);
+ // Follow a long conversation. Only the commands change, so the last
+ // paragraph must stay on the same pixel even at the true scroll bottom.
+ const steady={...session,id:'steady',conversationId:'steady',agents:[{...session.agents[0],phase:'working',tool:''}]};
+ f.sessions.push(steady);
+ const stream=f.openEvents(steady.id);
+ stream.push({type:'operation_accepted',text:'Check the build'});
+ stream.push({type:'turn_started'});
+ stream.push({type:'message_delta',text:'Build details. '.repeat(500)+'\n\nLast visible line'});
+ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=chat&collection=alpha&session=steady#token=${f.token}`);
+ const marker=page.locator('.messages').getByText('Last visible line',{exact:true});
+ await expect(page.locator('.live-bar-stop')).toBeVisible();
+ await expect(marker).toBeInViewport();
+ const atBottom=()=>page.locator('.messages:visible').evaluate(node=>Math.abs(node.scrollHeight-node.clientHeight-node.scrollTop));
+ await expect.poll(atBottom).toBeLessThan(2);
+ const lineY=()=>marker.evaluate(node=>node.getBoundingClientRect().top);
+ const initialY=await lineY();
+ const job=f.streamCommand(steady.id,'make check');
+ const tail=page.locator('.live-bar-output');
+ await expect(tail).toBeVisible();
+ job.write('Building\nTesting\nDone\n');
+ await expect(tail).toContainText('Done');
+ const checkPosition=async reason=>{
+   const y=await lineY();
+   assert.ok(Math.abs(y-initialY)<=1,reason+' moved text from '+initialY+' to '+y);
+ };
+ await checkPosition('command output');
+ job.background=true;
+ await expect(page.locator('.active-runs')).toContainText('make check');
+ await expect(tail).toHaveCount(0);
+ await checkPosition('moving to background');
+ job.finish();
+ await expect(page.locator('.active-runs')).toHaveCount(0);
+ await checkPosition('command exit');
+ await page.setViewportSize({width:390,height:740});
+ await expect(marker).toBeInViewport();
+ const second=f.streamCommand(steady.id,'npm test');
+ await expect(tail).toBeVisible();
+ await page.getByRole('button',{name:'More output'}).click();
+ await expect(tail).toHaveAttribute('data-expanded','true');
+ // Expanding is an intentional resize. Wait for the transcript's resize
+ // observer to follow the tail before measuring the automatic transition.
+ await expect.poll(atBottom).toBeLessThan(2);
+ const expandedY=await lineY();
+ second.finish();
+ const compact=page.getByRole('button',{name:'Compact execution bar'});
+ await expect(compact).toBeVisible();
+ const exitY=await lineY();
+ assert.ok(Math.abs(exitY-expandedY)<=1,'command exit moved text from '+expandedY+' to '+exitY);
+ await compact.click();
+ await page.setViewportSize({width:1440,height:900});
+ f.sessions.splice(f.sessions.indexOf(steady),1);
+
  // Keep network, rendering and polling active without aging the command during setup.
  await page.clock.install({time: now});
  await page.clock.setFixedTime(now);

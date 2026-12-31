@@ -11,7 +11,9 @@ import { branchForName, suggestWorkspaceName } from "./repository-model";
 import { Icon } from "./Icons";
 import { askOrigin, forgetStarts, useRepositoryStarts } from "./StartFrom";
 import { parseTaskChoices, rememberTask, TASK_CHOICES_PREFERENCE } from "./new-task-model";
-import { readPreference, writePreference } from "./view-state";
+import { AgentPicker, useLaunchAccounts } from "./AgentPicker";
+import { SubscriptionOptions } from "./SubscriptionGroups";
+import { conversationDefaults, type LaunchChoices, readPreference, writePreference } from "./view-state";
 import { startsFor } from "./start-from-model";
 /** One selection workflow for creating a workspace and adding to an existing one. */
 export function WorkspaceRepositoryDialog({
@@ -30,7 +32,7 @@ export function WorkspaceRepositoryDialog({
   copy?: Collection;
   viewState?: ViewStateStore;
   onClose(): void;
-  onSaved(workspace: Collection): void;
+  onSaved(workspace: Collection, launch?: LaunchChoices): void;
   chooseRepositoryFolder?(): Promise<string | null>;
   /** Repositories chosen when the dialog opens. */
   preselected?: string[];
@@ -41,7 +43,7 @@ export function WorkspaceRepositoryDialog({
   /** Replaces the subtitle: why the dialog opened. */
   intro?: ReactNode;
 }) {
-  const { api } = useRunner(),
+  const { api, info } = useRunner(),
     dialog = useRef<HTMLDialogElement>(null),
     pending = useRef(false),
     attempt = useRef({ spec: "", key: "" });
@@ -54,6 +56,17 @@ export function WorkspaceRepositoryDialog({
     try { return parseTaskChoices(readPreference(viewState, TASK_CHOICES_PREFERENCE)); }
     catch { return parseTaskChoices(null); }
   });
+  const [last] = useState(() => conversationDefaults(viewState, info));
+  const [provider, setProvider] = useState(last.provider || remembered.provider || "claude");
+  const [account, setAccount] = useState(last.profile || "");
+  const accounts = useLaunchAccounts(provider, account, !workspace);
+  const { profiles, selected: profile } = accounts;
+  const launch = !workspace && profile ? {
+    provider, profile,
+    model: provider === last.provider ? last.model || "" : "",
+    effort: provider === last.provider ? last.effort : "",
+    gateway: provider === last.provider ? last.gateway || "" : "",
+  } : undefined;
   const [selected, setSelected] = useState(() => new Set<string>(workspace || copy || preselected.length ? preselected : remembered.identities)),
     [customName, setCustomName] = useState<string | undefined>(copy ? `${copy.name.slice(0, 100)} copy` : undefined),
     [empty, setEmpty] = useState(copy ? !copy.members.length : !workspace && !preselected.length && !!remembered.empty),
@@ -142,7 +155,7 @@ export function WorkspaceRepositoryDialog({
   }, [copy, catalog, copyLoaded]);
   const repositoryName = (identity: string) =>
     catalog?.entries.find((r) => r.identity === identity)?.name || identity.replace(/^github:/, "");
-  const canSave = copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
+  const canSave = !accounts.checking && copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
   // A double-clicked repository is added, then the dialog finishes on the next
   // render, once the name suggestion reflects the new selection.
   const [finishSoon, setFinishSoon] = useState(false);
@@ -193,7 +206,7 @@ export function WorkspaceRepositoryDialog({
       }
       forgetStarts(api, request.repositoryIdentities);
       await reload();
-      onSaved(result);
+      onSaved(result, launch);
     } catch (error) {
       const failure = ConnectError.from(error);
       if (!workspace && !empty && (failure.code === Code.AlreadyExists ||
@@ -246,6 +259,18 @@ export function WorkspaceRepositoryDialog({
           ×
         </button>
       </DialogHeader>
+      {!workspace && <div className="workspace-launch">
+        <AgentPicker choices={accounts.choices} value={provider} disabled={busy || !info} onChange={next => {
+          if (next !== provider) { setProvider(next); setAccount(""); }
+        }}/>
+        <label>Account
+          <select value={profile} disabled={busy || !profiles.length} onChange={event => setAccount(event.target.value)}>
+            {!profile && <option value="" disabled>No available account</option>}
+            <SubscriptionOptions profiles={profiles} blocked={accounts.blocked}/>
+          </select>
+        </label>
+        {info && !profile && <small role="status">Choose another agent or create the workspace and set up an account afterwards.</small>}
+      </div>}
       {!workspace && (
         <label className="empty-workspace-choice">
           <input
@@ -345,6 +370,9 @@ export function WorkspaceRepositoryDialog({
           onSelected={(value) => {
             setBranchConflict("");
             setSelected(value);
+            if (startPicker && !value.has(startPicker)) setStartPicker(undefined);
+            setStarts(current => startsFor([...value], current));
+            setGoneStarts(current => startsFor([...value], current));
             setEmpty(false);
           }}
           onActivate={(identity) => {
@@ -377,7 +405,7 @@ export function WorkspaceRepositoryDialog({
             ? `${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"} selected`
             : empty
               ? "Empty workspace"
-              : ""}
+              : "Choose a repository or start without one"}
         </span>
         <button type="button" disabled={busy} onClick={onClose}>
           Cancel

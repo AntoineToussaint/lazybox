@@ -46,7 +46,7 @@ type ListProps = {
   loaded?: boolean;
   refresh(): void;
   chooseRepositoryFolder?(): Promise<string | null>;
-  onWorkspaceCreated?(workspaceId: string): void;
+  onWorkspaceCreated?(workspaceId: string, launch?: import('./view-state').LaunchChoices): void;
   onNewConversation?(workspaceId: string): void;
   /** Where folded workspaces are remembered. */
   viewState?: ViewStateStore;
@@ -470,11 +470,11 @@ function WorkspaceList({
           viewState={viewState}
           chooseRepositoryFolder={chooseRepositoryFolder}
           onClose={() => { setCreating(false); setCopy(undefined); }}
-          onSaved={(workspace) => {
+          onSaved={(workspace, launch) => {
             setCreating(false);
             setCopy(undefined);
             refresh();
-            if (onWorkspaceCreated) { onWorkspaceCreated(workspace.id); return; }
+            if (onWorkspaceCreated) { onWorkspaceCreated(workspace.id, launch); return; }
             onTarget({
               collectionId: workspace.id,
               sessionId: "",

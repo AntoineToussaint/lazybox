@@ -626,7 +626,7 @@ is answered.
 **Approvals** show exactly what will run: the command (highlighted) and its
 folder, or the diff of a file edit, with risk hints such as a recursive
 delete, a download piped to a shell, network access, or a path outside the
-workspace. Then:
+workspace. For an MCP request, the card names the tool even when the server supplies a description.
 
 | Answer | Key | What happens |
 | --- | --- | --- |

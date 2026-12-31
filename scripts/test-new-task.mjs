@@ -265,7 +265,8 @@ try {
 
       // Without a repository: an empty workspace, no branch.
       await search.focus();
-      await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+      await page.keyboard.press('Backspace');
+      await sheet.getByRole('button', { name: 'Clear selection' }).click();
       await expect(sheet.locator('.new-task-chip')).toHaveCount(0);
       await sheet.getByRole('option', { name: 'Start without a repository' }).click();
       await expect(sheet.locator('.new-task-chip.is-empty')).toHaveText('No repository');

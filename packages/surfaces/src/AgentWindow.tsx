@@ -122,7 +122,7 @@ export type AgentWindowProps = {
   showCommands?: boolean;
   allowStart?: boolean;
   /** Set only by an explicit Quick start action; never persisted. */
-  autoStart?: boolean;
+  autoStart?: boolean | import('./view-state').LaunchChoices;
   onLaunching?(pending?: PendingLaunch): void;
   onOpenChat?: () => void;
   initialCommandId?: string;

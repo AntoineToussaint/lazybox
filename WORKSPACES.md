@@ -11,6 +11,18 @@ GitHub App installation and the GitHub CLI are **not prerequisites** for local
 repository setup. Git itself supplies branches and worktrees. The optional
 GitHub API connection supplies repository discovery/import and issue/PR lists.
 
+## Choosing the first agent
+
+**New workspace** and **Clone workspace** show the agent and account for the
+first conversation. The choice applies even when double-clicking a result to
+create the workspace. If the chosen account becomes unavailable during
+preparation, review the account in New conversation before starting.
+
+Uncheck a selected repository or use its × to remove it immediately.
+**Clear selection** in New workspace or New task removes all remembered
+repositories and their starting branches. Pick replacements or choose
+**Start without a repository** for an empty workspace.
+
 ## Workspace notes
 
 Hover over a workspace and click the note icon, use its menu, or press

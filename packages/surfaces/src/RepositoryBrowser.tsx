@@ -149,11 +149,11 @@ export function RepositoryBrowser({
         <div className="repository-browser-row">
           {onSelected ? (
             <label
-              title={onActivate && !included.has(repo.repositoryId) ? "Double-click to choose this repository and continue" : undefined}
+              title={onActivate && !(splitSelection && inSelectedSection(repo.identity)) && !included.has(repo.repositoryId) ? "Double-click to choose this repository and continue" : undefined}
               onClick={(event) => {
                 // The second click of a double-click: keep the repository
                 // chosen (no toggle back) and, if offered, finish at once.
-                if (event.detail !== 2 || disabled || included.has(repo.repositoryId)) return;
+                if ((splitSelection && inSelectedSection(repo.identity)) || event.detail !== 2 || disabled || included.has(repo.repositoryId)) return;
                 event.preventDefault();
                 if (onActivate) onActivate(repo.identity);
                 else onSelected(new Set([...selected, repo.identity]));
@@ -172,9 +172,10 @@ export function RepositoryBrowser({
                 onChange={(e) => {
                   const fromKeyboard = keyboardToggle.current;
                   keyboardToggle.current = false;
-                  if (splitSelection && !fromKeyboard) {
+                  if (splitSelection && !fromKeyboard && e.target.checked) {
                     setMoving({ identity: repo.identity, wasSelected: inSelectedSection(repo.identity) });
                   }
+                  if (!e.target.checked) setMoving(undefined);
                   const next = new Set(selected);
                   if (e.target.checked) next.add(repo.identity);
                   else next.delete(repo.identity);
@@ -218,6 +219,14 @@ export function RepositoryBrowser({
             </>
           )}
           {splitSelection && inSelectedSection(repo.identity) && renderBranch?.(repo.identity)}
+          {splitSelection && onSelected && inSelectedSection(repo.identity) && !included.has(repo.repositoryId) &&
+            <button type="button" className="unselect-repository" aria-label={`Unselect ${repo.name}`} disabled={disabled}
+              onClick={() => {
+                const next = new Set(selected);
+                next.delete(repo.identity);
+                onSelected(next);
+                search.current?.focus();
+              }}>×</button>}
         </div>
         {replacing === repo.identity && (
           <div className="repository-browser-replace">
@@ -240,7 +249,11 @@ export function RepositoryBrowser({
   return (
     <section className="repository-browser" aria-label="Repository browser">
       {splitSelection && <section aria-label="Selected repositories">
-        <strong>Selected repositories ({selected.size})</strong>
+        <div className="repository-selection-heading">
+          <strong>Selected repositories ({selected.size})</strong>
+          {!!selected.size && onSelected && <button type="button" className="link-button" disabled={disabled}
+            onClick={() => { setMoving(undefined); onSelected(new Set()); search.current?.focus(); }}>Clear selection</button>}
+        </div>
         <div className="repository-browser-results repository-selected-results">
           {renderRows(selectedRows)}
         </div>

@@ -14,7 +14,7 @@ import { DraggableDialog, DialogHeader } from './DraggableDialog';
 export function NewConversationDialog({ open, quickStart, copy, workspaceID, workspaceName, viewState, onQuickStart, onClose, onOpen, onStarted }: {
   open: boolean;
   /** Start right away with the last settings. */
-  quickStart: boolean;
+  quickStart: boolean | import('./view-state').LaunchChoices;
   copy?: ConversationCopy;
   workspaceID: string;
   workspaceName?: string;

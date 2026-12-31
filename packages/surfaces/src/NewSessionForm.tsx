@@ -42,13 +42,13 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   collectionId: string;
   emptyWorkspace: boolean;
   allowStart: boolean;
-  autoStart: boolean;
+  autoStart: boolean | import('./view-state').LaunchChoices;
   sessionID: string;
   lifetime: RefObject<AbortController | null>;
   onError(message: string): void;
   onStarted(sessionId: string, collectionId?: string): void;
 }) {
-  const [remembered] = useState(() => { const choices = conversationDefaults(viewState, info); return copy ? { provider: copy.provider, model: copy.model, effort: copy.effort } : agent && agent !== choices.provider ? {} : choices; });
+  const [remembered] = useState(() => { const choices = typeof autoStart === 'object' ? autoStart : conversationDefaults(viewState, info); return copy ? { provider: copy.provider, model: copy.model, effort: copy.effort } : agent && agent !== choices.provider ? {} : choices; });
   const { settings: runnerSettings, loading: settingsLoading } = useRunnerSettings();
   const [provider, setProvider] = useState<string>(agent || remembered.provider || 'claude');
   const [title, setTitle] = useState(copy?.title || '');

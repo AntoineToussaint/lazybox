@@ -492,7 +492,13 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
           </li>)}
           {!options.length && <li className="new-task-repo-empty" aria-disabled="true">{catalogLoading ? 'Loading your repositories…' : query ? `No repository matches “${query}”` : entries.length ? 'Every repository is chosen' : 'No repositories yet'}</li>}
         </ul>}
-        <div className="new-task-repo-more"><button type="button" disabled={busy} onClick={() => { onClose(); runAction('settings.open', 'repositories'); }}><Icon name="plus" size={12}/>Add repositories…</button></div>
+        <div className="new-task-repo-more">
+          {draft.identities.length > 0 && <button type="button" disabled={busy} onClick={() => {
+            change({ identities: [], starts: {} });
+            setStartPicker(undefined); setProblem(undefined); setError(''); setReplaced(undefined);
+            setQuery(''); setActive(0); setListOpen(true); search.current?.focus();
+          }}>Clear selection</button>}
+          <button type="button" disabled={busy} onClick={() => { onClose(); runAction('settings.open', 'repositories'); }}><Icon name="plus" size={12}/>Add repositories…</button></div>
         {startPicker && draft.identities.includes(startPicker) && !busy && <StartFromPicker api={api} identity={startPicker} repository={label(startPicker)} info={starts[startPicker]} current={startOf(startPicker)}
           onInfo={info => setStartInfo(startPicker, info)} onClose={() => closeStart(startPicker)}
           onPick={picked => { setError(''); change({ starts: { ...draft.starts, [startPicker]: picked } }); closeStart(startPicker); }}/>}

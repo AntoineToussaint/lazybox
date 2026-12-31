@@ -8,7 +8,8 @@ import { actionEnabled, runAction } from './actions';
 import { fileReference, type FileLink } from './file-reference';
 import { preloadEditor } from './editor-loader';
 import { isMac } from './workbench';
-import { Children, isValidElement, memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { COMMAND_NAME, type SlashCommand } from './slash-commands';
+import { createContext, Children, isValidElement, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { MermaidDiagram } from './MermaidDiagram';
 import { MarkdownQuote, rehypeCallouts } from './MarkdownQuote';
 import Markdown from 'react-markdown';
@@ -24,6 +25,21 @@ import { ConversationSourceContext, conversationSourceFromLink } from './convers
 import { headingSlug } from './docs-model';
 import { codeAddress } from './web-address';
 
+
+// Only candidate links subscribe to composer changes. Re-rendering all the
+// markdown in a long transcript on every keystroke is expensive.
+export const ReplyCommands = createContext<{
+  find(name: string): SlashCommand | undefined;
+  insertCommand(command: SlashCommand): void;
+} | undefined>(undefined);
+
+function ReplyCommand({ text, fallback }: { text: string; fallback: ReactNode }) {
+  const commands = useContext(ReplyCommands);
+  const command = commands?.find(text.slice(1));
+  if (!commands || !command || command.unsupported) return fallback;
+  return <button type="button" className="file-reference inline-command" disabled={!!command.disabled}
+    title={command.disabled || `Insert ${text} in the message box`} onClick={() => commands.insertCommand(command)}>{text}</button>;
+}
 
 function Copy({text}:{text:string}) {
  const [state,setState]=useState('Copy');
@@ -119,7 +135,15 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
   const source = openSource && href && conversationSourceFromLink(href);
   if (source) return <a href={href} onClick={event => { event.preventDefault(); openSource(source); }}>{children}</a>;
   const file=href&&fileReference(href);return file&&onOpenFile?<button className="file-reference" title={fileTitle} onPointerEnter={preloadEditor} onClick={event=>onOpenFile(file,event)} onContextMenu={fileMenu(file)}>{children}</button>:components.a({href,children});},
- code:({children,className,node})=>{const file=!className&&typeof children==='string'?fileReference(children,'automatic'):undefined;if(file&&onOpenFile)return <button className="file-reference inline-file" title={fileTitle} onPointerEnter={preloadEditor} onClick={event=>onOpenFile(file,event)} onContextMenu={fileMenu(file)}>{children}</button>;
+ code:({children,className,node})=>{
+  if (!className && typeof children === 'string') {
+    const file = fileReference(children, 'automatic');
+    const link = file && onOpenFile && <button className="file-reference inline-file" title={fileTitle} onPointerEnter={preloadEditor} onClick={event=>onOpenFile(file,event)} onContextMenu={fileMenu(file)}>{children}</button>;
+    if (agentReply && children.startsWith('/') && COMMAND_NAME.test(children.slice(1))) {
+      return <ReplyCommand text={children} fallback={link || <code>{children}</code>}/>;
+    }
+    if (link) return link;
+  }
   if(!className&&typeof children==='string'&&codeAddress(children))return components.code({className,children});
   const command=run&&!className&&typeof children==='string'?inlineCommand(children,programAt(programs,node?.position?.start.offset)):'';
   return <code className={className} onContextMenu={command?contextMenu('inline-code',()=>inlineRunItems(run!.host,run!.messageId,command,run!.text,node?.position?.start.offset),{text:children,command}):undefined}>{children}</code>;}

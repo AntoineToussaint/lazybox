@@ -1,6 +1,7 @@
 import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { launchProfile } from './subscription-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse } from '@lazybox/protocol';
@@ -74,7 +75,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
 
   const profiles = info?.profiles.filter(p => p.provider === provider) || [];
   const gateways = info?.gateways.filter(g => g.provider === provider) || [];
-  const selectedProfile = profiles.find(p => p.id === profile)?.id || profiles.find(p => p.managed)?.id || profiles[0]?.id || '';
+  const selectedProfile = launchProfile(profiles, profile);
 
   const open = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -122,7 +123,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
 
   useEffect(() => {
     if (!autoStart || quickStarted.current || sessionID || !info || settingsLoading || !allowStart) return;
-    if (remembered.profile && !profiles.some(p => p.id === remembered.profile)) {
+    if (remembered.profile && selectedProfile !== remembered.profile) {
       quickStarted.current = true; onError('The last account is no longer available. Choose an account to start this session.'); return;
     }
     if (!selectedProfile) return;
@@ -159,9 +160,11 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
       <div className="setup-row">
         <AgentPicker value={provider} disabled={!info || opening} onChange={next => { setProvider(next); setProfile(''); setModel(''); setEffort(''); setGateway(''); setBehaviorProfile(behaviorForProvider(behaviorProfile, next)); }}/>
         <label>Account profile<select value={selectedProfile} disabled={!profiles.length || opening} onChange={e => setProfile(e.target.value)}>
-          <SubscriptionOptions profiles={profiles}/>
+          {!selectedProfile && <option value="" disabled>No available account</option>}
+          <SubscriptionOptions profiles={profiles} availableOnly/>
         </select></label>
       </div>
+      {profiles.length > 0 && !selectedProfile && <p role="status">No account is available. Choose another agent or check Settings → Subscriptions.</p>}
       {info && !profiles.length && <div className="error">No {agentName} profile is configured on this Runner.</div>}
       {assistant
         ? <p className="collection-context">Advice and proposals · no repository required</p>

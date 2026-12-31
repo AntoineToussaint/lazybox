@@ -376,6 +376,21 @@ try {
   assert.equal(original.collectionId, cloned.id);
   assert.equal(original.effort, 'high');
 
+  // A remembered account reaches its limit. New starts must use a ready account.
+  const previousAccount = f.profiles.find(p => p.id === original.profileId);
+  const usage = previousAccount.availability;
+  previousAccount.availability = { state: 'exhausted' };
+  await page.reload();
+  await page.keyboard.press('Meta+Shift+n');
+  await expect(conversation.getByLabel('Account profile')).toHaveValue('codex-default');
+  await expect(conversation.locator('option[value="codex-saved"]')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+n');
+  await expect(page.getByRole('dialog', { name: 'New task' }).getByLabel('Account', {exact:true})).toHaveValue('codex-default');
+  await page.keyboard.press('Escape');
+  previousAccount.availability = usage;
+  await page.reload();
+
   // Choices carry across workspace boundaries and between both start forms.
   const sourceRow = page.locator('.workspace-row').filter({ hasText: source.name });
   await sourceRow.locator('.workspace-link').click();

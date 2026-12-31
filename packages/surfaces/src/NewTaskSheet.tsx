@@ -2,6 +2,7 @@ import { experimentEnabled } from './experiments';
 import { AutoContinueChoice, readAutoContinue, rememberAutoContinue } from './Supervision';
 import { BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDelegation, saveDelegation, behaviorForProvider, CHECK_IN_FIRST, readDefaultBehavior, saveDefaultBehavior } from './BehaviorProfile';
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { launchProfile } from './subscription-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import { ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse, RepositoryReplacement } from '@lazybox/protocol';
@@ -261,7 +262,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   const options = useMemo(() => rankRepositories(entries, { query, recent: remembered.recent, chosen }), [entries, query, chosen]);
 
   const profiles = (info?.profiles || []).filter(p => p.provider === draft.provider);
-  const profileId = profiles.find(p => p.id === draft.profile)?.id || profiles.find(p => p.managed)?.id || profiles[0]?.id || '';
+  const profileId = launchProfile(profiles, draft.profile);
   const agent = agentTitle(draft.provider, info?.profiles);
 
   // The issue the task starts from: its text for the agent, and the workspaces already started from it.
@@ -319,6 +320,10 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
 
   const plan = (): Plan | undefined => {
     const found = taskProblem({ identities: draft.identities, empty: draft.empty, profileId, name, branch, ready: !!info });
+    if (found?.field === 'agent' && profiles.length) {
+      setProblem({ field: 'agent', message: 'No account is available. Choose another agent or check Settings → Subscriptions.' });
+      return undefined;
+    }
     setProblem(found);
     if (found) {
       if (found.field === 'repositories') { search.current?.focus(); setListOpen(true); }
@@ -513,9 +518,10 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
       <div className="new-task-field new-task-agent" data-invalid={problem?.field === 'agent' || undefined}>
         <span className="new-task-label" aria-hidden="true"><Icon name="agent" size={13}/>Agent</span>
         <div className="new-task-controls">
-          <AgentPicker value={draft.provider} disabled={!info || busy} onChange={provider => change({ provider, profile: '', model: '', effort: '', gateway: '' })}/>
-          {profiles.length > 1 && <select aria-label="Account" value={profileId} disabled={busy} onChange={event => change({ profile: event.target.value })}>
-            <SubscriptionOptions profiles={profiles}/>
+          <AgentPicker value={draft.provider} disabled={!info || busy} onChange={provider => { setProblem(undefined); change({ provider, profile: '', model: '', effort: '', gateway: '' }); }}/>
+          {profiles.length > 0 && <select aria-label="Account" value={profileId} disabled={busy} onChange={event => change({ profile: event.target.value })}>
+            {!profileId && <option value="" disabled>No available account</option>}
+          <SubscriptionOptions profiles={profiles} availableOnly/>
           </select>}
           <ModelFields profile={profileId} onModel={model => change({ model, effort: '' })} provider={draft.provider} model={draft.model || ''} value={draft.effort || ''} disabled={busy} onChange={effort => change({ effort })}/>
         </div>

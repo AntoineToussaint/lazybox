@@ -645,3 +645,11 @@ A saved coding conversation still needs its original account binding to resume.
 configuration of the original account. Confirming starts a separate conversation
 in the same workspace and shares the conversation brief, queued messages and
 draft text. The original thread stays available. Cancelling shares nothing.
+
+New task and New conversation check the Runner’s latest reported usage when
+choosing accounts. They skip accounts at an active limit or needing sign-in
+or billing attention. Within the chosen agent a usable remembered account
+wins, then confirmed capacity, then accounts with unknown usage. An elapsed
+reset can be tried again. Quick start requires the remembered account to
+remain usable. Choose another agent explicitly when none of its accounts can
+take work.

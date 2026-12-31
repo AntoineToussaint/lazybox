@@ -43,6 +43,10 @@ async function run(name,engine){
   const diagram=page.getByRole('img',{name:'Mermaid diagram'});await expect.poll(()=>diagram.evaluate(img=>img.complete&&img.naturalHeight>0)).toBe(true);
   await expect.poll(gap,{message:'Delayed Mermaid layout must reach the actual chat end'}).toBeLessThan(3);
   await expect(page.locator('.chat-heading')).toContainText('claude-reported-model');await expect(page.locator('.chat-heading')).not.toContainText('claude-default');
+  // The streamed model name can arrive before the deliberately delayed
+  // session and its controls. Measure the pane with those controls in place.
+  await expect(page.locator('.chat-heading .chat-status[data-state="running"]')).toBeVisible();
+  await expect.poll(gap).toBeLessThan(3);
   const followedHeight=await pane.evaluate(node=>node.clientHeight);
   // Deliberately read earlier messages, then stream and resize without snapping back.
   await pane.evaluate(node=>{node.scrollTop=window.__space(node).before+200;node.dispatchEvent(new Event('scroll'));});await expect(latest).toBeVisible();
@@ -269,6 +273,17 @@ async function run(name,engine){
   await page.mouse.up();await holds('A scrollbar drag mid-stream');
   // A layout shift above the viewport, such as an image or diagram rendering
   // in an earlier message, leaves what the reader looks at where it is.
+  // The drag above can land on the very first mounted row. For this
+  // separate assertion, leave a real row above the viewport to resize.
+  const moved=await pane.evaluate(node=>{
+   const rows=node.querySelectorAll('[data-message-id]');
+   const top=node.getBoundingClientRect().top;
+   const bottom=rows[0].getBoundingClientRect().bottom;
+   if(bottom<top-20)return false;
+   node.scrollTop+=bottom-top+60;
+   return true;
+  });
+  if(moved)await settle('Preparing a row above the viewport');
   const shift=async(padding,how)=>{
    const before=await pane.evaluate((node,padding)=>{
     const paneTop=node.getBoundingClientRect().top,rows=[...node.querySelectorAll('[data-message-id]')];

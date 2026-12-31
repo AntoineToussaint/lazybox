@@ -221,3 +221,11 @@ button.extension-chip{cursor:pointer}
 .shipped-diff-lines .diff-add{background:var(--diff-add-bg)}
 .shipped-diff-lines .diff-remove{background:var(--diff-del-bg)}
 .shipped-diff-lines .diff-fold{color:var(--text-muted)}
+
+.github-install{margin:12px 0;color:var(--text)}
+.github-install summary{cursor:pointer;font-weight:550;color:var(--accent)}
+.github-install form{display:grid;gap:12px;padding:14px;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.github-install form p{margin:0;color:var(--text-muted)}
+.github-install form label{display:grid;gap:5px;min-width:0}
+.github-install form input{box-sizing:border-box;min-width:0;width:100%}
+.github-install form button{justify-self:start}

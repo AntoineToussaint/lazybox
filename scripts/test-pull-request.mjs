@@ -65,14 +65,14 @@ try{
  assert.equal(fixture.mutations.filter(m=>m.method==='CommitWorkspaceChanges')[1].body.paths?.length??0,0,'all remaining files commit without a path list');
 
  // 3. Open the pull request: title and body come from the branch's commits.
- const record='<!-- lazybox-evidence:start -->\n### Lazybox work record\n\nSource conversation: codex\n<!-- lazybox-evidence:end -->';
+ const record='<!-- lazybox-evidence:start -->\n### Lazybox work record\n\n| Conversation | Provider |\n|---|---|\n| Author | codex |\n\n<!-- lazybox-work-record:v1 {"schema":"lazybox.work-record.v1"} -->\n<!-- lazybox-evidence:end -->';
  await page.route('**/GetPullRequestEvidence',route=>route.fulfill({json:{markdown:record}}));
  const create=bar.getByRole('button',{name:'Create PR…'});await expect(create).toHaveClass(/primary/);await create.click();
  dialog=page.getByRole('dialog',{name:'Create pull request for api'});
  await expect(dialog.getByRole('textbox',{name:'Title'})).toHaveValue('Ship API contract');
  await expect(dialog.getByRole('textbox',{name:'Description'})).toHaveValue('## Changes\n\n- Add the API contract\n- Add the new view\n');
  await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await reviewShot(page, {path:'.cache/pull-request-create.png'});
- await dialog.getByText('Preview work record').click();await expect(dialog.locator('pre')).toHaveText(record);
+ await dialog.getByText('Preview work record').click();await expect(dialog.getByRole('cell',{name:'codex'})).toBeVisible();await expect(dialog.locator('pre')).not.toBeVisible();await dialog.getByText('Source including public metadata').click();await expect(dialog.locator('pre')).toHaveText(record);
  await dialog.getByRole('checkbox',{name:'Auto Pilot'}).check();
  const reviewers = dialog.getByRole('textbox',{name:'Request reviewers'});
  await reviewers.fill('bad_name');

@@ -70,7 +70,7 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
       if (!moved.current || !node.open || resizing.current) return;
       const bounds = node.getBoundingClientRect(); move(bounds.left, bounds.top);
     };
-    const open = new MutationObserver(()=>{
+    const opened = () => {
       center();
       edited.current = false;
       if(!node.open){ giveBack(); return; }
@@ -82,8 +82,12 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
       if(designated)designated.focus();
       else if(document.activeElement?.hasAttribute('data-dialog-drag-handle'))
         node.querySelector<HTMLElement>('[autofocus],input:not([disabled]),textarea:not([disabled]),select:not([disabled]),footer button:not([disabled]),button.primary:not([disabled])')?.focus();
-    });
+    };
+    const open = new MutationObserver(opened);
     open.observe(node, { attributes: true, attributeFilter: ['open'] });
+    // Already open when this runs (StrictMode mounts twice, and the first observer took the change with it).
+    let gone = false;
+    if (node.open) queueMicrotask(() => { if (!gone) opened(); });
     const size = new ResizeObserver(fit); size.observe(node);
     window.addEventListener('resize', fit);
     const change = (event: Event) => { if (event.isTrusted && isEditField(event.target)) edited.current = true; };
@@ -94,6 +98,7 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
       if (onDismiss) onDismiss(); else requestDialogClose(node);
     });
     return () => {
+      gone = true;
       drag.current?.();
       open.disconnect(); size.disconnect(); window.removeEventListener('resize', fit); node.removeEventListener('input', change); node.removeEventListener('change', change); unbind();
       document.removeEventListener('focusin', remember, true);

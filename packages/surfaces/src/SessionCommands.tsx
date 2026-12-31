@@ -10,11 +10,12 @@ import { Console } from './session-parts';
 import type { useTranscript } from './useTranscript';
 
 /** The session's commands: start one, pick one, and read or act on its output. */
-export function SessionCommands({ api, session, sessionID, commands, currentCommand, open, viewState, onToggle, onSelect, onError, onSendToAgent, onOpenViewer }: {
+export function SessionCommands({ refreshError, api, session, sessionID, commands, currentCommand, open, viewState, onToggle, onSelect, onError, onSendToAgent, onOpenViewer }: {
   api: RunnerClient;
   session?: Session;
   sessionID: string;
   commands: CommandStatus[];
+  refreshError: string;
   currentCommand?: string;
   open: boolean;
   viewState?: ViewStateStore;
@@ -34,6 +35,7 @@ export function SessionCommands({ api, session, sessionID, commands, currentComm
   };
   return <details className="session-commands" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <summary>Commands & output {commands.length > 0 && `(${commands.length})`}</summary>
+    {refreshError && <p role="status">{refreshError}</p>}
     <form onSubmit={startCommand} className="command-form">
       <input aria-label="Shell command" value={shell} onChange={e => setShell(e.target.value)} disabled={!session || session.closed}/>
       <button disabled={!session || session.closed}>Run</button>

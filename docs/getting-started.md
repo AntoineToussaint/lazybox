@@ -61,24 +61,36 @@ done this, so the app opens straight to the welcome.
 If setup finishes but the Runner is still unreachable, choose **Start the
 Runner**. Use **Run diagnostics** if it keeps failing.
 
+### Set up in four screens
+
+![The first-run setup opens on GitHub, with its four steps on the left](images/welcome.webp)
+
+The welcome takes one thing at a time. Skip any screen, or open another from
+the list of steps. While Lazybox is still checking something, its step says so.
+
+1. **GitHub.** Choose **Create a token on GitHub**, paste the token and choose
+   **Connect with token**. The output of `gh auth token` works too. Lazybox then
+   says how many repositories it found; nothing is cloned until you use one. No
+   GitHub? Choose **Add folders from this computer**, or **Skip for now**.
+2. **Agents.** Claude Code and Codex each have a card: ready, or what it needs.
+   **Connect Claude** opens the Claude settings and **Connect Codex** opens
+   Subscriptions; leave Settings to come back to this screen. For a missing
+   tool, run the command shown on the Runner computer, then choose
+   **Check again**. One agent is enough. See
+   [Subscriptions and limits](guides/subscriptions.md).
+3. **Your style.** Preview how much detail you see and how agents talk. You can
+   leave both as they are.
+4. **Ready.** The five keys that matter, and **New task**.
+
 ### Get your first reply
 
-![Welcome checks the Runner and connected accounts before New task](images/welcome.webp)
-
-1. **Check your agent.** With an available account, go straight to **New task**.
-   Otherwise **Add an API key** opens the Claude settings, and **Sign in to
-   Codex** opens Subscriptions. Choose **Account options** to switch
-   paths. Close Settings to return. If sign-in failed or you cancelled, try
-   again in Subscriptions. For a missing tool, follow the instructions on the
-   Runner computer and choose **Check again**. See [Subscriptions and limits](guides/subscriptions.md).
+1. **Choose New task** on the last screen.
 2. **Review the first message.** With no workspace yet, **New task** offers a
    read-only example asking for coding ideas without a repository. The example leaves the mode and repository choices for your next task unchanged. Edit it or
    choose your own repositories and task. An unfinished draft takes priority.
 3. **Choose Start** or press Return in the message box. The conversation opens
    and the reply appears there. Escape before sending cancels the sheet.
    Reopen **New task** to resume edits in this window.
-
-Expand **Appearance, personality and shortcuts** to preview optional settings. You can leave them for later.
 
 You can reopen the welcome any time from **Help (?) → Welcome and getting
 started**. After an update, a quiet card in the corner lists **What's new**.
@@ -127,10 +139,10 @@ checked out as its own git worktree, plus every conversation about that work.
 
 1. Press `]] w` (or **New workspace** in the sidebar).
 2. To start empty, select **Start without a repository** at the top, enter a name, and choose **Create workspace**. Otherwise, **find your repositories**. The picker searches everything Lazybox knows:
-   - **A folder of checkouts:** *Local folders → choose a folder*.
+   - **A folder of checkouts:** *Connections & folders → Choose folders…*.
      Lazybox scans it once and remembers what it found. No GitHub needed.
-   - **GitHub:** *Settings → Integrations → GitHub → Connect with a personal token*. The
-     form links to GitHub with the right scope (`repo`) already set; the output
+   - **GitHub:** *Connections & folders*, if you skipped it during setup (it is also in
+     *Settings → Integrations*). The form links to GitHub with the right scope (`repo`) already set; the output
      of `gh auth token` works too. Nothing is cloned until you create a workspace.
 3. **Select** one or more repositories. **Selected repositories** above the search field shows every choice, even while filtering. Click a selected name to remove it, or its branch control to change the starting branch. Accept or edit the workspace name, then choose
    **Create workspace**. Progress streams while the Runner clones (once) and

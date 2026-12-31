@@ -265,7 +265,8 @@ try {
 
       // Without a repository: an empty workspace, no branch.
       await search.focus();
-      await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+      await page.keyboard.press('Backspace');
+      await sheet.getByRole('button', { name: 'Clear selection' }).click();
       await expect(sheet.locator('.new-task-chip')).toHaveCount(0);
       await sheet.getByRole('option', { name: 'Start without a repository' }).click();
       await expect(sheet.locator('.new-task-chip.is-empty')).toHaveText('No repository');
@@ -375,6 +376,40 @@ try {
   const original = f.sessions.at(-1);
   assert.equal(original.collectionId, cloned.id);
   assert.equal(original.effort, 'high');
+
+  // A remembered account reaches its limit. New starts must use a ready account.
+  const previousAccount = f.profiles.find(p => p.id === original.profileId);
+  const usage = previousAccount.availability;
+  previousAccount.availability = { state: 'exhausted' };
+  await page.reload();
+  await page.keyboard.press('Meta+Shift+n');
+  await expect(conversation.getByLabel('Account profile')).toHaveValue('codex-default');
+  await expect(conversation.locator('option[value="codex-saved"]')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+n');
+  await expect(page.getByRole('dialog', { name: 'New task' }).getByLabel('Account', {exact:true})).toHaveValue('codex-default');
+  await page.keyboard.press('Escape');
+  previousAccount.availability = usage;
+  // The program reports missing credentials even though usage still looks good.
+  f.availability.states[original.profileId] = {state:'sign_in', detail:'Sign in again'};
+  await page.reload();
+  await page.keyboard.press('Meta+Shift+n');
+  await expect(conversation.getByLabel('Account profile')).toHaveValue('codex-default');
+  await expect(conversation.locator('option[value="codex-saved"]')).toContainText('Sign in again');
+  await page.keyboard.press('Escape');
+  f.availability.states['codex-default'] = {state:'sign_in', detail:'Sign in again'};
+  await page.reload();
+  await page.keyboard.press('Meta+Shift+n');
+  await expect(conversation.getByLabel('Account profile')).toHaveValue('');
+  await expect(conversation.getByRole('button', {name:'Start Codex ↗'})).toBeDisabled();
+  await conversation.getByRole('combobox', {name:'Agent', exact:true}).click();
+  await expect(conversation.getByRole('listbox', {name:'Agent'}).getByRole('option', {name:/^Codex/})).toHaveAttribute('aria-disabled','true');
+  await conversation.getByRole('option', {name:/^Claude/}).click();
+  await expect(conversation.getByRole('button', {name:'Start Claude ↗'})).toBeEnabled();
+  await page.keyboard.press('Escape');
+  delete f.availability.states['codex-default'];
+  delete f.availability.states[original.profileId];
+  await page.reload();
 
   // Choices carry across workspace boundaries and between both start forms.
   const sourceRow = page.locator('.workspace-row').filter({ hasText: source.name });

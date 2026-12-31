@@ -82,9 +82,9 @@ try{
  assert.equal(await header.locator('.chat-status .live-indicator').evaluate(n=>getComputedStyle(n).animationName),'none','reduced motion stops the indicator');
  await page.emulateMedia({reducedMotion:'no-preference'});
 
- // The inbox says the same thing for a working conversation.
- // The Inbox is the docked Agents panel now (audit R1): its working row says the same.
+ // The Running mailbox uses the same live progress as the chat.
  await page.getByRole('button',{name:/^Inbox/}).click();const agentsPanel=page.locator('.agents-panel');
+ await agentsPanel.getByRole('button',{name:/^Running \(/}).click();
  await expect(agentsPanel.locator('li[data-state=working]').first()).toContainText(/Running a command/);
  await agentsPanel.getByRole('button',{name:'Recent',exact:true}).click();
  await expect(agentsPanel.getByRole('region',{name:'Recent activity'}).locator('.agent-row').first()).toBeVisible();
@@ -190,6 +190,13 @@ try{
  await expect(impactList.getByRole('button')).toHaveCount(2);
  await expect(impactList.getByRole('button',{name:/Blocker.*registry access/i})).toBeVisible();
  await expect(chat.locator('p[data-agent-highlight="blocker"]')).toHaveCSS('border-left-width','3px');
+ // The tall quoted draft and live bar compete with this open checklist.
+ // Its contents scroll inside the header, clear of the transcript and bar.
+ await expect.poll(()=>chat.evaluate(node=>{
+   const list=node.querySelector('.completion[open]').getBoundingClientRect();
+   const pane=node.querySelector('.messages-frame').getBoundingClientRect();
+   return list.height>0 && list.bottom<=pane.top+1 && pane.height>0;
+ })).toBe(true);
  await impactList.getByRole('button',{name:/GET .sessions/}).click();
  await expect(impactList).toBeHidden();
  await expect(reply).toHaveClass(/message-flash/);
@@ -320,6 +327,45 @@ try{
  await expect.poll(approvals).toEqual(['delta-right-request']);
  await page.waitForTimeout(300);
  assert.deepEqual(approvals(),['delta-right-request'],'the other chat\'s approval is not answered');
+ // Keep the conversation on screen through a late poll and a sustained timeout.
+ // Advance only wall time, leaving actual poll scheduling to the browser.
+ await page.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+ await expect(header.locator('.chat-status')).toBeVisible();
+ let misses=0;
+ await page.route('**/GetSession',route=>{
+   if(route.request().postDataJSON().sessionId!=='alpha-session') return route.continue();
+   misses++;
+   return route.fulfill({status:504,json:{code:'deadline_exceeded',message:'context deadline exceeded'}});
+ });
+ await expect.poll(()=>misses,{timeout:10000}).toBeGreaterThanOrEqual(2);
+ const retrying=header.getByText('Retrying…',{exact:true});
+ await expect(retrying).toHaveCount(0);
+ await expect(chat.locator('.error[role=alert]')).toHaveCount(0);
+ await page.clock.setFixedTime(new Date(Date.now()+30000));
+ await expect(retrying).toBeVisible();
+ await expect(chat.locator('.error[role=alert]')).toHaveCount(0);
+ // After another missed poll the timer is at least six seconds away.
+ const prior=misses;
+ await expect.poll(()=>misses,{timeout:14000}).toBeGreaterThan(prior);
+ await page.unroute('**/GetSession');
+ const recovered=approvalOf('recovered','npm run recovered');
+ f.sessions[0].pending=[recovered];
+ alpha.push(recovered);
+ await expect(card('npm run recovered')).toBeVisible({timeout:3000});
+ await expect(retrying).toHaveCount(0);
+
+ // Only the standalone window polls the command list for Commands & output.
+ // No stream event here: the next normal session poll must deliver this card.
+ f.sessions[0].pending=[];
+ await page.route('**/ListCommands',route=>route.fulfill({status:504,json:{code:'deadline_exceeded',message:'context deadline exceeded'}}));
+ await page.goto(`${base}/?view=agent&collection=alpha&session=alpha-session#token=${f.token}`);
+ const commands=page.locator('.session-commands');
+ await expect(commands).toContainText('Command list delayed');
+ f.sessions[0].pending=[approvalOf('independent','npm run independent')];
+ await expect(page.locator('.request').filter({hasText:'npm run independent'})).toBeVisible();
+ await expect(page.getByText('Retrying…',{exact:true})).toHaveCount(0);
+ await page.unroute('**/ListCommands');
+ await expect(commands).not.toContainText('Command list delayed');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS compact header, live status (header, row, inbox; reduced motion), inline rename, prompt recall, snippet usage, equal workspace cards, Name it, workspace home, Ready fresh session, name→branch creation; the box keeps its focus after a send and text quoted while sending; a failure in words; an idle stream that reconnects reads live; a page key answers the approval of the chat in front only. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

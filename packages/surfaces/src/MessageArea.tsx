@@ -19,7 +19,7 @@ import { LiveEditLines, ToolLineContext } from './ToolLine';
 import { latestPlanId, type ActivityDetail } from './tool-lines';
 import { exitFault, faultSentence, transportFault } from './subscription-model';
 import type { useChatScroll } from './useChatScroll';
-import type { TranscriptMessage } from './transcript-model';
+import type { TerminalHandoff, TranscriptMessage } from './transcript-model';
 import type { useTranscript } from './useTranscript';
 import { PanelShownContext } from './useAttention';
 import { RememberChipsContext } from './RememberChip';
@@ -72,26 +72,37 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   }));
   const running = conversation.flatMap(({ id, terminalHandoff: handoff }) =>
     handoff?.status === 'running' && handoff.terminalId ? [{ id, handoff }] : []);
-  const { live, opened, openWaiting } = useLiveHandoffs(api, running.map(item => item.handoff));
+  // Track the latest interactive command even after it exits. Device sign-ins
+  // often print a URL without ever asking for keyboard input.
+  const latest = conversation.findLast(message => message.terminalHandoff?.terminalId &&
+    ['running', 'finished'].includes(message.terminalHandoff.status));
+  const handoff = latest?.terminalHandoff;
+  const tracked = running.map(item => item.handoff);
+  if (handoff?.status === 'finished') tracked.push(handoff);
+  const { live, opened, openTerminal } = useLiveHandoffs(api, tracked);
+  const [seenOutput, setSeenOutput] = useState('');
   for (const { id, handoff } of running) {
     const terminal = live.get(handoff.terminalId!);
     if (terminal && opened.get(terminal.id) !== terminal.offset && waitingPrompt(terminal) && !approvals.some(item => item.requestId === handoff.id)) {
       approvals.push({ waiting: true, requestId: handoff.id, messageId: id });
     }
   }
+  const terminal = handoff?.terminalId && live.get(handoff.terminalId);
+  const finished = handoff?.status === 'finished' || !!terminal && terminal.done;
+  const shortcut = terminal && (!finished || seenOutput !== terminal.id) && !approvals.length ? latest : undefined;
   async function revealTerminalRequest(messageId: string, waiting: boolean) {
-    if (waiting) {
-      const item = running.find(item => item.id === messageId);
-      try {
-        if (!item || !await openWaiting(item.handoff)) return;
-      } catch (error) {
-        onError(humanError(error));
-        return;
-      }
-    }
-    scroll.revealMessage(messageId);
+    if (!waiting) return scroll.revealMessage(messageId);
+    const item = running.find(item => item.id === messageId);
+    if (item) await open(item.handoff, true);
   }
-  const approvalIds = JSON.stringify(approvals.map(request => request.messageId));
+  async function open(target: TerminalHandoff, requirePrompt: boolean) {
+    try {
+      const shown = await openTerminal(target, requirePrompt);
+      if (!requirePrompt && !shown) onError('This terminal is no longer available.');
+      if (shown && !requirePrompt && finished && target.terminalId) setSeenOutput(target.terminalId);
+    } catch (error) { onError(humanError(error)); }
+  }
+  const approvalIds = JSON.stringify([...approvals.map(request => request.messageId), shortcut?.id]);
   const [visibleApprovals, setVisibleApprovals] = useState<string[]>([]);
   useEffect(() => {
     const pane = scroll.paneRef.current;
@@ -112,6 +123,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
     return () => observer.disconnect();
   }, [approvalIds, scroll.paneRef, scroll.end, scroll.visibleMessages]);
   const offscreen = approvals.filter(request => !request.messageId || !visibleApprovals.includes(request.messageId));
+  const showShortcut = shortcut && !visibleApprovals.includes(shortcut.id);
   // Artifact actions on agent messages, and "Open source message" from an artifact.
   const canCloseOthers = !!session && session.id === sessionID && canCloseFrom(session);
   const artifactScope = useMemo(() => session?.collectionId ? { canCloseOthers, collectionId: session.collectionId, sessionId: sessionID, conversationId: session.conversationId } : undefined, [canCloseOthers, session?.collectionId, session?.conversationId, sessionID]);
@@ -164,7 +176,8 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
           {subscription}
         </div>
       </div>
-      {(offscreen.length > 0 || (!scroll.followingLatest && conversation.length > 0)) && <div className="chat-scroll-actions">
+      {(showShortcut || offscreen.length > 0 || (!scroll.followingLatest && conversation.length > 0)) && <div className="chat-scroll-actions">
+        {showShortcut && handoff && <button type="button" onClick={() => void open(handoff, false)}>Show terminal{finished ? ' · finished' : ''}</button>}
         {offscreen.map(({ requestId, messageId, waiting }) => <button key={requestId} disabled={!messageId} onClick={() => messageId && void revealTerminalRequest(messageId, waiting)}>{waiting ? 'Terminal waiting for you' : messageId ? 'Review terminal request' : 'Loading terminal request…'}{approvals.length > 1 && ` ${approvals.findIndex(request => request.requestId === requestId) + 1}`}</button>)}
         {!scroll.followingLatest && <button className="jump-to-latest" onClick={scroll.jumpToLatest}>Jump to latest</button>}
       </div>}

@@ -11,6 +11,18 @@ GitHub App installation and the GitHub CLI are **not prerequisites** for local
 repository setup. Git itself supplies branches and worktrees. The optional
 GitHub API connection supplies repository discovery/import and issue/PR lists.
 
+## Choosing the first agent
+
+**New workspace** and **Clone workspace** show the agent and account for the
+first conversation. The choice applies even when double-clicking a result to
+create the workspace. If the chosen account becomes unavailable during
+preparation, review the account in New conversation before starting.
+
+Uncheck a selected repository or use its × to remove it immediately.
+**Clear selection** in New workspace or New task removes all remembered
+repositories and their starting branches. Pick replacements or choose
+**Start without a repository** for an empty workspace.
+
 ## Workspace notes
 
 Hover over a workspace and click the note icon, use its menu, or press
@@ -71,8 +83,9 @@ also removes its history. Clearing site data removes local notes.
    A workspace holds at most 64 repositories and takes at most 128 additions;
    either limit is named when it refuses.
 
-**Connections & folders** expands inside the picker: connect GitHub or choose a
-folder to discover existing checkouts. There is no registration/import step and
+**Connections & folders** opens a dialog over the picker: connect GitHub or
+choose a folder to discover existing checkouts. The first-run setup uses the same
+GitHub form and folder dialog. There is no registration/import step and
 no second repository browser in GitHub settings. Folder scans are explicit and
 saved; reopening a picker does not rescan the filesystem. An empty workspace is
 an explicit secondary choice. Naming policy remains configurable in Agents &

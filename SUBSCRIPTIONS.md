@@ -637,3 +637,22 @@ updated through Lazybox. Version checks send no account details and do not
 install updates or restart agents.
 
 In Settings → Subscriptions, filter cards by their reported status. Sort within each provider by availability, account name, or earliest limit reset. Accounts without a reported limit reset follow timed resets.
+
+### Recovery after account changes
+
+When switching to a subscription enrolled after launch, the Runner records its
+identity before starting the replacement process. Existing bindings stay pinned.
+A saved coding conversation still needs its original account binding to resume.
+**Continue with context…** opens an account picker, including the current
+configuration of the original account. Confirming starts a separate conversation
+in the same workspace and shares the conversation brief, queued messages and
+draft text. The original thread stays available. Cancelling shares nothing.
+
+New workspace, New task and New conversation combine the Runner’s reported
+usage with its provider program and sign-in checks when available. Older
+Runners can fall back to usage alone. They skip accounts at an active limit or needing sign-in
+or billing attention. Within the chosen agent a usable remembered account
+wins, then confirmed capacity, then accounts with unknown usage. An elapsed
+reset can be tried again. Quick start requires the remembered account to
+remain usable. Choose another agent explicitly when none of its accounts can
+take work.

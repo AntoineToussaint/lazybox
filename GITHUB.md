@@ -7,7 +7,9 @@ during an explicit connection; responses never return access or refresh tokens.
 
 ## Connect without installing an App
 
-1. Open **Settings → Integrations → GitHub → Connect with a personal token**.
+1. Use the first screen of the first-run setup, **Connections & folders** in a
+   repository picker, or **Settings → Integrations → GitHub**. All three show the
+   same **Connect with a personal token** form.
 2. Follow the steps in the form. **Create a token on GitHub** opens a classic
    token already set to the `repo` scope. For SSO organizations, click
    **Configure SSO** on that token and authorize each organization. Paste the
@@ -154,7 +156,24 @@ or **Merge** is next. Nothing happens without an explicit click.
   Uncheck **Include conversation work record** to publish only the authored text.
   Agents can print the same snapshot with `lazybox pr-evidence`. On a subsequent
   authorized update, pass the existing Markdown through `lazybox pr-evidence
-  --update-body`; only the marked block is replaced.
+  --update-body`. Only the marked block is replaced.
+  Use `lazybox pr-evidence --json` for the same structured data. In a published
+  body, read the JSON between `<!-- lazybox-work-record:v1 ` and ` -->`.
+  This is public data, even though the comment is hidden in rendered Markdown.
+  In `lazybox.work-record.v1`, conversation 1 is the author. Each review's
+  `agent` is a one-based index into `conversations`. Timing uses milliseconds,
+  and estimated USD uses billionths of a dollar. Null means unavailable.
+  Each conversation includes its own activity and token breakdown. Only
+  completed checkpoint intervals contribute to activeMs and elapsedMs.
+  Active time includes waits within turns and merges overlapping intervals.
+  Elapsed time also includes gaps. timedTurns counts valid intervals.
+  reportedTokens sums uncached input, cache reads, cache writes and output
+  across usage records, including repeated input. It is not current context size.
+  Partial estimates cover only priced records. Native reviews show up to eight
+  recent source-conversation runs, excluding artifact reviews and known
+  different revisions. An unconfirmed snapshot cannot establish coverage of
+  the PR. Check numbers are local to a review, attempts are chronological,
+  and candidate-only tests need no base. GitHub CI and approval are separate.
 - The **card** shows state, review decision and every check run and commit
   status of the head, failing first, each with a **Logs** link. Every pull
   request the loop reads or creates is also [tracked](#tracked-pull-requests). It refreshes

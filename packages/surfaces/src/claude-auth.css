@@ -17,6 +17,3 @@
 .account-notice-body strong{display:block}
 .account-notice-body p{margin:2px 0 0;color:var(--s-text-2, var(--text-2))}
 .account-notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.onboarding-step-actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
-.onboarding-claude{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px;border-radius:8px;background:var(--s-surface-2, var(--surface-2))}
-.onboarding-claude p{margin:0}

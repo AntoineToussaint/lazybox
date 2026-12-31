@@ -195,6 +195,15 @@ export function subscriptionReady(profile: SubscriptionLike, now: number): boole
   return readiness(profile, now) !== 2;
 }
 
+// Callers scope the candidates to one agent. Keep a usable preference,
+// then prefer confirmed capacity and managed accounts within each tier.
+export function launchProfile(profiles: readonly Profile[], preferred = '', now = Date.now()): string {
+  const ready = profiles.filter(p => subscriptionReady(p, now));
+  const confirmed = ready.filter(p => standing(p, now) === 0);
+  const pool = confirmed.length ? confirmed : ready;
+  return ready.find(p => p.id === preferred)?.id || pool.find(p => p.managed)?.id || pool[0]?.id || '';
+}
+
 /** How a subscription stands, in one line. */
 export function subscriptionDetail(profile: SubscriptionLike, now: number): string {
   const usage = profile.availability;

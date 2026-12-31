@@ -4,7 +4,7 @@ import { stripAnsi } from './ansi';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import { reviewArgument, workspaceFolder } from './handoff-model';
 import { Icon } from './Icons';
-import { runAction } from './actions';
+import { actionEnabled, runAction } from './actions';
 import { useRunner } from './RunnerContext';
 import { requestTerminal } from './TerminalPanel';
 import type { TerminalHandoff } from './transcript-model';
@@ -24,47 +24,49 @@ function showTerminal(workspaceId: string, id: string) {
   return runAction('terminal.open');
 }
 
-export function useLiveHandoffs(api: RunnerClient, running: TerminalHandoff[]) {
-  const key = JSON.stringify(running.map(item => [item.workspaceId, item.terminalId]));
+export function useLiveHandoffs(api: RunnerClient, tracked: TerminalHandoff[]) {
+  const key = JSON.stringify(tracked.map(item => [item.workspaceId, item.terminalId, item.status]));
   const [live, setLive] = useState<Live>(new Map());
   // Remember positions only. Prompt text is private and can change while the card is offscreen.
   const [opened, setOpened] = useState(new Map<string, bigint>());
-  const refresh = useRef(new Map<string, (id?: string) => Promise<boolean>>());
+  const refresh = useRef(new Map<string, (id?: string, requirePrompt?: boolean) => Promise<boolean>>());
   useEffect(() => {
-    const ids = JSON.parse(key) as [string, string][];
+    const ids = JSON.parse(key) as [string, string, string][];
     setLive(new Map());
     if (!ids.length) return;
     const control = new AbortController();
     const checks = refresh.current;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     for (const workspace of new Set(ids.map(([workspace]) => workspace))) {
-      const wanted = ids.filter(([id]) => id === workspace).map(([, terminal]) => terminal);
+      const wanted = ids.filter(([id]) => id === workspace);
+      const running = new Set(wanted.filter(([, , status]) => status === 'running').map(([, id]) => id));
       let attempts = 0, generation = 0;
-      async function reconcile(openId?: string): Promise<boolean> {
+      async function reconcile(openId?: string, requirePrompt = true): Promise<boolean> {
         // A click supersedes any poll in flight, including its scheduled retry.
         clearTimeout(timers.get(workspace));
         const request = ++generation;
-        let delay = 5000;
+        let delay = running.size ? 5000 : 0;
         try {
           const list = await api.listTerminals({ collectionId: workspace }, { signal: control.signal, timeoutMs: 8000 });
           if (control.signal.aborted || request !== generation) return false;
-          const values = wanted.map(id => [id, list.terminals.find(item => item.id === id) ?? null] as const);
+          const values = wanted.map(([, id]) => [id, list.terminals.find(item => item.id === id) ?? null] as const);
           setLive(previous => new Map([...previous, ...values]));
-          if (values.every(([, item]) => !item || item.done)) { delay = 0; return false; }
-          if (attempts++ < 5 && values.some(([, item]) => item && !item.done && !item.handoffInputReceived && !waitingPrompt(item) && item.keyboardControl !== 'agent')) delay = 750;
+          // Retained output needs one lookup and a click-time check, never a polling loop.
+          if (values.every(([id, item]) => !running.has(id) || !item || item.done)) delay = 0;
+          else if (attempts++ < 5 && values.some(([, item]) => item && !item.done && !item.handoffInputReceived && !waitingPrompt(item) && item.keyboardControl !== 'agent')) delay = 750;
           const target = openId && list.terminals.find(item => item.id === openId);
-          if (target && waitingPrompt(target)) {
-            if (showTerminal(workspace, target.id)) {
-              setOpened(previous => new Map(previous).set(target.id, target.offset));
-            }
-            return true;
+          if (!target || (requirePrompt && !waitingPrompt(target))) return false;
+          if (!actionEnabled('terminal.open') || !showTerminal(workspace, target.id)) {
+            throw new Error('Open this conversation in its workspace to show the terminal.');
           }
+          setOpened(previous => new Map(previous).set(target.id, target.offset));
+          return true;
         } catch (error) {
           if (control.signal.aborted || request !== generation) return false;
           // Disconnected terminals cannot confirm a private prompt.
           setLive(previous => {
             const next = new Map(previous);
-            wanted.forEach(id => next.delete(id));
+            wanted.forEach(([, id]) => next.delete(id));
             return next;
           });
           if (openId) throw error;
@@ -80,7 +82,7 @@ export function useLiveHandoffs(api: RunnerClient, running: TerminalHandoff[]) {
     }
     return () => { control.abort(); timers.forEach(clearTimeout); checks.clear(); };
   }, [api, key]);
-  return { live, opened, openWaiting: (handoff: TerminalHandoff) => refresh.current.get(handoff.workspaceId)?.(handoff.terminalId) };
+  return { live, opened, openTerminal: (handoff: TerminalHandoff, requirePrompt: boolean) => refresh.current.get(handoff.workspaceId)?.(handoff.terminalId, requirePrompt) };
 }
 
 export function TerminalHandoffCard({ handoff, messageId }: { handoff: TerminalHandoff; messageId: string }) {
@@ -152,7 +154,7 @@ export function TerminalHandoffCard({ handoff, messageId }: { handoff: TerminalH
       {(handoff.agentInput || handoff.agentRead) && <button disabled={busy} onClick={() => void decide(true)}>Run privately</button>}
       <button disabled={busy} onClick={() => void decide(false)}>Decline</button></div>
     </>}
-    {terminal && live !== null && (status === 'running' || status === 'finished') && <button data-terminal-decision={waiting ? messageId : undefined} className={waiting ? 'primary' : undefined} onClick={() => showTerminal(handoff.workspaceId, terminal)}>Show terminal</button>}
+    {terminal && live !== null && (status === 'running' || status === 'finished') && <button data-terminal-decision={messageId} className={waiting ? 'primary' : undefined} onClick={() => showTerminal(handoff.workspaceId, terminal)}>Show terminal</button>}
     {error && <p role="alert">{error}</p>}
   </article>;
 }

@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-30.1] - 2026-12-30 · Workspace choices and conversation recovery
+
+- **Choose your first agent** Pick an agent and account when creating or cloning a workspace. Remove individual repositories or clear the whole selection.
+- **Account availability** New tasks and conversations skip accounts with known limits, sign-in failures or billing problems.
+- **Recover saved work** Conversations can resume after switching to a newly added account. If your account settings changed, choose Continue with context to send a brief to a new conversation in the same workspace.
+
 ## [2026-12-23.4] - 2026-12-23 · Recaps on demand
 
 - **Reply actions** Open ⋯ on a reply to copy it or track it as an artifact. Right-click opens the same menu.

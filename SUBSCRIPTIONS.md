@@ -640,6 +640,8 @@ In Settings → Subscriptions, filter cards by their reported status. Sort withi
 
 ### Recovery after account changes
 
+When switching to a subscription enrolled after launch, the Runner records its
+identity before starting the replacement process. Existing bindings stay pinned.
 A saved coding conversation still needs its original account binding to resume.
 **Continue with context…** opens an account picker, including the current
 configuration of the original account. Confirming starts a separate conversation

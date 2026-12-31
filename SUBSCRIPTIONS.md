@@ -648,8 +648,9 @@ configuration of the original account. Confirming starts a separate conversation
 in the same workspace and shares the conversation brief, queued messages and
 draft text. The original thread stays available. Cancelling shares nothing.
 
-New task and New conversation check the Runner’s latest reported usage when
-choosing accounts. They skip accounts at an active limit or needing sign-in
+New workspace, New task and New conversation combine the Runner’s reported
+usage with its provider program and sign-in checks when available. Older
+Runners can fall back to usage alone. They skip accounts at an active limit or needing sign-in
 or billing attention. Within the chosen agent a usable remembered account
 wins, then confirmed capacity, then accounts with unknown usage. An elapsed
 reset can be tried again. Quick start requires the remembered account to

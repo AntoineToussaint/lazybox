@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError } from '@lazybox/client-core';
 import type { Profile, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
+import { useProviderAvailability } from './useProviderAvailability';
+import { helpChoices } from './help-availability';
 import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { readPreference, writePreference } from './view-state';
@@ -364,14 +366,20 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   const provider = session.provider || profiles.find(p => p.id === session.profileId)?.provider || '';
   // A closed thread can have a changed account binding. A fresh conversation
   // can use today's configuration, even when this is the only subscription.
-  const choices = continuationChoices(usage.profiles, session.closed ? '' : session.profileId, now);
+  const availability = useProviderAvailability();
+  const blocked = helpChoices(availability.report, provider, now).filter(c => !c.usable);
+  const choices = continuationChoices(usage.profiles, session.closed ? '' : session.profileId, now).map(choice => {
+    const unavailable = blocked.find(c => c.profileId === choice.id);
+    return choice.ready && unavailable ? { ...choice, ready: false, detail: unavailable.detail } : choice;
+  });
   // The person's pick while it can take work, else the best other agent: also
   // once the list arrives, or after a refresh says the pick is limited.
   const [choice, setChoice] = useState('');
   const target = choices.find(c => c.id === choice && c.ready) || bestOtherAgent(choices, provider) || choices.find(c => c.ready);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const targets = usage.profiles.filter(usageRefreshable);
-  const [checking, setChecking] = useState(false);
+  const [refreshing, setChecking] = useState(false);
+  const checking = refreshing || (!availability.report && !availability.error);
   const agent = target ? agentTitle(target.provider, profiles) : '';
   const go = async (to = target) => {
     if (!to?.ready || busy || checking) return;
@@ -381,8 +389,8 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-labelledby="continue-elsewhere-title" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
     <DialogHeader><h2 id="continue-elsewhere-title">{session.closed ? 'Continue with context' : 'Continue in another agent'}</h2><span className="switch-subscription-tools">
       {targets.length > 0 && <button type="button" className={checking ? 'is-refreshing' : undefined} aria-label="Refresh usage" title="Refresh usage" aria-busy={checking || undefined} disabled={busy || checking}
-        onClick={() => { setChecking(true); setError(''); void usage.check(targets).catch(e => setError(failureText(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
-      <button type="button" disabled={busy} aria-label="Close continue in another agent" onClick={onClose}>×</button>
+        onClick={() => { setChecking(true); setError(''); void usage.check(targets).then(() => availability.refresh()).catch(e => setError(failureText(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
+      <button type="button" disabled={busy} aria-label={session.closed ? 'Close continue with context' : 'Close continue in another agent'} onClick={onClose}>×</button>
     </span></DialogHeader>
     {session.closed && <p>Choose who receives the context. Each account uses its current settings. This leaves the saved provider session untouched.</p>}
     <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>

@@ -11,9 +11,8 @@ import { branchForName, suggestWorkspaceName } from "./repository-model";
 import { Icon } from "./Icons";
 import { askOrigin, forgetStarts, useRepositoryStarts } from "./StartFrom";
 import { parseTaskChoices, rememberTask, TASK_CHOICES_PREFERENCE } from "./new-task-model";
-import { AgentPicker } from "./AgentPicker";
+import { AgentPicker, useLaunchAccounts } from "./AgentPicker";
 import { SubscriptionOptions } from "./SubscriptionGroups";
-import { launchProfile } from "./subscription-model";
 import { conversationDefaults, type LaunchChoices, readPreference, writePreference } from "./view-state";
 import { startsFor } from "./start-from-model";
 /** One selection workflow for creating a workspace and adding to an existing one. */
@@ -60,8 +59,8 @@ export function WorkspaceRepositoryDialog({
   const [last] = useState(() => conversationDefaults(viewState, info));
   const [provider, setProvider] = useState(last.provider || remembered.provider || "claude");
   const [account, setAccount] = useState(last.profile || "");
-  const profiles = info?.profiles.filter(p => p.provider === provider) || [];
-  const profile = launchProfile(profiles, account);
+  const accounts = useLaunchAccounts(provider, account, !workspace);
+  const { profiles, selected: profile } = accounts;
   const launch = !workspace && profile ? {
     provider, profile,
     model: provider === last.provider ? last.model || "" : "",
@@ -156,7 +155,7 @@ export function WorkspaceRepositoryDialog({
   }, [copy, catalog, copyLoaded]);
   const repositoryName = (identity: string) =>
     catalog?.entries.find((r) => r.identity === identity)?.name || identity.replace(/^github:/, "");
-  const canSave = copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
+  const canSave = !accounts.checking && copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
   // A double-clicked repository is added, then the dialog finishes on the next
   // render, once the name suggestion reflects the new selection.
   const [finishSoon, setFinishSoon] = useState(false);
@@ -261,13 +260,13 @@ export function WorkspaceRepositoryDialog({
         </button>
       </DialogHeader>
       {!workspace && <div className="workspace-launch">
-        <AgentPicker value={provider} disabled={busy || !info} onChange={next => {
+        <AgentPicker choices={accounts.choices} value={provider} disabled={busy || !info} onChange={next => {
           if (next !== provider) { setProvider(next); setAccount(""); }
         }}/>
         <label>Account
           <select value={profile} disabled={busy || !profiles.length} onChange={event => setAccount(event.target.value)}>
             {!profile && <option value="" disabled>No available account</option>}
-            <SubscriptionOptions profiles={profiles} availableOnly/>
+            <SubscriptionOptions profiles={profiles} blocked={accounts.blocked}/>
           </select>
         </label>
         {info && !profile && <small role="status">Choose another agent or create the workspace and set up an account afterwards.</small>}

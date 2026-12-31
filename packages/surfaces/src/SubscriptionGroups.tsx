@@ -1,4 +1,4 @@
-import { subscriptionReady } from './subscription-model';
+import { subscriptionName } from './subscription-model';
 import type { ReactNode } from 'react';
 import type { SubscriptionLike } from './subscription-model';
 import { Icon } from './Icons';
@@ -27,9 +27,9 @@ export function ProviderGroups<T>({ groups, className, children }: { groups: Pro
  * A `<select>`'s subscription options in the one order, as `<optgroup>`s by
  * provider when there is more than one; a limited one says when it is back.
  */
-export function SubscriptionOptions<T extends SubscriptionLike>({ profiles, now = Date.now(), availableOnly = false, label = subscriptionOption }: { profiles: readonly T[]; now?: number; availableOnly?: boolean; label?(profile: T, now: number, grouped: boolean): string }) {
+export function SubscriptionOptions<T extends SubscriptionLike>({ profiles, now = Date.now(), blocked, label = subscriptionOption }: { profiles: readonly T[]; now?: number; blocked?: ReadonlyMap<string, string>; label?(profile: T, now: number, grouped: boolean): string }) {
   const groups = subscriptionGroups(profiles, { now });
   const grouped = groups.length > 1;
-  const options = (items: readonly T[]) => items.map(p => <option key={p.id} value={p.id} disabled={availableOnly && !subscriptionReady(p, now)}>{label(p, now, grouped)}</option>);
+  const options = (items: readonly T[]) => items.map(p => <option key={p.id} value={p.id} disabled={blocked?.has(p.id)}>{blocked?.has(p.id) ? `${subscriptionName(p, p.id)} · ${blocked.get(p.id)}` : label(p, now, grouped)}</option>);
   return grouped ? <>{groups.map(group => <optgroup key={group.provider} label={group.title}>{options(group.items)}</optgroup>)}</> : <>{options(groups[0]?.items || [])}</>;
 }

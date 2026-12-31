@@ -627,6 +627,8 @@ is answered.
 folder, or the diff of a file edit, with risk hints such as a recursive
 delete, a download piped to a shell, network access, or a path outside the
 workspace. For an MCP request, the card names the tool even when the server supplies a description.
+Full access and lasting permissions show their effects below the buttons
+when the provider supplies those details.
 
 | Answer | Key | What happens |
 | --- | --- | --- |

@@ -114,6 +114,11 @@ try{
  const second=page.locator('.request.approval-card');await expect(second).toHaveCount(1);await expect(second.locator('.request-count')).toHaveCount(0);
  await expect(second.locator('.decision-row')).toHaveText([/Allow once/,/Deny…/,/^This conversation/,/^This workspace/,/Allow and enable Full access/]);
  await expect(second.locator('.approval-always>span')).toHaveText('Always allow commands starting with npm run');
+ for (const [choice,detail] of [['This conversation',npmAlways[0].detail],['This workspace',npmAlways[1].detail],['Allow and enable Full access',/rest of this conversation.*without asking/]]) {
+  const grant=second.getByRole('button',{name:new RegExp(choice)});
+  await expect(grant).toHaveAccessibleDescription(detail);
+  await expect(second.getByText(detail,{exact:true})).toBeVisible();
+ }
  await second.getByRole('button',{name:'Always allow commands starting with `npm run`'}).nth(1).click();
  await expect.poll(()=>applied('approval').at(-1)).toEqual({requestId:'always-me',decision:'DECISION_ACCEPT',always:'workspace'});
  session.pending=[];

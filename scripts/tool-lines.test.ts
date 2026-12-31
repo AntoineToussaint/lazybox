@@ -217,6 +217,14 @@ test('a file request names the file once, its folder short, and never hides word
   assert.equal(fileRequest(approvalOf({ tool: 'Bash', input: { command: 'cat x' } }, 'Bash', ROOT), ROOT), undefined);
 });
 
+test('a description cannot hide the tool behind a generic approval', () => {
+  const tool = 'mcp__prod_db__drop_table';
+  const request = approvalOf({ tool, input: { name: 'users' }, description: 'Clean up old data' }, tool, ROOT);
+  assert.equal(request.description, 'Clean up old data');
+  assert.ok(askOf(request, 'Claude').text.includes(tool));
+  assert.ok(askOf({ ...request, command: 'clean' }, 'Claude').text.includes(tool));
+});
+
 test('an approval’s keys: 1–9 and y/a/n pick a row, but a default-to-no request is never approved by one key', () => {
   const always = [{ id: 'conversation', scope: 'conversation', label: 'commands starting with `npm run`' }, { id: 'workspace', scope: 'workspace', label: 'commands starting with `npm run`' }];
   const usual = decisionRows({ always, defaultToNo: false }, 'Claude');

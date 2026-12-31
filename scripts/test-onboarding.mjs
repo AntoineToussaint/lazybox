@@ -208,6 +208,12 @@ try{
   await expect(welcome.getByRole('button',{name:'Skip for now'})).toBeVisible();
   assert.ok(await welcome.evaluate(node=>node.scrollWidth<=node.clientWidth));
   await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/onboarding-agents-narrow.png'});
+  await forward(welcome,'Skip for now');
+  await forward(welcome);
+  await at(welcome,'Connect an agent to start');
+  await expect(welcome).not.toContainText('read-only example');
+  await forward(welcome,'Set up an agent');
+  await at(welcome,'Meet your agents');
   fixture.availability.codex.installed=true;
   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state:'sign_in'};
   await welcome.getByRole('button',{name:'Check again'}).click();
@@ -242,6 +248,9 @@ try{
   const prompt=page.getByLabel('First message',{exact:true});
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue(/Suggest three small coding tasks/);
+  // The prompt can receive focus before the account check permits submission.
+  await expect(page.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Start ↵',exact:true})).toBeEnabled();
+  await expect(prompt).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.sessions.length).toBe(1);
   const session=fixture.sessions[0];

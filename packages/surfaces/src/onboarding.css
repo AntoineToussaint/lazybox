@@ -153,16 +153,16 @@ html[data-motion=reduce] .setup-skeleton{animation:none}
 .tour-window {
   width:min(100%,360px); min-height:170px; transform-origin:50% 120%;
   border:1px solid var(--line-strong); border-radius:13px; background:var(--surface-raised);
-  box-shadow:0 12px 30px #0002; overflow:hidden;
+  box-shadow:0 12px 30px color-mix(in srgb,var(--shadow) calc(32% * var(--shadow-strength)),transparent); overflow:hidden;
 }
 .tour-caption { display:flex; align-items:center; gap:36px; padding:10px 14px; border-bottom:1px solid var(--line); font-weight:600 }
-.tour-caption i { width:8px; height:8px; border-radius:50%; background:#fa746c; box-shadow:13px 0 #ecb948,26px 0 #41bf83 }
+.tour-caption i { width:8px; height:8px; border-radius:50%; background:var(--danger); box-shadow:13px 0 var(--warn),26px 0 var(--ok) }
 .tour-message,.tour-diff { display:grid; gap:8px; padding:14px }
 .tour-message span { background:var(--surface-selected); border-radius:12px 12px 2px 12px; padding:10px 14px; margin-left:12% }
 .tour-message strong,.tour-diff strong { color:var(--ok); font-size:.95em }
 .tour-diff :is(del,ins) { font-family:monospace; padding:2px 10px; border-radius:4px; text-decoration:none }
-.tour-diff del { background:color-mix(in srgb,#fa746c 18%,transparent) }
-.tour-diff ins { background:var(--ok-bg) }
+.tour-diff del { background:var(--diff-del-bg); color:var(--diff-del-text) }
+.tour-diff ins { background:var(--diff-add-bg); color:var(--diff-add-text) }
 .tour-line { height:38px; border-left:2px dashed var(--ok); position:relative }
 .tour-runner { display:flex; align-items:center; gap:8px; padding:8px 16px; font-weight:600; background:var(--surface-raised); border:1px solid var(--line); border-radius:24px }
 .tour-runner svg { color:var(--ok) }

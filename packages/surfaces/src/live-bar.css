@@ -103,3 +103,15 @@
 .command-waits summary time{margin-left:auto}
 .command-waits p{margin:4px 0}
 .command-waits .live-bar-row{flex-wrap:nowrap}
+
+.live-bar-row[data-pr]>.live-activity:has(~ .live-bar-code){width:auto}
+.live-bar-row[data-pr] .live-bar-command,.active-runs .pr-run{font-family:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.active-runs .pr-run{display:block;min-width:0}
+.active-runs .pr-run strong{color:var(--text);font-weight:600}
+.active-runs .live-bar-row[data-pr] time{flex:none;white-space:nowrap}
+@media(max-width:720px){
+  .active-runs:has(.pr-run){margin-inline:10px;padding-inline:0}
+  .active-runs .live-bar-row[data-pr]{gap:5px}
+  .active-runs .live-bar-row[data-pr] button:first-of-type{padding:2px!important}
+  .active-runs .live-bar-row[data-pr] button:first-of-type svg{display:none}
+}

@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-31.1] - 2026-12-31 · Pull request activity in chat
+
+- **See which PR is active** The live bar distinguishes watching for GitHub changes from merging a PR. It shows what the watcher is waiting for and which action you can stop.
+
 ## [2026-12-30.6] - 2026-12-30 · Recover a saved chat
 
 - **Agent startup** Retry the connection or open saved workspace messages as a draft in a fresh chat. You can review the text before sending anything.

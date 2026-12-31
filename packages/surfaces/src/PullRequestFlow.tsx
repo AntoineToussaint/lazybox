@@ -1,3 +1,5 @@
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { impactTags } from './pr-classification';
 import { reviewerNames, validPilotSelection } from './pr-auto-pilot';
 import { conversationName as nameOf } from './conversation-model';
@@ -154,7 +156,8 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
       {impactTags.map(tag => <label key={tag} className="ship-toggle"><input type="checkbox" disabled={!!busy} checked={impacts.includes(tag)} onChange={() => setImpacts(old => !old.includes(tag) ? [...old,tag] : old.filter(value => value !== tag))}/>{tag}</label>)}
     </details>
     {source && <><label className="ship-toggle"><input type="checkbox" checked={includeEvidence} disabled={!!busy} onChange={event => setIncludeEvidence(event.target.checked)}/>Include conversation work record</label>
-      {includeEvidence && <details><summary>Preview work record</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{evidence?.markdown || evidence?.error || 'Loading…'}</pre></details>}
+      {includeEvidence && <details><summary>Preview work record</summary>{evidence?.markdown ? <div className="rich-content" style={{overflowX:'auto'}}><Markdown skipHtml remarkPlugins={[remarkGfm]}>{evidence.markdown}</Markdown>
+        <details><summary>Source including public metadata</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{evidence.markdown}</pre></details></div> : evidence?.error || 'Loading…'}</details>}
       {includeEvidence && evidence?.error && <small role="status">Work record unavailable. The description can still be published.</small>}</>}
     <label className="ship-toggle"><input type="checkbox" checked={draftPr} disabled={!!busy} onChange={event => setDraftPr(event.target.checked)}/>Open as a draft</label>
     <label className="ship-toggle"><input type="checkbox" checked={pilot} disabled={!!busy || !source || !draft.available} onChange={e => setPilot(e.target.checked)}/>Auto Pilot</label>

@@ -214,7 +214,7 @@ func TestStartReviewBriefsAReadOnlyReviewerWhoseFindingsLandInTheTray(t *testing
 	}
 
 	evidence, err := f.client.GetPullRequestEvidence(author, &pb.SessionRequest{SessionId: f.conversation.ID})
-	if err != nil || !strings.Contains(evidence.GetMarkdown(), "Reviewer:") || !strings.Contains(evidence.GetMarkdown(), "1 blockers, 1 major") || strings.Contains(evidence.GetMarkdown(), finding.Title) {
+	if err != nil || !strings.Contains(evidence.GetMarkdown(), "| Reviewer 1 |") || !strings.Contains(evidence.GetMarkdown(), "1 blocker · 1 major") || strings.Contains(evidence.GetMarkdown(), finding.Title) {
 		t.Fatalf("PR work record: %v, %v", evidence, err)
 	}
 

@@ -35,7 +35,11 @@
 }
 .chat-heading>.completion:not([open]) summary{gap:6px;padding:3px 8px;line-height:18px;font-size:calc(11px * var(--text-scale))}
 .chat-heading>.completion:not([open]) .completion-next{max-width:16cqw}
-.chat-heading>.completion[open]{grid-column:1/-1;grid-row:3;min-width:0}
+/* A tall draft and the execution bar can shrink the heading. Keep the
+   checklist inside its grid row and leave room for the transcript. */
+.chat-heading:has(>.completion[open]){grid-template-rows:auto auto minmax(0,1fr)}
+.chat-heading>.completion[open]{grid-column:1/-1;grid-row:3;align-self:stretch;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.chat-heading:has(>.completion[open])~.messages-frame{min-height:min(96px,15%)}
 @container chat-heading (max-width:900px){
   .chat-heading>.completion:not([open]) .completion-next{display:none}
 }

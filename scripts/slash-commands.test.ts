@@ -477,6 +477,22 @@ test('slash suggestions tolerate missing, extra, mistyped and swapped letters wi
  assert.equal(rankCommands('qzxv',list).items.length,0);
 });
 
+test('common commands and repeated choices beat closer short matches without stealing exact names',()=>{
+ const list=all();
+ const add=(name:string)=>({...list[0],key:'provider:'+name,group:'provider' as const,name,aliases:[]});
+ const commands=[...list,add('reindex'),add('mdebug'),add('modinfo'),add('reload'),add('restore')];
+ const best=(q:string,usage={})=>{const {items,best}=rankCommands(q,commands,usage);return items[best]?.command.key;};
+ assert.equal(best('rei'),'lazybox:review');
+ assert.equal(best('mde'),'lazybox:model');
+ assert.equal(best('modi'),'provider:modinfo');
+ assert.equal(best('reindex'),'provider:reindex');
+ assert.equal(best('re'),'lazybox:review');
+ assert.equal(best('rel',{'provider:reload':{count:20}}),'provider:reload');
+ assert.equal(best('res',{'provider:restore':{count:20}}),'provider:restore');
+ assert.equal(best('rei',{'provider:reindex':{count:20}}),'provider:reindex');
+ assert.deepEqual(decideSend('/rei',commands),{kind:'text'});
+});
+
 test('usage breaks close matches across groups but cannot override exact names, aliases or strong prefixes',()=>{
  const list=all();
  const best=(q:string,key:string,count=5000)=>{

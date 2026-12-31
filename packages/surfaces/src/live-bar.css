@@ -1,3 +1,30 @@
+/* While following the tail, each pixel taken from the message pane moves
+   every visible line. Give a running turn one slot for the step and three
+   output lines. Hints, background jobs and sub-agents scroll within it.
+   Idle chats give the space back. */
+.execution-bar,.execution-scroll{display:contents}
+.execution-bar:has(>.execution-scroll>.live-bar:not([data-only])){
+  --step-height:calc(34px + 20px * var(--text-scale));
+  --tail-height:calc(16px + 49.5px * var(--code-scale));
+  position:relative;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;
+  height:calc(var(--step-height) + var(--tail-height));max-height:30%
+}
+/* Anchor the Background work dialog to the outer box, outside the scroll
+   clip. Its trigger stays in the scrolling sub-agent tray. */
+.execution-scroll:has(>.live-bar:not([data-only])){
+  display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none
+}
+/* Expansion belongs to the reader, not to the lifetime of a command. */
+.execution-bar:has(>.execution-scroll>.live-bar[data-expanded]){
+  height:calc(var(--step-height) + 4px + min(240px,28dvh));max-height:45%
+}
+.execution-scroll>.live-bar:not([data-only])>.subagent-tray{position:static}
+.execution-scroll>.live-bar:not([data-only]){position:static;flex:none;max-height:none;margin-top:auto}
+.execution-scroll:has(>.live-bar:not([data-only]))>.active-runs{max-height:none;overflow:visible}
+@media(max-width:720px){
+  .execution-bar:has(>.execution-scroll>.live-bar:not([data-only])){--step-height:calc(38px + 46px * var(--text-scale))}
+}
+
 /* The running turn, above the composer: its step with the real command, time, output, Stop, and background work. */
 .live-bar{--lb-working:var(--attention-working,var(--running));position:relative;display:flex;flex-direction:column;gap:4px;flex:0 1 auto;min-height:0;max-height:45%;margin:0 24px 8px;padding:7px 8px 7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-raised);font-size:calc(12px * var(--text-scale));min-width:0}
 .live-bar[data-only=background]{padding:2px 4px}
@@ -59,7 +86,7 @@
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduce]) .live-bar:not([data-only]){animation:live-bar-arrive 180ms ease-out}
 }
-@keyframes live-bar-arrive{from{opacity:.65;translate:0 3px}}
+@keyframes live-bar-arrive{from{opacity:.65}}
 
 .active-runs{flex:none;min-width:0;max-height:18vh;overflow:auto;margin:0 16px 6px;padding:4px 8px;border-top:1px solid var(--line);font-size:calc(12px * var(--text-scale));color:var(--text-muted);overflow-wrap:anywhere}
 .active-runs .live-bar-row>span{max-width:38%}

@@ -490,3 +490,12 @@ test('a message that waited for a running turn is not offered Edit; the others a
  const messages=foldAll(queuedMidTurn).messages.filter(m=>m.type==='operation_accepted');
  assert.deepEqual(messages.map(m=>[m.operationId,canEditPrompt(m),canRestartPrompt(m)]),[['first',true,true],['focus',false,true]]);
 });
+
+test('only a new approval or question advances the session refresh signal', () => {
+ const records = journalOf([q.started, {type:'approval', requestId:'a'}, q.delta('Working'), {type:'question', requestId:'b'}, q.delta('Waiting')]);
+ const approval = foldTranscript(emptyTranscript(), records.slice(0, 3));
+ assert.equal(approval.requestCursor, 2n);
+ const question = foldTranscript(approval, records);
+ assert.equal(question.requestCursor, 4n);
+ assert.equal(foldTranscript(question, records).requestCursor, 4n);
+});

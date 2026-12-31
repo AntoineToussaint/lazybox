@@ -355,3 +355,15 @@ func TestAgentBindsDeliveryOnlyForItself(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionViewDeadline(t *testing.T) {
+	f := newAuthorityFixture(t)
+	s := &Service{Bench: f.bench}
+	ctx, cancel := context.WithDeadline(context.Background(), time.Unix(1, 0))
+	defer cancel()
+	// Force the session view through an uncached SQLite history read.
+	_, err := s.sessionResponse(ctx, &runner.Execution{ID: "uncached"})
+	if status.Code(err) != codes.DeadlineExceeded {
+		t.Fatalf("session response with expired deadline: %v", err)
+	}
+}

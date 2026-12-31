@@ -81,12 +81,22 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
     if (onBackToCatalog && onOpenPanel) onOpenPanel({ id, panel: '' });
     else setSelectedId(id);
   };
-  const add = async (example: string) => {
+  const [repository, setRepository] = useState('');
+  const [directory, setDirectory] = useState('');
+  const [commit, setCommit] = useState('');
+  const add = async (example?: string) => {
     followInstall.current = true;
-    setInstalling(value?.examples.find(entry => entry.id === example)?.name || example);
-    setBusy(example); setProblem('');
+    setInstalling(example ? value?.examples.find(entry => entry.id === example)?.name || example : repository.trim());
+    setBusy(example || 'github'); setProblem('');
     let added: Extension | undefined;
-    const failed = await change(async api => { const list = await api.installExampleExtension({ example }); added = list.extensions.find(e => e.id === example); return list; });
+    const failed = await change(async api => {
+      const { catalog, id } = example
+        ? { catalog: await api.installExampleExtension({ example }), id: example }
+        : await api.installGithubExtension({ repository: repository.trim(), directory: directory.trim(), commit: commit.trim() }, { timeoutMs: 35000 });
+      added = catalog?.extensions.find(e => e.id === id);
+      if (!catalog || !added) throw new Error('The Runner did not return the installed extension. Refresh the catalog.');
+      return catalog;
+    });
     setBusy(''); setInstalling('');
     if (failed) setProblem(failed);
     else if (added && !followInstall.current) setInstalledId(added.id);
@@ -190,6 +200,16 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
         </>}
         <div className="settings-row-control"><button type="button" onClick={dismissRetired}>Dismiss</button></div>
       </section>}
+      <details className="github-install">
+        <summary>Install from GitHub</summary>
+        <form onSubmit={event => { event.preventDefault(); if (!busy && repository.trim()) void add(); }}>
+          <p>Install a snapshot of a public repository. Choose the folder containing extension.yaml. Review access before enabling it.</p>
+          <label>Public GitHub repository<input required placeholder="https://github.com/owner/repo" value={repository} onChange={event => setRepository(event.target.value)}/></label>
+          <label>Extension folder (optional)<input placeholder="Repository root" value={directory} onChange={event => setDirectory(event.target.value)}/></label>
+          <label>Commit SHA (optional)<input placeholder="Default branch" pattern="[a-fA-F0-9]{40}" title="Full 40-character commit SHA" value={commit} onChange={event => setCommit(event.target.value)}/></label>
+          <button className="primary" type="submit" disabled={!!busy || !repository.trim()}>Install snapshot</button>
+        </form>
+      </details>
       {controls}
       {!entries.length && !value.extensions.length && !value.examples.length && <p className="settings-empty">No extensions are available on this Runner.</p>}
       <ul className="extension-cards extension-gallery" aria-label="Extension catalog">{entries.map(ext => {

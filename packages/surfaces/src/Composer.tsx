@@ -161,6 +161,29 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
     }
     setSelection({start,end});
   };
+  const draftKey = (event: KeyboardEvent<HTMLElement>) => {
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    if (canCompose && !sending && !event.nativeEvent.isComposing && mod && !event.altKey &&
+        (key === 'z' || (event.ctrlKey && key === 'y')) && attachments.undo(event.shiftKey || key === 'y')) {
+      event.preventDefault(); event.stopPropagation(); removedChip.current = undefined; return true;
+    }
+    return false;
+  };
+  // Native Edit menus and mobile keyboards can request undo without a key.
+  useEffect(() => {
+    const box = textarea.current;
+    if (!box || sending || !canCompose) return;
+    const history = (event: InputEvent) => {
+      if (event.cancelable && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') &&
+          attachments.undo(event.inputType === 'historyRedo')) {
+        event.preventDefault();
+        removedChip.current = undefined;
+      }
+    };
+    box.addEventListener('beforeinput', history);
+    return () => box.removeEventListener('beforeinput', history);
+  }, [attachments, textarea, sending, canCompose]);
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const box = event.currentTarget;
     if (folded && !event.nativeEvent.isComposing && (!vim.mode || vim.mode === 'insert')) {
@@ -176,6 +199,7 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
       }
     }
     const mod = event.metaKey || event.ctrlKey;
+    if (draftKey(event)) return;
     const removed = removedChip.current;
     if (removed && removed.session === sessionID && mod && !event.altKey && event.key.toLowerCase() === 'z' &&
         removed.undone === event.shiftKey && box.value === (removed.undone ? removed.before : removed.after)) {
@@ -190,8 +214,6 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
       onChange(restored);
       return;
     }
-    // ⌘Z right after a paste became a box puts the text back where it was pasted.
-    if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
   // Text the paste handler cleaned goes in as typing does: the browser's undo
@@ -269,7 +291,10 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
     const accepted = index >= 0 ? attachments.replace(index, file) : attachments.select([file]);
     if (!accepted) throw new Error('This drawing exceeds the conversation’s attachment limits.');
     setDrawing(undefined);
-  }}/>}<form className="composer" onSubmit={event => { if (dictation.finishAndSend()) { event.preventDefault(); return; } onSubmit(event); }}>
+  }}/>}<form className="composer" onKeyDown={event => {
+    const target = event.target;
+    if (!event.defaultPrevented && target instanceof HTMLButtonElement && event.currentTarget.contains(target)) draftKey(event);
+  }} onSubmit={event => { if (dictation.finishAndSend()) { event.preventDefault(); return; } onSubmit(event); }}>
     {(files.length > 0 || attachments.rejected.length > 0) && <ul className="attached-files" aria-label="Attached files" aria-live="polite">
       {files.map((file, i) => <ComposerAttachment key={fileKey(file, i, files)} file={file} disabled={sending} item={{ ...boxDrag(i), ...(dragged === i ? { 'data-dragging': true } : {}) }}
         onAnnotate={canAttach ? () => setDrawing({ session: sessionID, file }) : undefined} onRemove={() => attachments.remove(i)}
@@ -312,7 +337,8 @@ export function Composer({ correctionContext, workingTurn, textarea, fileInput, 
     <textarea ref={textarea} data-agent-composer data-folded-snippet={folded || undefined} aria-label="Message" placeholder={dictation.active ? 'Listening… speak now' : limited ? `Message ${agentName}… (sent when the conversation continues)` : `Message ${agentName}… (/ for commands)`}
       className={dictation.active ? 'is-dictating' : undefined}
       aria-busy={dictation.active || undefined}
-      onChange={e => { const text = e.currentTarget.value; lastInput.current = text; dictation.takeOver(); onChange(text); }}
+      onChange={e => { if (!sending) attachments.noteInput((e.nativeEvent as InputEvent).inputType);
+        const text = e.currentTarget.value; lastInput.current = text; dictation.takeOver(); onChange(text); }}
       disabled={!canCompose}
       {...vim.textareaProps}
       {...slash?.textareaProps}

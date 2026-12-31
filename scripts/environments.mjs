@@ -143,18 +143,6 @@ export async function prebuildRunner(source, build = goBuildRunner) {
   try { await build(source); }
   catch (error) { throw new Error(`Runner build failed: ${error.message}`, { cause: error }); }
 }
-// The worker's TypeScript watcher compiles workers/claude-sdk and reads
-// node_modules, yet it watches the whole checkout and compiles again on a
-// change anywhere in it: a Go build, a test's cache, an agent's worktree being
-// deleted. Under a busy checkout it never rests. It is told to leave every
-// other directory of the checkout alone, and the ones that only appear later.
-export async function workerWatchExclusions(source) {
-  const names = new Set(['.cache', '.claude', '.git']);
-  for (const entry of await readdir(source, { withFileTypes: true })) {
-    if (entry.isDirectory() && entry.name !== 'workers' && entry.name !== 'node_modules') names.add(entry.name);
-  }
-  return [...names].sort().map(name => join(source, name));
-}
 export async function buildCLI(source, directory, build = goBuildCLI) {
   await mkdir(directory, { recursive: true });
   const temporary = join(directory, `.lazybox-${randomUUID()}`);
@@ -191,19 +179,45 @@ export async function runnerSourceFingerprint(source) {
 // macOS, ui-watch.mjs); a change is built once it has settled for debounce
 // ms. A failed build keeps the previous CLI and is said; it never stops Dev.
 export function watchCLI({ source, directory, since, build = goBuildCLI, interval = 1000, debounce = 1500, log = console.log }) {
+  return watchBuild({
+    since, interval, debounce,
+    fingerprint: () => runnerSourceFingerprint(source),
+    async rebuild() {
+      await buildCLI(source, directory, build);
+      log('Rebuilt the lazybox CLI agents run, from the Runner source that changed.');
+    },
+    onError: error => log(`The lazybox CLI agents run was not rebuilt; the previous one stays: ${error.message}`),
+  });
+}
+
+// TypeScript 7 watches unrelated checkout changes and rejects --excludeDirectories.
+export async function workerSourceFingerprint(source) {
+  const worker = await digestTree(join(source, 'workers/claude-sdk'));
+  return createHash('sha256').update(worker).update(await readFile(join(source, 'tsconfig.json'))).digest('hex');
+}
+
+export function watchWorker({ source, since, interval = 500, debounce = 250 }) {
+  return watchBuild({
+    since, interval, debounce,
+    fingerprint: () => workerSourceFingerprint(source),
+    rebuild: () => run(join(source, 'node_modules/.bin/tsc'), ['-p', 'workers/claude-sdk'], source),
+    onError: error => console.error(`Worker rebuild failed: ${error.message}`),
+  });
+}
+
+function watchBuild({ since, interval, debounce, fingerprint, rebuild, onError }) {
   let last = since, changedAt = 0, pending = false, stopped = false, timer, current = Promise.resolve();
   const tick = async () => {
     try {
-      const now = await runnerSourceFingerprint(source);
+      const now = await fingerprint();
       if (last === undefined) last = now;
       else if (now !== last) { last = now; changedAt = Date.now(); pending = true; }
       if (pending && !stopped && Date.now() - changedAt >= debounce) {
         pending = false;
-        await buildCLI(source, directory, build);
-        log('Rebuilt the lazybox CLI agents run, from the Runner source that changed.');
+        await rebuild();
       }
     } catch (error) {
-      log(`The lazybox CLI agents run was not rebuilt; the previous one stays: ${error.message}`);
+      onError(error);
     }
   };
   const loop = () => { if (!stopped) timer = setTimeout(() => { current = tick().finally(loop); }, interval); };
@@ -719,10 +733,10 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
       const cliSource = await runnerSourceFingerprint(source);
       cliDir=await buildCLI(source, join(paths.directory, 'bin'));
       cliWatch = watchCLI({ source, directory: cliDir, since: cliSource });
+      const workerSource = await workerSourceFingerprint(source);
       await run('make', ['deps', 'build-worker', 'build-web'], source);
       ui = await startDesktopDevServer(source);
-      worker = spawn(join(source, 'node_modules/.bin/tsc'), ['-p', 'workers/claude-sdk', '--watch', '--preserveWatchOutput', '--excludeDirectories', (await workerWatchExclusions(source)).join(',')], { cwd: source, env: buildEnv, stdio: 'inherit', detached: true });
-      worker.on('error', error => { console.error(`Worker watcher failed: ${error.message}`); stop(); });
+      worker = watchWorker({ source, since: workerSource });
     }
     await mkdir(paths.state, { recursive: true });
     try { await writeFile(paths.config, JSON.stringify({ profiles: [] }, null, 2), { flag: 'wx', mode: 0o600 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -810,7 +824,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
   } finally {
     control?.close();
     const settled = await Promise.allSettled([
-      stopRunner(runner, finished, { lockFile: join(paths.state, 'runner.lock') }), stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(),
+      stopRunner(runner, finished, { lockFile: join(paths.state, 'runner.lock') }), stopProcessGroup(desktop), worker?.close(), cliWatch?.close(), ui?.server.close(),
     ]);
     process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
     try { await unlock(); }

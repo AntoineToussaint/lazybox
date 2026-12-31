@@ -15,7 +15,7 @@ const catalog={commands:[{name:'compact',description:'Clear history but keep a s
 // The Codex conversation lists its app-server's models and switches live.
 Object.assign(f.sessions[0],{title:'Fix the flaky login test',provider:'claude',model:'claude-opus-5-5',modelReported:true,busy:false,status:'ready',conversationId:'alpha-conversation',capabilities:{...f.sessions[0].capabilities,liveModel:true,resume:true},agents:[{id:'root',status:'ready'}]});
 Object.assign(f.sessions[1],{title:'Release notes',provider:'claude',model:'claude-opus-5-5',modelReported:true,status:'ready',capabilities:{...f.sessions[1].capabilities,liveModel:false,livePermission:false,resume:true},agents:[{id:'root',status:'ready'}]});
-const alpha=f.openEvents('alpha-session');alpha.push({type:'command_catalog',providerDataJson:data(catalog)});alpha.push({type:'operation_accepted',text:'Why is the login test flaky?'});alpha.push({type:'message_delta',text:'The test races the session cookie.'});alpha.push({type:'turn_ended',status:'completed'});
+const alpha=f.openEvents('alpha-session');alpha.push({type:'command_catalog',providerDataJson:data(catalog)});alpha.push({type:'operation_accepted',text:'Why is the login test flaky?'});alpha.push({type:'message_delta',text:'The test races the session cookie. Did you mean `/review` for PR #480? See `/tmp/report.md`.'});alpha.push({type:'turn_ended',status:'completed'});
 f.openEvents('beta-session');
 f.sessions.push({...structuredClone(f.sessions[1]),id:'codex-session',conversationId:'codex-conversation',title:'Codex refactor',provider:'codex',profileId:'codex-default',model:'gpt-6.1-sol',modelReported:true,busy:false,status:'ready',capabilities:{...f.sessions[1].capabilities,liveModel:true,resume:true,steer:true}});
 f.openEvents('codex-session').push({type:'command_catalog',providerDataJson:data({models:[{value:'gpt-6.1-sol',displayName:'GPT-6.1-Sol',description:'Workhorse'},{value:'gpt-6-astra',displayName:'GPT-6-Astra',description:'Frontier'},{value:'gpt-6-luna',displayName:'GPT-6-Luna',description:'Fast',effortLevels:['low','high']},{value:'gpt-5.5',displayName:'GPT-5.5',description:'Legacy'}]})});
@@ -38,6 +38,25 @@ try{
  const menu=chat.getByRole('listbox',{name:'Commands'});
  await expect(message).toBeEnabled();
  await expect(message).toHaveAttribute('placeholder',/\/ for commands/);
+
+ // A slash name in a reply belongs to this chat's command menu, not the file viewer.
+ const suggestion=chat.locator('.messages').getByRole('button',{name:'/review',exact:true});
+ await expect(suggestion).toBeVisible();
+ await expect(chat.locator('.messages .inline-file').filter({hasText:'/tmp/report.md'})).toBeVisible();
+ await message.fill('Keep my draft');
+ await suggestion.click();
+ await expect(message).toBeFocused();
+ await expect(message).toHaveValue('/review ');
+ await expect(chat.getByRole('listbox',{name:'/review choices'}).getByRole('option').filter({hasText:'Open the review tray'})).toBeVisible();
+ await message.press('Escape');
+ await expect(message).toHaveValue('Keep my draft');
+ await message.fill('/rei');
+ await expect(menu.getByRole('option',{selected:true})).toContainText('/review');
+ await suggestion.click();
+ await expect(message).toHaveValue('/review ');
+ assert.equal(f.mutations.filter(m=>m.method==='StartReview').length,0);
+ await message.press('Escape');
+ await message.fill('');
 
  // An existing conversation can consult a peer without creating a workspace.
  await message.fill('/coordinate backend');

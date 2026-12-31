@@ -353,3 +353,42 @@ func TestHistoryIdentityScopedSearchAndNamesSurviveContinuationAndRestart(t *tes
 		t.Fatal(record, err)
 	}
 }
+
+// A subscription can be enrolled while the conversation is already running.
+func TestResumeAfterSwitchToNewSubscription(t *testing.T) {
+	ctx := context.Background()
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	fake := &agenttest.Adapter{}
+	b.Adapters["codex"] = fake
+	e, err := b.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := accounts.Profile{ID: "codex-late", Provider: "codex", Isolation: "environment", Home: t.TempDir()}
+	b.profileMu.Lock()
+	b.profiles = append(b.profiles, late)
+	b.profileMu.Unlock()
+	if err := b.SwitchSubscription(ctx, e, late.ID, false, false); err != nil {
+		t.Fatal(err)
+	}
+	waitHistory(t, func() bool { return e.Engine.Snapshot().Profile == late.ID })
+	moved := late
+	moved.Home = t.TempDir()
+	if err := b.bindSwitchTarget(e.ID, moved); err == nil {
+		t.Fatal("a later switch could replace a pinned account")
+	}
+	if err := e.Engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := b.Resume(ctx, e.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Profile.ID != late.ID || fake.Session.Open.Resume != "native-reference" {
+		t.Fatal("resume did not use the switched account and thread")
+	}
+}

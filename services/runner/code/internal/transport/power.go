@@ -4,20 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 )
 
-// Power-user extensibility (POWER.md). Every RPC here is the owner's: none is
-// on the agent, terminal or device allowlists, and a hook reaches only
-// PostUiRequest for `do` of a safe action and WaitUiRequest for its own
-// requests (hook_auth.go).
+// Agents can only request supervised desktop operations and wait for
+// their own answers. Windows still register and answer as owners.
 
 func (s *Service) GetUserActions(context.Context, *pb.GetUserActionsRequest) (*pb.UserActions, error) {
 	snap, _ := s.Bench.Actions().Reload()
@@ -99,11 +99,48 @@ func wireHookRun(r power.HookRun) *pb.HookRun {
 	return w
 }
 
+func (who principal) agentUI() bool {
+	return who.session != "" && !who.owner && who.hook == "" && who.extension == "" && who.terminal == ""
+}
+
+var panelName = regexp.MustCompile("^[a-z-]{0,48}$")
+
+func validAgentUI(r *pb.UiRequest) bool {
+	if r.SessionId != "" || r.CollectionId != "" || r.Argument != "" || r.File != "" || r.Line != 0 {
+		return false
+	}
+	if r.Kind == power.UIShot {
+		return r.ActionId == "" && panelName.MatchString(r.Panel)
+	}
+	return r.Kind == power.UIDo && r.Panel == "" && slices.Contains([]string{"palette.open", "settings.open", "shortcuts.open", "inbox.open"}, r.ActionId)
+}
+
+func (s *Service) liveUIEnabled() bool {
+	return s.Bench.Preferences != nil && s.Bench.Preferences.Snapshot().Developer.Enabled(preferences.LiveUI)
+}
+
 func (s *Service) PostUiRequest(ctx context.Context, r *pb.UiRequest) (*pb.UiRequest, error) {
 	if (r.Kind == power.UIAction || r.Kind == power.UIDo) && r.ActionId == "" {
 		return nil, grpcError(codes.InvalidArgument, errors.New("name the action to run"))
 	}
 	who, _ := ctx.Value(principalKey{}).(principal)
+	if r.Kind == power.UIAgentDo || r.Kind == power.UIAgentShot {
+		return nil, grpcError(codes.InvalidArgument, errors.New("reserved UI request"))
+	}
+	if who.agentUI() {
+		if !validAgentUI(r) || !s.liveUIEnabled() {
+			return nil, grpcError(codes.PermissionDenied, errors.New("live UI requests are disabled in Developer Mode"))
+		}
+		kind := power.UIAgentShot
+		if r.Kind == power.UIDo {
+			kind = power.UIAgentDo
+		}
+		posted, err := s.Bench.UI().Post(power.UIRequest{Kind: kind, SessionID: who.session, Poster: who.poster(), ActionID: r.ActionId, Panel: r.Panel})
+		if err != nil {
+			return nil, grpcError(codes.FailedPrecondition, err)
+		}
+		return wireUIRequest(posted), nil
+	}
 	if r.Kind == power.UIDo {
 		a, ok := power.Registry().Action(r.ActionId)
 		if !ok {
@@ -150,7 +187,13 @@ func (s *Service) WaitUiRequest(ctx context.Context, r *pb.WaitUiRequestRequest)
 	}
 	timeout = min(timeout, 2*time.Minute)
 	who, _ := ctx.Value(principalKey{}).(principal)
+	if who.agentUI() && !s.liveUIEnabled() {
+		return nil, grpcError(codes.PermissionDenied, errors.New("live UI requests disabled"))
+	}
 	got, err := s.Bench.UI().Wait(ctx, r.Id, who.poster(), timeout)
+	if who.agentUI() && !s.liveUIEnabled() {
+		return nil, grpcError(codes.PermissionDenied, errors.New("live UI requests disabled"))
+	}
 	if err != nil {
 		return nil, rpcError(err)
 	}

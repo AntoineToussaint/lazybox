@@ -4,6 +4,7 @@ import "errors"
 
 // Experiments are Runner-wide. A feature gate never replaces authorization.
 const (
+	LiveUI        = "live-ui"
 	Factory       = "factory"
 	Memory        = "memory"
 	ArtifactStyle = "artifact-style"
@@ -20,6 +21,7 @@ func Experiments() []Experiment {
 		{Factory, "Factory", "Start new Factory projects. Existing projects remain accessible when paused.", "Graduate after supervised delivery and recovery are reliable across providers.", true},
 		{Memory, "Structured memory", "Use the memory mode selected for this Runner. Turning this off resets the index.", "Graduate after recall accuracy and isolation are verified across providers.", true},
 		{ArtifactStyle, "Artifact design preferences", "Suggest a consistent style to agents. Explicit requests and repository guidance take priority.", "Graduate when generated documents consistently respect repository themes.", false},
+		{LiveUI, "Let agents request a live UI test", "Only the selected desktop conversation can ask for a screenshot or open Settings, shortcuts, the inbox or the command palette. Review every request separately.", "Keep opt-in until supervised desktop testing is validated.", false},
 		{Feedback, "Workspace feedback", "After each future archive, collect local event counts in one workspace. No prompt text, commands or model calls.", "Graduate after validating signal quality and privacy on real archives.", false},
 	}
 }

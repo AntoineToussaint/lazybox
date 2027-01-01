@@ -793,6 +793,14 @@ share the setting. Reopen a panel in another window to refresh its controls.
 - **Artifact design preferences** adds optional guidance to coding agents
   at start and on the next message after a change. User requests and
   repository styles take priority. Existing documents are unchanged.
+- **Test Lazybox with an agent** explains the [UI lab](BROWSER.md#testing-lazybox-itself).
+  The draft option uses the active workspace or the configured Workspace
+  feedback destination when that experiment is enabled. It appears when
+  the destination has the `test-lazybox-ui` action. Select a conversation
+  there and review the draft before sending. Screenshots require image support.
+- **Let agents request a live UI test** is off by default even in Dev.
+  Each request needs a separate desktop confirmation. Turn the switch off
+  and save to revoke access. See [live UI requests](POWER.md#live-ui-requests).
 - **Workspace feedback** requires a separate opt-in and an active destination
   workspace. After switching channels, verify the destination and opt in
   again. Choose a private workspace such as Lazybox Dev. If the list fails

@@ -225,7 +225,7 @@ func TestAgentCredentialIsDeniedEveryRPCOffTheAllowlist(t *testing.T) {
 	// GetMcpHeaders is Claude's headers helper for a signed-in MCP server the
 	// agent is given, bound to the URL it started with
 	// (TestAgentAsksOnlyForTheHeadersOfItsOwnServers).
-	if len(allowed) != 36 || !allowed[pb.RunnerService_GetPullRequest_FullMethodName] || !allowed[pb.RunnerService_ReadLinearOrigin_FullMethodName] || !allowed[pb.RunnerService_SetPullTrigger_FullMethodName] || !allowed[pb.RunnerService_ListConversationPeers_FullMethodName] || !allowed[pb.RunnerService_GetMcpHeaders_FullMethodName] || !allowed[pb.RunnerService_GetPullRequestEvidence_FullMethodName] || !allowed[pb.RunnerService_WaitCommand_FullMethodName] || !allowed[pb.RunnerService_ProposeAboutYou_FullMethodName] || !allowed[pb.RunnerService_BindDelivery_FullMethodName] || !allowed[pb.RunnerService_GetDeliveryOutcome_FullMethodName] || !allowed[pb.RunnerService_PublishDeliveryOutcome_FullMethodName] || !allowed[pb.RunnerService_RecordReviewCriterion_FullMethodName] || !allowed[pb.RunnerService_RenameCollection_FullMethodName] || !allowed[pb.RunnerService_RunReviewVerification_FullMethodName] || !allowed[pb.RunnerService_RetireArtifact_FullMethodName] || !allowed[pb.RunnerService_RequestConversationStart_FullMethodName] || !allowed[pb.RunnerService_WaitConversationStart_FullMethodName] || !allowed[pb.RunnerService_ListLinks_FullMethodName] || !allowed[pb.RunnerService_LinkItem_FullMethodName] ||
+	if len(allowed) != 38 || !allowed[pb.RunnerService_PostUiRequest_FullMethodName] || !allowed[pb.RunnerService_WaitUiRequest_FullMethodName] || !allowed[pb.RunnerService_GetPullRequest_FullMethodName] || !allowed[pb.RunnerService_ReadLinearOrigin_FullMethodName] || !allowed[pb.RunnerService_SetPullTrigger_FullMethodName] || !allowed[pb.RunnerService_ListConversationPeers_FullMethodName] || !allowed[pb.RunnerService_GetMcpHeaders_FullMethodName] || !allowed[pb.RunnerService_GetPullRequestEvidence_FullMethodName] || !allowed[pb.RunnerService_WaitCommand_FullMethodName] || !allowed[pb.RunnerService_ProposeAboutYou_FullMethodName] || !allowed[pb.RunnerService_BindDelivery_FullMethodName] || !allowed[pb.RunnerService_GetDeliveryOutcome_FullMethodName] || !allowed[pb.RunnerService_PublishDeliveryOutcome_FullMethodName] || !allowed[pb.RunnerService_RecordReviewCriterion_FullMethodName] || !allowed[pb.RunnerService_RenameCollection_FullMethodName] || !allowed[pb.RunnerService_RunReviewVerification_FullMethodName] || !allowed[pb.RunnerService_RetireArtifact_FullMethodName] || !allowed[pb.RunnerService_RequestConversationStart_FullMethodName] || !allowed[pb.RunnerService_WaitConversationStart_FullMethodName] || !allowed[pb.RunnerService_ListLinks_FullMethodName] || !allowed[pb.RunnerService_LinkItem_FullMethodName] ||
 		!allowed[pb.RunnerService_SetReviewFindingState_FullMethodName] || !allowed[pb.RunnerService_AskAgent_FullMethodName] || !allowed[pb.RunnerService_WaitAgentAsk_FullMethodName] || !allowed[pb.RunnerService_AddReviewFinding_FullMethodName] || !allowed[pb.RunnerService_ListReviewFindings_FullMethodName] || !allowed[pb.RunnerService_RegisterPipe_FullMethodName] || !allowed[pb.RunnerService_Publish_FullMethodName] || !allowed[pb.RunnerService_FinishPipe_FullMethodName] ||
 		!allowed[pb.RunnerService_FollowPipe_FullMethodName] || !allowed[pb.RunnerService_CancelCommand_FullMethodName] || !allowed[pb.RunnerService_ListCommands_FullMethodName] ||
 		!allowed[pb.RunnerService_ListArtifacts_FullMethodName] || !allowed[pb.RunnerService_GetArtifact_FullMethodName] || !allowed[pb.RunnerService_PutArtifact_FullMethodName] ||
@@ -365,5 +365,73 @@ func TestSessionViewDeadline(t *testing.T) {
 	_, err := s.sessionResponse(ctx, &runner.Execution{ID: "uncached"})
 	if status.Code(err) != codes.DeadlineExceeded {
 		t.Fatalf("session response with expired deadline: %v", err)
+	}
+}
+
+func TestAgentLiveUI(t *testing.T) {
+	f := newAuthorityFixture(t)
+	mine, _, token := f.open(t)
+	_, _, other := f.open(t)
+	owner := bearer(timeout(t), ownerToken)
+	agent := bearer(timeout(t), token)
+	shot := &pb.UiRequest{Kind: "shot", Panel: "changes"}
+	if _, err := f.client.PostUiRequest(agent, shot); status.Code(err) != codes.PermissionDenied {
+		t.Fatal(err)
+	}
+	settings, err := f.client.GetRunnerSettings(owner, &pb.InfoRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Developer.Mode = "on"
+	for _, e := range settings.Developer.Experiments {
+		if e.Id == "live-ui" {
+			e.Enabled = true
+		}
+	}
+	settings, err = f.client.SaveRunnerSettings(owner, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watch, err := f.client.WatchUiRequests(owner, &pb.WatchUiRequestsRequest{Surface: "desktop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = watch.Recv(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []*pb.UiRequest{{Kind: "agent-shot"}, {Kind: "open"}, {Kind: "shot", SessionId: mine.ID}, {Kind: "do", ActionId: "settings.open", Argument: "keys"}, {Kind: "do", ActionId: "conversation.new"}} {
+		if _, err = f.client.PostUiRequest(agent, bad); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("%v: %v", bad, err)
+		}
+	}
+	posted, err := f.client.PostUiRequest(agent, shot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := watch.Recv()
+	if err != nil || got.Kind != "agent-shot" || got.SessionId != mine.ID || got.Panel != "changes" {
+		t.Fatal(got, err)
+	}
+	answer := &pb.CompleteUiRequestRequest{Id: posted.Id, Png: []byte("preview")}
+	if _, err = f.client.CompleteUiRequest(agent, answer); status.Code(err) != codes.PermissionDenied {
+		t.Fatal(err)
+	}
+	if _, err = f.client.CompleteUiRequest(owner, answer); err != nil {
+		t.Fatal(err)
+	}
+	wait := &pb.WaitUiRequestRequest{Id: posted.Id, TimeoutMs: 100}
+	if _, err = f.client.WaitUiRequest(bearer(timeout(t), other), wait); err == nil {
+		t.Fatal("another session read the result")
+	}
+	result, err := f.client.WaitUiRequest(agent, wait)
+	if err != nil || string(result.Png) != "preview" {
+		t.Fatal(result, err)
+	}
+	settings.Developer.Mode = "off"
+	if _, err = f.client.SaveRunnerSettings(owner, settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.client.WaitUiRequest(agent, wait); status.Code(err) != codes.PermissionDenied {
+		t.Fatal(err)
 	}
 }

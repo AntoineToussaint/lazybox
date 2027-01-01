@@ -17,6 +17,9 @@ const (
 	UIAction = "action"
 	// UIDo runs an action of the app's registry (`lazybox do`).
 	UIDo = "do"
+	// Separate kinds keep older windows from acting without confirmation.
+	UIAgentDo   = "agent-do"
+	UIAgentShot = "agent-shot"
 )
 
 // UI request states.
@@ -101,7 +104,7 @@ func (b *Broker) Windows() int {
 
 // Post sends a request to the window in front.
 func (b *Broker) Post(r UIRequest) (UIRequest, error) {
-	if !slices.Contains([]string{UIOpen, UIShot, UIAction, UIDo}, r.Kind) {
+	if !slices.Contains([]string{UIOpen, UIShot, UIAction, UIDo, UIAgentShot, UIAgentDo}, r.Kind) {
 		return UIRequest{}, errors.New("unknown request: open, shot, action or do")
 	}
 	b.mu.Lock()
@@ -122,6 +125,16 @@ func (b *Broker) Post(r UIRequest) (UIRequest, error) {
 	}
 	if target == 0 {
 		return UIRequest{}, ErrNoWindow
+	}
+	if r.Kind == UIAgentShot || r.Kind == UIAgentDo {
+		if b.watchers[target].surface != "desktop" {
+			return UIRequest{}, errors.New("live UI tests require the desktop app")
+		}
+		for _, old := range b.requests {
+			if old.Poster == r.Poster && time.Since(old.Created) < 30*time.Second && (old.State == UIPending || time.Since(old.Created) < 3*time.Second) {
+				return UIRequest{}, errors.New("wait before requesting another live UI test")
+			}
+		}
 	}
 	if r.Kind == UIShot && b.watchers[target].surface != "desktop" {
 		return UIRequest{}, errors.New("screenshots need the Lazybox desktop app; only a browser tab is open")

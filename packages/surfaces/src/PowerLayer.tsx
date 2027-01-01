@@ -13,6 +13,7 @@ import { useUserActionsFile } from './useUserActions';
 import { panelRect, useUiRequests } from './useUiRequests';
 import { useConfigFilesBridge } from './useConfigFiles';
 import { actionDefinition, actionEnabled, runAction } from './actions';
+import { useLiveUITest } from './LiveUITest';
 import './power.css';
 
 /** The ]] key that opens the "Run an action…" picker. */
@@ -147,6 +148,20 @@ export function PowerLayer(props: PowerLayerProps) {
 
   // The CLI's requests: `lazybox open`, `lazybox shot`, `lazybox actions run`, `lazybox do`.
   const surface = props.host?.captureWindow ? 'desktop' : 'web';
+  const liveTest = useLiveUITest(props.selection.sessionId, props.primary && surface === 'desktop');
+  const shot = async (request: UiRequest) => {
+    const capture = live.current.host?.captureWindow;
+    if (!capture) throw new Error('Screenshots need the Lazybox desktop app; this is a browser tab');
+    let rect;
+    if (request.panel) {
+      rect = panelRect(request.panel);
+      if (!rect) throw new Error(`No ${request.panel} panel is shown on this page; open it first, or take the whole window`);
+    }
+    // Paint once more so what the CLI asked to open is in the picture.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const png = await capture(rect);
+    return { png, detail: request.panel ? `The ${request.panel} panel` : 'The window' };
+  };
   useUiRequests(props.primary, surface, {
     open: async (request: UiRequest) => {
       const p = live.current, target = { collectionId: request.collectionId, sessionId: request.sessionId };
@@ -163,19 +178,8 @@ export function PowerLayer(props: PowerLayerProps) {
       const shown = request.file ? `${request.file}${request.line ? `:${request.line}` : ''}` : p.describe(target.collectionId || target.sessionId ? target : p.selection);
       return `Showed ${shown}${request.panel ? ` · ${request.panel}` : ''}`;
     },
-    shot: async (request: UiRequest) => {
-      const capture = live.current.host?.captureWindow;
-      if (!capture) throw new Error('Screenshots need the Lazybox desktop app; this is a browser tab');
-      let rect;
-      if (request.panel) {
-        rect = panelRect(request.panel);
-        if (!rect) throw new Error(`No ${request.panel} panel is shown on this page; open it first, or take the whole window`);
-      }
-      // Paint once more so what the CLI asked to open is in the picture.
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const png = await capture(rect);
-      return { png, detail: request.panel ? `The ${request.panel} panel` : 'The window' };
-    },
+    shot,
+    agent: request => liveTest.request(request, () => shot(request), () => runAppAction(request.actionId, '')),
     action: async (request: UiRequest) => {
       const action = (file?.actions || []).find(a => a.id === request.actionId);
       if (!action) throw new Error(`No action ${request.actionId} in the actions file`);
@@ -188,6 +192,7 @@ export function PowerLayer(props: PowerLayerProps) {
   });
 
   return <>
+    {liveTest.dialog}
     {runs.length > 0 && <div className="power-toasts" aria-label="Running actions">
       {runs.map(run => <ActionToast key={run.id} run={run} onCancel={() => run.control.abort()} onClose={() => setRuns(list => list.filter(r => r.id !== run.id))}/>)}
     </div>}

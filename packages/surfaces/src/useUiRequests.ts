@@ -4,6 +4,7 @@ import { useRunner } from './RunnerContext';
 
 /** What the window does for each CLI request (POWER.md): a sentence of what it did, or a PNG. */
 export type UiRequestHandlers = {
+  agent(request: UiRequest): Promise<{ png: Uint8Array; detail: string }>;
   open(request: UiRequest): Promise<string>;
   shot(request: UiRequest): Promise<{ png: Uint8Array; detail: string }>;
   action(request: UiRequest): Promise<string>;
@@ -33,7 +34,8 @@ export function useUiRequests(enabled: boolean, surface: 'desktop' | 'web', hand
     const answer = async (request: UiRequest) => {
       let error = '', detail = '', png: Uint8Array = new Uint8Array();
       try {
-        if (request.kind === 'open') detail = await current.current.open(request);
+        if (request.kind === 'agent-shot' || request.kind === 'agent-do') ({ png, detail } = await current.current.agent(request));
+        else if (request.kind === 'open') detail = await current.current.open(request);
         else if (request.kind === 'shot') ({ png, detail } = await current.current.shot(request));
         else if (request.kind === 'action') detail = await current.current.action(request);
         else if (request.kind === 'do') detail = await current.current.do(request);

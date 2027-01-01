@@ -203,9 +203,9 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     saveTarget: target => invoke<void>('save_surface', { target }),
     reopenAgent: () => invoke<void>('reopen_agent'),
     reopenClosed: () => invoke<void>('reopen_closed'),
-    reconnect: async () => { await draftFilesSaved(); await writer.flush(); await invoke<void>('reconnect_view'); },
+    reconnect: async () => { await draftFilesSaved(() => writer.flush()); await invoke<void>('reconnect_view'); },
     // A chat's window only: the host closes it and tells the window it came from (host.rs `return_chat`).
-    putBack: async () => { await draftFilesSaved(); await writer.flush(); await invoke<void>('return_chat'); },
+    putBack: async () => { await draftFilesSaved(() => writer.flush()); await invoke<void>('return_chat'); },
   }), [writer]);
   const retained = useRef(new Map(Object.entries(bootstrap.viewState)));
   const viewState = useMemo<ViewStateStore>(() => ({ key: bootstrap.viewKey, scope: bootstrap.viewScope, root: bootstrap.viewRoot,

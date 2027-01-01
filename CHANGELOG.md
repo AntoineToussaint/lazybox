@@ -23,6 +23,15 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-31.3] - 2026-12-31 · Pick up interrupted work
+
+- **Review with capacity** Review skips full usage windows and prefers confirmed capacity within an agent. New workspaces and conversations also check the selected model’s quota.
+- **Recover a chat** Choose a working account and review saved messages as an unsent draft, or send context to a new chat.
+- **Check the recipient** The limit card names the account before a handoff and rechecks it when you click. The picker keeps your choice in view as you scroll.
+- **Use the keyboard** Tab to Add an agent from the open agent picker. Escape returns to the form.
+- **Keep attachments** Returning a detached chat waits for the latest draft file edits to finish saving.
+- **Read PR activity** The live bar distinguishes viewing a PR from checking its status after a merge request.
+
 ## [2026-12-31.2] - 2026-12-31 · Workspace deletion confirmations
 
 - **Check all** The shortcut appears again when deleting a workspace with artifacts and one required confirmation. It leaves the optional artifact deletion choice unchanged.

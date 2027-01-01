@@ -117,19 +117,25 @@ type reviewer struct {
 // reviewerReady reports whether a provider's agent can review now, on model
 // ("" its default): its program is not known to be missing (the last probe;
 // none is run here) and one of its subscriptions can take work
-// (cannotReview). The best such profile comes back: a subscription Lazybox
-// manages first (it can switch at a limit).
+// (cannotReview). Prefer confirmed capacity over a probe, then managed
+// subscriptions within that tier (they can switch at a limit).
 func (b *Bench) reviewerReady(provider, model string) (accounts.Profile, bool) {
 	if !b.reviewerProgram(provider) {
 		return accounts.Profile{}, false
 	}
 	var chosen *accounts.Profile
+	var best accounts.Capacity
 	profiles := b.Profiles()
 	for i, p := range profiles {
-		if p.Provider != provider || b.cannotReview(p, model) != "" {
+		if p.Provider != provider {
 			continue
 		}
-		if chosen == nil || (p.Managed && !chosen.Managed) {
+		capacity, why := b.reviewerCapacity(p, model)
+		if why != "" {
+			continue
+		}
+		if chosen == nil || capacity > best || (capacity == best && p.Managed && !chosen.Managed) {
+			best = capacity
 			chosen = &profiles[i]
 		}
 	}
@@ -179,24 +185,33 @@ const (
 // not, as it would then depend on the files of the machine; a client that
 // shows another reviewer for that names it.
 func (b *Bench) cannotReview(p accounts.Profile, model string) string {
+	_, why := b.reviewerCapacity(p, model)
+	return why
+}
+
+// Rank and disqualify from the same observation, even during a usage refresh.
+func (b *Bench) reviewerCapacity(p accounts.Profile, model string) (accounts.Capacity, string) {
 	if b.Accounts == nil {
-		return ""
+		return accounts.ProbeAllowed, ""
 	}
 	now, observation := time.Now(), b.Accounts.Observation(p.ID)
 	switch s := availability.Observed(p, observation, now); {
 	case s.State == "limited" && s.Detail == "Rate limited":
-		return reviewerThrottled
+		return accounts.Unavailable, reviewerThrottled
 	case s.State == "limited":
-		return reviewerAtLimit
+		return accounts.Unavailable, reviewerAtLimit
 	case s.State == "billing":
-		return reviewerBilling
+		return accounts.Unavailable, reviewerBilling
 	case s.State == "sign_in":
-		return reviewerSignedOut
+		return accounts.Unavailable, reviewerSignedOut
 	}
 	if accounts.ModelAtLimit(observation, now, firstOf(model, b.Config.Defaults.Model)) {
-		return reviewerModelAtLimit
+		return accounts.Unavailable, reviewerModelAtLimit
 	}
-	return ""
+	if accounts.CapacityOf(observation, now, "") == accounts.CapacityReported {
+		return accounts.CapacityReported, ""
+	}
+	return accounts.ProbeAllowed, ""
 }
 
 // providerCannotReview says why none of a provider's subscriptions can

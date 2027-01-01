@@ -7,6 +7,7 @@ import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
 
 import { backAt } from './subscription-model';
+import { launchProfile } from './subscription-model';
 import { modelStanding, nextReset, reviewInProgress, reviewerChoices, reviewerStanding, unavailableAgents, type ReviewerChoice } from './review-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import { reviewSource, useWorkspaceReview } from './useWorkspaceReview';
@@ -171,9 +172,19 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
     try {
       // The default reviewer is left to the Runner, which applies the setting the same way and
       // records why another agent stands in; one picked for this run is named.
-      const named = !choice.isDefault || !!choice.pinned;
+      // The Runner checks usage, but only the provider report knows about
+      // missing credentials. Pin a usable sibling when a sign-in is missing.
+      const profiles = info?.profiles || [];
+      const onModel = modelStanding(standing, profiles, choice.model || info?.defaultModel || '');
+      const own = profiles.filter(p => p.provider === choice.provider);
+      const signedOut = availability.report?.providers.some(p => p.provider === choice.provider &&
+        p.subscriptions.some(s => s.state === 'sign_in'));
+      const sibling = !choice.profileId && signedOut
+        ? launchProfile(own.filter(p => !onModel.profiles.has(p.id))) : '';
+      const named = !choice.isDefault || !!choice.pinned || !!sibling;
+      const profileId = sibling || (named ? choice.profileId : '');
       const started = await startReview(api, { collectionId: workspaceId, sourceSessionId: source.id, scope: scope.scope, compare: scope.scope === 'changes' ? scope.compare || '' : '', turn: scope.scope === 'turn' ? scope.turn : 0, member: scope.scope === 'pr' ? scope.member : '',
-        profileId: named ? choice.profileId : '', provider: named && !choice.profileId ? choice.provider : '', focus: focus.trim(), model: '', templateId, requestKey }, choice.label);
+        profileId, provider: named && !profileId ? choice.provider : '', focus: focus.trim(), model: sibling ? choice.model || '' : '', templateId, requestKey }, choice.label);
       if (started.run?.state === 'failed') setError(started.run.detail);
       return started;
     } catch (e) { setError(humanError(e)); }

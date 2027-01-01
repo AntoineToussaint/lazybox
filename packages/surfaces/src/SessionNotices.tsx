@@ -10,7 +10,7 @@ import { useRunner } from './RunnerContext';
 export function ResumeBar({ busy, onBusy, onRecover, session, canResumeOnSend, onContinue, onResume, onError }: {
   busy: boolean;
   onBusy(value: boolean): void;
-  onRecover?: () => Promise<void>;
+  onRecover?: () => void;
   session: Session;
   canResumeOnSend: boolean;
   onContinue?(): void;
@@ -40,13 +40,16 @@ export function ResumeBar({ busy, onBusy, onRecover, session, canResumeOnSend, o
       finally { onBusy(false); }
     };
     return <div className="resume-bar startup-recovery">
-      <strong>The agent couldn’t start</strong>
+      <div className="startup-heading"><strong>The agent couldn’t start</strong>
+        {onRecover && <span>Recover a draft to review saved messages before sending.</span>}
+      </div>
       {canResumeOnSend && <button type="button" disabled={busy} onClick={() => void tryRecovery(() => onResume(false))}>Retry connection</button>}
-      {onRecover && <button type="button" disabled={busy} onClick={() => void tryRecovery(onRecover)}>Recover as draft</button>}
+      {onRecover && <button type="button" disabled={busy} aria-haspopup="dialog" onClick={onRecover}>Recover as draft…</button>}
+      {onContinue && <button type="button" disabled={busy} aria-haspopup="dialog" onClick={onContinue}>Continue with context…</button>}
       <details><summary>Show details</summary>
         {canResumeOnSend ? 'Retry uses the saved account and permissions without sending a message.' : 'The provider has no resumable session here.'}
         {' Check the account sign-in and provider setup in Settings.'}
-        {onRecover && ' Recover as draft opens a new chat with Ask for approval and copies saved messages for review. Long histories are shortened. Nothing is sent.'}
+        {onRecover && ' Drafts use Ask for approval. Long histories are shortened. Nothing is sent.'}
       </details>
       {failure && <span role="alert">{failure}</span>}
     </div>;

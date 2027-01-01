@@ -713,15 +713,20 @@ the Runner's default model (`accounts.ModelAtLimit`, which maps a model ID to
 the window it draws on with `agent.LimitsModel`). Such a subscription *reached
 its limit for the model you chose*, and still reviews on any other model. The
 client applies the same rule to the subscriptions' usage windows
-(`review-model.ts modelStanding`). The availability report (`GetProviderAvailability`)
-starts from the same state, so the lists and the Runner agree; the report
+(`review-model.ts modelStanding`). Review checks account-wide windows even when a model was not specified or
+the provider summary is older than the usage report. When choosing among
+subscriptions of one agent, the Runner prefers confirmed capacity over
+an unknown account or an elapsed reset. Within a tier it prefers managed
+accounts. The availability report (`GetProviderAvailability`)
 also looks for a credential on the machine, which a review does not. The
 client reads the report (`review-model.ts reviewerStanding`): a reviewer that
 cannot take work stays in every list (the Changes button's, the chat
 header's, the context menus, `/review`), disabled, with why and when it is
 back, and stops being blocked when its reset passes. When the lists show the
 default as signed out, the client names the stand-in it shows, since the
-Runner may not know yet. **Review again** keeps the reviewer's subscription,
+Runner may not know yet. If one subscription is signed out and another can
+review, the client names a working subscription for that agent.
+**Review again** keeps the reviewer's subscription,
 or its agent when that subscription cannot take work and another can.
 
 **The focus** (`StartReviewRequest.focus`, at most 32 KiB; `/review <focus>`)

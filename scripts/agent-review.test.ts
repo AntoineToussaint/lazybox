@@ -282,3 +282,19 @@ test('a limit that has reset blocks nothing, a rate limit is called one, and wha
   const single = [{ id: 'claude-default', provider: 'claude' }, { id: 'codex-default', provider: 'codex' }];
   assert.equal(reviewAgainWith(again, reviewerChoices(single, 'claude', {}, new Set(), reviewerStanding(codex('limited', [{ profileId: 'codex-default', state: 'limited' }]), now))).blocked, 'reached its limit');
 });
+
+test('reviewer checks live account windows even before the provider report catches up', () => {
+  const now = 1000_000;
+  const full = {id:'saved', provider:'codex', availability:{state:'available', windows:[{name:'codex:secondary',usedPercent:100,resetAt:1100}]}};
+  const author = {id:'author',provider:'claude'};
+  const report = reviewerStanding({providers:[{provider:'codex',state:'ready',subscriptions:[{profileId:'saved',state:'available'}]}]},now);
+  const choices = reviewerChoices([author, full], 'claude', {}, new Set(), report, now);
+  assert.equal(choices[0].key, 'claude');
+  assert.equal(choices.find(c=>c.key==='codex')?.resetAt, 1100);
+  assert.equal(reviewerChoices([author, full], 'claude', {}, new Set(), report, 1100_000)[0].key, 'codex');
+  const other = {id:'other',provider:'codex'};
+  const mixed = reviewerChoices([author,full,other], 'claude', {}, new Set(), report, now);
+  assert.equal(mixed[0].key,'codex');
+  assert.equal(mixed.find(c=>c.profileId==='saved')?.blocked,'reached its limit');
+  assert.equal(reviewerChoices([author,{...full,availability:{state:'exhausted',windows:[]}}], 'claude')[0].key,'claude');
+});

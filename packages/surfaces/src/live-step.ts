@@ -142,10 +142,16 @@ function prActivity(line: string): PrActivity | undefined {
     if (args.includes('--disable-auto') || args.includes('--admin')) return;
     const mode = args.includes('--squash') ? 'Squash' : args.includes('--rebase') ? 'Rebase' : '';
     const head = option('--match-head-commit');
-    const verify = parts.length === 2 && parts[1].split(/\s+/).slice(0, 4).join(' ') === 'gh pr view ' + args[3];
-    if (parts.length > 1 && !verify) return;
+    let followUp = '';
+    if (parts.length > 1) {
+      // Only summarize a complete, same-repository lookup. Keep complex shell scripts visible.
+      const view = /^gh\s+pr\s+view\s+(\d+)(?:\s+--json[=\s]([a-zA-Z,]+))?$/.exec(parts[1]);
+      if (parts.length !== 2 || repo || !view || view[1] !== args[3]) return;
+      followUp = view[2]?.split(',').some(field => ['state', 'mergedAt', 'mergeCommit'].includes(field))
+        ? 'then check status' : 'then view PR';
+    }
     const context = [repo, mode, head && /^[a-f0-9]{7,64}$/i.test(head) && head.slice(0, 8),
-      verify && 'then verify'].filter(Boolean).join(' · ');
+      followUp].filter(Boolean).join(' · ');
     return { title: (args.includes('--auto') ? 'Enabling auto-merge for PR ' : 'Merging PR ') + number, context };
   }
   if (parts.length !== 1) return;

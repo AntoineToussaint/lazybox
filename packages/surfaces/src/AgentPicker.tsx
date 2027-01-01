@@ -5,13 +5,13 @@ import { Icon } from './Icons';
 import { agentChoices, agentTitle, isAcp, type AgentChoice } from './providers';
 import { useRunner } from './RunnerContext';
 import { helpChoices } from './help-availability';
-import { launchProfile, subscriptionDetail, subscriptionReady } from './subscription-model';
+import { activeLimit, launchProfile, subscriptionDetail, subscriptionReady } from './subscription-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import './agent-picker.css';
 
 // Info carries usage windows. The provider report also checks the program and
 // sign-in. Older or restricted Runners can still use the Info observations.
-export function useLaunchAccounts(provider: string, preferred: string, enabled = true) {
+export function useLaunchAccounts(provider: string, preferred: string, enabled = true, model = '') {
   const { info } = useRunner();
   const { report, error } = useProviderAvailability(enabled && !!info);
   const all = enabled ? info?.profiles || [] : [];
@@ -20,6 +20,9 @@ export function useLaunchAccounts(provider: string, preferred: string, enabled =
   const blocked = new Map<string, string>();
   for (const p of all) {
     if (!subscriptionReady(p, now)) blocked.set(p.id, subscriptionDetail(p, now));
+    else if (p.provider === provider && activeLimit(p.availability, model || info?.defaultModel || '', now)) {
+      blocked.set(p.id, 'Selected model at its limit');
+    }
   }
   for (const status of helpChoices(report, provider, now)) {
     if (!status.usable && !blocked.has(status.profileId)) blocked.set(status.profileId, status.detail);
@@ -54,6 +57,7 @@ export function AgentPicker({ choices, value, disabled, onChange }: { choices: A
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const combo = useRef<HTMLButtonElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
   const current = choices.find(c => c.provider === value);
@@ -89,7 +93,10 @@ export function AgentPicker({ choices, value, disabled, onChange }: { choices: A
       case 'End': handled(); setActive(step(choices.length, -1)); return;
       case 'Enter': case ' ': handled(); pick(choices[active]); return;
       case 'Escape': handled(); close(); return;
-      case 'Tab': close(); return;
+      case 'Tab':
+        if (!event.shiftKey && add.current) { handled(); add.current.focus(); }
+        else close();
+        return;
     }
     if (event.key.length === 1 && /\S/.test(event.key)) {
       const letter = event.key.toLowerCase();
@@ -126,7 +133,15 @@ export function AgentPicker({ choices, value, disabled, onChange }: { choices: A
           {choice.detail && <small className="agent-picker-detail">{choice.detail}</small>}
         </li>)}
       </ul>
-      {canAdd && <button type="button" className="agent-picker-add" tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => { close(); combo.current?.closest('dialog')?.close(); runAction('settings.open', 'agents'); revealAcpAgents(); }}><Icon name="plus" size={13}/>Add an agent…</button>}
+      {canAdd && <button type="button" ref={add} className="agent-picker-add"
+        onBlur={event => { if (event.relatedTarget !== combo.current) close(); }}
+        onKeyDown={event => {
+          if (event.key === 'Escape' || (event.key === 'Tab' && event.shiftKey)) {
+            event.preventDefault(); event.stopPropagation();
+            combo.current?.focus();
+            if (event.key === 'Escape') close();
+          }
+        }} onMouseDown={event => event.preventDefault()} onClick={() => { close(); combo.current?.closest('dialog')?.close(); runAction('settings.open', 'agents'); revealAcpAgents(); }}><Icon name="plus" size={13}/>Add an agent…</button>}
     </div>}
   </div>;
 }

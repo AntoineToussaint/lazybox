@@ -157,7 +157,8 @@ beside it dictates text into your draft.
   reloading the window clears the cards.
 - Attached files, including screenshots, are saved with the draft on this device.
   The composer remembers their names immediately. Binary files and large pasted
-  boxes finish saving in the background. Closing or reloading the window before
+  boxes finish saving in the background. Reconnecting or returning a detached
+  chat waits for queued attachment changes and draft metadata to finish saving. Closing or reloading the window before
   that write finishes can leave a name without its contents. The composer lists
   each missing file so you can reattach or remove it before sending.
 
@@ -192,8 +193,12 @@ If the agent couldn’t start, open **Show details** for setup guidance.
 can resume. A failed retry shows the Runner’s error. Older attempts may have
 only a generic startup failure on record.
 
-In a workspace coding chat, **Recover as draft** opens a new conversation
-with the saved account and **Ask for approval**. Review the draft and add
+If the saved account needs attention, **Continue with context…** lets you
+choose a working account. Confirming sends the conversation, tool results,
+queued messages and your draft to a new chat in the same workspace.
+
+In a workspace coding chat, **Recover as draft…** lets you choose an account
+and open a new chat with **Ask for approval**. Nothing is sent automatically. Review the draft and add
 your next instruction before sending it. It keeps the opening question and
 recent exchanges when history is long. Attachments, tool records, queued
 messages and unsent edits stay behind. The original chat stays available.
@@ -747,7 +752,9 @@ reload its history to restore the message you were reading.
   The live bar shows the inner command and keeps the full
   invocation in its tooltip. For GitHub PRs, the bar names the action and PR
   number. A merge can show its method, expected commit and follow-up status
-  check. This describes the request, without claiming the merge succeeded.
+  check. A title lookup appears as **then view PR**. For a longer shell
+  sequence, inspect the command directly. The bar describes the request
+  without claiming the merge succeeded.
   A background PR watcher shows the repository and which changes it awaits.
   **Stop watching** ends that listener and leaves the PR alone. **Interrupt
   turn** stops the agent’s current turn and cannot undo an accepted merge.

@@ -82,3 +82,40 @@ test('closing a window waits for a file still being saved, even one that fails',
   await assert.rejects(saving, /disk full/);
   await waiting;
 });
+
+test('closing drains a replacement queued behind an in-flight save', async () => {
+  const { store } = host();
+  const window = await newWindow();
+  const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let writes = 0;
+  store.files!.save = () => gates[writes++].promise;
+  const first = window.saveDraftFiles(store, 'session', [drawing()]);
+  let closed = false;
+  const closing = window.draftFilesSaved().then(() => { closed = true; });
+  const replacement = window.saveDraftFiles(store, 'session', []);
+  gates[0].resolve();
+  await first;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes, 2);
+  assert.equal(closed, false);
+  gates[1].resolve();
+  await Promise.all([replacement, closing]);
+  assert.equal(closed, true);
+});
+
+test('a file added during metadata flush delays returning the window', async () => {
+  const { store } = host();
+  const window = await newWindow();
+  const gate = Promise.withResolvers<void>();
+  store.files!.save = () => gate.promise;
+  let flushes = 0;
+  let returned = false;
+  const returning = window.draftFilesSaved(async () => {
+    if (++flushes === 1) void window.saveDraftFiles(store, 'session', [drawing()]);
+  }).then(() => { returned = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(returned, false);
+  gate.resolve();
+  await returning;
+  assert.equal(flushes, 2);
+});

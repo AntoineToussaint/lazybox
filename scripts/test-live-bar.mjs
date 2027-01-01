@@ -81,7 +81,7 @@ try{
  stream.push({type:'tool_activity',providerDataJson:b64({type:'tool_call',id:'merge',name:'Bash',status:'running',input:{command:merge}})});
  const action=page.locator('.live-bar-command');
  await expect(action).toContainText('Merging PR #482');
- await expect(action).toContainText('then verify');
+ await expect(action).toContainText('then check status');
  await expect(action).toHaveAttribute('title',merge);
  await expect(page.getByRole('button',{name:'Interrupt turn'})).toBeVisible();
  for(const width of [390,1440]){

@@ -72,7 +72,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   const openingRef = useRef(false);
   const detach = useRef<PendingLaunch['detach'] | undefined>(undefined);
 
-  const accounts = useLaunchAccounts(provider, profile, !sessionID && allowStart);
+  const accounts = useLaunchAccounts(provider, profile, !sessionID && allowStart, model);
   const { profiles, selected: selectedProfile } = accounts;
   const gateways = info?.gateways.filter(g => g.provider === provider) || [];
 

@@ -57,6 +57,46 @@ try{
  const errors=await collectPageErrors(page);
  const base=`http://127.0.0.1:${server.httpServer.address().port}`;
 
+ // A fresh provider report overrides cached usage everywhere, including the shortcut.
+ {
+   const original = structuredClone(f.profiles);
+   const states = {...f.availability.states};
+   for (const p of f.profiles) {
+     if (p.provider === 'claude') p.availability = {state:'exhausted', resetAt:String(reset)};
+     if (p.provider === 'codex') f.availability.states[p.id] = {state:'sign_in',detail:'Sign in again'};
+   }
+   f.availability.states['codex-work'] = {state:'limited',resetAt:String(reset)};
+   const check = await browser.newPage({viewport:{width:390,height:844}});
+   await collectPageErrors(check,errors);
+   await check.goto(base+'/?view=workspace&collection=beta&session=beta-session#token='+f.token);
+   const card = check.locator('.embedded-chat:visible').first().locator('.limit-card');
+   const quick = card.getByRole('button',{name:'Continue in a new Codex conversation'});
+   await card.getByRole('button',{name:'Show all subscriptions'}).click();
+   const status = check.getByRole('dialog',{name:'All subscriptions'});
+   await expect(status.getByText('Sign in again').first()).toBeVisible();
+   await expect(status.getByRole('button',{name:/New Codex conversation/})).toHaveCount(0);
+   await status.getByRole('button',{name:'Close'}).last().click();
+   await expect(quick).toHaveCount(0);
+   f.availability.states['codex-saved'] = {state:'available'};
+   await check.reload();
+   await expect(card).toContainText('Saved Codex');
+   await check.route('**/ContinueElsewhere',r=>r.fulfill({status:400,json:{code:'failed_precondition',message:'Fixture stop'}}));
+   // A sign-out after render must never redirect the brief or send it anyway.
+   f.availability.states['codex-saved'] = {state:'sign_in',detail:'Sign in again'};
+   await quick.click();
+   await expect(check.getByText(/Choose another account. Nothing was sent/)).toBeVisible();
+   await expect(quick).toHaveCount(0);
+   f.availability.states['codex-saved'] = {state:'available'};
+   await check.reload();
+   const request = check.waitForRequest(r=>r.url().endsWith('/ContinueElsewhere'));
+   await quick.click();
+   assert.equal((await request).postDataJSON().profileId,'codex-saved');
+   await check.close();
+   f.profiles.splice(0,f.profiles.length,...original);
+   for (const id of Object.keys(f.availability.states)) delete f.availability.states[id];
+   Object.assign(f.availability.states, states);
+ }
+
  // 1. Automatic: one quiet line says where the conversation went and when the old one resets.
  await page.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
  let chat=page.locator('.embedded-chat:visible').first();

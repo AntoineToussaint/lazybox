@@ -260,7 +260,7 @@ function NewTaskSheet({ starter, ref, viewState, failure, pickIssue = 0, onClose
   const chosen = useMemo(() => new Set(draft.identities), [draft.identities]);
   const options = useMemo(() => rankRepositories(entries, { query, recent: remembered.recent, chosen }), [entries, query, chosen]);
 
-  const accounts = useLaunchAccounts(draft.provider, draft.profile);
+  const accounts = useLaunchAccounts(draft.provider, draft.profile, true, draft.model);
   const { profiles, selected: profileId } = accounts;
   const agent = agentTitle(draft.provider, info?.profiles);
 

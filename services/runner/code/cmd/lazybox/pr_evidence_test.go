@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,6 +25,12 @@ func TestReplaceEvidencePreservesAuthoredMarkdown(t *testing.T) {
 }
 
 func TestPREvidenceCLIUpdatesExistingBody(t *testing.T) {
+	// The fixture must not prompt for a developer's signing key.
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[commit]\n gpgSign = true\n[gpg]\n program = missing-fixture-signer\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	r := newTestRunner(t)
 	session, _ := r.open("Private conversation title")
 	record := r.cli(r.owner(), "", "pr-evidence", "--session", session.Id, "--json")

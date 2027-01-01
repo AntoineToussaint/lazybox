@@ -128,6 +128,16 @@ try{
   await forward(welcome);await at(welcome,'You’re ready');
   await expect(welcome.getByRole('button',{name:'New task'})).toHaveCount(0);
   await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/onboarding-ready.png'});
+  await forward(welcome,'Take the guided tour');
+  const preview=page.getByRole('dialog',{name:'Guided tour'});
+  await at(preview,'Give your agent a task');
+  await forward(preview,'Run example');
+  await at(preview,'Your agent is working');
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(welcome.getByRole('button',{name:'Finish'})).toBeFocused();
+  assert.equal(fixture.sessions.length,0);
+  assert.equal(fixture.collections.length,0);
   await welcome.getByText('Keyboard shortcuts',{exact:true}).click();
   // The five keys, from the default (vim) keymap, and Go to file for this platform.
   const list=welcome.locator('dl[aria-label="The five keys that matter"]');

@@ -120,7 +120,7 @@ export function Onboarding({ viewState, collections, collectionsLoaded, automati
       if (show) setWelcome(true); else write(viewState, WELCOME_PREFERENCE, 'existing');
     }}/>}
     {tour && <WelcomeTour onFinish={() => setTour(false)}/>}
-    {welcome && <Welcome step={step} onStep={setStep} onDocs={() => setDocs('README.md')} viewState={viewState} onClose={closeWelcome}
+    {welcome && !tour && <Welcome onTour={() => setTour(true)} step={step} onStep={setStep} onDocs={() => setDocs('README.md')} viewState={viewState} onClose={closeWelcome}
       onRunners={() => setupSettings('runners')}
       onSubscription={() => setupSettings('subscriptions')}
       onClaude={() => { setupSettings('agents'); requestAnimationFrame(() => document.getElementById('claude-settings')?.scrollIntoView?.({ block: 'start' })); }}/>}

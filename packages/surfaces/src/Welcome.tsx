@@ -24,10 +24,10 @@ import { shortcut } from './workbench';
  * then the screen, and its step on the left, say it is being looked for. No
  * screen holds a person back: each can be skipped, and any step opened.
  */
-export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscription, onClaude, onDocs }: {
+export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscription, onClaude, onDocs, onTour }: {
   step: SetupStep | 'intro'; onStep(step: SetupStep | 'intro'): void;
   viewState?: ViewStateStore; onClose(): void; onRunners(): void;
-  onSubscription(): void; onClaude(): void; onDocs(): void;
+  onSubscription(): void; onClaude(): void; onDocs(): void; onTour(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), heading = useRef<HTMLHeadingElement>(null), primary = useRef<HTMLButtonElement>(null);
   const runner = useRunner(), host = useContext(RepositoryHostContext);
@@ -128,6 +128,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
     <footer>
       {step !== 'intro' && <button type="button" onClick={() => onStep(step === 'github' ? 'intro' : setupStep(step, -1))}>Back</button>}
       <span/>
+      {step === 'ready' && <button type="button" className="link-button" onClick={onTour}>Take the guided tour</button>}
       <button type="button" ref={primary} className="primary" onClick={advance}>{step === 'ready' ? 'Finish' : 'Next'}</button>
     </footer>
   </DraggableDialog>;

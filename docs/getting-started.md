@@ -82,11 +82,12 @@ screens, and you can jump directly to any step in the list.
 3. **Your style.** Preview how much detail you see. Open **Agent preferences**
    to change personality or delegation, or continue with the defaults.
 4. **Review.** Check your GitHub and agent connections. Choose **Finish**
-   to close setup, even if you plan to connect an account later.
+   to close setup, even if you plan to connect an account later. Or choose
+   **Take the guided tour** to explore a simulation and return to Review.
 
 ### Explore Lazybox
 
-**Help → Guided tour** lets you try a simulated cart fix. Close the example
+Replay the simulated cart fix anytime from **Help → Guided tour**. Close the example
 window and reopen it to see the change and test results. This uses no
 credits and changes no files.
 

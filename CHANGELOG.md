@@ -37,7 +37,7 @@ leave out.
 
 ## [2026-12-30.5] - 2026-12-30 · A new first run
 
-- **Set up at your own pace** Choose Next to move between setup screens and Finish to close setup. When you want to try a sample task, open Help → Guided tour.
+- **Set up at your own pace** Choose Next to move between setup screens and Finish to close setup. Try the optional guided tour from Review or Help → Guided tour. It uses a simulation and creates no task.
 - **Connections & folders** Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.
 - **Add subscription** Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.
 - **Approvals at a glance** Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.

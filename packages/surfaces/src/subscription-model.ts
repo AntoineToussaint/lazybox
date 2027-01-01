@@ -135,9 +135,9 @@ export type Comeback =
  * family, "model:Fable" or seven_day_opus, and a model ID names its family as
  * one of its words ("claude-fable-5-2", "opus").
  */
-export function limitsModel(window: string, model: string): boolean {
-  const family = window.startsWith('model:') ? (window.slice(6).trim().split(/\s+/)[0] || '').toLowerCase()
-    : window === 'seven_day_opus' ? 'opus' : window === 'seven_day_sonnet' ? 'sonnet' : '';
+export function limitsModel(windowName: string, model: string): boolean {
+  const family = windowName.startsWith('model:') ? (windowName.slice(6).trim().split(/\s+/)[0] || '').toLowerCase()
+    : windowName === 'seven_day_opus' ? 'opus' : windowName === 'seven_day_sonnet' ? 'sonnet' : '';
   return !!family && model.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(family);
 }
 export type UsageSnapshot = {

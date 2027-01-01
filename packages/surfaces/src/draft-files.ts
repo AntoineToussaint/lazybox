@@ -95,8 +95,12 @@ export function saveDraftFiles(store: ViewStateStore, session: string, files: Fi
 }
 
 /** Wait for the saves under way, before this window goes. A failed one was already reported. */
-export async function draftFilesSaved(): Promise<void> {
-  await Promise.allSettled(pending.values());
+export async function draftFilesSaved(flushMetadata?: () => Promise<void>): Promise<void> {
+  // Edits can queue another write while either the file or its metadata is saving.
+  do {
+    while (pending.size) await Promise.allSettled(pending.values());
+    await flushMetadata?.();
+  } while (pending.size);
 }
 
 async function loadEntries(store: ViewStateStore, draftKey: string) {

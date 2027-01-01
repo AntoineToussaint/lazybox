@@ -508,7 +508,7 @@ The chat-scroll gate keeps native Chromium scrollbars visible and verifies that 
 
 ## Dogfooding a session
 
-Run `make dogfood-session` or choose **explore-desktop-and-phone-with-fake-accounts**
+Run `make dogfood-session` or choose **preview-desktop-and-phone-simulation**
 in Run. Open the printed Desktop and Phone links in separate windows. An agent
 can use the same links with its browser. Each run creates fresh simulated
 accounts and conversations on loopback. Use sample data only. The web clients

@@ -18,6 +18,10 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
+const runtime = fixture.runtimeFor('alpha');
+for (const name of ['update-dev-from-main', 'preview-branch', 'test-offline', 'test-phone']) {
+  runtime.actions.push({...runtime.actions[1], name, key:'api/' + name, run:'echo ' + name});
+}
 const mutations = method => fixture.mutations.filter(m => m.method === method);
 const engine = process.env.TEST_WEBKIT ? webkit : chromium;
 const home = `http://127.0.0.1:${fixture.previewPort}/`;
@@ -78,16 +82,25 @@ try {
   // The menu runs the others and offers the panels.
   await run.getByLabel('More actions', { exact: true }).click();
   const menu = page.getByRole('group', { name: 'More actions menu', exact: true });
+  await expect(menu.getByText('Updates', {exact:true})).toBeVisible();
+  await expect(menu.getByRole('button', {name:'Run update-dev-from-main'})).toBeVisible();
+  await expect(menu.getByRole('button', {name:'Run test-offline'})).toBeHidden();
+  await reviewShot(menu, {path:'.cache/runtime-short-menu.png'});
+  await menu.getByRole('button', {name:/Other scripts/}).click();
+  await expect(menu.getByRole('button', {name:'Run test-offline'})).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Run storybook', exact: true })).toBeDisabled();
   await reviewShot(page, { path: '.cache/runtime-menu.png' });
   await menu.getByRole('button', { name: 'Run test', exact: true }).click();
   await expect.poll(() => mutations('StartWorkspaceAction').at(-1).body.action).toBe('api/test');
   await run.getByLabel('More actions', { exact: true }).click();
+  await expect(menu.getByRole('button', {name:'Run test-offline'})).toBeHidden();
+  await expect(menu.getByRole('button', {name:'Stop test',exact:true})).toBeVisible();
   await menu.getByRole('button', { name: 'Show actions and logs', exact: true }).click();
 
   // The Actions panel: each repository's setup and actions, with logs.
   const actions = page.getByRole('region', { name: 'Workspace actions', exact: true });
   await expect(actions).toBeVisible();
+  await expect(actions.getByRole('heading', {name:'Updates'})).toBeVisible();
   await expect(actions).toContainText(`ports ${fixture.previewPort}–${fixture.previewPort + 9}`);
   const dev = actions.getByRole('listitem', { name: 'dev, Running' });
   await expect(dev).toContainText('one at a time');

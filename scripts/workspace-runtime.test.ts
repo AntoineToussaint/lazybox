@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { WorkspaceActionResultSchema, WorkspaceActionSchema, WorkspaceRunStateSchema, WorkspaceRuntimeSchema, WorkspaceScriptSourceSchema, WorkspaceSetupSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionName, changedLabel, changedLines, defaultAction, elapsed, needsApproval, previewable, runLabel, runtimeSummary, setupLabel, stoppedElsewhereNotice } from '../packages/surfaces/src/workspace-runtime.ts';
+import { actionGroups, actionName, changedLabel, changedLines, defaultAction, elapsed, needsApproval, previewable, runLabel, runtimeSummary, setupLabel, stoppedElsewhereNotice } from '../packages/surfaces/src/workspace-runtime.ts';
 
 const action = (member: string, name: string, extra: Record<string, unknown> = {}) => create(WorkspaceActionSchema, { key: `${member}/${name}`, member, name, ...extra });
 const state = (value: Record<string, unknown>) => create(WorkspaceRunStateSchema, value);
@@ -98,4 +98,16 @@ test('runtime summary never calls partial setup complete', () => {
   assert.equal(runtimeSummary(runtime)?.text, 'Approval needed');
   runtime.actions.push(action('app','dev',{runState:state({state:'failed'})}));
   assert.equal(runtimeSummary(runtime)?.text, 'Action failed');
+});
+
+test('long Run menus keep updates, previews, active and failed actions visible', () => {
+  const rows = ['test', 'lint', 'update-dev-from-main', 'preview-branch', 'build', 'start'].map(name => action('app',name));
+  rows[0].runState = state({state:'failed'});
+  rows[1].runState = state({state:'running'});
+  const groups = actionGroups(rows, 'app/start');
+  assert.deepEqual(groups.map(group => [group.title,group.actions[0].name]), [
+    ['Running','lint'], ['Needs attention','test'], ['Default','start'],
+    ['Updates','update-dev-from-main'], ['Previews','preview-branch'], ['Other scripts','build']
+  ]);
+  assert.deepEqual(actionGroups(rows.slice(0,3)), [{title:'',actions:rows.slice(0,3)}]);
 });

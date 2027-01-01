@@ -12,7 +12,12 @@ Conductor's setup/run/archive scripts and `CONDUCTOR_PORT`.
 The Actions header summarizes setup across repositories. Script errors, failures and pending approvals take priority over progress. The summary disappears if the Runner cannot refresh the workspace.
 
 - **Run** in the workspace bar starts the default action. Its menu (▾)
-  lists every action with its state and port; a running one shows a live dot,
+  groups lists of six or more by state and purpose. Running and failed
+  actions stay visible, followed by the default, updates (`update-*`) and
+  previews (actions with URLs or `preview-*`). Expand **Other scripts** to
+  reach remaining commands. **Show actions and logs** keeps the full list
+  visible per repository. The menu shows ports for actions with URLs.
+  A running action in the header shows a live dot,
   its port and how long it has run, with **Stop** beside it. While setup runs
   the control reads *Setting up api · 12s*; click it for the log.
 - **Actions** (from Run's menu, or **Panels** in the workspace bar) lists each

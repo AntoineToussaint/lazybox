@@ -5,7 +5,7 @@ import { useRunner } from './RunnerContext';
 import { Console } from './session-parts';
 import { Icon } from './Icons';
 import { ScriptApprovalDialog } from './ScriptApprovalDialog';
-import { actionName, changedLabel, elapsed, isLive, needsApproval, portLabel, requestPreview, runLabel, runtimeSummary, setupLabel, useRecentNotice, useRuntimeRequest, useTicker, useWorkspaceRuntime, type RuntimeStore } from './workspace-runtime';
+import { actionGroups, actionName, changedLabel, elapsed, isLive, needsApproval, portLabel, requestPreview, runLabel, runtimeSummary, setupLabel, useRecentNotice, useRuntimeRequest, useTicker, useWorkspaceRuntime, type RuntimeStore } from './workspace-runtime';
 import './workspace-runtime.css';
 
 type Props = { workspaceId: string; viewState?: ViewStateStore; onShowPanel?(kind: string): void };
@@ -76,7 +76,10 @@ export function ActionsPanel({ workspaceId, viewState, onShowPanel }: Props) {
           {source?.error && <p className="runtime-notice tone-warn" role="alert"><Icon name="alert" size={14}/> {source.path || 'workspace.yaml'} cannot be used: {source.error}. Nothing from it runs until it is fixed.</p>}
           {source && pending.includes(source) && <ApprovalBanner source={source} onReview={() => setReviewing(member)}/>}
           {setup?.run && <SetupRow setup={setup} store={store!} busy={busy.has(`setup:${member}`)} now={now} open={logs === `setup:${member}`} onLogs={() => toggle(`setup:${member}`)} onReview={() => setReviewing(member)} viewState={viewState}/>}
-          {own.length > 0 && <ul className="runtime-actions">{own.map(action => <ActionRow key={action.key} action={action} all={actions} store={store!} busy={busy.has(action.key)} now={now} open={logs === action.key} onLogs={() => toggle(action.key)} onPreview={() => preview(action)} isDefault={action.key === runtime.defaultAction} viewState={viewState}/>)}</ul>}
+          {actionGroups(own, runtime.defaultAction).map(group => group.actions.length > 0 && <div key={group.title}>
+            {group.title && <h4 className="run-menu-heading">{group.title}</h4>}
+            <ul className="runtime-actions">{group.actions.map(action => <ActionRow key={action.key} action={action} all={actions} store={store!} busy={busy.has(action.key)} now={now} open={logs === action.key} onLogs={() => toggle(action.key)} onPreview={() => preview(action)} isDefault={action.key === runtime.defaultAction} viewState={viewState}/>)}</ul>
+          </div>)}
         </section>;
       })}
     </div>

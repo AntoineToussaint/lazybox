@@ -185,6 +185,8 @@ try {
   const lab = await startLab(0, createServer);
   try {
     const page = await browser.newPage();
+    const errors = [];
+    await collectPageErrors(page, errors);
     page.setDefaultTimeout(15000);
     await page.goto(lab.url);
     await expect(page.locator('.workspace-header')).toBeVisible();
@@ -200,6 +202,8 @@ try {
     await page.keyboard.press('Alt+Shift+l');
     await page.evaluate(() => console.error('Example UI failure'));
     await expect(page.getByText('Example UI failure', { exact: false }).first()).toBeVisible();
+    await drainPageErrors(errors);
+    assert.deepEqual(errors, []);
     await page.close();
   } finally { await lab.close(); }
   console.log('PASS Feedback: what is attached is chosen and previewed exactly, credentials and home redacted, conversation only when ticked, saved/copied/pre-filled issue with no upload.');

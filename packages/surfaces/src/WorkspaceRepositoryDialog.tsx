@@ -59,7 +59,7 @@ export function WorkspaceRepositoryDialog({
   const [last] = useState(() => conversationDefaults(viewState, info));
   const [provider, setProvider] = useState(last.provider || remembered.provider || "claude");
   const [account, setAccount] = useState(last.profile || "");
-  const accounts = useLaunchAccounts(provider, account, !workspace);
+  const accounts = useLaunchAccounts(provider, account, !workspace, provider === last.provider ? last.model : "");
   const { profiles, selected: profile } = accounts;
   const launch = !workspace && profile ? {
     provider, profile,

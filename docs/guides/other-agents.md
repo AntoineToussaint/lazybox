@@ -76,7 +76,8 @@ in Lazybox yet ([runtime evidence](../../RUNTIME_EVIDENCE.md)), so both are
 
 **New conversation → Agent** lists Claude, Codex and every agent you can start,
 each with its icon and version. Use the arrows and Enter, or type the first
-letter. **Add an agent…** at the bottom opens Settings.
+letter. With the picker open, press Tab to reach **Add an agent…** and
+Enter to open Settings. Shift+Tab returns to the list. Escape closes the picker.
 
 Then work as with any agent:
 

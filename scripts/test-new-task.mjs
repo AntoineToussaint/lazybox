@@ -343,6 +343,17 @@ try {
   await page.keyboard.press('Meta+Shift+n');
   const conversation = page.getByRole('dialog', { name: 'New conversation', exact: true });
   await conversation.getByRole('combobox', { name: 'Agent', exact: true }).click();
+  const agentCombo = conversation.getByRole('combobox', { name: 'Agent', exact: true });
+  const addAgent = conversation.getByRole('button', { name: 'Add an agent…' });
+  await agentCombo.press('Tab');
+  await expect(addAgent).toBeFocused();
+  await addAgent.press('Shift+Tab');
+  await expect(agentCombo).toBeFocused();
+  await agentCombo.press('Tab');
+  await addAgent.press('Escape');
+  await expect(agentCombo).toBeFocused();
+  await expect(agentCombo).toHaveAttribute('aria-expanded', 'false');
+  await agentCombo.press('ArrowDown');
   await conversation.getByRole('option', { name: /^Codex/ }).click();
   await conversation.getByText('Model & context', { exact: true }).click();
   f.availability.sync = (report, id) => {
@@ -388,6 +399,16 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Meta+n');
   await expect(page.getByRole('dialog', { name: 'New task' }).getByLabel('Account', {exact:true})).toHaveValue('codex-default');
+  await page.keyboard.press('Escape');
+  // Even when account-wide usage is fine, the remembered model can be full.
+  previousAccount.availability = { state:'available', windows:[{name:'model:Sol', usedPercent:100}] };
+  await page.reload();
+  await page.keyboard.press('Meta+Shift+n');
+  await expect(conversation.getByLabel('Account profile')).toHaveValue('codex-default');
+  await expect(conversation.locator('option[value="codex-saved"]')).toContainText('Selected model at its limit');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+n');
+  await expect(page.getByRole('dialog',{name:'New task'}).getByLabel('Account',{exact:true})).toHaveValue('codex-default');
   await page.keyboard.press('Escape');
   previousAccount.availability = usage;
   // The program reports missing credentials even though usage still looks good.

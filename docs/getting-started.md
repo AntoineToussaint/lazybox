@@ -92,9 +92,10 @@ credits and changes no files.
 
 ### Get your first reply
 
-1. After setup, choose **New task** to write your own message. With an
-   available account and no workspaces, you can also choose **Try a read-only
-   example** in the empty Agent chat panel.
+1. After setup, choose **New task** to write your own message. Once Lazybox
+   confirms you have no workspaces, **Try a read-only example** appears in
+   Agent chat if setup found a usable account, including an existing CLI
+   sign-in. If the sign-in is unverified, you may need to reconnect.
 2. **Review the first message.** The example asks for coding ideas without a
    repository and leaves your usual mode and repository choices unchanged.
    An unfinished draft takes priority.

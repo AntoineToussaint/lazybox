@@ -13,7 +13,7 @@ import { displayBinding } from './actions';
 import { writeActivityDefault } from './activity-detail';
 import { nudge } from './dismiss';
 import { readKeymap } from './keyboard';
-import { agentCards, essentialKeys, SETUP_STEPS, setupStep, type AgentCard, type SetupStep } from './onboarding-model';
+import { agentCards, essentialKeys, SETUP_STEPS, setupAccount, setupStep, type AgentCard, type SetupStep } from './onboarding-model';
 import { useRepositoryCatalog } from './repository-catalog';
 import { useProviderAvailability } from './useProviderAvailability';
 import { shortcut } from './workbench';
@@ -36,9 +36,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
   const availability = useProviderAvailability();
   const { report, checking, error, refresh } = availability;
   const connected = !!runner.info && !runner.error;
-  const candidates = report?.providers.filter(p => p.installed && !p.error && p.state === 'ready')
-    .flatMap(p => p.subscriptions.filter(s => runner.info?.profiles.some(profile => profile.id === s.profileId && profile.provider === p.provider))) || [];
-  const account = candidates.find(s => s.state === 'available') ?? candidates.find(s => s.state === 'unverified');
+  const account = setupAccount(report, runner.info);
   const cards = agentCards(report, checking);
   const looking = checking || (!report && !error);
   const readyAgents = cards.filter(card => card.state === 'ready').length;

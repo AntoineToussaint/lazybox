@@ -260,6 +260,9 @@ try{
  }
  // A fresh browser with one usable account. Exercise the real task submission
  // and stream the fixture's answer on the session that received the prompt.
+ // Inherited sign-in is known to GetProviderAvailability before any usage observation.
+ const observations=fixture.profiles.map(profile=>profile.availability);
+ for(const profile of fixture.profiles) delete profile.availability;
  fixture.runner.journalMessages=true;
  for(const permission of ['default','denied']){
   const context=await browser.newContext({viewport:{width:460,height:700}});
@@ -277,7 +280,9 @@ try{
   await expect(welcome).toHaveCount(0);
   await expect(page.getByRole('dialog',{name:'New task'})).toHaveCount(0);
   assert.equal(fixture.sessions.length,0);
-  await page.getByRole('button',{name:'Try a read-only example'}).click();
+  const example=page.getByRole('button',{name:'Try a read-only example'});
+  await expect(example).toBeVisible();
+  await example.click();
   const prompt=page.getByLabel('First message',{exact:true});
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue(/Suggest three small coding tasks/);
@@ -308,6 +313,7 @@ try{
   fixture.collections.splice(0);fixture.sessions.splice(0);
  }
  fixture.runner.journalMessages=false;
+ fixture.profiles.forEach((profile,i)=>{if(observations[i]) profile.availability=observations[i];});
  fixture.availability.claude.installed=true;
  delete fixture.availability.states['codex-saved'];
  fixture.collections.push(...savedCollections);fixture.sessions.push(...savedSessions);

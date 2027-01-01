@@ -43,6 +43,26 @@ try{
  const hold=async(page,method)=>{let release;const gate=new Promise(resolve=>{release=resolve;});await page.route(`**/${method}`,async route=>{await gate;await route.continue();});return ()=>release();};
  await mkdir('.cache',{recursive:true});
 
+ // Help can open setup before Info has ever arrived.
+ {
+  const context=await browser.newContext({viewport:{width:1400,height:900}});
+  let release;
+  const {page,errors}=await open(context,undefined,async page=>{release=await hold(page,'Info');});
+  try {
+   await help(page,'Welcome & getting started');
+   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
+   const agents=welcome.getByRole('button',{name:/^Agents/});
+   await agents.click();
+   await expect(agents).toContainText('Waiting for the Runner');
+   const cards=welcome.getByRole('list',{name:'Agents on this computer'});
+   await expect(cards).toHaveAttribute('aria-busy','false');
+   await expect(cards.locator('.setup-agent-line')).toHaveText(['Waiting for the Runner','Waiting for the Runner']);
+   await expect(cards.locator('.setup-skeleton')).toHaveCount(0);
+   await expect(welcome.getByRole('button',{name:'Check again'})).toBeDisabled();
+  } finally {release();}
+  await drainPageErrors(errors);assert.deepEqual(errors,[]);await context.close();
+ }
+
  // Info may arrive before the first workspace list. A populated catalog
  // must never briefly offer the first-run example.
  {
@@ -254,6 +274,17 @@ try{
   await welcome.getByRole('button',{name:'Set up an agent'}).click();
   await at(welcome,'Meet your agents');
   fixture.availability.codex.installed=true;
+  for(const [state,line,detail] of [['limited','limit reached','Wait for the reset'],['billing','billing problem','Fix the plan with the provider']]){
+   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state};
+   await welcome.getByRole('button',{name:'Check again'}).click();
+   await expect(welcome.locator('.setup-agent-line').filter({hasText:line})).toBeVisible();
+   await expect(welcome.getByText('Account options').locator('..')).not.toHaveAttribute('open','');
+   await forward(welcome);await forward(welcome);
+   await expect(welcome.getByRole('heading',{level:2})).toContainText(line);
+   await expect(welcome).toContainText(detail);
+   await expect(welcome.getByRole('button',{name:'Set up an agent'})).toHaveCount(0);
+   await welcome.getByRole('button',{name:'Review agents'}).click();
+  }
   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state:'sign_in'};
   await welcome.getByRole('button',{name:'Check again'}).click();
   await expect(welcome.getByRole('button',{name:'Connect Codex'})).toBeVisible();

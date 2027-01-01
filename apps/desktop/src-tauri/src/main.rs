@@ -5,6 +5,7 @@ use std::{error::Error, fs, path::Path};
 mod appearance;
 mod attention;
 mod capture;
+mod chat_close;
 mod children;
 mod draft_files;
 mod feedback;
@@ -156,6 +157,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(std::sync::Mutex::new(chat_close::ChatCloses::default()))
         .manage(appearance::ThemeBackground::default())
         .manage(attention::Attention::default())
         .manage(runners::Runners::default())
@@ -206,6 +208,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             host::open_mission,
             host::dock_chat,
             host::return_chat,
+            chat_close::chat_draft_drained,
             host::close_detached_window,
             host::chat_window_open,
             host::reopen_agent,
@@ -383,6 +386,7 @@ mod tests {
             include_str!("appearance.rs"),
             include_str!("attention.rs"),
             include_str!("capture.rs"),
+            include_str!("chat_close.rs"),
             include_str!("draft_files.rs"),
             include_str!("feedback.rs"),
             include_str!("host.rs"),

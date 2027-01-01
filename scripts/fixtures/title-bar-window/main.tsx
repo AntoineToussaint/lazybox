@@ -12,7 +12,8 @@ import { createRoot } from 'react-dom/client';
 import { AgentWindow, ArtifactWindow, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureTitleBar } from '@lazybox/surfaces';
 import type { TitleBarHost } from '@lazybox/platform';
 import { mockIPC } from '@tauri-apps/api/mocks';
-import { closeDetachedWindow } from '../../../apps/desktop/src/close-window';
+import { closeDetachedWindow, useDetachedClose } from '../../../apps/desktop/src/close-window';
+import { saveDraftFiles } from '../../../packages/surfaces/src/draft-files';
 import { FirstRun } from '../../../apps/desktop/src/FirstRun';
 
 const params = new URLSearchParams(location.search);
@@ -62,19 +63,48 @@ if (overlay) {
   document.body.append(lights);
 }
 
+// Hold the drawing bytes and then the metadata independently during a close.
+if (kind === 'chat') {
+  document.addEventListener('hold-drawing', () => {
+    delete document.body.dataset.flushingDraft;
+    delete document.body.dataset.drawingSaved;
+    const file = new File(['drawing'], 'drawing.png');
+    file.arrayBuffer = () => new Promise(resolve => document.addEventListener('release-drawing', () => resolve(new ArrayBuffer(8)), { once: true }));
+    void saveDraftFiles({ ...viewState, files: {
+      load: async () => new ArrayBuffer(0),
+      save: async () => { document.body.dataset.drawingSaved = 'yes'; },
+    } }, 'chat', [file]);
+  });
+}
+const flushMetadata = () => new Promise<void>(resolve => {
+  document.body.dataset.flushingDraft = 'yes';
+  document.addEventListener('release-metadata', () => resolve(), { once: true });
+});
+
 const noop = () => {};
 if (['chat', 'artifact', 'console', 'mission', 'web'].includes(kind)) {
   mockIPC((command, args) => {
+    if (command === 'chat_draft_drained') {
+      document.body.dataset.drained = String((args as {id:number}).id);
+      return;
+    }
     if (command !== 'close_detached_window' || Object.keys(args || {}).length) throw new Error(command);
     document.body.dataset.closeRequests = String(Number(document.body.dataset.closeRequests || 0) + 1);
   });
 }
+const writer = { flush: flushMetadata };
+const subscribe = (event: string, listener: (id: number) => void) => {
+  const send = () => listener(71);
+  document.addEventListener(event, send);
+  return () => document.removeEventListener(event, send);
+};
 function Window() {
+  const closeWindow = useDetachedClose(kind, writer, subscribe, error => { throw new Error(error); });
   if (kind === 'setup') return <FirstRun/>;
   if (kind === 'workspace') return <Workspace connection={connection} viewState={viewState} host={{ openChat: async () => {}, dockChat: async () => {} }}/>;
   if (kind === 'web') return <div className="desktop-root"><WebWindow onClose={closeDetachedWindow} id="web" url="about:blank" viewState={viewState} applicationName="Lazybox Dev" onDock={async () => {}}/></div>;
   return <div className="desktop-root">
-    <WindowControls onClose={closeDetachedWindow} applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
+    <WindowControls onClose={closeWindow} applicationName="Lazybox Dev" viewState={viewState} onPutBack={kind === 'chat' ? noop : undefined} onWorkspace={noop} onReopenClosed={noop} onReconnect={noop}/>
     {kind === 'mission' || kind === 'console' ? null : kind === 'artifact'
       ? <ArtifactWindow connection={connection} collectionId="alpha" artifactId={params.get('artifact') || ''}/>
       : <AgentWindow connection={connection} agent="claude" mode="agent" viewState={viewState} collectionId="alpha" allowStart={false} showCommands={false} embedded initialSessionId={params.get('session') || undefined}/>}

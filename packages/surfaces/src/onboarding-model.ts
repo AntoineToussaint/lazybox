@@ -38,9 +38,9 @@ export function setupStep(from: SetupStep, by: number): SetupStep {
  * drawn as a card from the first frame: the check starts each program and can
  * take seconds.
  */
-export type AgentCard = { provider: string; title: string; state: 'checking' | 'ready' | 'install' | 'connect' | 'blocked'; line: string; detail: string; command: string };
-export function agentCards(report: ProviderAvailability | undefined, checking = false): AgentCard[] {
-  if (!report) return [['claude', 'Claude Code'], ['codex', 'Codex']].map(([provider, title]) => ({ provider, title, state: 'checking', line: `Looking for ${title}…`, detail: '', command: '' }));
+export type AgentCard = { provider: string; title: string; state: 'waiting' | 'checking' | 'ready' | 'install' | 'connect' | 'blocked'; line: string; detail: string; command: string };
+export function agentCards(report: ProviderAvailability | undefined, checking = false, connected = true): AgentCard[] {
+  if (!connected || !report) return [['claude', 'Claude Code'], ['codex', 'Codex']].map(([provider, title]) => ({ provider, title, state: connected ? 'checking' : 'waiting', line: connected ? `Looking for ${title}…` : 'Waiting for the Runner', detail: '', command: '' }));
   const needs = providerNeeds(report);
   return report.providers.filter(p => !isAcp(p.provider) || p.installed).map(p => {
     const need = needs.find(n => n.provider === p.provider), title = p.title || need?.title || p.provider;

@@ -780,7 +780,10 @@ how you arrange it:
   the labelled **Put back in main window** button (a chat's window toolbar, a
   popped-out group's tab bar), ⇧⌘D (*Put back in main window*, rebindable, in
   the Window menu of the desktop app), or closing the window — closing never
-  loses a panel. In the main window: the quiet **In other windows** strip under
+  loses a panel. Closing a detached chat or putting it back waits for pending
+  draft attachments and text to finish saving. If the chat does not respond
+  to a native close or a request from the main window within ten seconds,
+  it stays open so you can retry. In the main window: the quiet **In other windows** strip under
   the header lists each one with **Show** (its window to the front) and **Put
   back**, plus **Put all back** with more than one; the palette offers *Put
   … back in main window* for each and *Put all windows back*. A chat

@@ -77,11 +77,14 @@ screens, and you can jump directly to any step in the list.
    **Connect Claude** opens the Claude settings and **Connect Codex** opens
    Subscriptions; leave Settings to come back to this screen. For a missing
    tool, run the command shown on the Runner computer, then choose
-   **Check again**. One agent is enough. See
+   **Check again**. One agent is enough. If Lazybox is waiting for the
+   Runner, the check starts when it connects. See
    [Subscriptions and limits](guides/subscriptions.md).
 3. **Your style.** Preview how much detail you see. Open **Agent preferences**
    to change personality or delegation, or continue with the defaults.
-4. **Review.** Check your GitHub and agent connections. Choose **Finish**
+4. **Review.** Check your GitHub and agent connections. If a subscription
+   is at its limit or has a billing problem, choose **Review agents** to see
+   your options and check again. Choose **Finish**
    to close setup, even if you plan to connect an account later. Or choose
    **Take the guided tour** to explore a simulation and return to Review.
 

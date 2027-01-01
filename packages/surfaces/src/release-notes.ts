@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Keyboard cleanup and Developer Mode',
     items: [
       { title: 'Delete conversations from the keyboard.', body: 'Press Backspace, then Enter to confirm or Esc to cancel. Focus moves to a neighboring conversation in the same workspace so you can repeat the shortcut. Undo stays available for one minute.' },
+      { title: 'Review conversations before archiving.', body: 'In Developer Mode, choose a workspace to see failures, interruptions, approval requests and questions. Inspect a conversation’s trace without publishing a report.' },
     ],
   },
   {

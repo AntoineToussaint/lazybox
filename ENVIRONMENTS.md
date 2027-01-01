@@ -719,6 +719,10 @@ Dev's persistent state. If that launch fails, the action attempts to restart
 the previous Dev from its original source. It fast-forwards a clean home checkout
 only after the live Runner answers and its desktop renders. A home sync error is reported alongside the running status.
 
+For everyday use, run **update-dev-from-main** and choose **Settings →
+Developer Mode → On → Save developer settings** to keep experiments available
+regardless of the channel default. You can select each experiment separately.
+
 Managed Dev runs the prepared snapshot. Use `make dev` from a checkout for
 source watching and hot reload. The managed build reuses its Cargo targets
 and a lockfile-keyed npm download cache. After a successful swap it prunes old snapshots under
@@ -801,6 +805,14 @@ share the setting. Reopen a panel in another window to refresh its controls.
 - **Let agents request a live UI test** is off by default even in Dev.
   Each request needs a separate desktop confirmation. Turn the switch off
   and save to revoke access. See [live UI requests](POWER.md#live-ui-requests).
+- **Review workspace conversations** lets you check a workspace before archiving.
+  Select a workspace and click **Review conversations**. The client looks at
+  up to 20 recent entries, reading up to 128 KiB per visible conversation.
+  It counts approval requests, questions, failures and interruptions. Use
+  **Inspect trace** to investigate a specific chat. These are clues for UI
+  improvements, not confirmed bugs. The review stays local to the client,
+  displays conversation titles and excludes message text and commands from
+  results. It does not publish an artifact or require automatic feedback.
 - **Workspace feedback** requires a separate opt-in and an active destination
   workspace. After switching channels, verify the destination and opt in
   again. Choose a private workspace such as Lazybox Dev. If the list fails

@@ -26,6 +26,7 @@ leave out.
 ## [2027-01-01.2] - 2027-01-01 · Keyboard cleanup and Developer Mode
 
 - **Delete conversations from the keyboard.** Press Backspace, then Enter to confirm or Esc to cancel. Focus moves to a neighboring conversation in the same workspace so you can repeat the shortcut. Undo stays available for one minute.
+- **Review conversations before archiving.** In Developer Mode, choose a workspace to see failures, interruptions, approval requests and questions. Inspect a conversation’s trace without publishing a report.
 
 ## [2027-01-01.1] - 2027-01-01 · Test Lazybox with an agent
 

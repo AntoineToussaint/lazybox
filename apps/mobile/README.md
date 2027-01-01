@@ -1,6 +1,6 @@
-# Lazybox for iPhone (in progress)
+# Lazybox for iPhone and iPad (in progress)
 
-The native iPhone app: an Expo (SDK 58, React Native 0.88) app in the V2 npm
+The native iOS app uses Expo SDK 58 and React Native 0.88 in the V2 npm
 workspaces. It pairs with a Runner like the phone web app does
 ([REMOTE.md](../../REMOTE.md)), and reaches it through the same device gateway,
 with the same grants and the same allowlist. The direction and its spikes are in
@@ -22,6 +22,30 @@ and speech recognition permission on first use. The recognized text is appended
 to the editable draft. Tap Send or Queue when it is ready. iOS may process
 speech through Apple's recognition service. The Runner receives the text when
 you send it.
+
+## Review a change while replying
+
+Tap **Review commands and changes** in a conversation. On a wide iPad the
+conversation stays beside the review. In a narrow window or at larger text
+sizes, review uses the whole width. Closing review restores the conversation.
+Resize or rotate during review to keep the selected item and the draft.
+The iPad supports portrait and landscape. The iPhone stays in portrait.
+
+Commands shows only this conversation's runs. Tap a run for a snapshot of up
+to the last 8 KiB. Workspace changes includes other work in the same workspace
+and distinguishes staged, working tree and committed versions of a file.
+The patch view marks partial results and caps text at 24,000 UTF-16 code units.
+Refresh to check for newer results before deciding. Neither view can launch
+a command or mutate a file. Existing device grants still govern replies.
+
+For the simulator flow, provide a disposable booted iPad through
+`LAZYBOX_SIMULATOR` and use `--flow main --review-layout wide` at standard text
+size on an iPad with at least 820 points of width. Use `--review-layout compact`
+(the default) on a phone. The flow checks whether the approval remains
+visible alongside review and verifies the selected command and patch reads.
+Wide screenshots go under `.cache/mobile/wide/` to preserve both runs.
+Inspect the review screenshot at both widths. On hardware, also check keyboard
+avoidance, resizing with an unsent draft, large text, and background recovery.
 
 ## How it is built
 

@@ -29,7 +29,7 @@ export default function Layout() {
         <Stack.Screen name="index" options={{ title: 'Inbox', headerLargeTitle: true, headerLargeTitleShadowVisible: false }}/>
         <Stack.Screen name="pair" options={{ presentation: 'modal', title: 'Pair with your computer' }}/>
         <Stack.Screen name="conversation/[id]" options={{ title: '', headerTransparent: false, headerStyle: { backgroundColor: theme.bg } }}/>
-        <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'This phone' }}/>
+        <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'This device' }}/>
       </Stack>
     </ThemeProvider>
   </RunnerProvider>;

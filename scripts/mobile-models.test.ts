@@ -3,7 +3,7 @@
 // card, the answer it sends, what the composer offers, the connection state,
 // the Markdown blocks and the pairing deep link. Pure; no simulator needed.
 import { create } from '@bufbuild/protobuf';
-import { AgentEventSchema, JournalEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
+import { CommandStatusSchema, RepositoryChangesSchema, AgentEventSchema, JournalEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendTranscript, emptyTranscript, type Seen, type Transcript } from '../packages/surfaces/src/models.ts';
@@ -261,4 +261,57 @@ test('forget unsubscribes before removing keys and still removes them offline', 
     } }, async () => { calls.push('clear'); });
     assert.deepEqual(calls, ['unsubscribe', 'clear']);
   }
+});
+
+import { sideBySide, commandItems, fileItems, tailSize } from '../apps/mobile/src/models/inspection.ts';
+
+test('inspection adapts to multitasking width and large text', () => {
+  assert.equal(sideBySide(390, 1), false);
+  assert.equal(sideBySide(700, 0.75), false);
+  assert.equal(sideBySide(834, 1), true);
+  assert.equal(sideBySide(1024, 1.4), false);
+  assert.equal(sideBySide(1366, 1.4), true);
+});
+test('command review isolates the conversation and bounds output without rounding offsets', () => {
+  const command = (id: string, sessionId: string, values: Partial<import('@lazybox/protocol').CommandStatus> = {}) =>
+    create(CommandStatusSchema, { id, sessionId, ...values });
+  const bytes = 2n ** 55n + 3n;
+  const rows = commandItems('mine', [
+    command('other', 'elsewhere'), command('workspace', ''), command('waiting', 'mine', { queued: 'memory' }),
+    command('ended', 'mine', { done: true }), command('failed', 'mine', { done: true, exitCode: 1, offset: bytes }),
+  ]);
+  assert.deepEqual(rows.map(r => r.detail), ['Exit 1', 'Ended', 'Queued']);
+  assert.deepEqual(rows.map(r => r.kind === 'command' && r.offset), [bytes - BigInt(tailSize), 0n, 0n]);
+});
+test('review distinguishes both parts of a staged edit and a committed copy', () => {
+  const { items, warnings } = fileItems([create(RepositoryChangesSchema, { member: 'hub',
+    files: [{ path: 'a', indexStatus: 'M', worktreeStatus: 'M' }, { path: 'new', indexStatus: '?', worktreeStatus: '?' }],
+    committed: [{ path: 'a' }], truncated: true, committedError: 'unavailable' })]);
+  assert.deepEqual(items.map(r => r.detail), ['hub · Staged', 'hub · Working tree', 'hub · Working tree', 'hub · Committed']);
+  assert.equal(new Set(items.map(r => r.key)).size, 4);
+  assert.equal(warnings.length, 2);
+});
+
+test('a read-only paired device can inspect a command and a workspace patch without mutations', async () => {
+  const { startPhoneFixture } = await import('./mobile-fixture.mjs');
+  const { createRunnerClient, memoryDeviceStore, openDeviceSession, pairDevice, parsePairingLink } = await import('@lazybox/client-core');
+  const { readInspection } = await import('../apps/mobile/src/models/inspection.ts');
+  const phone = await startPhoneFixture({ grants: ['read'] });
+  try {
+    const link = parsePairingLink(phone.link)!;
+    const stored = await pairDevice({ ...link, name: 'iPad', store: memoryDeviceStore() });
+    const session = await openDeviceSession({ baseUrl: link.baseUrl, stored });
+    const api = createRunnerClient(link.baseUrl, session.token);
+    const signal = AbortSignal.timeout(5000);
+    const commands = await readInspection(api, 'deps', 'beta', false, undefined, signal);
+    const command = commands.items.find(row => row.title === 'Check dependencies');
+    assert.ok(command?.failed);
+    assert.equal((await readInspection(api, 'deps', 'beta', false, command, signal)).output, '14 packages need updates');
+    const files = await readInspection(api, 'deps', 'beta', true, undefined, signal);
+    const file = files.items.find(row => row.title === 'package.json');
+    assert.ok(file);
+    assert.match((await readInspection(api, 'deps', 'beta', true, file, signal)).output!, /2\.4\.0/);
+    assert.deepEqual(phone.f.remote.deviceDenied, []);
+    assert.deepEqual(phone.f.mutations.filter((m: { device?: string }) => m.device), []);
+  } finally { await phone.close(); }
 });

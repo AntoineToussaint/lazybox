@@ -289,3 +289,12 @@ while some phone is subscribed).
   phone (the grant exists and phones paired with it keep it; pairing no
   longer offers it, since the screen does not exist).
 - Hub-level device identity and multi-human attribution (D05).
+
+### Browser command review on a tablet
+
+Open a command from the conversation. A wide window keeps the live, read-only
+console beside the chat so you can ask for a correction while watching output.
+A narrow window shows only the console. Return to the conversation to continue
+the draft. The same command URL works at both widths. The native iOS app
+uses a separate [review view](apps/mobile/README.md#review-a-change-while-replying)
+with bounded output snapshots and workspace changes.

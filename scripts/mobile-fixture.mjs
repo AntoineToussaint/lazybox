@@ -42,6 +42,10 @@ export async function startPhoneFixture({ grants = ['read', 'respond'] } = {}) {
   const base = { profileId: 'claude-default', provider: 'claude', model: 'claude-opus-5-5', modelReported: true, capabilities: { files: true, steer: true }, pending: [], queuedMessages: [] };
   f.collections[0].name = 'Response cache'; f.collections[1].name = 'Release 2.4';
 
+  const member = f.collections.find(c => c.id === 'beta').members[0].spec.name;
+  f.shipState('beta', member).files = [{ path: 'package.json', indexStatus: ' ', worktreeStatus: 'M' }];
+  f.diffs.set(`beta/${member}/package.json`, '@@ -1 +1 @@\n-  "version": "2.3.0"\n+  "version": "2.4.0"');
+  f.commands.push({ id: 'deps-check', sessionId: 'deps', title: 'Check dependencies', done: true, exitCode: 1, output: '14 packages need updates' });
   // What needs the person: an approval, a flagged approval, a question.
   const approval = { ...base, id: 'deps', collectionId: 'beta', title: 'Bump dependencies', status: 'waiting_approval', createdAtUnixMillis: ms(now - 50 * MIN), agents: root('waiting_approval', now - 2 * MIN),
     pending: [{ type: 'approval', requestId: 'a-deps', text: 'Bash', providerDataJson: b64({ input: { command: 'npm update --save', description: 'Update dependencies within their ranges' } }) }] };

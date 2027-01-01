@@ -274,14 +274,31 @@ try {
   // ── A running command's output, live, on the phone.
   await row('Index the API').locator('.remote-row-open').click();
   const strip = phone.getByRole('navigation', { name: 'Commands' });
+  const draft = phone.getByRole('textbox', { name: 'Message' });
+  await draft.fill('Keep the preview running');
   await strip.getByRole('button', { name: /npm run dev/ }).click();
+  await expect(draft).toBeHidden();
   await expect(phone.getByRole('heading', { name: 'npm run dev' })).toBeVisible();
   await expect(phone.locator('.remote-console')).toContainText('ready in 412 ms');
   dev.write('  ➜  page reload src/App.tsx\n');
   await expect(phone.locator('.remote-console')).toContainText('page reload src/App.tsx');
   await expect(phone.locator('.console-stop')).toHaveCount(0);
   await reviewShot(phone, { path: `${shots}remote-command-dark.png`, animations: 'disabled' });
+  const originalSize = phone.viewportSize();
+  await phone.setViewportSize({ width: 1180, height: 820 });
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue('Keep the preview running');
+  const left = await phone.locator('.remote-conversation').boundingBox();
+  const right = await phone.locator('.remote-command').boundingBox();
+  assert.ok(left.x + left.width <= right.x && right.x + right.width <= 1181, 'independent panes fit beside each other');
+  dev.write('  ➜  second display ready\n');
+  await expect(phone.locator('.remote-console')).toContainText('second display ready');
+  await reviewShot(phone, { path: `${shots}remote-tablet-command.png`, animations: 'disabled' });
+  await phone.setViewportSize(originalSize);
+  await expect(draft).toBeHidden();
   await phone.getByRole('button', { name: 'Back to conversation' }).click();
+  await expect(draft).toHaveValue('Keep the preview running');
+  await draft.fill('');
   await phone.getByRole('button', { name: 'Back to inbox' }).click();
 
   // ── Settings: the computer's kinds, quiet hours, a test notification.

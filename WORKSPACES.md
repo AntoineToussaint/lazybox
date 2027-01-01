@@ -790,7 +790,11 @@ how you arrange it:
   to the page when it loads.
 - **Layout** in the header applies a preset, shown as a picture: Chat focus
   (the default), Chat + Changes, Chat + Editor + Terminal, Review (Changes,
-  Editor, Chat), Everything. **Save current layout as…** keeps the arrangement
+  Editor, Chat), Delivery, Everything. Delivery keeps chat over command output,
+  with Changes and Pull requests above Preview. For two displays, right-click
+  Command output and choose **Open in new window**. Move it to the other
+  display to watch the build while reviewing code. Choose **Put back in main
+  window** to bring it back. **Save current layout as…** keeps the arrangement
   by panel kind, for every workspace; saved layouts are renamed and deleted
   from their picture; **Reset to default** goes back to Chat focus. A preset
   keeps every panel the page already has of a kind it uses (the same

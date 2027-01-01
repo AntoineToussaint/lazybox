@@ -14,7 +14,7 @@ appId: ai.lazybox.mobile
       visible: "Cancel"
     commands:
       - tapOn: "Cancel"
-- assertVisible: "Your agents, in your pocket"
+- assertVisible: "Your agents, in your pocket|Review alongside your agents"
 - takeScreenshot: 01-welcome
 - tapOn:
     id: "pair"
@@ -54,6 +54,32 @@ appId: ai.lazybox.mobile
 - assertVisible:
     id: "dictate"
 - takeScreenshot: 05-approval
+- tapOn:
+    id: "open-review"
+- runFlow:
+    when:
+      true: ${REVIEW_LAYOUT == 'wide'}
+    commands:
+      - assertVisible:
+          id: "review-beside-chat"
+      - assertVisible: "Approval required"
+- runFlow:
+    when:
+      true: ${REVIEW_LAYOUT == 'compact'}
+    commands:
+      - assertVisible:
+          id: "review-full-width"
+      - assertNotVisible: "Approval required"
+- tapOn: "Check dependencies.*"
+- assertVisible: "14 packages need updates"
+- tapOn: "Back to list"
+- tapOn: "Workspace changes"
+- tapOn: "package.json.*"
+- assertVisible: "(?s).*2\\.4\\.0.*"
+- takeScreenshot: 05-review
+- tapOn:
+    id: "close-review"
+- assertVisible: "Approval required"
 - tapOn:
     id: "allow"
 - extendedWaitUntil:

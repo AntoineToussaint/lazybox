@@ -149,13 +149,13 @@ async function scenario(browser, scheme, full) {
       new MutationObserver(record).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
     await composer.click();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press('Meta+Shift+l');
       await expect.poll(() => page.evaluate(() => window.__layoutCards.length)).toBe(i + 1);
     }
     const cards = await page.evaluate(() => window.__layoutCards);
-    assert.deepEqual(cards.map(card => card.title.replace('Layout: ', '')), ['Chat + Changes', 'Chat + Editor + Terminal', 'Review', 'Everything', 'Wide review', 'Chat focus']);
-    assert.match(cards.at(-1).body, /^1 of 6/);
+    assert.deepEqual(cards.map(card => card.title.replace('Layout: ', '')), ['Chat + Changes', 'Chat + Editor + Terminal', 'Review', 'Delivery', 'Everything', 'Wide review', 'Chat focus']);
+    assert.match(cards.at(-1).body, /^1 of 7/);
 
     // ---- Copy the layout as YAML; paste it into ⌘K: the import dialog opens with it.
     await openLayoutMenu();

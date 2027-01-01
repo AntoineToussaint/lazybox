@@ -180,3 +180,17 @@ html[data-motion=reduce] .setup-skeleton{animation:none}
 @keyframes tour-open { from { opacity:0; transform:perspective(600px) rotateX(42deg) scale(.5) } }
 @keyframes tour-fold { from { opacity:1 } to { opacity:0; transform:perspective(600px) rotateX(-65deg) scale(.15) } }
 @keyframes tour-signal { from { opacity:0 } 50% { opacity:1 } to { opacity:0; transform:translateY(30px) } }
+
+.onboarding-welcome.guided-tour[open]{width:min(644px,calc(100vw - 32px));grid-template:auto minmax(0,1fr) auto / minmax(0,1fr)}
+.onboarding-welcome>footer button.primary{min-width:100px}
+.setup-intro{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:12px}
+.setup-intro li{display:flex;align-items:center;gap:16px;padding:16px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(110deg,var(--accent-bg),transparent 75%);color:var(--text-muted)}
+.setup-intro svg{color:var(--accent);flex:none}
+.setup-intro strong{display:block;color:var(--text);font-size:calc(15px * var(--text-scale))}
+.setup-review>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+.setup-review dd{margin:0;text-align:right;color:var(--text-muted)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .setup-intro li{animation:setup-in .35s ease-out backwards}
+  html:not([data-motion=reduce]) .setup-intro li:nth-child(2){animation-delay:.1s}
+  html:not([data-motion=reduce]) .setup-intro li:nth-child(3){animation-delay:.2s}
+}

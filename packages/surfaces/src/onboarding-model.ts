@@ -3,7 +3,7 @@
  * "What's new" shows after an update, and which keys the welcome teaches.
  * Rendering lives in Onboarding.tsx; the release notes in release-notes.ts.
  */
-import type { ProviderAvailability } from '@lazybox/protocol';
+import type { InfoResponse, ProviderAvailability } from '@lazybox/protocol';
 import { providerLine, providerNeeds } from './help-availability';
 import type { Keymap } from './keyboard';
 import { isAcp } from './providers';
@@ -12,12 +12,19 @@ import { isAcp } from './providers';
 export const WELCOME_PREFERENCE = 'onboarding.welcome';
 export const WHATS_NEW_PREFERENCE = 'onboarding.whats-new';
 
+/** The availability report includes inherited CLI sign-ins before the first usage observation. */
+export function setupAccount(report: ProviderAvailability | undefined, info: InfoResponse | undefined) {
+  const candidates = report?.providers.filter(p => p.installed && !p.error && p.state === 'ready')
+    .flatMap(p => p.subscriptions.filter(s => info?.profiles.some(profile => profile.id === s.profileId && profile.provider === p.provider))) || [];
+  return candidates.find(s => s.state === 'available') ?? candidates.find(s => s.state === 'unverified');
+}
+
 /** The first-run setup, one screen each. GitHub comes first: a person's own repositories make the rest concrete. */
 export const SETUP_STEPS = [
   { id: 'github', title: 'GitHub' },
   { id: 'agents', title: 'Agents' },
   { id: 'style', title: 'Your style' },
-  { id: 'ready', title: 'Ready' },
+  { id: 'ready', title: 'Review' },
 ] as const;
 export type SetupStep = typeof SETUP_STEPS[number]['id'];
 /** The screen `by` places away, held at either end. */

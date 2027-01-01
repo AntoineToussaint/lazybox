@@ -50,7 +50,7 @@ export const releaseNotes: readonly Release[] = [
     date: '2026-12-30',
     title: 'A new first run',
     items: [
-      { title: 'Try Lazybox before signing in', body: 'Run a sample task, close the example window and come back to review the fix. Skip the tour to go straight to setup, or replay it from Help → Welcome & getting started.' },
+      { title: 'Set up at your own pace', body: 'Choose Next to move between setup screens and Finish to close setup. Try the optional guided tour from Review or Help → Guided tour. It uses a simulation and creates no task.' },
       { title: 'Connections & folders', body: 'Connect GitHub or add local folders in a separate dialog while choosing repositories. Your selection stays in place.' },
       { title: 'Add subscription', body: 'Start signing in to another account directly from All subscriptions, Switch subscription or Continue in another agent.' },
       { title: 'Approvals at a glance', body: 'Each request says what the agent wants in one line, with Allow once and Deny side by side. Lasting permissions sit below them.' },

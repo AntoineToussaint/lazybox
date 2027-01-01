@@ -652,3 +652,46 @@ exec "$@"
 		t.Fatalf("remove Kubernetes remote: %v\n%s", err, out)
 	}
 }
+
+func TestRemoteRemovalWaitsForLinkShutdown(t *testing.T) {
+	base := t.TempDir()
+	var output strings.Builder
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &cli{ctx: ctx, stdout: &output, stderr: &output, getenv: func(key string) string {
+		if key == "XDG_CONFIG_HOME" {
+			return base
+		}
+		return ""
+	}}
+	remotes := c.remotes()
+	if err := remotes.Save(link.Remote{Name: "pilot"}); err != nil {
+		t.Fatal(err)
+	}
+	// The link still owns the directory until its last status write completes.
+	lock, err := os.Create(filepath.Join(remotes.Dir("pilot"), "link.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := c.remoteRemove([]string{"pilot", "--keep-on-host"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("removal while link is stopping: %v", err)
+	}
+	if _, err := remotes.Load("pilot"); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c.ctx = context.Background()
+	if err := c.remoteRemove([]string{"pilot", "--keep-on-host"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(remotes.Dir("pilot")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("remote directory after removal: %v", err)
+	}
+}

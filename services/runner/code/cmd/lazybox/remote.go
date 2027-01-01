@@ -794,6 +794,29 @@ func (c *cli) remoteRemove(args []string) error {
 	if st, alive := remotes.Status(r.Name); alive && st.PID > 0 {
 		_ = syscall.Kill(st.PID, syscall.SIGTERM)
 	}
+	// SIGTERM starts shutdown. The link still writes its final status and
+	// removes its endpoint before releasing this lock. Hold it through removal.
+	lock, err := os.OpenFile(filepath.Join(remotes.Dir(r.Name), "link.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	wait, stop := context.WithTimeout(c.ctx, 10*time.Second)
+	defer stop()
+	for {
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+		select {
+		case <-wait.Done():
+			return fmt.Errorf("waiting for %s to disconnect: %w", r.Name, wait.Err())
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 	result := map[string]any{"removed": r.Name, "revoked": false}
 	if !*keep {
 		ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
@@ -911,6 +934,11 @@ func (c *cli) linkConnect(args []string) error {
 		}
 		c.out("%s is already connected by another lazybox (pid %d).\n", r.Name, st.PID)
 		return nil
+	}
+	// Removal may have finished between loading the record and locking it.
+	// Do not recreate a removed remote with a stale endpoint.
+	if _, err := remotes.Load(r.Name); err != nil {
+		return err
 	}
 	route, err := r.OwnerRoute(remotes.ControlDir())
 	if err != nil {

@@ -1173,7 +1173,7 @@ never installs into a pod, which would lose it), then enrolls. It stores the exp
 namespace, workload and container alongside the pinned Runner key. It resolves
 the workload's pod on each connection. The desktop discovers the saved Runner
 through the normal Runner directory. For a CLI-only connection, use
-`lazybox link connect pilot`. Remove access using `lazybox remote rm pilot`.
+`lazybox link connect pilot`. Remove access using `lazybox remote rm pilot`. Removal waits for the local link to finish writing its final status. If shutdown times out, the record remains so you can retry.
 
 Run the service with one replica and persist its entire XDG data, configuration
 and state directories. The foreground Runner writes its owner endpoint to the

@@ -18,6 +18,8 @@ import { agentTitle } from './providers';
 import { issueLaunchKey } from './factory-model';
 import { useRepositoryCatalog } from './repository-catalog';
 import { repositoryLabel } from './repository-model';
+import { setupAccount } from './onboarding-model';
+import { useProviderAvailability } from './useProviderAvailability';
 import { useRunner } from './RunnerContext';
 import { RunnerHealthDot, RunnerScope, useRunnerDirectory, useRunnerIdentity } from './RunnerDirectory';
 import { healthLabel, type RunnerHealth } from './runner-directory';
@@ -579,18 +581,23 @@ const defaultModeLabel = (info: InfoResponse | undefined, permission?: string) =
  * one way in, New task, with its key; choosing a workspace in the sidebar is
  * the other.
  */
-export function NewTaskStart({ viewState, compact = false }: { viewState?: ViewStateStore; compact?: boolean }) {
+export function NewTaskStart({ viewState, compact = false, offerExample = false }: { viewState?: ViewStateStore; compact?: boolean; offerExample?: boolean }) {
   const keymap = useKeymap(viewState);
+  const { info } = useRunner();
+  const { report } = useProviderAvailability(offerExample && !compact);
   useActionRevision();
   const keys = bindings(keymap['task.new'])[0];
   const shortcut = keys ? displayBinding(keys).join(' ') : '';
   const button = <button type="button" className="primary new-task-start-button" disabled={!actionEnabled('task.new')} onClick={() => runAction('task.new')}><Icon name="plus" size={14}/>New task{shortcut && <kbd>{shortcut}</kbd>}</button>;
   if (compact) return <div className="new-task-start is-compact">{button}</div>;
+  const account = offerExample && setupAccount(report, info);
   return <section className="new-task-start" aria-label="Start">
     <span className="new-task-start-icon" aria-hidden="true"><Icon name="agent" size={20}/></span>
     <h2>Start something</h2>
     <p>Pick the repositories, an agent and say what to do: Lazybox makes the workspace on its own branch and the agent starts on your message.</p>
     {button}
-    <small>Or choose a workspace or a conversation on the left.</small>
+    {account ? <button type="button" className="link-button" disabled={!actionEnabled('task.new')}
+      onClick={() => runAction('task.new', { starterProfile: account.profileId })}>Try a read-only example</button>
+      : <small>Or choose a workspace or a conversation on the left.</small>}
   </section>;
 }

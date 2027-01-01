@@ -208,7 +208,8 @@ const tail = [
   // The help assistant (HelpAssistant.tsx): opens the Ask Lazybox panel and its message box.
   { id: 'help.training', title: 'Training Wheels', group: 'General', icon: 'keyboard', keys: '', scope: 'global', keywords: 'coaching tips shortcuts' },
   { id: 'help.ask', title: 'Ask Lazybox', group: 'General', icon: 'chat', keys: '] ] h', scope: 'global', keywords: 'help assistant question how docs agent claude codex support', menu: { section: 'Help', title: 'Ask Lazybox…', separatorBefore: true } },
-  { id: 'help.welcome', title: 'Welcome and getting started', group: 'General', icon: 'sparkle', keys: '', scope: 'global', overDialogs: true, keywords: 'onboarding first run start tour help', menu: { section: 'Help', title: 'Welcome to Lazybox' } },
+  { id: 'help.welcome', title: 'Welcome and getting started', group: 'General', icon: 'sparkle', keys: '', scope: 'global', overDialogs: true, keywords: 'onboarding first run start setup help', menu: { section: 'Help', title: 'Welcome to Lazybox' } },
+  { id: 'help.tour', title: 'Guided tour', group: 'General', icon: 'agent', keys: '', scope: 'global', keywords: 'demo example walkthrough help', menu: { section: 'Help', title: 'Guided Tour' } },
   { id: 'help.whats-new', title: "What's new", group: 'General', icon: 'notes', keys: '', scope: 'global', overDialogs: true, keywords: 'release notes changelog update version help', menu: { section: 'Help', title: "What's New" } },
   { id: 'help.docs', title: 'Documentation', group: 'General', icon: 'notes', keys: '', scope: 'global', safe: true, keywords: 'docs manual guide help', menu: { section: 'Help', title: 'Lazybox Documentation' } },
   // Help → Send feedback (FeedbackDialog.tsx): a report the person reads, saves or posts; nothing is uploaded.

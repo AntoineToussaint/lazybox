@@ -1,8 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Collection } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { BEHAVIOR_PROFILES, BehaviorOptions, DelegationSelect, PARALLEL_HINT, readDefaultBehavior, readDelegation, saveDefaultBehavior, saveDelegation } from './BehaviorProfile';
-import { WelcomeTour } from './WelcomeTour';
 import { ConnectionsDialog } from './ConnectionsDialog';
 import { DISPLAY_PRESETS, useDisplayDetail } from './display-detail';
 import { DisplayPresetPicker } from './DisplayPresetPicker';
@@ -15,21 +13,21 @@ import { displayBinding } from './actions';
 import { writeActivityDefault } from './activity-detail';
 import { nudge } from './dismiss';
 import { readKeymap } from './keyboard';
-import { agentCards, essentialKeys, SETUP_STEPS, setupStep, type AgentCard, type SetupStep } from './onboarding-model';
+import { agentCards, essentialKeys, SETUP_STEPS, setupAccount, setupStep, type AgentCard, type SetupStep } from './onboarding-model';
 import { useRepositoryCatalog } from './repository-catalog';
 import { useProviderAvailability } from './useProviderAvailability';
 import { shortcut } from './workbench';
 
 /**
- * The first-run setup: a skippable demo, then one thing per screen. Every check starts
+ * The first-run setup: a brief overview, then one thing per screen. Every check starts
  * when it opens, so an answer is often there before its screen is; until
  * then the screen, and its step on the left, say it is being looked for. No
  * screen holds a person back: each can be skipped, and any step opened.
  */
-export function Welcome({ step, onStep, viewState, collections, onClose, onRunners, onSubscription, onClaude, onTask, onWorkspace, onDocs }: {
-  step: SetupStep | 'tour'; onStep(step: SetupStep): void;
-  viewState?: ViewStateStore; collections: readonly Collection[]; onClose(): void; onRunners(): void;
-  onSubscription(): void; onClaude(): void; onTask(starterProfile?: string): void; onWorkspace?(id: string): void; onDocs(): void;
+export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscription, onClaude, onDocs, onTour }: {
+  step: SetupStep | 'intro'; onStep(step: SetupStep | 'intro'): void;
+  viewState?: ViewStateStore; onClose(): void; onRunners(): void;
+  onSubscription(): void; onClaude(): void; onDocs(): void; onTour(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), heading = useRef<HTMLHeadingElement>(null), primary = useRef<HTMLButtonElement>(null);
   const runner = useRunner(), host = useContext(RepositoryHostContext);
@@ -38,9 +36,7 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
   const availability = useProviderAvailability();
   const { report, checking, error, refresh } = availability;
   const connected = !!runner.info && !runner.error;
-  const candidates = report?.providers.filter(p => p.installed && !p.error && p.state === 'ready')
-    .flatMap(p => p.subscriptions.filter(s => runner.info?.profiles.some(profile => profile.id === s.profileId && profile.provider === p.provider))) || [];
-  const account = candidates.find(s => s.state === 'available') ?? candidates.find(s => s.state === 'unverified');
+  const account = setupAccount(report, runner.info);
   const cards = agentCards(report, checking);
   const looking = checking || (!report && !error);
   const readyAgents = cards.filter(card => card.state === 'ready').length;
@@ -48,7 +44,7 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
 
   useEffect(() => { const node = dialog.current; if (node && !node.open) node.showModal(); }, []);
   // Each screen starts on its way forward, or on its title while there is something to do or wait for first.
-  const settled = step === 'tour' || (step === 'github' ? github.connected : step === 'agents' ? !!account : step === 'style' || !!(account || error));
+  const settled = step === 'github' ? github.connected : step === 'agents' ? !!account : true;
   useEffect(() => {
     const active = document.activeElement;
     // An answer that arrives never takes the focus from what the person is using.
@@ -60,30 +56,25 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
     github: github.connected ? { text: github.connection!.login, state: 'done' } : !github.connection && !github.error && !github.unsupported ? { text: 'Checking…', state: 'busy' } : { text: 'Your repositories', state: '' },
     agents: looking ? { text: 'Checking…', state: 'busy' } : readyAgents ? { text: `${readyAgents} ready`, state: 'done' } : { text: 'Claude, Codex', state: '' },
     style: { text: 'Look and personality', state: index > 2 ? 'done' : '' },
-    ready: { text: 'Your first task', state: '' },
+    ready: { text: 'Setup summary', state: '' },
   };
-  const back = step === 'tour' || index === 0 ? undefined : () => onStep(setupStep(step, -1));
-  // Keep the last screen's promise and its action together, even after a skipped check.
   const finish = !connected ? {
-    heading: 'Connect to a Runner', lead: 'Choose a connected Runner to start your first task.',
-    label: 'Manage Runners', run: onRunners,
+    heading: 'Connect to a Runner', lead: 'Check the connection now or reconnect later in Settings.',
   } : account ? {
-    heading: account.state === 'unverified' ? 'Try your first task' : 'You’re ready',
-    lead: account.state === 'unverified' ? 'We couldn’t verify your sign-in. If the task fails, reconnect in Settings → Subscriptions.'
-      : collections.length ? 'Start a task, with a repository or without one.' : 'Your first task comes with a read-only example. Send it as it is, or write your own.',
-    label: 'New task', run: () => onTask(collections.length ? undefined : account.profileId),
+    heading: account.state === 'unverified' ? 'Check your sign-in' : 'You’re ready',
+    lead: account.state === 'unverified' ? 'We couldn’t verify your sign-in. You can reconnect in Settings → Subscriptions.'
+      : 'Your agent is connected. You can change these preferences in Settings anytime.',
   } : error ? {
-    heading: 'Choose an agent', lead: 'Lazybox couldn’t check your agents. You can choose one when you start a task.',
-    label: 'Choose agent manually', run: () => onTask(),
+    heading: 'Agent check unavailable', lead: 'Try again on the Agents screen or finish and check later in Settings.',
   } : looking ? {
-    heading: 'Checking your agents', lead: 'Lazybox is looking for an agent you can use for your first task.',
-    label: 'Checking agents…', run: undefined,
+    heading: 'Checking your agents', lead: 'You can finish setup while Lazybox checks your accounts.',
   } : {
-    heading: 'Connect an agent to start', lead: 'Set up Claude or Codex on the Agents screen. You only need one.',
-    label: 'Set up an agent', run: () => onStep('agents'),
+    heading: 'Connect an agent to start', lead: 'Set up Claude or Codex now, or finish and connect later in Settings.',
   };
-  const next = step === 'tour' ? undefined : step !== 'ready' ? { label: settled ? 'Continue' : 'Skip for now', run: () => onStep(setupStep(step, 1)), lead: settled }
-    : { label: finish.label, run: finish.run, lead: true };
+  const advance = () => {
+    if (step === 'ready') onClose();
+    else onStep(step === 'intro' ? 'github' : setupStep(step, 1));
+  };
 
   return <DraggableDialog ref={dialog} className="onboarding-welcome" aria-label="Welcome to Lazybox"
     // The first thing a person sees does not vanish on a stray click; Escape and × close it.
@@ -98,18 +89,25 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
         </button></li>)}</ol>
       <p className="setup-reopen">Reopen from Help anytime.</p>
     </aside>
-    <DialogHeader><span className="setup-count">{step === 'tour' ? 'Welcome to Lazybox' : `Step ${index + 1} of ${SETUP_STEPS.length}`}</span><button type="button" className="onboarding-close" aria-label="Close welcome" onClick={onClose}><Icon name="close" size={16}/></button></DialogHeader>
-    {!next ? <WelcomeTour primary={primary} onFinish={() => onStep('github')}/> : <>
+    <DialogHeader><span className="setup-count">{step === 'intro' ? 'Welcome to Lazybox' : `Step ${index + 1} of ${SETUP_STEPS.length}`}</span><button type="button" className="onboarding-close" aria-label="Close welcome" onClick={onClose}><Icon name="close" size={16}/></button></DialogHeader>
     <div className="setup-screen" key={step}>
       {(runner.error || !runner.info) && <div className="setup-runner" role="status">
         {runner.error ? <><Icon name="alert" size={14}/><span>The Runner is disconnected. Check the connection and retry.</span><button type="button" onClick={onRunners}>Manage Runners</button></>
           : <><span className="github-spinner" aria-hidden="true"/><span>Waiting for the Runner…</span></>}
       </div>}
+      {step === 'intro' && <>
+        <Title title={heading} lead="Choose where your code lives, connect an agent and make Lazybox feel like yours. You can leave any step for later.">Set up Lazybox</Title>
+        <ul className="setup-intro">
+          <li><Icon name="folder" size={22}/><div><strong>Your code</strong>Connect GitHub or choose folders on your computer.</div></li>
+          <li><Icon name="agent" size={22}/><div><strong>Your agents</strong>Use Claude or Codex with your own account.</div></li>
+          <li><Icon name="sliders" size={22}/><div><strong>Your style</strong>Choose how much detail you see as agents work.</div></li>
+        </ul>
+      </>}
       {step === 'github' && <GitHubScreen title={heading} github={github} repositories={catalog.catalog?.entries.filter(entry => entry.identity.startsWith('github:')).map(entry => entry.name) || []} finding={catalog.loading || catalog.refreshing}/>}
       {step === 'agents' && <>
         <Title title={heading} lead="They run on your own accounts, on your own computer. One is enough to start.">Meet your agents</Title>
         <AgentCards cards={cards} error={error} looking={looking} onClaude={onClaude} onSubscription={onSubscription}/>
-        {account?.state === 'unverified' && <p className="setup-note">Sign-in is unverified. If the task fails, reconnect in Settings → Subscriptions.</p>}
+        {account?.state === 'unverified' && <p className="setup-note">Sign-in is unverified. You can reconnect in Settings → Subscriptions.</p>}
         <div className="setup-buttons"><button type="button" disabled={looking || !connected} onClick={() => void refresh()}>{looking ? 'Checking…' : 'Check again'}</button></div>
         <details key={account?.profileId} open={!account && !!report && !checking}><summary>Account options</summary>
           <p><strong>Claude:</strong> add an Anthropic API key. It is the way Anthropic documents for apps built on its Agent SDK, like Lazybox; your own Claude Code sign-in also works, but Anthropic has not confirmed it for such apps. <strong>Codex:</strong> sign in with your ChatGPT plan.</p>
@@ -117,13 +115,22 @@ export function Welcome({ step, onStep, viewState, collections, onClose, onRunne
         </details>
       </>}
       {step === 'style' && <StyleScreen title={heading} viewState={viewState}/>}
-      {step === 'ready' && <ReadyScreen finish={finish} title={heading} viewState={viewState} collections={collections} onWorkspace={onWorkspace} onDocs={onDocs}/>}
+      {step === 'ready' && <>
+        <Title title={heading} lead={finish.lead}>{finish.heading}</Title>
+        <dl className="setup-panel setup-review">
+          <div><dt>GitHub</dt><dd>{github.connected ? github.connection!.login : summary.github.state === 'busy' ? 'Checking…' : 'Not connected'}</dd></div>
+          <div><dt>Agents</dt><dd>{!connected ? 'Runner disconnected' : error ? 'Check unavailable' : looking ? 'Checking…' : readyAgents ? summary.agents.text : 'None ready'}</dd></div>
+        </dl>
+        {connected && !account && !looking && <div className="setup-buttons"><button type="button" onClick={() => onStep('agents')}>Set up an agent</button></div>}
+        <SetupHelp viewState={viewState} onDocs={onDocs}/>
+      </>}
     </div>
     <footer>
-      {back && <button type="button" onClick={back}>Back</button>}
+      {step !== 'intro' && <button type="button" onClick={() => onStep(step === 'github' ? 'intro' : setupStep(step, -1))}>Back</button>}
       <span/>
-      <button type="button" ref={primary} className={next.lead ? 'primary' : ''} aria-disabled={!next.run} onClick={next.run}>{next.label}</button>
-    </footer></>}
+      {step === 'ready' && <button type="button" className="link-button" onClick={onTour}>Take the guided tour</button>}
+      <button type="button" ref={primary} className="primary" onClick={advance}>{step === 'ready' ? 'Finish' : 'Next'}</button>
+    </footer>
   </DraggableDialog>;
 }
 
@@ -136,12 +143,12 @@ function GitHubScreen({ title, github, repositories, finding }: { title: TitleRe
   const [folders, setFolders] = useState(false);
   const owners = [...new Set(repositories.map(name => name.split('/')[0]))];
   return <>
-    <Title title={title} lead={github.connected ? 'Pick any of your repositories when you start a task. Nothing is cloned until then.' : 'Connect GitHub to search your repositories, or skip this step to try a task without code.'}>
+    <Title title={title} lead={github.connected ? 'Your repositories are available to search. Nothing has been cloned.' : 'Connect GitHub to search your repositories, or choose Next to connect later.'}>
       {github.connected ? 'Your code is here' : 'Let’s bring your code.'}</Title>
     {github.connected ? <div className="setup-connected" role="status">
       <span className="setup-mark"><GitHubMark size={34}/><span className="setup-tick"><Icon name="check" size={13}/></span></span>
       <div><strong>Connected as {github.connection!.login}</strong>
-        <span>{repositories.length ? `${repositories.length} ${repositories.length === 1 ? 'repository' : 'repositories'} ready${finding ? ', still looking…' : ''}` : finding ? 'Finding your repositories…' : 'No repositories found yet. You can refresh the list when you start a task.'}</span>
+        <span>{repositories.length ? `${repositories.length} ${repositories.length === 1 ? 'repository' : 'repositories'} ready${finding ? ', still looking…' : ''}` : finding ? 'Finding your repositories…' : 'No repositories found yet. You can refresh the list later.'}</span>
         {!repositories.length && finding && <span className="setup-skeleton" aria-hidden="true"/>}
         {owners.length > 0 && <ul aria-label="Owners">{owners.slice(0, 6).map(owner => <li key={owner}>{owner}</li>)}{owners.length > 6 && <li>+{owners.length - 6}</li>}</ul>}
       </div>
@@ -193,24 +200,18 @@ function StyleScreen({ title, viewState }: { title: TitleRef; viewState?: ViewSt
   </>;
 }
 
-function ReadyScreen({ finish, title, viewState, collections, onWorkspace, onDocs }: { finish: { heading: string; lead: string }; title: TitleRef; viewState?: ViewStateStore; collections: readonly Collection[]; onWorkspace?(id: string): void; onDocs(): void }) {
+function SetupHelp({ viewState, onDocs }: { viewState?: ViewStateStore; onDocs(): void }) {
   const lessons = useMemo(() => essentialKeys(readKeymap(viewState), shortcut('Mod+P'), binding => displayBinding(binding)), [viewState]);
-  const available = collections.filter(collection => collection.state === 'ready');
   return <>
-    <Title title={title} lead={finish.lead}>{finish.heading}</Title>
-    <section className="setup-panel">
-      <h3>The five keys that matter</h3>
+    <details>
+      <summary>Keyboard shortcuts</summary>
       <dl className="onboarding-key-list" aria-label="The five keys that matter">
         {lessons.map(lesson => <div key={lesson.label}>
           <dt>{lesson.keys.map((keys, i) => <span key={i}>{i > 0 && <span className="onboarding-or"> / </span>}<span className="onboarding-keys">{keys.map((key, k) => <kbd key={k}>{key}</kbd>)}</span></span>)}</dt>
           <dd><strong>{lesson.label}</strong><small>{lesson.detail}</small></dd>
         </div>)}
       </dl>
-    </section>
-    {onWorkspace && available.length > 0 && <label className="setup-choice">Open a workspace<select value="" onChange={event => { if (event.target.value) onWorkspace(event.target.value); }}>
-      <option value="">Choose a workspace…</option>
-      {available.map(collection => <option value={collection.id} key={collection.id}>{collection.name}</option>)}
-    </select></label>}
+    </details>
     <p className="setup-note"><button type="button" className="onboarding-docs" onClick={onDocs}>Read the documentation <Icon name="notes" size={12}/></button></p>
   </>;
 }

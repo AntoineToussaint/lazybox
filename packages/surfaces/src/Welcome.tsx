@@ -36,9 +36,9 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
   const availability = useProviderAvailability();
   const { report, checking, error, refresh } = availability;
   const connected = !!runner.info && !runner.error;
-  const account = setupAccount(report, runner.info);
-  const cards = agentCards(report, checking);
-  const looking = checking || (!report && !error);
+  const account = connected ? setupAccount(report, runner.info) : undefined;
+  const cards = agentCards(report, checking, connected);
+  const looking = connected && (checking || (!report && !error));
   const readyAgents = cards.filter(card => card.state === 'ready').length;
   const index = SETUP_STEPS.findIndex(s => s.id === step);
 
@@ -54,7 +54,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
 
   const summary: Record<SetupStep, { text: string; state: 'done' | 'busy' | '' }> = {
     github: github.connected ? { text: github.connection!.login, state: 'done' } : !github.connection && !github.error && !github.unsupported ? { text: 'Checking…', state: 'busy' } : { text: 'Your repositories', state: '' },
-    agents: looking ? { text: 'Checking…', state: 'busy' } : readyAgents ? { text: `${readyAgents} ready`, state: 'done' } : { text: 'Claude, Codex', state: '' },
+    agents: !connected ? { text: 'Waiting for the Runner', state: '' } : looking ? { text: 'Checking…', state: 'busy' } : readyAgents ? { text: `${readyAgents} ready`, state: 'done' } : { text: 'Claude, Codex', state: '' },
     style: { text: 'Look and personality', state: index > 2 ? 'done' : '' },
     ready: { text: 'Setup summary', state: '' },
   };
@@ -106,10 +106,10 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
       {step === 'github' && <GitHubScreen title={heading} github={github} repositories={catalog.catalog?.entries.filter(entry => entry.identity.startsWith('github:')).map(entry => entry.name) || []} finding={catalog.loading || catalog.refreshing}/>}
       {step === 'agents' && <>
         <Title title={heading} lead="They run on your own accounts, on your own computer. One is enough to start.">Meet your agents</Title>
-        <AgentCards cards={cards} error={error} looking={looking} onClaude={onClaude} onSubscription={onSubscription}/>
+        <AgentCards cards={cards} error={connected ? error : ''} looking={looking} onClaude={onClaude} onSubscription={onSubscription}/>
         {account?.state === 'unverified' && <p className="setup-note">Sign-in is unverified. You can reconnect in Settings → Subscriptions.</p>}
         <div className="setup-buttons"><button type="button" disabled={looking || !connected} onClick={() => void refresh()}>{looking ? 'Checking…' : 'Check again'}</button></div>
-        <details key={account?.profileId} open={!account && !!report && !checking}><summary>Account options</summary>
+        <details key={account?.profileId} open={connected && !account && !!report && !checking}><summary>Account options</summary>
           <p><strong>Claude:</strong> add an Anthropic API key. It is the way Anthropic documents for apps built on its Agent SDK, like Lazybox; your own Claude Code sign-in also works, but Anthropic has not confirmed it for such apps. <strong>Codex:</strong> sign in with your ChatGPT plan.</p>
           <div className="setup-buttons"><button type="button" onClick={onClaude}>Add an API key</button><button type="button" onClick={onSubscription}>Sign in to Codex</button></div>
         </details>
@@ -164,7 +164,7 @@ function AgentCards({ cards, error, looking, onClaude, onSubscription }: { cards
   if (error && !looking) return <p role="alert" className="setup-note">Could not check agent readiness. {error}</p>;
   return <ul className="setup-agents" aria-label="Agents on this computer" aria-busy={looking}>
     {cards.map(card => <li key={card.provider} data-state={card.state}>
-      <span className="setup-agent-mark" aria-hidden="true">{card.state === 'checking' ? <span className="github-spinner"/> : <Icon name={card.state === 'ready' ? 'check' : card.state === 'install' ? 'download' : 'alert'} size={16}/>}</span>
+      <span className="setup-agent-mark" aria-hidden="true">{card.state === 'checking' ? <span className="github-spinner"/> : <Icon name={card.state === 'waiting' ? 'agent' : card.state === 'ready' ? 'check' : card.state === 'install' ? 'download' : 'alert'} size={16}/>}</span>
       <div><strong>{card.title}</strong>
         <span className="setup-agent-line" role="status">{card.line}</span>
         {card.state === 'checking' && <span className="setup-skeleton" aria-hidden="true"/>}

@@ -43,6 +43,26 @@ try{
  const hold=async(page,method)=>{let release;const gate=new Promise(resolve=>{release=resolve;});await page.route(`**/${method}`,async route=>{await gate;await route.continue();});return ()=>release();};
  await mkdir('.cache',{recursive:true});
 
+ // Help can open setup before Info has ever arrived.
+ {
+  const context=await browser.newContext({viewport:{width:1400,height:900}});
+  let release;
+  const {page,errors}=await open(context,undefined,async page=>{release=await hold(page,'Info');});
+  try {
+   await help(page,'Welcome & getting started');
+   const welcome=page.getByRole('dialog',{name:'Welcome to Lazybox'});
+   const agents=welcome.getByRole('button',{name:/^Agents/});
+   await agents.click();
+   await expect(agents).toContainText('Waiting for the Runner');
+   const cards=welcome.getByRole('list',{name:'Agents on this computer'});
+   await expect(cards).toHaveAttribute('aria-busy','false');
+   await expect(cards.locator('.setup-agent-line')).toHaveText(['Waiting for the Runner','Waiting for the Runner']);
+   await expect(cards.locator('.setup-skeleton')).toHaveCount(0);
+   await expect(welcome.getByRole('button',{name:'Check again'})).toBeDisabled();
+  } finally {release();}
+  await drainPageErrors(errors);assert.deepEqual(errors,[]);await context.close();
+ }
+
  // Info may arrive before the first workspace list. A populated catalog
  // must never briefly offer the first-run example.
  {

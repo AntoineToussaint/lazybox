@@ -386,6 +386,7 @@ mod tests {
             include_str!("appearance.rs"),
             include_str!("attention.rs"),
             include_str!("capture.rs"),
+            include_str!("chat_close.rs"),
             include_str!("draft_files.rs"),
             include_str!("feedback.rs"),
             include_str!("host.rs"),

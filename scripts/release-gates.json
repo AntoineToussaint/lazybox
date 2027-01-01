@@ -53,6 +53,7 @@
     { "id": "navigation-snippets", "scope": "ui", "script": "test:navigation-snippets" },
     { "id": "vim-editing", "scope": "ui", "script": "test:vim-editing" },
     { "id": "dogfood", "scope": "ui", "script": "test:dogfood" },
+    { "id": "dogfood-handoff", "scope": "ui", "script": "test:dogfood-handoff" },
     { "id": "responsive-shell", "scope": "ui", "script": "test:responsive-shell" },
     { "id": "inbox", "scope": "ui", "script": "test:inbox" },
     { "id": "multi-runner", "scope": "ui", "script": "test:multi-runner" },

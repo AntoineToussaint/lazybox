@@ -17,6 +17,11 @@ actions:
   open-test-desktop:
     run: make desktop
     concurrent: true
+  explore-desktop-and-phone-with-fake-accounts:
+    run: make dogfood-session
+    concurrent: true
+  test-phone-approval-and-desktop-return:
+    run: make test-dogfood-handoff
   test-memory-offline:
     run: make test-memory
     concurrent: true

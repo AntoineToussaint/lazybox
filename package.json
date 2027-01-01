@@ -80,6 +80,7 @@
     "test:vim-editing": "node scripts/test-vim-editing.mjs",
     "test:activity-presentation": "node scripts/test-activity-presentation.mjs",
     "test:dogfood": "node scripts/test-dogfood.mjs",
+    "test:dogfood-handoff": "node scripts/test-dogfood-handoff.mjs",
     "test:responsive-shell": "node scripts/test-responsive-shell.mjs",
     "test:terminal": "node scripts/test-terminal.mjs",
     "test:home-checkouts": "node scripts/test-home-checkouts.mjs",

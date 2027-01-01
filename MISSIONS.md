@@ -110,6 +110,13 @@ The first mission design is retired. It covered the task board with Assign, Repo
 
 ## Verification
 
+For UI work, include a reproducible [dogfood journey](RELEASE_GATES.md#dogfooding-a-session)
+in the acceptance criteria. Require the corresponding CI gate on the proposed
+revision and record a separate UX judgment with the observed screens. A fresh
+Factory verifier checkout needs provisioned dependencies and a browser to run
+a Playwright gate offline. Until those are available, keep that evidence in CI
+and the review step. A simulated handoff does not verify the Runner itself.
+
 Run `make factory-trial` for a disposable end-to-end exercise. It builds
 the standalone Runner, CLI and worker, creates a private home and Git
 repository, and drives a signed-addition goal through the CLI. It needs

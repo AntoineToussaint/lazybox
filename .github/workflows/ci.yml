@@ -364,8 +364,19 @@ jobs:
           GATES: ${{ matrix.gates }}
           SHARD: ${{ matrix.shard }}
         run: node scripts/release-gates.mjs run ui --only "$GATES" --report ".cache/gates-ui-$SHARD.json" --retry-flaky
-      # The suites drive Playwright as a library and save screenshots (several
-      # only on failure) to .cache and /tmp; they record no traces.
+      # Review the simulated journey even when every functional assertion passes.
+      - name: Upload desktop and phone handoff for UX review
+        if: success() && contains(matrix.gates, 'dogfood-handoff')
+        uses: actions/upload-artifact@v7
+        with:
+          name: dogfood-handoff-${{ matrix.shard }}
+          path: |
+            .cache/handoff-before.png
+            .cache/handoff-decision.png
+            .cache/handoff-after.png
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload screenshots
         if: failure()
         uses: actions/upload-artifact@v7

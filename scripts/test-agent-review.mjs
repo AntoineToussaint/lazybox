@@ -74,6 +74,27 @@ try{
  await expect(limited).toContainText('reached its limit');
  await page.keyboard.press('Escape');
  for(const id of ['codex-default','codex-saved'])delete fixture.availability.states[id];
+ // Info can deliver a full weekly window before the provider summary catches up.
+ const codexProfiles = fixture.profiles.filter(p=>p.provider==='codex');
+ const previousUsage = codexProfiles.map(p=>p.availability);
+ for(const p of codexProfiles)p.availability={state:'available',windows:[{name:'codex:secondary',usedPercent:100,resetAt}]};
+ await page.reload();
+ await openWorkspaceChanges(page);
+ await expect(reviewWith.getByRole('button',{name:'Review with Claude'})).toBeEnabled();
+ await reviewWith.getByLabel('Choose the reviewer',{exact:true}).click();
+ await expect(limited).toBeDisabled();
+ await page.keyboard.press('Escape');
+ assert.equal(starts().length,0);
+ codexProfiles.forEach((p,i)=>{p.availability=previousUsage[i];});
+ // A provider-level choice must not let the Runner pick the signed-out managed account.
+ fixture.availability.states['codex-saved']={state:'sign_in'};
+ await page.reload();
+ await openWorkspaceChanges(page);
+ await page.route('**/StartReview',route=>route.fulfill({json:{}}),{times:1});
+ const mixed=page.waitForRequest(r=>r.url().endsWith('/StartReview'));
+ await reviewWith.getByRole('button',{name:'Review with Codex'}).click();
+ assert.equal((await mixed).postDataJSON().profileId,'codex-default');
+ delete fixture.availability.states['codex-saved'];
  await page.reload();
  await openWorkspaceChanges(page);
  // 1. One click: Codex (the other provider than Claude, the author) reviews the changes.

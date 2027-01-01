@@ -1,4 +1,6 @@
 import type { ReviewComment, ReviewRun } from '@lazybox/protocol';
+import { activeLimit, type UsageSnapshot } from './subscription-model';
+export { limitsModel } from './subscription-model';
 import { bindings, displayBinding } from './actions';
 
 /** Inline review comments: the pure half. Parsing a diff into commentable
@@ -325,7 +327,7 @@ export const otherAgent = (author: string) => author === 'claude' ? 'codex' : 'c
 const isAcpProvider = (provider: string) => provider.startsWith('acp:') && provider.length > 4;
 const knownProvider = (provider: string) => provider === 'claude' || provider === 'codex' || isAcpProvider(provider);
 /** A subscription as the lists know it; its usage windows say which models' own limits are full. */
-type ReviewerProfile = { id: string; provider: string; label?: string; availability?: { windows: readonly { name: string; usedPercent: number; resetAt?: bigint | number }[] } };
+type ReviewerProfile = { id: string; provider: string; label?: string; availability?: UsageSnapshot };
 const agentName = (provider: string, profiles: readonly ReviewerProfile[]) => {
   if (provider === 'codex') return 'Codex';
   if (provider === 'claude') return 'Claude';
@@ -380,35 +382,32 @@ const MODEL_LIMIT = 'reached its limit for the model you chose';
 /** The reasons, the most hopeful first: an agent is summed up by its most hopeful subscription (review_runs.go reviewerReasons). */
 const HOPE = [BLOCKS.limited, MODEL_LIMIT, 'is rate limited', BLOCKS.billing, BLOCKS.sign_in];
 /**
- * Whether a usage window is the limit of one model that `model` draws on
- * (agent/status.go LimitsModel): Claude names a model's own limit by its
- * family, "model:Fable" or seven_day_opus, and a model ID names its family as
- * one of its words ("claude-fable-5-2", "opus").
- */
-export function limitsModel(window: string, model: string): boolean {
-  const family = window.startsWith('model:') ? (window.slice(6).trim().split(/\s+/)[0] || '').toLowerCase()
-    : window === 'seven_day_opus' ? 'opus' : window === 'seven_day_sonnet' ? 'sonnet' : '';
-  return !!family && model.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(family);
-}
-/**
  * The standing of a review on `model` ('' the agent's default): a subscription
  * whose own limit for that model is full cannot take it though it serves other
  * models, and an agent none of whose subscriptions can is blocked with its
  * most hopeful reason — as the Runner decides (review_runs.go cannotReview).
  */
 export function modelStanding(standing: ReviewerStanding, profiles: readonly ReviewerProfile[], model: string, now = Date.now()): ReviewerStanding {
-  if (!model) return standing;
   const blocked = new Map(standing.profiles), providers = new Map(standing.providers);
   for (const p of profiles) {
-    const full = blocked.has(p.id) ? [] : (p.availability?.windows || []).filter(w => limitsModel(w.name, model) && w.usedPercent >= 100 && (!Number(w.resetAt || 0) || Number(w.resetAt) * 1000 > now));
-    if (full.length) blocked.set(p.id, { why: MODEL_LIMIT, resetAt: full.every(w => Number(w.resetAt || 0)) ? Math.max(...full.map(w => Number(w.resetAt))) : 0 });
+    if (blocked.has(p.id)) continue;
+    const usage = p.availability;
+    if (usage?.state === 'auth_required' || usage?.state === 'billing_error') {
+      blocked.set(p.id, {why: usage.state === 'auth_required' ? BLOCKS.sign_in : BLOCKS.billing, resetAt: 0});
+      continue;
+    }
+    const limit = activeLimit(usage, model, now);
+    if (limit) blocked.set(p.id, {
+      why: limit.modelOnly ? MODEL_LIMIT : usage?.state === 'throttled' ? 'is rate limited' : BLOCKS.limited,
+      resetAt: limit.resetAt,
+    });
   }
   if (blocked.size === standing.profiles.size) return standing;
   for (const provider of new Set(profiles.map(p => p.provider))) {
     const own = profiles.filter(p => p.provider === provider).map(p => blocked.get(p.id));
     if (providers.has(provider) || own.some(block => !block)) continue;
     const blocks = own as ReviewerBlock[], why = HOPE.find(reason => blocks.some(block => block.why === reason)) || blocks[0].why;
-    const resets = blocks.filter(block => block.why === BLOCKS.limited || block.why === MODEL_LIMIT).map(block => block.resetAt);
+    const resets = blocks.filter(block => block.why === BLOCKS.limited || block.why === MODEL_LIMIT || block.why === 'is rate limited').map(block => block.resetAt);
     providers.set(provider, { why, resetAt: resets.length && resets.every(Boolean) ? Math.min(...resets) : 0 });
   }
   return { providers, profiles: blocked };

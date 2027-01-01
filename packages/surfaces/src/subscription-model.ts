@@ -129,7 +129,24 @@ export type Comeback =
   | { kind: 'back' | 'due'; resetAt: number }
   | { kind: 'unknown' | 'sign-in' | 'billing' };
 
-function accountWindows(usage: Profile['availability']) {
+/**
+ * Whether a usage window is the limit of one model that `model` draws on
+ * (agent/status.go LimitsModel): Claude names a model's own limit by its
+ * family, "model:Fable" or seven_day_opus, and a model ID names its family as
+ * one of its words ("claude-fable-5-2", "opus").
+ */
+export function limitsModel(window: string, model: string): boolean {
+  const family = window.startsWith('model:') ? (window.slice(6).trim().split(/\s+/)[0] || '').toLowerCase()
+    : window === 'seven_day_opus' ? 'opus' : window === 'seven_day_sonnet' ? 'sonnet' : '';
+  return !!family && model.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(family);
+}
+export type UsageSnapshot = {
+  state?: string;
+  resetAt?: bigint | number;
+  windows: readonly { name: string; usedPercent: number; resetAt?: bigint | number }[];
+};
+
+function accountWindows(usage: UsageSnapshot | undefined) {
   return (usage?.windows || []).filter(w => !w.name.startsWith('model:') && !['seven_day_opus', 'seven_day_sonnet', 'seven_day_oauth_apps'].includes(w.name));
 }
 
@@ -175,17 +192,26 @@ export function limitHeadline(name: string, state: LimitState, resetAt: bigint |
 export type SubscriptionChoice = { id: string; provider: string; name: string; ready: boolean; detail: string; resetAt: number; current: boolean; refreshable: boolean; clear: ClearOffer };
 
 /** A zero reset means a known limit with no recovery time. */
-function limitResets(profile: SubscriptionLike): number[] {
-  const usage = profile.availability;
+function limitResets(usage: UsageSnapshot | undefined): number[] {
   const resets = accountWindows(usage).filter(usageWindow => usageWindow.usedPercent >= 100).map(usageWindow => seconds(usageWindow.resetAt));
   if (usage?.state === 'exhausted' || usage?.state === 'throttled') resets.push(seconds(usage.resetAt));
   return resets;
 }
 
+// An unknown reset keeps the account blocked until the provider updates it.
+export function activeLimit(usage: UsageSnapshot | undefined, model: string, now: number) {
+  const active = (at: number) => !at || at * 1000 > now;
+  const account = limitResets(usage).filter(active);
+  const specific = (usage?.windows || []).filter(w => w.usedPercent >= 100 && limitsModel(w.name, model))
+    .map(w => seconds(w.resetAt)).filter(active);
+  const resets = [...account, ...specific];
+  if (resets.length) return { modelOnly: !account.length, resetAt: resets.every(Boolean) ? Math.max(...resets) : 0 };
+}
+
 function readiness(profile: SubscriptionLike, now: number): 0 | 1 | 2 {
   const state = profile.availability?.state;
   if (state === 'auth_required' || state === 'billing_error') return 2;
-  const resets = limitResets(profile);
+  const resets = limitResets(profile.availability);
   if (resets.some(reset => !reset || reset * 1000 > now)) return 2;
   return state === 'available' && !resets.length ? 0 : 1;
 }
@@ -209,7 +235,7 @@ export function subscriptionDetail(profile: SubscriptionLike, now: number): stri
   const usage = profile.availability;
   if (usage?.state === 'auth_required') return 'Sign-in required';
   if (usage?.state === 'billing_error') return 'Billing issue';
-  const resets = limitResets(profile);
+  const resets = limitResets(profile.availability);
   const rank = readiness(profile, now);
   if (rank === 2) {
     const back = resets.includes(0) ? '' : backAt(Math.max(...resets), now);
@@ -218,7 +244,7 @@ export function subscriptionDetail(profile: SubscriptionLike, now: number): stri
   }
   if (resets.length) return 'Reset elapsed · usage unconfirmed';
   // A window that has reset since says nothing about what is used now.
-  const current = accountWindows(usage).filter(w => Number.isFinite(w.usedPercent) && !(w.resetAt > 0n && seconds(w.resetAt) * 1000 <= now));
+  const current = accountWindows(usage).filter(w => Number.isFinite(w.usedPercent) && !(seconds(w.resetAt) > 0 && seconds(w.resetAt) * 1000 <= now));
   const used = Math.max(-1, ...current.map(w => w.usedPercent));
   const prefix = rank === 0 ? 'Available' : 'Ready';
   return used >= 0 ? `${prefix} · ${Math.min(99, Math.round(used))}% used` : prefix;
@@ -237,7 +263,7 @@ export type ClearOffer = '' | 'direct' | 'confirm';
 export function clearOffer(profile: SubscriptionLike, now: number): ClearOffer {
   const state = profile.availability?.state;
   if (state !== 'exhausted' && state !== 'throttled' && state !== 'available') return '';
-  if (!limitResets(profile).length) return '';
+  if (!limitResets(profile.availability).length) return '';
   return readiness(profile, now) === 2 ? 'confirm' : 'direct';
 }
 

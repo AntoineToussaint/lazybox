@@ -89,7 +89,11 @@ test('PR status uses the full invocation, including options beyond the preview',
   assert.equal(watch.activity?.title, 'Watching PR #482');
   assert.match(watch.activity!.context, /example\/project · Waiting for reviews or commits/);
   const merge = "cd project && gh pr merge 482 --squash --match-head-commit 6138d3f43e0d02bd2b8318a2ca19ae4a7c1ca8a7 && gh pr view 482 --json state";
-  assert.deepEqual(commandParts(['/bin/zsh', '-lc', merge]).activity, { title: 'Merging PR #482', context: 'Squash · 6138d3f4 · then verify' });
+  assert.deepEqual(commandParts(['/bin/zsh', '-lc', merge]).activity, { title: 'Merging PR #482', context: 'Squash · 6138d3f4 · then check status' });
+  assert.equal(commandParts(merge.replace('--json state', '--json title')).activity?.context, 'Squash · 6138d3f4 · then view PR');
+  for (const suffix of ['; make check', ' | cat', ' && make check', ' --repo other/project']) {
+    assert.equal(commandParts(merge + suffix).activity, undefined);
+  }
   assert.equal(commandParts('gh pr merge 482 --auto').activity?.title, 'Enabling auto-merge for PR #482');
   for (const script of ['echo gh pr merge 482', 'gh pr merge 482 --disable-auto', listen + ' && gh pr merge 482', 'gh pr merge 482 && make test', 'gh pr merge 482\nmake test']) {
     assert.equal(commandParts(script).activity, undefined, script);

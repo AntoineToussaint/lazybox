@@ -749,6 +749,9 @@ pub fn open_web_window(
 pub fn close_detached_window(window: Webview) -> Result<(), String> {
     let owner = window.window();
     close_detached(window.label(), owner.label(), || {
+        if owner.label().starts_with("chat-") {
+            return crate::chat_close::close_saved(&owner, "closed");
+        }
         owner.close().map_err(|error| error.to_string())
     })
 }
@@ -840,7 +843,11 @@ pub fn open_workspace(
 /// A workspace window takes a chat back from its window: that window closes
 /// and the calling window comes forward, where the chat now is.
 #[tauri::command]
-pub fn dock_chat(app: tauri::AppHandle, window: Webview, panel_id: String) -> Result<(), String> {
+pub async fn dock_chat(
+    app: tauri::AppHandle,
+    window: Webview,
+    panel_id: String,
+) -> Result<(), String> {
     let caller = window.label().to_string();
     if !is_workspace_window(&caller) {
         return Err("Only a workspace window takes a chat back".into());
@@ -850,7 +857,7 @@ pub fn dock_chat(app: tauri::AppHandle, window: Webview, panel_id: String) -> Re
     }
     let label = format!("chat-{panel_id}");
     if let Some(window) = app.get_window(&label) {
-        window.close().map_err(|error| error.to_string())?;
+        crate::chat_close::drain_and_close(window).await?;
     }
     mutate(&app, |layout| {
         if layout.surfaces.contains_key(&label) {
@@ -1449,11 +1456,10 @@ pub fn return_chat(app: tauri::AppHandle, window: Webview) -> Result<(), String>
     if !label.starts_with("chat-") {
         return Err("Only a chat window can be put back".into());
     }
-    let owner = notify_chat_return(&app, &label, "put-back")?;
-    if let Some(window) = app.get_window(&label) {
-        window.close().map_err(|e| e.to_string())?;
-    }
-    open(&app, &owner)
+    let window = app
+        .get_window(&label)
+        .ok_or("Chat window is no longer open")?;
+    crate::chat_close::close_saved(&window, "put-back")
 }
 
 /// Whether a chat panel's own window is open: a workspace window puts back a
@@ -1551,12 +1557,22 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
     }
     let label = window.label();
     let result = match event {
-        WindowEvent::CloseRequested { .. } => {
-            // Closing a chat's window puts the chat back: it is never lost.
-            if label.starts_with("chat-")
-                && let Err(error) = notify_chat_return(app, label, "closed")
-            {
-                report(app, error);
+        WindowEvent::CloseRequested { api, .. } => {
+            if label.starts_with("chat-") {
+                let Some(reason) = crate::chat_close::permission(window) else {
+                    api.prevent_close();
+                    crate::chat_close::request(window.clone());
+                    return;
+                };
+                match notify_chat_return(app, label, reason) {
+                    Ok(owner) if reason == "put-back" => {
+                        if let Err(error) = open(app, &owner) {
+                            report(app, error);
+                        }
+                    }
+                    Err(error) => report(app, error),
+                    _ => {}
+                }
             }
             let captured = if cfg!(target_os = "macos") && window.is_fullscreen().unwrap_or(false) {
                 None
@@ -1608,6 +1624,9 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             Ok(())
         })(),
         WindowEvent::Destroyed => {
+            if label.starts_with("chat-") {
+                crate::chat_close::forget(window);
+            }
             let survivor = host
                 .layout
                 .lock()

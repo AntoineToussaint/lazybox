@@ -124,7 +124,29 @@ async function checkHeader(page, { kind, scheme, selector, inset, height }) {
     const size = page.viewportSize();
     await page.setViewportSize({ ...size, width: 320 });
     await expect(close).toBeInViewport({ ratio: 1, timeout: 1500 });
+    const signal = name => page.evaluate(name => { document.dispatchEvent(new Event(name)); }, name);
+    if (kind === 'chat') await signal('hold-drawing');
     await close.click();
+    if (kind === 'chat') {
+      const body = page.locator('body');
+      assert.equal(await body.getAttribute('data-close-requests'), null, 'close must wait for drawing bytes');
+      await signal('release-drawing');
+      await expect(body).toHaveAttribute('data-drawing-saved', 'yes');
+      await expect(body).toHaveAttribute('data-flushing-draft', 'yes');
+      assert.equal(await body.getAttribute('data-close-requests'), null, 'close must wait for metadata');
+      await signal('release-metadata');
+      await expect(body).toHaveAttribute('data-close-requests', '1');
+      // The native close button and Command-W must acknowledge the exact request,
+      // without requesting another close from the toolbar.
+      await signal('hold-drawing');
+      await signal('drain-chat-draft');
+      assert.equal(await body.getAttribute('data-drained'), null);
+      await signal('release-drawing');
+      await expect(body).toHaveAttribute('data-flushing-draft', 'yes');
+      assert.equal(await body.getAttribute('data-drained'), null);
+      await signal('release-metadata');
+      await expect(body).toHaveAttribute('data-drained', '71');
+    }
     await page.evaluate(() => window.fixtureTitleBar.fullScreen(false));
     await expect(close).toBeInViewport({ ratio: 1, timeout: 1500 });
     await page.setViewportSize(size);

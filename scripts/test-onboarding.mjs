@@ -43,6 +43,22 @@ try{
  const hold=async(page,method)=>{let release;const gate=new Promise(resolve=>{release=resolve;});await page.route(`**/${method}`,async route=>{await gate;await route.continue();});return ()=>release();};
  await mkdir('.cache',{recursive:true});
 
+ // Info may arrive before the first workspace list. A populated catalog
+ // must never briefly offer the first-run example.
+ {
+  const context=await browser.newContext({viewport:{width:1400,height:900}});
+  let release;
+  const {page,errors}=await open(context,undefined,async page=>{release=await hold(page,'ListCollections');});
+  try {
+   await expect(page.getByText('Connected',{exact:true}).first()).toBeVisible();
+   await expect(page.getByRole('heading',{name:'Start something'})).toBeVisible();
+   await expect(page.getByRole('button',{name:'Try a read-only example'})).toHaveCount(0);
+  } finally {release();}
+  await expect(page.getByRole('navigation',{name:'Workspaces'})).toContainText('Alpha feature');
+  await expect(page.getByRole('button',{name:'Try a read-only example'})).toHaveCount(0);
+  await drainPageErrors(errors);assert.deepEqual(errors,[]);await context.close();
+ }
+
  // (a) A fresh install: no workspace, no conversation.
  const savedCollections=fixture.collections.splice(0),savedSessions=fixture.sessions.splice(0);
  {

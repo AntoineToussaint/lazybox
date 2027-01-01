@@ -9,6 +9,19 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-31.3',
+    date: '2026-12-31',
+    title: 'Pick up interrupted work',
+    items: [
+      { title: 'Review with capacity', body: 'Review skips full usage windows and prefers confirmed capacity within an agent. New workspaces and conversations also check the selected model’s quota.' },
+      { title: 'Recover a chat', body: 'Choose a working account and review saved messages as an unsent draft, or send context to a new chat.' },
+      { title: 'Check the recipient', body: 'The limit card names the account before a handoff and rechecks it when you click. The picker keeps your choice in view as you scroll.' },
+      { title: 'Use the keyboard', body: 'Tab to Add an agent from the open agent picker. Escape returns to the form.' },
+      { title: 'Keep attachments', body: 'Returning a detached chat waits for the latest draft file edits to finish saving.' },
+      { title: 'Read PR activity', body: 'The live bar distinguishes viewing a PR from checking its status after a merge request.' },
+    ],
+  },
+  {
     id: '2026-12-31.2',
     date: '2026-12-31',
     title: 'Workspace deletion confirmations',

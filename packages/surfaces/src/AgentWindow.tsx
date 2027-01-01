@@ -251,7 +251,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
   const deletion = useDeleteConversation(sessionID);
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
   // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
-  const [continuingElsewhere, setContinuingElsewhere] = useState(false);
+  const [continuingElsewhere, setContinuingElsewhere] = useState<'draft' | 'send' | false>(false);
   useEffect(() => setContinuingElsewhere(false), [sessionID]);
   const fileLinks = useFileOpener(session?.collectionId, viewState);
   // Stable, so the memoized messages do not re-render when the opener does.
@@ -765,15 +765,15 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
   };
   const recoverDraft = session?.closed && session.id === sessionID && allowStart && viewState && session.collectionId &&
     purpose === 'coding' && (!session.purpose || session.purpose === 'coding') && !session.lineage?.missionId && !session.lessonReview && !chatReview.asReviewer
-    ? async () => {
+    ? async (profileId: string) => {
       const source = transcript.reader.getSnapshot();
       if (source.loading || source.partial || source.error) throw new Error('Wait for the saved history to load, then try again.');
       const text = recoveryDraft(source.messages);
       if (!text) throw new Error('No saved messages to copy. Start a new conversation instead.');
-      const opened = await api.openSession({ profileId: session.profileId, collectionId: session.collectionId,
+      const opened = await api.openSession({ profileId, collectionId: session.collectionId,
         options: { permission: 'ask', workflow: 'execute' } }, { signal: lifetime.current!.signal });
       const child = opened.session;
-      if (!child || child.closed) throw new Error('Could not start a new conversation. Check the saved account in Settings.');
+      if (!child || child.closed) throw new Error('Could not start a new conversation. Check the selected account in Settings.');
       writeDraft(viewState, child.id, { text, files: [], operationId: '' });
       if (readDraft(viewState, child.id).text !== text) throw new Error('Could not save the draft. The original history is still available.');
       displayHere(child.id);
@@ -926,7 +926,8 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
     displayHere(result.session.id);
     if (result.warning) showToast({ id: `continuation:${result.session.id}`, tone: 'failed', title: `${agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent')} did not get the brief`, body: `It is in the new conversation's message box, ready to send. ${result.warning}` });
   } : undefined;
-  const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
+  const handoff = continuingElsewhere === 'draft' ? recoverDraft : continueElsewhere;
+  const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere('send') : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
   const firstTurn = conversation.find(m => m.type === 'operation_accepted' && !m.origin);
   const clearBlocked = transcript.loading || transcript.partial || transcript.error || disconnected || delayed || refreshError
@@ -1085,7 +1086,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
-          {session?.closed && <ResumeBar key={session.id} busy={sending || recovering} onBusy={setRecovering} onRecover={recoverDraft} session={session} canResumeOnSend={canResumeOnSend} onContinue={purpose === 'coding' ? chooseElsewhere : undefined} onResume={resumeSession} onError={setError}/>}
+          {session?.closed && <ResumeBar key={session.id} busy={sending || recovering} onBusy={setRecovering} onRecover={recoverDraft && (() => setContinuingElsewhere('draft'))} session={session} canResumeOnSend={canResumeOnSend} onContinue={purpose === 'coding' ? chooseElsewhere : undefined} onResume={resumeSession} onError={setError}/>}
           {deletion.ownership}
           {fileLinks.element}
           {slash.dialogs}
@@ -1133,7 +1134,7 @@ export function ChatPanel({ onMissingSession, onLessonFinished, purpose = 'codin
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant && !permissionBlocked(undefined, 'yolo', session.missionPermissionCeiling) ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
             subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>
-            {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
+            {handoff && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} draft={continuingElsewhere === 'draft'} onContinue={handoff}
               onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider></ReplyCommands.Provider>}
           {!compactTalk && delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
           {!compactTalk && !transcript.error && <div className="execution-bar"><div className="execution-scroll">

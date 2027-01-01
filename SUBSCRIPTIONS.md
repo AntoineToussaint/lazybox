@@ -564,6 +564,10 @@ reviewer reads no settings at all.
   lists them per subscription and warns when a switch loses one
   ([MCP.md](MCP.md), "claude.ai connectors by subscription").
 
+New workspace, New task and New conversation check the chosen model’s own
+quota as well as account-wide usage. A full model window blocks that model
+until reset. The account can still be used with other models.
+
 ## Checkpoint contents
 
 **Continue in another agent…** (the conversation's ⋯ menu and header context
@@ -578,7 +582,10 @@ read the shared tree (`git status`, `git diff`, `git log`) before resuming. For
 long conversations, it keeps the opening request and prioritizes recent
 context. When no other account of the conversation's agent is ready, the
 limit card also offers it in one click (**Continue in a new <agent>
-conversation**). The source conversation is left as it is; a busy one is
+conversation**). The card names the account and rechecks its sign-in before
+sending. A blocked account stays visible with its reason in **All subscriptions**.
+The picker keeps an explicit selection through refresh and requires another
+choice if that account becomes unavailable. The original chat stays intact. A busy one is
 flagged so two agents do not edit the same files.
 
 The Runner does the handoff (`ContinueElsewhere`,

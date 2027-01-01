@@ -505,3 +505,34 @@ The chat-scroll gate also applies a small downward compositor correction during 
 The chat-scroll-range gate wheels through a 300-turn conversation of uneven rows in WebKit and Chromium, sampling every frame: the scroll range must cover the whole conversation (unmounted history keeps its height in a spacer on each side of the mounted rows), stay within a quarter while unseen history is measured and within 1% once it was, and the thumb must not hop along its track. What was on screen must travel as far as the test turned the wheel, to within 20 px, on a slow page for the upward run (Chromium's CPU four times slower; WebKit busy for 20 ms of every frame): a refined height estimate that shrinks the spacer above a reader near the end of the range once let the browser clamp them there, so the clamp and the correction both moved what they read, and WebKit dropped the scroll in flight (Linux animates each wheel step) whenever the page scrolled the pane during the gesture; corrections now wait in the spacer above the rows until the pane is still, and the gate waits for that too (`data-scroll-settling`). A correction the offset cannot take back at the top of the range (Home, or a fling to the top, during which history mounted) once went in anyway: the browser clamped the offset while the spacer shrank by all of it, and the text jumped up (45 px in the chat-scroll gate's Home step, which failed its first attempt in most CI runs). Only what the offset can give goes now; the rest stays in the spacer, final as shown and not flagged as settling, until the reader scrolls far enough down for it to go unseen (`settleableDebt`, unit-tested in `scripts/chat-scroll-model.test.ts`). It then sets the offset as a thumb drag does, to 30%, the top and the bottom, and expects the messages that belong there. The chat-scroll gate measures reading positions from the spacer above the mounted rows, since that spacer is resized, with the offset, as heights are learned.
 
 The chat-scroll gate keeps native Chromium scrollbars visible and verifies that prompt markers stay inside the content edge, then drags the thumb while output streams. The prompt-navigation gate checks that those markers still navigate the transcript.
+
+## Dogfooding a session
+
+Run `make dogfood-session` or choose **preview-desktop-and-phone-simulation**
+in Run. Open the printed Desktop and Phone links in separate windows. An agent
+can use the same links with its browser. Each run creates fresh simulated
+accounts and conversations on loopback. Use sample data only. The web clients
+are real. The Runner, agent replies, commands and test results are simulated.
+Pair within five minutes. The session expires after 30 minutes. Stop it earlier with Ctrl+C or Stop in Run.
+
+1. On desktop open **Release 2.4 → Bump dependencies**. Leave a draft unsent.
+2. Pair the phone, open the inbox and open **Bump dependencies**. Check that
+   you can identify the command and tell which controls belong to the reply.
+3. Choose **Allow once**. Return to desktop. Look for the result, reload and
+   check the draft. Confirm **Clean the build cache** still needs a decision.
+
+Replay with `make test-dogfood-handoff` or **test-phone-approval-and-desktop-return**.
+The `dogfood-handoff` UI gate uses two independent Chromium contexts. It checks
+the approval target and count, reply menu geometry, completion and draft
+persistence. Inspect the current run's `.cache/handoff-{before,decision,after}.png`
+when captured. Successful CI shards upload those images as a
+`dogfood-handoff-<shard>` artifact for 14 days. Failed browser runs also leave traces under
+`.cache/ui-failures/test-dogfood-handoff`. A passing assertion cannot tell
+whether the person understood the decision. Review the screens as well.
+
+For a new journey, identify the initial state, user actions, expected result,
+forbidden side effects and recovery path. Share the fixture between exploration
+and replay. Record observations with the revision and viewport. Reproduce each
+bug as a failing assertion before fixing it and register the replay in the
+[gate catalog](scripts/release-gates.json). Keep native, real Runner and provider
+checks separate wherever simulation cannot verify the behavior.

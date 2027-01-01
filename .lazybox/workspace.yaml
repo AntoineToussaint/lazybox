@@ -17,6 +17,11 @@ actions:
   open-test-desktop:
     run: make desktop
     concurrent: true
+  preview-desktop-and-phone-simulation:
+    run: make dogfood-session
+    concurrent: true
+  test-phone-approval-and-desktop-return:
+    run: make test-dogfood-handoff
   test-memory-offline:
     run: make test-memory
     concurrent: true

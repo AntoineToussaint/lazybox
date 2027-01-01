@@ -18,6 +18,7 @@ import { reviewShot } from './fixtures/review-shot.mjs';
 // Fake credentials for the redaction tests, assembled so no source line looks like a real one (the secret scan in scripts/check-private.mjs).
 const FAKE_GITHUB_TOKEN = ['ghp', '0123456789abcdefghijABCDEFGHIJ012345'].join('_');
 
+import { startLab } from './ui-lab.mjs';
 const fixture = await startRunnerFixture();
 fixture.versionInfo.version = '0.2.0';
 const saved = [];
@@ -36,6 +37,8 @@ try {
   const session = fixture.sessions[0];
   session.title = 'Fix the login bug in /Users/tester/code/app';
   for (const scheme of ['dark', 'light']) {
+    fixture.runnerSettings.developer = { mode: scheme === 'light' ? 'on' : 'off', experiments: [{ id: 'live-ui', enabled: true }] };
+    fixture.runtimeFor(session.collectionId).actions[1].name = 'test-lazybox-ui';
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage(); page.setDefaultTimeout(10000);
     const errors = []; await collectPageErrors(page, errors);
@@ -43,6 +46,33 @@ try {
     await page.goto(`${origin}/?version=0.2.0&token=${fixture.token}&collection=${session.collectionId}&session=${session.id}`);
     await expect(page.locator('.workspace-header')).toBeVisible();
 
+    await fixture.power.waitForWindow();
+    const live = { kind: 'agent-shot', sessionId: session.id };
+    assert.equal((await fixture.power.post({ ...live, sessionId: 'wrong' })).state, 'failed');
+    if (scheme === 'dark') assert.equal((await fixture.power.post(live)).state, 'failed');
+    else {
+      const consent = page.getByRole('dialog', {name:'Share this screenshot?'});
+      const denied = fixture.power.post(live);
+      await expect(consent).toBeVisible();
+      await page.keyboard.press('Escape');
+      assert.equal((await denied).png, '');
+      const shared = fixture.power.post(live);
+      await consent.getByRole('button', {name:'Share once'}).click();
+      assert.ok((await shared).png);
+      const revoked = fixture.power.post(live);
+      await expect(consent).toBeVisible();
+      fixture.runnerSettings.developer.mode = 'off';
+      await consent.getByRole('button', {name:'Share once'}).click();
+      assert.equal((await revoked).png, '');
+      fixture.runnerSettings.developer.mode = 'on';
+      const navigation = fixture.power.post({kind:'agent-do',actionId:'palette.open',sessionId:session.id});
+      await page.getByRole('button', {name:'Allow once'}).click();
+      assert.equal((await navigation).state, 'done');
+      const palette = page.getByRole('dialog', { name: 'Command palette' });
+      await expect(palette).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(palette).toHaveCount(0);
+    }
     await page.locator('summary[aria-label="Help"]').click();
     await page.getByRole('button', { name: 'Send feedback…', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Send feedback' });
@@ -125,7 +155,21 @@ try {
     assert.equal(saved.length, 1);
     if (scheme === 'dark') await reviewShot(page, { path: '.cache/feedback-sent-dark.png' });
 
-    await page.keyboard.press('Escape');
+    const draft = dialog.getByRole('button', { name: 'Draft UI test' });
+    if (scheme === 'light') {
+      await expect(draft).toBeEnabled();
+      const request = page.evaluate(() => new Promise(resolve => window.addEventListener('lazybox-scoped-compose', event => {
+        resolve({ text: event.detail.text, session: event.detail.sessionId, files: event.detail.files.map(file => file.name) });
+      }, { once: true })));
+      await draft.click();
+      const delivery = await request;
+      assert.equal(delivery.session, session.id);
+      assert.ok(delivery.text.includes('test-lazybox-ui') && delivery.text.includes(report));
+      assert.deepEqual(delivery.files, ['screenshot.png']);
+    } else {
+      await expect(draft).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
     await expect(dialog).toHaveCount(0);
 
     // Narrow: the preview goes below the form.
@@ -138,5 +182,25 @@ try {
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     await context.close();
   }
+  const lab = await startLab(0, createServer);
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(lab.url);
+    await expect(page.locator('.workspace-header')).toBeVisible();
+    await page.locator('summary[aria-label="Help"]').click();
+    await expect(page.getByRole('button', { name: 'Send feedback…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await reviewShot(page, { path: '.cache/feedback-lab.png' });
+    await page.getByText('UI lab · Simulated').click();
+    await expect(page.locator('details > pre').filter({hasText:'Recent simulated Runner calls'})).toContainText('200 ');
+    await expect(page.getByText('UI lab · Simulated', {exact:true})).toBeVisible();
+    await page.keyboard.press('Alt+Shift+l');
+    await expect(page.getByText('UI lab · Simulated')).toBeHidden();
+    await page.keyboard.press('Alt+Shift+l');
+    await page.evaluate(() => console.error('Example UI failure'));
+    await expect(page.getByText('Example UI failure', { exact: false }).first()).toBeVisible();
+    await page.close();
+  } finally { await lab.close(); }
   console.log('PASS Feedback: what is attached is chosen and previewed exactly, credentials and home redacted, conversation only when ticked, saved/copied/pre-filled issue with no upload.');
 } finally { await browser?.close(); await server.close(); await fixture.close(); }

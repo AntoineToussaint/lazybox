@@ -129,6 +129,9 @@ func authorizeExtension(who principal, method string, req any) (principal, error
 // poster is who posts a window request: "" for the owner, a hook's run, or
 // an extension.
 func (who principal) poster() string {
+	if who.agentUI() {
+		return "agent:" + who.session
+	}
 	if who.extension != "" {
 		return "extension:" + who.extension
 	}

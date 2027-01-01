@@ -47,3 +47,8 @@
 .snippet-suggestions summary{cursor:pointer;font-weight:600}
 .snippet-suggestions label{display:block;margin-block:8px}
 .snippet-suggestions textarea{display:block;width:100%;box-sizing:border-box;min-height:4em;font:inherit}
+.feedback-lab{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.feedback-lab label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-weight:600}
+.feedback-lab select{max-width:min(240px,65vw)}
+.feedback-lab small{flex:1 1 180px;color:var(--text-tertiary);line-height:1.45}
+.feedback-lab button{padding:7px 12px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-active);color:var(--text)}

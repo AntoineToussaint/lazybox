@@ -182,6 +182,26 @@ install it from Settings, in the panel, to the agent and in the service's
 tests. `make check` runs `make browser` before those tests; CI's typescript
 job runs the script.
 
+## Testing Lazybox itself
+
+Run **test-lazybox-ui** from a Lazybox checkout with dependencies installed.
+The workspace action serves the current branch on the workspace's loopback
+port. The web client talks to the same disposable Runner fixture as the UI
+gates. Accounts, conversations and command results are simulated. Use this
+for UI tests. Real provider behavior and native desktop integrations need
+separate verification.
+
+From **Help → Send feedback** in Developer Mode, choose **Draft UI test**.
+The draft includes reproduction instructions, the previewed report and any
+selected screenshot. Review personal information before sending. An agent
+with browser access starts the action and opens the returned URL. Watch,
+interrupt or take over through Agent browser as usual.
+
+Open **UI lab · Simulated** for viewport dimensions, console errors and
+recent simulated RPC names and HTTP statuses. **Alt+Shift+L** hides and
+restores the badge for screenshots. Stop the action in Run to discard
+Runner data. Browser storage can persist across reloads.
+
 ## Lifetime and ownership
 
 The service is a child of the Runner (`internal/runner/browser`), started on

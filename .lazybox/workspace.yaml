@@ -1,5 +1,10 @@
 version: 1
 actions:
+  test-lazybox-ui:
+    run: node scripts/ui-lab.mjs
+    url: http://127.0.0.1:$LAZYBOX_PORT
+    port: 1
+    concurrent: true
   preview-branch-with-fake-accounts:
     run: make preview
     default: true

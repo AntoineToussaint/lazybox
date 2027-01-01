@@ -466,3 +466,26 @@ func TestDeveloperDesignBriefing(t *testing.T) {
 		t.Fatal("missing withdrawal")
 	}
 }
+
+func TestLiveUIBriefing(t *testing.T) {
+	b, _, e := briefed(t)
+	d := b.Preferences.Snapshot()
+	d.Developer.Mode = "on"
+	d.Developer.Choices = map[string]bool{"live-ui": true}
+	if err := b.Preferences.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	update := b.BriefingUpdate(e)
+	if !strings.Contains(update.Text, "test-lazybox-ui") || !strings.Contains(update.Text, "approve once") {
+		t.Fatal(update.Text)
+	}
+	asIfStartedBefore(t, b, e, d.Context, update.Versions)
+	d = b.Preferences.Snapshot()
+	d.Developer.Mode = "off"
+	if err := b.Preferences.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.BriefingUpdate(e).Text, "Live Lazybox desktop requests are disabled") {
+		t.Fatal("missing withdrawal")
+	}
+}

@@ -120,6 +120,11 @@ writing only in its own execution's workspace (`PutArtifact`,
 its own execution, `WaitRepositoryRequest` for its own requests — asking,
 never adding; see [workspaces](WORKSPACES.md#when-an-agent-needs-another-repository)).
 The agent may also rename its own workspace display name with `RenameCollection`, pin a spec to its own conversation with `BindDelivery` (`lazybox delivery bind`), read and publish its own conversation's delivery outcome (`GetDeliveryOutcome`, `PublishDeliveryOutcome`, never by Mission task), and record its own review's verdicts with `RecordReviewCriterion` (refused unless it is that review's reviewer).
+With the optional live UI experiment, `PostUiRequest` accepts a screenshot
+request or one of four argument-free navigation actions. The Runner supplies
+the session and sends a distinct consent request to the desktop. Only the
+owner can watch or complete it. `WaitUiRequest` checks the posting session
+and the experiment before returning the answer. See [POWER.md](POWER.md#live-ui-requests).
 Every RPC outside the allowlist, including any added later, answers `PermissionDenied`; a test
 walks the generated service description to keep that exhaustive. Comparisons are constant-time, and the credential never
 appears in an error, journal or response.

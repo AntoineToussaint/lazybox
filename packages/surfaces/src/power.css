@@ -69,3 +69,8 @@
   .power-cheats small{display:none}
   .power-list>li{flex-wrap:wrap}
 }
+.live-ui-consent{width:min(680px,90vw);padding:20px;overflow-wrap:anywhere}
+.live-ui-consent h2{margin:0;font-size:1.2em}
+.live-ui-consent img{display:block;max-width:100%;max-height:50vh;margin:12px auto;border:1px solid var(--line-strong)}
+.live-ui-consent footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.live-ui-consent button{padding:7px 14px;border-radius:6px}

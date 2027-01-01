@@ -255,8 +255,17 @@ fetch has no such limit). `shot` uses the desktop
 webview's own snapshot (`apps/desktop/src-tauri/src/capture.rs`, WKWebView
 `takeSnapshot`): Lazybox only, pixel-exact, no screen-recording permission; a
 panel is cropped by its rectangle, scaled for the page zoom. A browser tab
-cannot take one and says so. All of it is owner-only: an agent cannot take a
-screenshot of your screen.
+cannot take one and says so. The owner can use these commands directly.
+
+### Live UI requests
+
+With **Let agents request a live UI test** enabled in Developer Mode, an
+agent can request `lazybox shot window` or a panel, or `lazybox do` with
+`palette.open`, `settings.open`, `shortcuts.open` or `inbox.open` and no arguments.
+The desktop checks the selected conversation and shows the exact screenshot
+or proposed action. Approve once, deny, or wait 25 seconds for expiry.
+Switching conversations cancels the prompt. Use the [UI lab](BROWSER.md#testing-lazybox-itself)
+for arbitrary clicks, typing and keyboard tests.
 
 **Finding the Runner from any terminal.** The launchers record each
 environment's endpoint locator in `~/.config/lazybox/runners/<dev|working>.json`,

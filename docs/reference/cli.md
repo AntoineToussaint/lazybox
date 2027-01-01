@@ -81,6 +81,9 @@ workspace. An ambiguous name lists the candidates and exits 2.
 | `lazybox repos` | Your repositories and the [home checkout](../guides/home-checkouts.md) of each. |
 | `lazybox repo home <name\|owner/repo> [--create [--path P] \| --adopt PATH \| --forget \| --update]` | Print a repository's home checkout; create one, use a folder you already have, forget it, or update it to the latest default branch. |
 
+In Developer Mode, agents can [request one live screenshot or navigation action](../../POWER.md#live-ui-requests)
+after a separate opt-in. Each request needs confirmation in the desktop app.
+
 Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 `changes`, `usage`, `sessions`, `missions`, `pulls`, `processes`, `actions`, `preview`,
 `files`, `editor`, `artifacts`, `settings`, `inbox`.

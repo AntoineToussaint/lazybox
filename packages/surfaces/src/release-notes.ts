@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2027-01-01.1',
+    date: '2027-01-01',
+    title: 'Test Lazybox with an agent',
+    items: [
+      { title: 'Reproduce feedback', body: 'in a disposable copy of the web UI with simulated accounts. In Developer Mode, use Help → Send feedback → Draft UI test in a Lazybox checkout. Review the draft before sending and watch the agent in Agent browser.' },
+      { title: 'Share one live screenshot', body: 'or approve one navigation request from your selected conversation. Turn this on separately in Developer Mode. You can preview the image and decline every request.' },
+    ],
+  },
+  {
     id: '2026-12-31.3',
     date: '2026-12-31',
     title: 'Pick up interrupted work',

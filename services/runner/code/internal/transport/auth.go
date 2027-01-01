@@ -58,6 +58,14 @@ type AgentCredentials interface {
 // out to can act as the owner. SECURITY.md ("What an agent can reach") says
 // what remains and the design that closes it.
 var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any) bool{
+	pb.RunnerService_PostUiRequest_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.UiRequest)
+		return ok && who.agentUI() && validAgentUI(r)
+	},
+	pb.RunnerService_WaitUiRequest_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.WaitUiRequestRequest)
+		return ok && who.agentUI() && r.Id != ""
+	},
 	// An agent reads and publishes only its own conversation's delivery
 	// outcome (never a task lookup), and records a review verdict only as the
 	// reviewer of its own review (runner.ErrNotReviewer otherwise).

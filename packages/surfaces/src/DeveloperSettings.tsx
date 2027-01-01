@@ -80,7 +80,10 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
           </SettingsRow>}
       </div>)}
     </SettingsGroup>
-    {active && settings.developer && developerActive(settings.developer) && <Diagnostics settings={settings}/>}
+    {active && settings.developer && developerActive(settings.developer) && <>
+      <SettingsGroup title="Test Lazybox with an agent"><p className="settings-empty">In a Lazybox checkout, choose Run → test-lazybox-ui for a disposable workspace with simulated accounts. Use Help → Send feedback → Draft UI test to prepare a conversation. Watch or take over in Agent browser.</p></SettingsGroup>
+      <Diagnostics settings={settings}/>
+    </>}
     <div className="settings-savebar">
       {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dev!==settings.developer ? 'Unsaved changes' : ''}</p>}
       <button className="primary" type="submit" disabled={busy || dev===settings.developer || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>

@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2027-01-01.1] - 2027-01-01 · Test Lazybox with an agent
+
+- **Reproduce feedback** in a disposable copy of the web UI with simulated accounts. In Developer Mode, use Help → Send feedback → Draft UI test in a Lazybox checkout. Review the draft before sending and watch the agent in Agent browser.
+- **Share one live screenshot** or approve one navigation request from your selected conversation. Turn this on separately in Developer Mode. You can preview the image and decline every request.
+
 ## [2026-12-31.3] - 2026-12-31 · Pick up interrupted work
 
 - **Review with capacity** Review skips full usage windows and prefers confirmed capacity within an agent. New workspaces and conversations also check the selected model’s quota.

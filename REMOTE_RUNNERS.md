@@ -1195,10 +1195,10 @@ or SSH selection. Keep the hosted surface separate from the control Bench.
 1. Provision one dedicated atespace, a pinned template and a self-contained
    checkout with a baseline commit. Compute
    [TemplateDigest](services/runner/code/internal/runner/substrate/workspace.go)
-   over the approved v1.0.1 GetActorTemplate result, including its UID and
+   over the approved v1.1.0 GetActorTemplate result, including its UID and
    revision. The template must be immutable under the Runner principal.
 2. After grant validation, pass the owner claim directory, stable workspace ID,
-   Runner ID, generation, template identity, authenticated v1.0.1 Control client,
+   Runner ID, generation, template identity, authenticated v1.1.0 Control client,
    trusted HTTPS router URL, transport and credential supplier to substrate.Open.
    GetActorTemplate, GetActor and CreateActor are the only control calls.
    Placement.ActorName derives a stable name from the workspace ID. Open
@@ -1279,3 +1279,12 @@ module-lazybox commit in `contracts/hub.revision`, then run
 descriptor and generated bindings together. Buf selects the client messages
 without the authority service extensions. The Hub descriptor path is distinct
 from the Runner's api.proto.
+
+### Cross-repository directory check
+
+Run `make check-wire` in the Lazybox Platform workspace with sibling Lazybox
+and module-lazybox checkouts. Its test-only Hub process supplies a one-use
+enrollment token and TLS certificate over a pipe. The `hubinterop` test
+reopens the saved Runner identity before heartbeating. The producer checks
+the owner directory and a second owner's isolation. This test exercises the
+machine route directly and excludes Host sign-in and gateway routing.

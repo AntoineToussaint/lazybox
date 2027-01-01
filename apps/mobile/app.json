@@ -12,6 +12,10 @@
       "supportsTablet": true,
       "config": { "usesNonExemptEncryption": false },
       "infoPlist": {
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"
+        ],
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
       }
     },

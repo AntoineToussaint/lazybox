@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Keyboard, useWindowDimensions, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import type { AgentEvent, Session } from '@lazybox/protocol';
@@ -14,7 +14,9 @@ import { answer, applyOperation, approval, askDenyReason, confirmAllow } from '.
 import { Composer } from '../../src/ui/Composer';
 import { RequestCard } from '../../src/ui/RequestCard';
 import { TranscriptRow } from '../../src/ui/TranscriptRow';
-import { Button, ConnectionBanner, Icon, LiveDot, haptic } from '../../src/ui/kit';
+import { sideBySide } from '../../src/models/inspection';
+import { Inspection } from '../../src/ui/Inspection';
+import { Button, IconButton, ConnectionBanner, Icon, LiveDot, haptic } from '../../src/ui/kit';
 import { radius, space, useTheme } from '../../src/ui/theme';
 
 const idle = () => () => {};
@@ -28,6 +30,13 @@ const idle = () => () => {};
  */
 export default function ConversationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <Conversation key={id} id={id}/>;
+}
+
+function Conversation({ id }: { id: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const wide = sideBySide(width, fontScale);
+  const [review, setReview] = useState(false);
   const { api, info, collections, device, error: pollError, foreground, refresh } = useRunner();
   const theme = useTheme();
   const headerHeight = useHeaderHeight();
@@ -106,8 +115,13 @@ export default function ConversationScreen() {
     </Pressable> : null}
   </>;
 
-  return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1, backgroundColor: theme.bg }}>
-    <Stack.Screen options={{ headerTitle: () => <Pressable style={styles.title} accessibilityRole="button"
+  const inspecting = review && !!api && !!session;
+  return <View style={{ flex: 1, flexDirection: 'row' }}>
+    <View style={{ flex: 1, display: inspecting && !wide ? 'none' : 'flex' }}>
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1, backgroundColor: theme.bg }}>
+    <Stack.Screen options={{ headerRight: () => api && session && !inspecting
+      ? <IconButton icon="rectangle.split.2x1" label="Review commands and changes" testID="open-review" onPress={() => { Keyboard.dismiss(); setReview(true); }}/>
+      : null, headerTitle: () => <Pressable style={styles.title} accessibilityRole="button"
       accessibilityLabel={[conversationName(session, 'Conversation'), workspace, connection.label].filter(Boolean).join(', ')}
       accessibilityHint="Shows conversation details"
       onPress={() => Alert.alert(conversationName(session, 'Conversation'), [workspace, connection.label, sessionStatus(session)].filter(Boolean).join(' · '))}>
@@ -134,7 +148,14 @@ export default function ConversationScreen() {
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
     />
     {api && <Composer key={session?.id} session={session} busy={busy} grants={device?.grants || []} api={api} onSent={() => void refresh()} onError={setError}/>}
-  </KeyboardAvoidingView>;
+    </KeyboardAvoidingView>
+    </View>
+    {inspecting && <View testID={wide ? 'review-beside-chat' : 'review-full-width'}
+      style={{ flex: wide ? 0.88 : 1, borderLeftWidth: wide ? StyleSheet.hairlineWidth : 0, borderColor: theme.line }}>
+      <Inspection key={session.collectionId} api={api} sessionId={id} collectionId={session.collectionId}
+        foreground={foreground} close={() => setReview(false)}/>
+    </View>}
+  </View>;
 }
 
 const styles = StyleSheet.create({

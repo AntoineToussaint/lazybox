@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { attentionTitle, chipAnswer, seenMark } from '@lazybox/surfaces/models';
 import { inboxView, type InboxRow as Row } from '../src/models/inbox';
@@ -28,7 +28,7 @@ export default function InboxScreen() {
     <Icon name="wifi.exclamationmark" size={40} color={theme.warn}/>
     <Text style={[styles.title, { color: theme.textStrong }]}>Can’t reach your computer</Text>
     <Text style={[styles.body, { color: theme.secondary }]}>{phase.message}</Text>
-    <Text style={[styles.hint, { color: theme.muted }]}>Lazybox keeps working there. Check that the computer is awake and that this phone is on the same tailnet.</Text>
+    <Text style={[styles.hint, { color: theme.muted }]}>Lazybox keeps working there. Check that the computer is awake and that this device is on the same tailnet.</Text>
     <Button label="Try again" tone="primary" onPress={runner.retry} style={styles.wide}/>
     <Button label="Forget this pairing" tone="plain" onPress={() => void runner.forget().catch(() => {})}/>
   </Center>;
@@ -135,8 +135,8 @@ function Welcome({ revoked, onPair }: { revoked: boolean; onPair(): void }) {
   const theme = useTheme();
   return <Center>
     <View style={[styles.mark, { backgroundColor: theme.accentBg }]}><Text style={{ fontSize: 34, color: theme.accent }}>✳︎</Text></View>
-    <Text style={[styles.title, { color: theme.textStrong }]}>{revoked ? 'This phone was signed out' : 'Your agents, in your pocket'}</Text>
-    <Text style={[styles.body, { color: theme.secondary }]}>{revoked ? 'It was revoked on your computer, so it can no longer see or answer your agents.' : 'See what needs you, approve, answer and reply to the agents running on your computer.'}</Text>
+    <Text style={[styles.title, { color: theme.textStrong }]}>{revoked ? 'This device was signed out' : Platform.OS === 'ios' && Platform.isPad ? 'Review alongside your agents' : 'Your agents, in your pocket'}</Text>
+    <Text style={[styles.body, { color: theme.secondary }]}>{revoked ? 'It was revoked on your computer, so it can no longer see or answer your agents.' : Platform.OS === 'ios' && Platform.isPad ? 'Read changes and command output beside a conversation. Reply without losing your place.' : 'See what needs you, approve, answer and reply to the agents running on your computer.'}</Text>
     <View style={styles.steps}>
       {['On your computer, open Lazybox → Settings → Devices.', 'Choose Pair a phone.', 'Scan the code with this app, or paste its link.'].map((step, i) =>
         <View key={step} style={styles.step}><Text style={[styles.stepNumber, { color: theme.accent, borderColor: theme.accentLine }]}>{i + 1}</Text><Text style={[styles.stepText, { color: theme.text }]}>{step}</Text></View>)}

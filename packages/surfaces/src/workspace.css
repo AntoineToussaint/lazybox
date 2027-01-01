@@ -428,3 +428,6 @@
 
 .history-refresh-error{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:4px 10px;color:var(--text-muted);font-size:calc(11px * var(--text-scale))}
 .workspace-shell .history-refresh-error button{padding:2px 0;border:0;background:transparent;color:var(--text-soft);text-decoration:underline}
+
+.startup-recovery details,.startup-recovery [role=alert]{flex-basis:100%;overflow-wrap:anywhere;max-height:8em;overflow:auto}
+.startup-recovery summary{cursor:pointer;color:var(--text-secondary)}

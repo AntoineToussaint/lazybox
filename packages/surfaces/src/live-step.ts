@@ -50,7 +50,7 @@ export const isManagedCommandTool = (name: string) => MANAGED.has(name);
  * A step as the live bar says it: the command text where there is one
  * (`pnpm run check`, run in `services/front-door`), or the action in words.
  */
-export function stepDetail(step: RootStep): { code?: string; where?: string; full?: string; words?: string } {
+export function stepDetail(step: RootStep): { code?: string; activity?: PrActivity; where?: string; full?: string; words?: string } {
   const input = step.input && typeof step.input === 'object' && !Array.isArray(step.input) ? step.input as Record<string, any> : {};
   let script: string | string[] = '';
   if (SHELL.has(step.name)) {
@@ -112,7 +112,48 @@ function runPayload(script: string): string {
   return rest || script;
 }
 
-export function commandParts(command: string | readonly string[]): { code: string; where?: string } {
+// Describe the requested action, never a result. Unrecognized scripts keep their original display.
+type PrActivity = { title: string; context: string; watching?: boolean };
+
+function prActivity(line: string): PrActivity | undefined {
+  const parts = line.split(/\s+&&\s+/);
+  const args = parts[0].split(/\s+/).map(arg => arg.replace(/^(['"])(.*)\1$/, '$2'));
+  if (args[0] !== 'gh' || /[;|&`$<>]/.test(parts[0])) return;
+  const option = (key: string) => {
+    const index = args.indexOf(key);
+    return index >= 0 ? args[index + 1] : args.find(a => a.startsWith(key + '='))?.slice(key.length + 1);
+  };
+  if (args[1] === 'event' && args[2] === 'listen' && parts.length === 1) {
+    const pr = option('--resource')?.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?$/);
+    if (!pr) return;
+    const names = new Map([
+      ['com.github.pull_request.review.submitted.v1', 'reviews'],
+      ['com.github.pull_request.head.changed.v1', 'commits'],
+      ['com.github.pull_request.state.changed.v1', 'state changes'],
+    ]);
+    const events = option('--event')?.split(',').map(key => names.get(key));
+    const changes = events?.every((name): name is string => !!name) ? new Intl.ListFormat('en', { style: 'short', type: 'disjunction' }).format(events) : 'updates';
+    return { title: 'Watching PR #' + pr[2], context: pr[1] + ' · Waiting for ' + changes, watching: true };
+  }
+  if (args[1] !== 'pr' || !/^\d+$/.test(args[3] || '')) return;
+  const number = '#' + args[3];
+  const repo = option('--repo') || option('-R');
+  if (args[2] === 'merge') {
+    if (args.includes('--disable-auto') || args.includes('--admin')) return;
+    const mode = args.includes('--squash') ? 'Squash' : args.includes('--rebase') ? 'Rebase' : '';
+    const head = option('--match-head-commit');
+    const verify = parts.length === 2 && parts[1].split(/\s+/).slice(0, 4).join(' ') === 'gh pr view ' + args[3];
+    if (parts.length > 1 && !verify) return;
+    const context = [repo, mode, head && /^[a-f0-9]{7,64}$/i.test(head) && head.slice(0, 8),
+      verify && 'then verify'].filter(Boolean).join(' · ');
+    return { title: (args.includes('--auto') ? 'Enabling auto-merge for PR ' : 'Merging PR ') + number, context };
+  }
+  if (parts.length !== 1) return;
+  if (args[2] === 'view') return { title: 'Reading PR ' + number, context: repo || '' };
+  if (args[2] === 'checks') return { title: (args.includes('--watch') ? 'Watching checks for PR ' : 'Checking CI for PR ') + number, context: repo || '' };
+}
+
+export function commandParts(command: string | readonly string[]): { code: string; activity?: PrActivity; where?: string } {
   const script = typeof command === 'string' ? shellBody(command)
     : command.length === 3 && /(?:^|\/)(?:zsh|bash|sh|dash)$/.test(command[0]) && ['-lc', '-c'].includes(command[1])
       ? command[2] : command.join(' ');
@@ -122,7 +163,8 @@ export function commandParts(command: string | readonly string[]): { code: strin
   if (cd) { where = cd[1].replace(/^["']|["']$/g, ''); first = cd[2]; }
   first = runPayload(first);
   const code = first.length > 120 ? first.slice(0, 119) + '…' : first;
-  return { code: lines.length > 1 ? code + ' …' : code, where };
+  const activity = lines.length === 1 ? prActivity(first) : undefined;
+  return { ...(activity && { activity }), code: lines.length > 1 ? code + ' …' : code, where };
 }
 
 /**

@@ -187,6 +187,18 @@ beside it dictates text into your draft.
 - **End session** stops the agent but keeps the conversation; sending a new
   message resumes it. **Delete conversation…** removes it.
 
+If the agent couldn’t start, open **Show details** for setup guidance.
+**Retry connection** uses the saved account and permissions when the provider
+can resume. A failed retry shows the Runner’s error. Older attempts may have
+only a generic startup failure on record.
+
+In a workspace coding chat, **Recover as draft** opens a new conversation
+with the saved account and **Ask for approval**. Review the draft and add
+your next instruction before sending it. It keeps the opening question and
+recent exchanges when history is long. Attachments, tool records, queued
+messages and unsent edits stay behind. The original chat stays available.
+Resolve any process ownership warning first.
+
 Recognized GPT model IDs use the same hyphenated name in conversation lists,
 the header, the composer, switch confirmations, and the model picker. The header and composer show
 the configured reasoning effort when it is known. During a pending switch, the header shows the
@@ -733,7 +745,13 @@ reload its history to restore the message you were reading.
   Command output and Processes. Once offered, the action stays available for that foreground command as output resumes. Agents' `lazybox run` does this by itself after
   20 seconds by default. A bare `--wait` keeps the command in the foreground until it exits.
   The live bar shows the inner command and keeps the full
-  invocation in its tooltip. It suggests `lazybox run` for recognizable foreground
+  invocation in its tooltip. For GitHub PRs, the bar names the action and PR
+  number. A merge can show its method, expected commit and follow-up status
+  check. This describes the request, without claiming the merge succeeded.
+  A background PR watcher shows the repository and which changes it awaits.
+  **Stop watching** ends that listener and leaves the PR alone. **Interrupt
+  turn** stops the agent’s current turn and cannot undo an accepted merge.
+  Select the summary to inspect output. It suggests `lazybox run` for recognizable foreground
   servers and watchers. Long builds and tests can continue quietly.
   Outside a tool call, two minutes without a new report changes the live bar
   to **No recent activity** and shows the age of the last update. The Runner

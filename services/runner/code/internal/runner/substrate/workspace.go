@@ -65,7 +65,7 @@ type Workspace struct {
 
 var shortName = regexp.MustCompile("^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$")
 
-// TemplateDigest pins the complete approved v1.0.1 template including its UID
+// TemplateDigest pins the complete approved v1.1.0 template including its UID
 // and revision. Compute from GetActorTemplate during approval.
 func TemplateDigest(t *api.ActorTemplate) (string, error) {
 	if t.GetMetadata().GetUid() == "" {

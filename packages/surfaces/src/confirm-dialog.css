@@ -32,7 +32,10 @@
 .confirm-error{margin:14px 0 0;padding:8px 10px;border-radius:6px;background:var(--danger-bg);color:var(--danger-strong);font-size:calc(12px * var(--text-scale));overflow-wrap:anywhere}
 
 .confirm-dialog footer{margin-top:22px}
-/* Ticks every box above: a secondary footer button, apart from Cancel and the confirm button. */
+.workspace-artifact-choice{margin-top:14px}
+.workspace-artifact-choice p{margin:4px 0 0 24px;font-size:calc(12px * var(--text-scale));color:var(--text-muted)}
+.confirm-dialog footer:has(.confirm-check-all){flex-wrap:wrap;row-gap:8px}
+/* Ticks required boxes: a secondary footer button, apart from Cancel and the confirm button. */
 .confirm-dialog footer .confirm-check-all{margin-right:auto}
 /* Another way out than confirming (ConfirmDialog's alternative): a secondary button on a line of its own above
    the usual ones, under the hint that says what it does. */

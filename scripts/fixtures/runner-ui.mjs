@@ -1090,7 +1090,7 @@ actions:
         // Like the Runner (Bench.reconnect): a live conversation that only lost its stream re-attaches its agent in place.
         if(!previous.closed&&/^(provider stream ended|event capture failed)/.test(previous.fault||'')){Object.assign(previous,{fault:'',status:previous.busy?'running':'ready'});mutations.push({method,body});return json({session:previous});}
         let session=sessions.find(s=>s.previousExecutionId===previous.id);
-        if(!session){session={...previous,id:previous.id+'-continued',previousExecutionId:previous.id,conversationId:previous.conversationId||previous.id,closed:false,historical:false,status:'ready'};sessions.push(session);}
+        if(!session){session={...previous,id:previous.id+'-continued',previousExecutionId:previous.id,conversationId:previous.conversationId||previous.id,closed:false,historical:false,status:'ready',fault:''};sessions.push(session);}
         previous.successorExecutionId=session.id;mutations.push({method,body});return json({session});
       }
       // `frozenSessions`: a poll that lags the stream, answering with the session as it was when frozen.

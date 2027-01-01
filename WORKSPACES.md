@@ -790,7 +790,11 @@ how you arrange it:
   to the page when it loads.
 - **Layout** in the header applies a preset, shown as a picture: Chat focus
   (the default), Chat + Changes, Chat + Editor + Terminal, Review (Changes,
-  Editor, Chat), Everything. **Save current layout as…** keeps the arrangement
+  Editor, Chat), Delivery, Everything. Delivery keeps chat over command output,
+  with Changes and Pull requests above Preview. For two displays, right-click
+  Command output and choose **Open in new window**. Move it to the other
+  display to watch the build while reviewing code. Choose **Put back in main
+  window** to bring it back. **Save current layout as…** keeps the arrangement
   by panel kind, for every workspace; saved layouts are renamed and deleted
   from their picture; **Reset to default** goes back to Chat focus. A preset
   keeps every panel the page already has of a kind it uses (the same
@@ -1472,7 +1476,9 @@ detached (its commits may be on no branch) or with a rebase, merge,
 cherry-pick, revert or bisect stopped part-way counts as changed too, even
 when `git status` is clean: removing the worktree deletes its HEAD history and
 the operation's state, so deleting asks you to discard first. When the dialog offers multiple
-options, **Check all** selects them together, including artifact deletion.
+options, **Check all** selects the required confirmations for active sessions
+and workspace files. It also appears for one required confirmation alongside
+optional artifact deletion. It leaves the artifact choice unchanged.
 You can untick any option before choosing **Delete workspace**. Selecting
 the options moves focus to Delete workspace, or Cancel if deletion is blocked.
 Cleanup first fences new workspace

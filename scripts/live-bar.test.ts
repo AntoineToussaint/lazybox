@@ -82,3 +82,16 @@ test('the chat separates CI waits from running, queued and finished commands', (
     '1 command running · Waiting on CI for #469 · 1 command queued');
   assert.equal(status({...watch,argv:['echo','gh run watch 123']}), '1 command running');
 });
+
+test('PR status uses the full invocation, including options beyond the preview', () => {
+  const listen = 'gh event listen --resource https://github.com/example/project/pull/482 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.head.changed.v1';
+  const watch = commandParts(listen.split(' '));
+  assert.equal(watch.activity?.title, 'Watching PR #482');
+  assert.match(watch.activity!.context, /example\/project · Waiting for reviews or commits/);
+  const merge = "cd project && gh pr merge 482 --squash --match-head-commit 6138d3f43e0d02bd2b8318a2ca19ae4a7c1ca8a7 && gh pr view 482 --json state";
+  assert.deepEqual(commandParts(['/bin/zsh', '-lc', merge]).activity, { title: 'Merging PR #482', context: 'Squash · 6138d3f4 · then verify' });
+  assert.equal(commandParts('gh pr merge 482 --auto').activity?.title, 'Enabling auto-merge for PR #482');
+  for (const script of ['echo gh pr merge 482', 'gh pr merge 482 --disable-auto', listen + ' && gh pr merge 482', 'gh pr merge 482 && make test', 'gh pr merge 482\nmake test']) {
+    assert.equal(commandParts(script).activity, undefined, script);
+  }
+});

@@ -65,7 +65,7 @@ function useCommandTail(api: RunnerClient, commandId: string): string {
  * on request, hidden when it is in the way, or the whole of it in the
  * console), the right Stop, and the sub-agents and background commands at work.
  */
-export function LiveBar({ commands = [], api, session, sessionID, live, disconnected, activity, viewState, onInterrupt, onSendDuringWait, onOpenCommand, onOpenFile }: {
+export function LiveBar({ commands = [], api, session, sessionID, live, disconnected, activity: events, viewState, onInterrupt, onSendDuringWait, onOpenCommand, onOpenFile }: {
   commands?: CommandStatus[];
   api: RunnerClient;
   session?: Session;
@@ -86,7 +86,7 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
   // In a turn: working (busy), or in a call that only waits on something else (external).
   const rootBusy = !!session?.busy && !session.closed && (live.tone === 'busy' || live.tone === 'external');
   const background = useBackgroundRunning();
-  const candidate = useMemo(() => rootBusy ? rootStep(activity) : undefined, [rootBusy, activity]);
+  const candidate = useMemo(() => rootBusy ? rootStep(events) : undefined, [rootBusy, events]);
 
   const managed = rootBusy ? runningCommand(commands, sessionID) : undefined;
   // Behind another tab, the command's output is not followed (AgentWindow, the transcript's stream).
@@ -154,6 +154,8 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
   const detail = managed && (!step || isManagedCommandTool(step.name) || !stepDetail(step).code)
     ? { ...commandParts(managed.argv.length ? managed.argv : managed.title), full: managed.argv.join(' ') || managed.title }
     : step ? stepDetail(step) : {};
+  const activity = detail.activity;
+  const summary = activity && [activity.title, activity.context].filter(Boolean).join(' · ');
   const openOutput = managed && onOpenCommand ? () => openInConsole(managed.id) : step ? () => openToolDetails(step.id, sessionID) : undefined;
   const startedAt = step?.startedAt ?? (managed ? seen.current.get(managed.id) : undefined);
   const lines = managed ? outputLines(tail, expanded ? 40 : 3) : [];
@@ -191,16 +193,16 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
     managed && !!tail && { label: 'Copy output', icon: 'copy', run: () => copyText(stripAnsi(tail), 'Copied output') },
   ], { sessionId: sessionID, commandId: managed?.id || '' }, 'Running turn actions');
   return <section className="live-bar" data-expanded={expanded && !hidden || undefined} aria-label="What the agent is doing" onContextMenu={menu}>
-    <div className="live-bar-row" onDoubleClick={event => {
+    <div className="live-bar-row" data-pr={!!activity || undefined} onDoubleClick={event => {
       if (!managed || (event.target instanceof Element && event.target.closest('button, a'))) return;
       if (tailHidden) { showOutput(true); expand(true); }
       else expand(!expanded);
     }}>
       <LiveIndicator tone={tone}/>
       {/* The step and its time, as the status line says them. A step that only waits says what it waits on, not the tool. */}
-      <span className="live-activity" data-tone={tone} title={quiet ? 'The Runner still reports this turn as active.' : undefined} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
+      <span className="live-activity" data-tone={tone} title={quiet ? 'The Runner still reports this turn as active.' : undefined} aria-hidden="true">{activity ? 'In progress' : detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
       {detail.code && (openOutput
-        ? <button type="button" className="live-bar-code live-bar-command" aria-label={`View command output: ${detail.code}`} title={detail.full} onClick={openOutput}>{detail.code}</button>
+        ? <button type="button" className="live-bar-code live-bar-command" aria-label={`View command output: ${summary || detail.code}`} title={detail.full} onClick={openOutput}>{summary || detail.code}</button>
         : <code className="live-bar-code" title={detail.full}>{detail.code}</code>)}
       {detail.where && <span className="live-bar-where" title={detail.where}>in <code>{detail.where}</code></span>}
       <span className="live-bar-actions">
@@ -216,7 +218,7 @@ export function LiveBar({ commands = [], api, session, sessionID, live, disconne
         <button type="button" className="live-bar-button live-bar-stop" disabled={!!managed && stopping === managed.id}
           title={managed ? 'Stop this command: its process group gets SIGTERM, then SIGKILL. The agent sees it ended.' : 'Interrupt the agent’s turn. The conversation continues with your next message.'}
           onClick={() => void stop()}>
-          <Icon name="stop" size={11}/><span>{managed ? stopping === managed.id ? 'Stopping…' : 'Stop command' : 'Interrupt'}</span>
+          <Icon name="stop" size={11}/><span>{managed ? stopping === managed.id ? 'Stopping…' : 'Stop command' : activity ? 'Interrupt turn' : 'Interrupt'}</span>
         </button>
       </span>
     </div>
@@ -257,19 +259,20 @@ export function ActiveRuns({api, commands, disconnected, session, live, onOpen}:
   const oldest = Math.min(...waits.map(w => Number(w.c.startedAtUnixMillis)).filter(t => t > 0));
   const row = (c: CommandStatus, label: string, merge = false) => {
     const command = c.argv.join(' ') || c.title || c.id;
+    const activity = !c.queued && !merge ? commandParts(c.argv.length ? c.argv : command).activity : undefined;
     const start = Number(c.startedAtUnixMillis);
-    return <div key={c.id} className="live-bar-row">
-      <span title={label}>{label}</span>
-      <button className="live-bar-button" type="button" disabled={!onOpen} title={command} onClick={() => onOpen?.(c.id)}>
-        <Icon name="output" size={12}/><code>{command}</code>
+    return <div key={c.id} className="live-bar-row" data-pr={!!activity || undefined}>
+      {!activity && <span title={label}>{label}</span>}
+      <button className="live-bar-button" type="button" disabled={!onOpen} title={command} aria-label={activity ? `View output for ${activity.title} · ${activity.context}` : undefined} onClick={() => onOpen?.(c.id)}>
+        <Icon name="output" size={12}/> {activity ? <span className="pr-run"><strong>{activity.title}</strong> · {activity.context || label}</span> : <code>{command}</code>}
       </button>
       {!c.queued && start > 0 && now >= start && <time>{elapsedLabel(now - start)}</time>}
-      <button type="button" className="live-bar-button live-bar-stop" aria-label={merge ? 'Stop wait and cancel merge step' : 'Stop ' + command}
+      <button type="button" className="live-bar-button live-bar-stop" aria-label={merge ? 'Stop wait and cancel merge step' : activity?.watching ? 'Stop watching ' + activity.title.replace(/^Watching /, '') : 'Stop ' + command}
         onClick={async () => {
           setError('');
           try { await api.cancelCommand({commandId:c.id}); }
           catch (e) { setError('Could not stop ' + command + ' · ' + humanError(e)); }
-        }}>{merge ? 'Stop & cancel merge' : 'Stop'}</button>
+        }}>{merge ? 'Stop & cancel merge' : activity?.watching ? 'Stop watching' : 'Stop'}</button>
     </div>;
   };
   return <section className="active-runs" aria-label="Conversation commands">

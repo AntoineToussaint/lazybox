@@ -23,6 +23,18 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-31.2] - 2026-12-31 · Workspace deletion confirmations
+
+- **Check all** The shortcut appears again when deleting a workspace with artifacts and one required confirmation. It leaves the optional artifact deletion choice unchanged.
+
+## [2026-12-31.1] - 2026-12-31 · Pull request activity in chat
+
+- **See which PR is active** The live bar distinguishes watching for GitHub changes from merging a PR. It shows what the watcher is waiting for and which action you can stop.
+
+## [2026-12-30.6] - 2026-12-30 · Recover a saved chat
+
+- **Agent startup** Retry the connection or open saved workspace messages as a draft in a fresh chat. You can review the text before sending anything.
+
 ## [2026-12-30.5] - 2026-12-30 · A new first run
 
 - **Set up at your own pace** Choose Next to move between setup screens and Finish to close setup. When you want to try a sample task, open Help → Guided tour.

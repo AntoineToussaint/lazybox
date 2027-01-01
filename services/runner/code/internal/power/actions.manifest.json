@@ -1824,6 +1824,10 @@
    "name": "Review"
   },
   {
+   "id": "delivery",
+   "name": "Delivery"
+  },
+  {
    "id": "everything",
    "name": "Everything"
   }

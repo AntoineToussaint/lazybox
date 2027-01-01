@@ -82,7 +82,9 @@ screens, and you can jump directly to any step in the list.
    [Subscriptions and limits](guides/subscriptions.md).
 3. **Your style.** Preview how much detail you see. Open **Agent preferences**
    to change personality or delegation, or continue with the defaults.
-4. **Review.** Check your GitHub and agent connections. Choose **Finish**
+4. **Review.** Check your GitHub and agent connections. If a subscription
+   is at its limit or has a billing problem, choose **Review agents** to see
+   your options and check again. Choose **Finish**
    to close setup, even if you plan to connect an account later. Or choose
    **Take the guided tour** to explore a simulation and return to Review.
 

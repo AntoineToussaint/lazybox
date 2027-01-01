@@ -39,6 +39,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
   const account = connected ? setupAccount(report, runner.info) : undefined;
   const cards = agentCards(report, checking, connected);
   const looking = connected && (checking || (!report && !error));
+  const blocked = !account && !error && !looking && cards.find(card => card.state === 'blocked');
   const readyAgents = cards.filter(card => card.state === 'ready').length;
   const index = SETUP_STEPS.findIndex(s => s.id === step);
 
@@ -68,6 +69,8 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
     heading: 'Agent check unavailable', lead: 'Try again on the Agents screen or finish and check later in Settings.',
   } : looking ? {
     heading: 'Checking your agents', lead: 'You can finish setup while Lazybox checks your accounts.',
+  } : blocked ? {
+    heading: blocked.line, lead: blocked.detail,
   } : {
     heading: 'Connect an agent to start', lead: 'Set up Claude or Codex now, or finish and connect later in Settings.',
   };
@@ -109,7 +112,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
         <AgentCards cards={cards} error={connected ? error : ''} looking={looking} onClaude={onClaude} onSubscription={onSubscription}/>
         {account?.state === 'unverified' && <p className="setup-note">Sign-in is unverified. You can reconnect in Settings → Subscriptions.</p>}
         <div className="setup-buttons"><button type="button" disabled={looking || !connected} onClick={() => void refresh()}>{looking ? 'Checking…' : 'Check again'}</button></div>
-        <details key={account?.profileId} open={connected && !account && !!report && !checking}><summary>Account options</summary>
+        <details key={account?.profileId} open={connected && !account && !blocked && !!report && !checking}><summary>Account options</summary>
           <p><strong>Claude:</strong> add an Anthropic API key. It is the way Anthropic documents for apps built on its Agent SDK, like Lazybox; your own Claude Code sign-in also works, but Anthropic has not confirmed it for such apps. <strong>Codex:</strong> sign in with your ChatGPT plan.</p>
           <div className="setup-buttons"><button type="button" onClick={onClaude}>Add an API key</button><button type="button" onClick={onSubscription}>Sign in to Codex</button></div>
         </details>
@@ -121,7 +124,7 @@ export function Welcome({ step, onStep, viewState, onClose, onRunners, onSubscri
           <div><dt>GitHub</dt><dd>{github.connected ? github.connection!.login : summary.github.state === 'busy' ? 'Checking…' : 'Not connected'}</dd></div>
           <div><dt>Agents</dt><dd>{!connected ? 'Runner disconnected' : error ? 'Check unavailable' : looking ? 'Checking…' : readyAgents ? summary.agents.text : 'None ready'}</dd></div>
         </dl>
-        {connected && !account && !looking && <div className="setup-buttons"><button type="button" onClick={() => onStep('agents')}>Set up an agent</button></div>}
+        {connected && !account && !looking && <div className="setup-buttons"><button type="button" onClick={() => onStep('agents')}>{blocked ? 'Review agents' : 'Set up an agent'}</button></div>}
         <SetupHelp viewState={viewState} onDocs={onDocs}/>
       </>}
     </div>

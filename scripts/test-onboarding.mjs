@@ -274,6 +274,17 @@ try{
   await welcome.getByRole('button',{name:'Set up an agent'}).click();
   await at(welcome,'Meet your agents');
   fixture.availability.codex.installed=true;
+  for(const [state,line,detail] of [['limited','limit reached','Wait for the reset'],['billing','billing problem','Fix the plan with the provider']]){
+   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state};
+   await welcome.getByRole('button',{name:'Check again'}).click();
+   await expect(welcome.locator('.setup-agent-line').filter({hasText:line})).toBeVisible();
+   await expect(welcome.getByText('Account options').locator('..')).not.toHaveAttribute('open','');
+   await forward(welcome);await forward(welcome);
+   await expect(welcome.getByRole('heading',{level:2})).toContainText(line);
+   await expect(welcome).toContainText(detail);
+   await expect(welcome.getByRole('button',{name:'Set up an agent'})).toHaveCount(0);
+   await welcome.getByRole('button',{name:'Review agents'}).click();
+  }
   for(const id of ['codex-default','codex-saved']) fixture.availability.states[id]={state:'sign_in'};
   await welcome.getByRole('button',{name:'Check again'}).click();
   await expect(welcome.getByRole('button',{name:'Connect Codex'})).toBeVisible();

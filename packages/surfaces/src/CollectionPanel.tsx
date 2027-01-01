@@ -15,7 +15,7 @@ import { DeleteWorkspaceDialog } from "./DeleteWorkspaceDialog";
 import { WorkspaceRepositoryDialog } from "./WorkspaceRepositoryDialog";
 import { ConversationList } from "./ConversationList";
 import { NewTaskStart } from "./NewTaskSheet";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { conversationName } from "./conversation-model";
 import type { Collection, Repository, Session } from "@lazybox/protocol";
@@ -268,12 +268,41 @@ function WorkspaceList({
     if (target.sessionId === id) onTarget({ ...target, sessionId: "", commandId: "" });
   });
   const [confirmDelete, setConfirmDelete] = useState<Session>();
+  const afterDelete = useRef("");
+  useLayoutEffect(() => {
+    const id = afterDelete.current;
+    if (!id) return;
+    afterDelete.current = "";
+    if (target.sessionId !== id) return;
+    // The last remaining conversation moves onto the workspace button.
+    const row = panel.current?.querySelector<HTMLButtonElement>(
+      `:is(.workspace-link, .conversation-link)[data-session-id="${CSS.escape(id)}"][aria-current="page"]`,
+    );
+    focusWhenShown(row, { preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }, [target.sessionId]);
+  const confirmRemoval = (session: Session) => {
+    // Snapshot the displayed order before the optimistic removal changes it.
+    const rows = [...panel.current?.querySelectorAll<HTMLButtonElement>(".conversation-link[data-session-id]") || []]
+      .filter(row => !row.disabled && row.getClientRects().length);
+    const current = rows.find(row => row.dataset.sessionId === session.id);
+    const group = current?.closest(".collection-group");
+    const siblings = group ? rows.filter(row => group.contains(row)) : [];
+    const position = current ? siblings.indexOf(current) : -1;
+    const next = position < 0 ? undefined : siblings[position + 1] || siblings[position - 1];
+    deletion.remove(session, () => {
+      const sessionId = next?.dataset.sessionId || "";
+      afterDelete.current = sessionId;
+      onTarget({ ...target, sessionId, commandId: "" });
+    });
+    setConfirmDelete(undefined);
+  };
   useEffect(() => {
     // Let controls, custom bindings and the sidebar's own keymap go first.
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || imeKey(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       if (!["ArrowUp", "ArrowDown", "Backspace"].includes(event.key)) return;
-      // Holding the initiating key can deliver repeats to the confirmation's Cancel button.
+      // Holding the initiating key can deliver repeats to the confirmation button.
       if (event.key === "Backspace" && confirmDelete && event.target instanceof HTMLButtonElement) {
         event.preventDefault();
         return;
@@ -587,14 +616,9 @@ function WorkspaceList({
         onTarget={onTarget}
       />
       {confirmDelete && <ConfirmDialog title="Delete conversation?" label="Delete conversation" closeLabel="Cancel conversation deletion"
-        subject={conversationName(confirmDelete)} confirm="Delete" working="Deleting…"
+        subject={conversationName(confirmDelete)} focus="confirm" confirm="Delete" working="Deleting…"
         onClose={() => setConfirmDelete(undefined)}
-        onConfirm={() => {
-          deletion.remove(confirmDelete, () => {
-            if (target.sessionId === confirmDelete.id) onTarget({ ...target, sessionId: "", commandId: "" });
-          });
-          setConfirmDelete(undefined);
-        }}>
+        onConfirm={() => confirmRemoval(confirmDelete)}>
         You can undo this for one minute. After that, any running processes for this conversation will stop.
       </ConfirmDialog>}
       {deletion.ownership}

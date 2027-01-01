@@ -433,8 +433,10 @@ The message box keeps its usual editing keys.
 
 **Backspace** asks to delete the selected conversation. Selecting a review
 under **Reviews** targets only that review and leaves its author’s conversation
-in place. Check the name,
-then choose **Delete** or press **Esc** to cancel. Confirmed rows disappear
+in place. Check the name and press **Enter** to delete or **Esc** to cancel.
+The next visible conversation in the same workspace takes focus, or the
+previous one if you deleted the last row. Repeat **Backspace**, **Enter**
+to keep going. A bulk deletion still starts on **Cancel**. Confirmed rows disappear
 immediately while the Runner schedules deletion. You can keep working.
 If scheduling fails, the row returns and a notification explains why.
 While the deletion notification is visible, press **⌘Z** (**Ctrl+Z** on Windows

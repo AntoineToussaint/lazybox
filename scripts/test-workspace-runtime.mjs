@@ -19,7 +19,7 @@ import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const runtime = fixture.runtimeFor('alpha');
-for (const name of ['update-dev-from-main', 'preview-branch', 'test-offline', 'test-phone']) {
+for (const name of ['update-dev-from-main', 'preview-branch', 'test-offline', 'test-phone-approval-and-desktop-return']) {
   runtime.actions.push({...runtime.actions[1], name, key:'api/' + name, run:'echo ' + name});
 }
 const mutations = method => fixture.mutations.filter(m => m.method === method);
@@ -88,6 +88,14 @@ try {
   await reviewShot(menu, {path:'.cache/runtime-short-menu.png'});
   await menu.getByRole('button', {name:/Other scripts/}).click();
   await expect(menu.getByRole('button', {name:'Run test-offline'})).toBeVisible();
+  const longLabel = menu.getByRole('button',{name:'Run test-phone-approval-and-desktop-return'}).locator('.run-menu-name');
+  await page.setViewportSize({width:1000,height:640});
+  const oldScale = await page.evaluate(()=>document.documentElement.style.getPropertyValue('--text-scale'));
+  await page.evaluate(()=>document.documentElement.style.setProperty('--text-scale','1.6'));
+  await expect.poll(()=>longLabel.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+  await reviewShot(menu, {path:'.cache/runtime-large-type.png'});
+  await page.evaluate(value=>document.documentElement.style.setProperty('--text-scale',value),oldScale);
+  await page.setViewportSize({width:1440,height:900});
   await expect(menu.getByRole('button', { name: 'Run storybook', exact: true })).toBeDisabled();
   await reviewShot(page, { path: '.cache/runtime-menu.png' });
   await menu.getByRole('button', { name: 'Run test', exact: true }).click();

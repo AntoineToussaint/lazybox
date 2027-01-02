@@ -684,7 +684,10 @@ reinstalling dependencies underneath a running development environment.
 In the Lazybox workspace Actions panel, run **update-dev-from-main**
 (`lazybox/update-dev-from-main`) to build and launch Dev from the latest main, or
 **update-working-from-main** (`lazybox/update-working-from-main`) to build and open Working
-from it. Both actions fetch `origin/main` and build its archived revision using
+from it. Both require a registered Lazybox home checkout. If you already
+run `make dev`, go to **Settings → Repositories → Home checkouts**, select
+Lazybox and choose **Use existing folder…** to register that checkout.
+Select the top-level clone, outside the workspace. Both actions fetch `origin/main` and build its archived revision using
 the existing environment root. If the only local change is an unstaged Runner
 manifest that already matches the fetched revision, the update proceeds and
 leaves the home checkout and edit in place. Other local changes and local

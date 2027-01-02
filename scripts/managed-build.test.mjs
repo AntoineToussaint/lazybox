@@ -9,6 +9,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rebuild, stopDev } from './managed-build.mjs';
 
+test('managed update identifies the missing prerequisite before attempting a build', async () => {
+  await assert.rejects(rebuild({root:tmpdir()}), /Home checkouts.*Use existing folder/);
+  await assert.rejects(rebuild({home:tmpdir()}), /environment root.*Dev or Working/);
+  await assert.rejects(rebuild({}), /Home checkouts.*environment root/);
+});
+
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'managed-build-'));
   t.after(() => rm(root, { recursive: true, force: true }));

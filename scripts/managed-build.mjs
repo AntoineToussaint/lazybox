@@ -321,7 +321,14 @@ export async function takeBuildLock(lock, report = console.log, hooks) {
   throw new Error('A managed build already holds ' + lock);
 }
 export async function rebuild({ home, root, channel, channels = { Dev: dev, Working: working }, report = console.log }) {
-  if (!home || !root || !isAbsolute(home) || !isAbsolute(root)) throw new Error('The Runner must supply the repository home and environment root');
+  const missing = [];
+  if (!home || !isAbsolute(home)) {
+    missing.push('Lazybox needs a home checkout. In Settings → Repositories → Home checkouts, select Lazybox and choose Use existing folder… for your clone, or Create clone if you have none.');
+  }
+  if (!root || !isAbsolute(root)) {
+    missing.push('The Runner did not supply an absolute environment root. Start this update from the Lazybox workspace Run menu in Dev or Working.');
+  }
+  if (missing.length) throw new Error(missing.join(' '));
   const selected = Object.entries(channels).filter(([name]) => channel === undefined || name.toLowerCase() === channel);
   if (!selected.length) throw new Error('Choose a managed build channel: dev or working');
   const lock = join(root, 'managed-build.lock');

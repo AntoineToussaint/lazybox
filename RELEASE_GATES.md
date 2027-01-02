@@ -508,8 +508,7 @@ The chat-scroll gate keeps native Chromium scrollbars visible and verifies that 
 
 ## Dogfooding a session
 
-Run `make dogfood-session` or choose **preview-desktop-and-phone-simulation**
-in Run. Open the printed Desktop and Phone links in separate windows. An agent
+Run `make dogfood-session`. Open the printed Desktop and Phone links in separate windows. An agent
 can use the same links with its browser. Each run creates fresh simulated
 accounts and conversations on loopback. Use sample data only. The web clients
 are real. The Runner, agent replies, commands and test results are simulated.
@@ -521,7 +520,7 @@ Pair within five minutes. The session expires after 30 minutes. Stop it earlier 
 3. Choose **Allow once**. Return to desktop. Look for the result, reload and
    check the draft. Confirm **Clean the build cache** still needs a decision.
 
-Replay with `make test-dogfood-handoff` or **test-phone-approval-and-desktop-return**.
+Replay with `make test-dogfood-handoff`.
 The `dogfood-handoff` UI gate uses two independent Chromium contexts. It checks
 the approval target and count, reply menu geometry, completion and draft
 persistence. Inspect the current run's `.cache/handoff-{before,decision,after}.png`

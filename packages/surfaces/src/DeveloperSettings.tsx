@@ -87,8 +87,10 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
       </div>)}
     </SettingsGroup>
     {active && settings.developer && developerActive(settings.developer) && <>
-      <SettingsGroup title="Running Lazybox" description="Developer Mode works with either launch method. Use Run in a Lazybox workspace for daily updates and agent tests.">
-        <SettingsRow label="Daily use" description="Update and relaunch Dev from the latest main. Keeps your Dev state without watching source files."><code>update-dev-from-main</code></SettingsRow>
+      <SettingsGroup title="Running Lazybox" description="Choose a launch in Run. Your saved Developer Mode preference overrides the app default.">
+        <SettingsRow label="Developer" description="Latest main in Dev. Keeps your sessions and enables Developer Mode by default."><code>make developer</code></SettingsRow>
+        <SettingsRow label="Production" description="Latest main in Working. Uses separate data and defaults to Developer Mode off."><code>make production</code></SettingsRow>
+        <SettingsRow label="Fake setup" description="Start fresh on this branch with simulated accounts. Leaves Dev and Working running."><code>make fake-setup</code></SettingsRow>
         <SettingsRow label="Live editing" description="Run in a terminal for hot reload while editing the checkout."><code>make dev</code></SettingsRow>
         <SettingsRow label="Test with an agent" description="Use simulated accounts on this branch. Help → Send feedback → Draft UI test prepares a request you can watch in Agent browser."><code>test-lazybox-ui</code></SettingsRow>
       </SettingsGroup>

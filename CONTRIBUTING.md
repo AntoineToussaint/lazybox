@@ -25,6 +25,10 @@ make dev             # build and run Lazybox Dev; it reloads as you edit
 make help            # every target
 ```
 
+For [daily launches on macOS](ENVIRONMENTS.md#daily-launches-on-macos), use
+`make developer` for Dev or `make production` for Working. Both fetch latest main.
+Use `make fake-setup` for a fresh setup with simulated accounts on this branch.
+
 **Dev, Working and the installed app** are three separate installations, each
 with its own app identity, Runner, data and launchd job, so experimenting
 never touches your real work ([ENVIRONMENTS.md](ENVIRONMENTS.md)):

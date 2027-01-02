@@ -1,4 +1,4 @@
-// Entry point for the update-dev-from-main and update-working-from-main workspace actions: each takes the latest origin/main first.
+// Entry point for the developer and production actions: each takes the latest origin/main first.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setAsideStaleLock } from './directory-lock.mjs';
 
-import { environmentPaths, startWorkingDesktop, waitForDesktop } from './environments.mjs';
+import { resolveEnvironments } from './storage.mjs';
+import { refuseEmptyBesideData, validateEnvironmentRoot, environmentPaths, startWorkingDesktop, waitForDesktop } from './environments.mjs';
 import { spawnProcessGroup, stopProcessGroup } from './desktop-dev.mjs';
 
 const exec = promisify(execFile);
@@ -372,8 +373,23 @@ export async function rebuild({ home, workspace, root, channel, channels = { Dev
     if (failed) throw new Error('One or more channels failed');
   } finally { await rm(lock, { recursive: true }); }
 }
+// Terminal launches share the storage resolver and empty-install guard with make dev.
+// Workspace actions must use the Runner's root, never a disposable checkout default.
+export async function launchDaily(channel, fromCheckout, env = process.env, checkout = process.cwd()) {
+  if (!['dev', 'working'].includes(channel)) throw new Error('Choose make developer or make production.');
+  if (!fromCheckout || env.LAZYBOX_WORKTREE) {
+    return rebuild({ workspace: env.LAZYBOX_WORKTREE, home: env.LAZYBOX_REPOSITORY_HOME,
+      root: env.LAZYBOX_ENVIRONMENTS, channel });
+  }
+  const { root, from } = resolveEnvironments({ checkout, env });
+  await mkdir(root, { recursive: true });
+  const canonical = await realpath(root);
+  validateEnvironmentRoot(checkout, canonical);
+  await refuseEmptyBesideData(channel, environmentPaths(canonical, channel, { env }), from, env);
+  return rebuild({ workspace: checkout, root: canonical, channel });
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  rebuild({ workspace: process.env.LAZYBOX_WORKTREE, home: process.env.LAZYBOX_REPOSITORY_HOME, root: process.env.LAZYBOX_ENVIRONMENTS, channel: process.argv[2] }).catch(error => {
+  launchDaily(process.argv[2], process.argv[3] === '--from-checkout').catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });

@@ -11,6 +11,22 @@ and [RELEASING.md](RELEASING.md). It has its own app identity
 launchd job (`ai.lazybox.runner`), runs its Runner without Codefly
 (`lazybox-runner serve`), and never touches Dev or Working.
 
+## Daily launches on macOS
+
+| Run menu | From a terminal in your clone | What opens |
+| --- | --- | --- |
+| **developer** | `make developer` | Dev from latest main, with your Dev sessions. Developer Mode defaults to on. |
+| **production** | `make production` | Working from latest main, with its own sessions. Developer Mode defaults to off. |
+| **fake-setup** | `make fake-setup` | A fresh first run from this checkout with simulated accounts. |
+
+The first two actions fetch main and replace the selected app after validation.
+Production updates the local Working installation. It does not publish a release.
+A saved Developer Mode preference takes precedence in either app.
+Fake setup is the safe default for Run. The separate **test-lazybox-ui** action
+serves the agent browser for feedback and screenshots.
+
+## Hot reload while editing
+
 From the repository root on macOS:
 
 ```sh
@@ -280,7 +296,7 @@ pins, app names, window preferences and the installed app stay in place.
    resuming. In **Settings → Developer Mode**, **Runner default** follows
    the build (Dev on, Working off). Explicit On or Off follows the data.
 
-Subsequent **update-dev-from-main** and **update-working-from-main** builds keep the
+Subsequent **developer** and **production** builds keep the
 assignment if the selected revision supports it. **Run `make restore-data`
 before downgrading either channel or launching from an older checkout.**
 Older launchers ignore the marker and can silently register the original
@@ -681,14 +697,15 @@ reinstalling dependencies underneath a running development environment.
 
 ### Latest main to Dev and to Working, from a conversation
 
-In the Lazybox workspace Actions panel, run **update-dev-from-main**
-(`lazybox/update-dev-from-main`) to build and launch Dev from the latest main, or
-**update-working-from-main** (`lazybox/update-working-from-main`) to build and open Working
-from it. Without a registered home checkout, both fetch and archive origin/main from the workspace repository. Neither changes the workspace branch, index or local files. If you already
-run `make dev`, go to **Settings → Repositories → Home checkouts**, select
-Lazybox and choose **Use existing folder…** to register that checkout.
-Select the top-level clone, outside the workspace. Both actions fetch `origin/main` and build its archived revision using
-the existing environment root. If the only local change is an unstaged Runner
+Choose **developer** or **production** in Run. Approve the revised
+workspace scripts when prompted. Both actions use the Runner’s environment
+root and build an archive of the fetched `origin/main`. Without a registered
+home they fetch from the workspace repository. They leave the workspace
+branch, index and edits untouched. Terminal launches use the clone’s origin
+and the same storage selection as `make dev`.
+
+If a home checkout is registered, workspace actions still use it.
+If the only local change is an unstaged Runner
 manifest that already matches the fetched revision, the update proceeds and
 leaves the home checkout and edit in place. Other local changes and local
 commits in a registered home block the update.
@@ -722,7 +739,7 @@ Dev's persistent state. If that launch fails, the action attempts to restart
 the previous Dev from its original source. It fast-forwards a clean home checkout
 only after the live Runner answers and its desktop renders. A home sync error is reported alongside the running status.
 
-For everyday use, run **update-dev-from-main** and choose **Settings →
+For everyday use, run **developer** and choose **Settings →
 Developer Mode → On → Save developer settings** to keep experiments available
 regardless of the channel default. You can select each experiment separately.
 

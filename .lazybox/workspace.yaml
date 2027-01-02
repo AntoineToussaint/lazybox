@@ -1,32 +1,17 @@
 version: 1
 actions:
+  developer:
+    run: node scripts/managed-build.mjs dev
+    concurrent: true
+  production:
+    run: node scripts/managed-build.mjs working
+    concurrent: true
+  fake-setup:
+    run: make fake-setup
+    default: true
+  # Agent browser target for feedback. Keep its stable name and allocated port.
   test-lazybox-ui:
     run: node scripts/ui-lab.mjs
     url: http://127.0.0.1:$LAZYBOX_PORT
     port: 1
-    concurrent: true
-  preview-branch-with-fake-accounts:
-    run: make preview
-    default: true
-  # Both take the latest origin/main first: they build a snapshot of the fetched revision.
-  update-dev-from-main:
-    run: node scripts/managed-build.mjs dev
-    concurrent: true
-  update-working-from-main:
-    run: node scripts/managed-build.mjs working
-    concurrent: true
-  # Use this workspace's checkout and its own test bench, leaving Dev and Working alone.
-  start-test-runner:
-    run: make run
-    concurrent: true
-  open-test-desktop:
-    run: make desktop
-    concurrent: true
-  preview-desktop-and-phone-simulation:
-    run: make dogfood-session
-    concurrent: true
-  test-phone-approval-and-desktop-return:
-    run: make test-dogfood-handoff
-  test-memory-offline:
-    run: make test-memory
     concurrent: true

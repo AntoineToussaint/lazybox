@@ -1292,7 +1292,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       </div>)}
     {!fixedWorkspaceId && <div className="account-notices">
       <ReminderNotices/>
-      <AccountNotices onNavigate={target => {
+      <AccountNotices developerOpen={settings && settingsTab === 'developer'} onNavigate={target => {
         if (target === 'disk-cleanup') return openExtensionPanel({ id: 'disk-cleanup', panel: 'main' });
         setSettingsTab(target); setSettings(true);
         return true;

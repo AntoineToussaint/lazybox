@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { developerActive } from './experiments';
 import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
 import { Icon } from './Icons';
@@ -13,7 +14,7 @@ import './claude-auth.css';
  * dismisses it for good (the Runner keeps the dismissal, so every window and
  * device agrees).
  */
-export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions' | 'agents' | 'developer' | 'disk-cleanup'): /** Whether it opened. */ boolean }) {
+export function AccountNotices({ onNavigate, developerOpen }: { developerOpen: boolean; onNavigate(target: 'extensions' | 'agents' | 'developer' | 'disk-cleanup'): /** Whether it opened. */ boolean }) {
   const { api, info, connection } = useRunner();
   const { settings, setSettings } = useRunnerSettings(true, 60_000);
   const [busy, setBusy] = useState(''), [error, setError] = useState('');
@@ -33,7 +34,11 @@ export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions'
     setDismissed({ key: storageKey, id });
     try { sessionStorage.setItem(storageKey, id); } catch { /* Kept for this view. */ }
   };
-  const ids = shownNotices(settings?.notices).filter(id => dismissed?.key !== storageKey || dismissed.id !== id);
+  const ids = shownNotices(settings?.notices).filter(id => {
+    // The migration prompt must not cover the controls it points to.
+    if (id === 'developer-mode-paused' && (developerOpen || (settings?.developer && developerActive(settings.developer)))) return false;
+    return dismissed?.key !== storageKey || dismissed.id !== id;
+  });
   if (!settings || !ids.length) return null;
   const dismiss = async (id: string) => {
     setBusy(id); setError('');

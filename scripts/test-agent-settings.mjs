@@ -35,6 +35,7 @@ try{
  await dialog.locator('label').filter({has:page.getByRole('checkbox',{name:'team/api',exact:true})}).dblclick();await expect(dialog).toHaveCount(0);
  await expect(page.locator('.workspace-row').filter({hasText:'My feature'})).toBeVisible();
  await page.getByRole('button',{name:'Open Developer Mode',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Open Developer Mode',exact:true})).toHaveCount(0);
  await expect(page.getByRole('tab',{name:'Developer Mode',exact:true})).toHaveAttribute('aria-selected','true');
  const mode=page.getByRole('combobox',{name:'Developer Mode',exact:true});
  await expect(page.getByRole('switch',{name:'Factory',exact:true})).toBeDisabled();
@@ -100,6 +101,15 @@ try{
  await expect(review.locator('.dev-review-row strong')).toHaveText(['Conversation beta-session','stopped','missing','quiet']);
  await expect(review).toContainText('History unavailable');
  await reviewShot(review, {path:'.cache/workspace-feedback-mixed.png'});
+ assert.deepEqual(await page.evaluate(()=>({
+   notice: !!document.querySelector('.account-notice'),
+   dirty: !document.querySelector('#developer-panel .settings-savebar button').disabled,
+ })), {notice:false, dirty:false});
+ const factory=page.getByRole('switch',{name:'Factory',exact:true});
+ await factory.uncheck();
+ await expect(page.getByRole('button',{name:'Save developer settings'})).toBeEnabled();
+ await factory.check();
+ await expect(page.getByRole('button',{name:'Save developer settings'})).toBeDisabled();
  fixture.tailReadDelayMs=500;
  await review.getByRole('button',{name:'Review again'}).click();
  await review.getByRole('button',{name:'Cancel review'}).click();

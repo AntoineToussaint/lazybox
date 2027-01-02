@@ -797,6 +797,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   Both features are selected by default inside Developer Mode. On upgrade,
   Working and release users must opt in to resume using them. A notice
   points users upgrading from the previous settings version to this page.
+  The notice hides while the page is open or Developer Mode is active.
+  Reverting all edits disables Save again.
 - **Artifact design preferences** adds optional guidance to coding agents
   at start and on the next message after a change. User requests and
   repository styles take priority. Existing documents are unchanged.

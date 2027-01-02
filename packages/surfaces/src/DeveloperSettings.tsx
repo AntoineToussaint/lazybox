@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { RunnerSettings } from '@lazybox/protocol';
+import { equals } from '@bufbuild/protobuf';
+import { DeveloperSettingsSchema, type RunnerSettings } from '@lazybox/protocol';
 import { traceRows, WorkspaceFeedbackReview } from './WorkspaceFeedbackReview';
 import { developerActive } from './experiments';
 import { useRunner } from './RunnerContext';
@@ -24,6 +25,8 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const [listError, setListError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>();
+  // A settings refresh creates fresh message objects even with no edits.
+  const dirty = !!settings.developer && !equals(DeveloperSettingsSchema, dev, settings.developer);
   const active = developerActive(dev);
   const feedback = active && dev.experiments.some(e => e.id === 'workspace-feedback' && e.enabled);
   const loadWorkspaces = feedback || (active && !!settings.developer && developerActive(settings.developer));
@@ -39,6 +42,7 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const unavailable = feedback && workspaces && dev.feedbackWorkspace && !workspaces.some(ws=>ws.id===dev.feedbackWorkspace);
   return <form className="runner-preferences agent-settings" onSubmit={async event => {
     event.preventDefault();
+    if (!dirty || busy) return;
     setBusy(true); setError('');
     try {
       // A paused, incomplete selection must never activate after switching channels.
@@ -92,8 +96,8 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
       <Diagnostics settings={settings} workspaces={workspaces}/>
     </>}
     <div className="settings-savebar">
-      {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dev!==settings.developer ? 'Unsaved changes' : ''}</p>}
-      <button className="primary" type="submit" disabled={busy || dev===settings.developer || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>
+      {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dirty ? 'Unsaved changes' : ''}</p>}
+      <button className="primary" type="submit" disabled={busy || !dirty || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>
     </div>
   </form>;
 }

@@ -4,7 +4,7 @@ import { useRunner } from './RunnerContext';
 import { ActionMenu } from './ActionMenu';
 import { Icon } from './Icons';
 import { ScriptApprovalDialog } from './ScriptApprovalDialog';
-import { actionName, defaultAction, elapsed, isLive, needsApproval, portLabel, requestActionFocus, requestPreview, runLabel, setupsRunning, useRecentNotice, useTicker, useWorkspaceRuntime } from './workspace-runtime';
+import { actionGroups, actionName, defaultAction, elapsed, isLive, needsApproval, portLabel, requestActionFocus, requestPreview, runLabel, setupsRunning, useRecentNotice, useTicker, useWorkspaceRuntime } from './workspace-runtime';
 import './workspace-runtime.css';
 
 type Props = {
@@ -23,6 +23,7 @@ type Props = {
 export function RunControl({ workspaceId, disabled, onShowPanel }: Props) {
   const { api } = useRunner();
   const { runtime, unsupported, notice, busy, store } = useWorkspaceRuntime(api, workspaceId);
+  const [expanded, setExpanded] = useState(false);
   const [reviewing, setReviewing] = useState('');
   const setups = setupsRunning(runtime);
   const actions = runtime?.actions || [];
@@ -78,20 +79,29 @@ export function RunControl({ workspaceId, disabled, onShowPanel }: Props) {
     {review && <button type="button" className={`run-segment run-review${primary ? ' is-compact' : ''}`} aria-label={`Review ${review.member}’s scripts`} title={review.approval === 'changed' ? `${review.member}’s scripts changed since you approved them` : `${review.member}’s scripts run only after you approve them`} onClick={() => setReviewing(review.member)}>
       <Icon name="alert" size={14}/>{!primary && <span className="run-text">Review scripts</span>}
     </button>}
-    {actions.length > 0 && <ActionMenu label="More actions" className="run-menu" summary={<Icon name="chevron" size={14}/>}>
-      {actions.map(action => {
-        const running = isLive(action.runState), state = runLabel(action.runState);
-        return <div key={action.key} className="run-menu-row">
-          <button type="button" className="run-menu-action" disabled={!running && (!!action.blocked || disabled || busy.has(action.key))} title={action.blocked || action.run} aria-label={running ? `Show ${name(action)}, ${state.text}` : `Run ${name(action)}`} onClick={() => running ? (action.url ? preview(action) : showActions(action.key)) : void store.startAction(action, false, actions)}>
-            <span className={`run-state-dot tone-${state.tone}`} aria-hidden="true"/>
-            <span className="run-menu-name">{name(action)}{action.key === fallback?.key && <small> default</small>}</span>
-            <small className="mono">{portLabel(action.port)}</small>
-            <small>{running ? state.text : action.blocked ? 'Needs approval' : '▶'}</small>
-          </button>
-          {running && <>
-            <button type="button" className="run-menu-icon" aria-label={`Restart ${name(action)}`} title="Restart" disabled={busy.has(action.key)} onClick={() => void store.startAction(action, true, actions)}><Icon name="refresh" size={13}/></button>
-            <button type="button" className="run-menu-icon" aria-label={`Stop ${name(action)}`} title="Stop" disabled={busy.has(action.key)} onClick={() => void store.stopAction(action)}><span className="stop-square" aria-hidden="true"/></button>
-          </>}
+    {/* Collapse on opening. Closing happens in click capture, before the chosen script runs. */}
+    {actions.length > 0 && <ActionMenu label="More actions" className="run-menu" onToggle={open => { if (open) setExpanded(false); }} summary={<Icon name="chevron" size={14}/>}>
+      {actionGroups(actions, fallback?.key).map(group => {
+        const collapsible = group.title === 'Other scripts' && group.actions.length > 1;
+        return <div key={group.title} className="run-menu-group">
+          {collapsible ? <button type="button" data-keep-open="" className="run-menu-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <Icon name="chevron" size={12}/> Other scripts ({group.actions.length})
+          </button> : group.title && <div className="run-menu-heading">{group.title}</div>}
+          {(!collapsible || expanded) && group.actions.map(action => {
+            const running = isLive(action.runState), state = runLabel(action.runState);
+            return <div key={action.key} className="run-menu-row">
+              <button type="button" className="run-menu-action" disabled={!running && (!!action.blocked || disabled || busy.has(action.key))} title={action.blocked || action.run} aria-label={running ? `Show ${name(action)}, ${state.text}` : `Run ${name(action)}`} onClick={() => running ? (action.url ? preview(action) : showActions(action.key)) : void store.startAction(action, false, actions)}>
+                <span className={`run-state-dot tone-${state.tone}`} aria-hidden="true"/>
+                <span className="run-menu-name">{name(action)}{group.title !== 'Default' && action.key === fallback?.key && <small> default</small>}</span>
+                {action.url && <small className="mono">{portLabel(action.port)}</small>}
+                <small>{running ? state.text : action.blocked ? 'Needs approval' : '▶'}</small>
+              </button>
+              {running && <>
+                <button type="button" className="run-menu-icon" aria-label={`Restart ${name(action)}`} title="Restart" disabled={busy.has(action.key)} onClick={() => void store.startAction(action, true, actions)}><Icon name="refresh" size={13}/></button>
+                <button type="button" className="run-menu-icon" aria-label={`Stop ${name(action)}`} title="Stop" disabled={busy.has(action.key)} onClick={() => void store.stopAction(action)}><span className="stop-square" aria-hidden="true"/></button>
+              </>}
+            </div>;
+          })}
         </div>;
       })}
       <button type="button" className="run-menu-footer" onClick={() => showActions()}><Icon name="output" size={14}/><span>Show actions and logs</span></button>

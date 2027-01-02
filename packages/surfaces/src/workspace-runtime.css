@@ -30,7 +30,12 @@
 @media (prefers-reduced-motion:reduce){.run-dot,.run-state-dot.is-live,.run-spinner,.preview-progress{animation:none!important}}
 .run-control .run-menu{display:flex}
 .workspace-context-tools .run-control .run-menu>summary{display:flex;align-items:center;justify-content:center;width:26px;height:100%;padding:0;border-radius:0 var(--control-radius,6px) var(--control-radius,6px) 0;opacity:1}
-.run-control .run-menu>.action-popover{width:300px}
+.run-control .run-menu>.action-popover{width:350px;max-height:min(75dvh,560px)}
+.run-menu-heading{margin:0;padding:8px 8px 4px;font-size:calc(11px * var(--text-scale));font-weight:600;color:var(--text-muted)}
+.run-menu-group+.run-menu-group{border-top:1px solid var(--line);margin-top:3px}
+.workspace-shell .run-menu-group .run-menu-more{display:flex;align-items:center;gap:6px;width:100%;margin:0;padding:8px;border:0;background:transparent;font-size:calc(12px * var(--text-scale))}
+.workspace-shell .run-menu-group .run-menu-more:hover{background:var(--surface-strong)}
+.run-menu-more[aria-expanded=false] svg{transform:rotate(-90deg)}
 .run-menu-row{display:flex;align-items:center;gap:2px}
 .workspace-shell .run-menu-row>button{border:0;background:transparent;border-radius:4px;font-size:calc(12px * var(--text-scale));padding:7px 8px;margin:0}
 .workspace-shell .run-menu-row>button:hover:not(:disabled){background:var(--surface-strong)}

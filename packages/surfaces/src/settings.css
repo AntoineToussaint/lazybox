@@ -317,3 +317,8 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .command-names-kept{list-style:none;margin:0;padding:0;border-top:1px solid var(--s-line,var(--line-subtle))}
 .command-names-kept li{display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 16px;font-size:calc(11.5px * var(--text-scale));line-height:1.5;color:var(--text-muted)}
 .command-names-kept li+li{border-top:1px solid var(--s-line,var(--line-subtle))}
+
+.dev-review-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.dev-review-controls select{min-width:0;flex:1 1 220px}
+.dev-review-result{display:grid;gap:6px;margin-top:12px;color:var(--s-muted);font-size:var(--description-size);line-height:1.5}
+.dev-review-result strong{color:var(--s-text)}

@@ -53,6 +53,25 @@ export function actionName(action: Pick<WorkspaceAction, 'member' | 'name'>, all
   const shared = all.some(other => other.name === action.name && other.member !== action.member);
   return shared ? `${action.member} · ${action.name}` : action.name;
 }
+// Keep small menus in repository order. In longer lists, never put a
+// running command or a failure behind the disclosure.
+export function actionGroups(actions: readonly WorkspaceAction[], defaultKey?: string) {
+  if (actions.length <= 5) return [{title: '', actions}];
+  const groups: Record<string, WorkspaceAction[]> = {
+    Running: [], 'Needs attention': [], Default: [], Updates: [], Previews: [], 'Other scripts': [],
+  };
+  for (const action of actions) {
+    const group = isLive(action.runState) ? 'Running'
+      : action.runState?.state === 'failed' ? 'Needs attention'
+      : action.name.startsWith('update-') ? 'Updates'
+      : action.url || action.name.startsWith('preview-') ? 'Previews'
+      : action.key === defaultKey ? 'Default' : 'Other scripts';
+    groups[group].push(action);
+  }
+  const populated = Object.entries(groups).filter(([,rows]) => rows.length).map(([title, actions]) => ({title, actions}));
+  return populated.length > 1 ? populated : [{title: '', actions}];
+}
+
 export const portLabel = (port: number) => port ? `:${port}` : '';
 
 /** The action Run starts. */

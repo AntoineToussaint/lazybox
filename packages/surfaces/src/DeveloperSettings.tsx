@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { RunnerSettings } from '@lazybox/protocol';
+import { WorkspaceFeedbackReview } from './WorkspaceFeedbackReview';
 import { developerActive } from './experiments';
 import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
@@ -8,7 +9,7 @@ import { SettingsGroup, SettingsHeader, SettingsRow, settingsError } from './set
 export function DeveloperSettings() {
   const { settings, error, loading, setSettings } = useRunnerSettings();
   return <>
-    <SettingsHeader title="Developer Mode" description="Experiments on this Runner. These settings never change agent permissions or grant Full Access."/>
+    <SettingsHeader title="Developer Mode" description="Choose experiments for everyone on this Runner. Switching the mode off remembers your choices."/>
     {error ? <p role="alert">{error}</p> : settings?.developer
       ? <DeveloperForm key={String(settings.revision)} settings={settings} onSave={setSettings}/>
       : <p className="settings-empty">{loading ? 'Loading experiments…' : 'Update this Runner to configure Developer Mode.'}</p>}
@@ -25,15 +26,16 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>();
   const active = developerActive(dev);
   const feedback = active && dev.experiments.some(e => e.id === 'workspace-feedback' && e.enabled);
+  const loadWorkspaces = feedback || (active && !!settings.developer && developerActive(settings.developer));
   useEffect(() => {
     setListError('');
-    if (!feedback) { setWorkspaces(undefined); return; }
+    if (!loadWorkspaces) { setWorkspaces(undefined); return; }
     const controller = new AbortController();
     void api.listCollections({}, {signal:controller.signal, timeoutMs:10000}).then(result => {
       if (!controller.signal.aborted) setWorkspaces(result.collections.filter(c => c.state === 'ready'));
     }, failure => { if (!controller.signal.aborted) setListError(settingsError(failure, 'load')); });
     return () => controller.abort();
-  }, [feedback, api, attempt]);
+  }, [loadWorkspaces, api, attempt]);
   const unavailable = feedback && workspaces && dev.feedbackWorkspace && !workspaces.some(ws=>ws.id===dev.feedbackWorkspace);
   return <form className="runner-preferences agent-settings" onSubmit={async event => {
     event.preventDefault();
@@ -49,14 +51,14 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
     finally { setBusy(false); }
   }}>
     <SettingsGroup title="Runner">
-      <SettingsRow label="Developer Mode" htmlFor="developer-mode" description="Off pauses experiments and keeps your choices. Pausing structured memory resets its index.">
+      <SettingsRow label="Developer Mode" htmlFor="developer-mode" description="Choose On to keep Developer Mode enabled across restarts. Runner default follows the launch channel. Off keeps your choices but resets the structured memory index.">
         <select id="developer-mode" disabled={busy} value={dev.mode} onChange={e=>setDev({...dev,mode:e.target.value})}>
           <option value="default">Runner default ({dev.defaultEnabled ? 'On' : 'Off'})</option>
           <option value="on">On</option><option value="off">Off</option>
         </select>
       </SettingsRow>
     </SettingsGroup>
-    <SettingsGroup title="Experiments" description={active ? 'Choose which features to use.' : 'Turn on Developer Mode to use these features.'}>
+    <SettingsGroup title="Experiments" description={active ? dev.experiments.filter(e => e.enabled).length + ' of ' + dev.experiments.length + ' enabled. Turn on only the ones you want.' : 'Turn on Developer Mode to use these features.'}>
       {dev.experiments.map(feature => <div key={feature.id}>
         <SettingsRow label={feature.title} htmlFor={'experiment-'+feature.id} description={feature.description}>
           <span className="settings-switch"><input type="checkbox" role="switch" id={'experiment-'+feature.id}
@@ -81,8 +83,13 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
       </div>)}
     </SettingsGroup>
     {active && settings.developer && developerActive(settings.developer) && <>
-      <SettingsGroup title="Test Lazybox with an agent"><p className="settings-empty">In a Lazybox checkout, choose Run → test-lazybox-ui for a disposable workspace with simulated accounts. Use Help → Send feedback → Draft UI test to prepare a conversation. Watch or take over in Agent browser.</p></SettingsGroup>
-      <Diagnostics settings={settings}/>
+      <SettingsGroup title="Running Lazybox" description="Developer Mode works with either launch method. Use Run in a Lazybox workspace for daily updates and agent tests.">
+        <SettingsRow label="Daily use" description="Update and relaunch Dev from the latest main. Keeps your Dev state without watching source files."><code>update-dev-from-main</code></SettingsRow>
+        <SettingsRow label="Live editing" description="Run in a terminal for hot reload while editing the checkout."><code>make dev</code></SettingsRow>
+        <SettingsRow label="Test with an agent" description="Use simulated accounts on this branch. Help → Send feedback → Draft UI test prepares a request you can watch in Agent browser."><code>test-lazybox-ui</code></SettingsRow>
+      </SettingsGroup>
+      {!feedback && listError && <p role="alert">{listError} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry workspace list</button></p>}
+      <Diagnostics settings={settings} workspaces={workspaces}/>
     </>}
     <div className="settings-savebar">
       {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dev!==settings.developer ? 'Unsaved changes' : ''}</p>}
@@ -92,7 +99,7 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
 }
 
 // Inspect only on demand. Keep event metadata in memory, never the payloads.
-function Diagnostics({settings}: {settings: RunnerSettings}) {
+function Diagnostics({settings,workspaces}: {settings: RunnerSettings; workspaces?: {id:string;name:string}[]}) {
   const {api} = useRunner();
   const [sessions,setSessions] = useState<{id:string;title:string}[]>([]);
   const [sessionId,select] = useState('');
@@ -120,7 +127,13 @@ function Diagnostics({settings}: {settings: RunnerSettings}) {
     },e=>{if(!ctrl.signal.aborted)setError(settingsError(e,'load'));});
     return ()=>ctrl.abort();
   },[api,sessionId,refresh]);
-  return <SettingsGroup title="Diagnostics" description="Inspect this Runner without changing the conversation.">
+  return <>
+    <WorkspaceFeedbackReview workspaces={workspaces} inspect={chat => {
+      setSessions(list => list.some(s => s.id === chat.id) ? list : [chat, ...list]);
+      setTrace(undefined); select(chat.id); reload(n => n+1);
+      document.getElementById('dev-trace')?.focus();
+    }}/>
+    <SettingsGroup title="Diagnostics" description="Inspect this Runner without changing the conversation.">
     <details><summary>Inspect agent instructions</summary>
       <p>Current Runner defaults. Repository guidance and live conversation updates are separate.</p>
       {Object.entries({Shared:settings.context,Claude:settings.claudeContext,Codex:settings.codexContext}).map(([label,text])=>text &&
@@ -138,5 +151,5 @@ function Diagnostics({settings}: {settings: RunnerSettings}) {
       <button type="button" onClick={()=>reload(n=>n+1)}>Refresh trace</button>
       {trace && <pre style={{overflow:'auto',maxHeight:'18rem'}}>{trace.filter(row=>internal||!row.internal).map(row=>row.line).join('\n')||'No matching events'}</pre>}
     </>}
-  </SettingsGroup>;
+  </SettingsGroup></>;
 }

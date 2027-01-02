@@ -9,6 +9,16 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2027-01-01.2',
+    date: '2027-01-01',
+    title: 'Keyboard cleanup and Developer Mode',
+    items: [
+      { title: 'Delete conversations from the keyboard.', body: 'Press Backspace, then Enter to confirm or Esc to cancel. Focus moves to a neighboring conversation in the same workspace so you can repeat the shortcut. Undo stays available for one minute.' },
+      { title: 'Review conversations before archiving.', body: 'In Developer Mode, choose a workspace to see failures, interruptions, approval requests and questions. Inspect a conversation’s trace without publishing a report.' },
+      { title: 'Find the right script faster.', body: 'Long Run menus group updates and previews, keep running and failed actions visible, and tuck less common scripts under Other scripts.' },
+    ],
+  },
+  {
     id: '2027-01-01.1',
     date: '2027-01-01',
     title: 'Test Lazybox with an agent',

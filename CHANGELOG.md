@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2027-01-01.2] - 2027-01-01 · Keyboard cleanup and Developer Mode
+
+- **Delete conversations from the keyboard.** Press Backspace, then Enter to confirm or Esc to cancel. Focus moves to a neighboring conversation in the same workspace so you can repeat the shortcut. Undo stays available for one minute.
+- **Review conversations before archiving.** In Developer Mode, choose a workspace to see failures, interruptions, approval requests and questions. Inspect a conversation’s trace without publishing a report.
+- **Find the right script faster.** Long Run menus group updates and previews, keep running and failed actions visible, and tuck less common scripts under Other scripts.
+
 ## [2027-01-01.1] - 2027-01-01 · Test Lazybox with an agent
 
 - **Reproduce feedback** in a disposable copy of the web UI with simulated accounts. In Developer Mode, use Help → Send feedback → Draft UI test in a Lazybox checkout. Review the draft before sending and watch the agent in Agent browser.

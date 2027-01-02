@@ -549,3 +549,24 @@ test('an older unresponsive launcher warns after 60 s and still hands off its re
   assert.match(warnings[0], /Force Quit.*Runner.*Agents keep running in session hosts/);
   assert.match(warnings[1], /70 s/);
 });
+
+test('without a home both daily channels fetch main and leave workspace edits and commits alone', async t => {
+  const {root, home: workspace, git, revision} = await fixture(t);
+  git(workspace, 'switch', '-c', 'feature');
+  git(workspace, 'commit', '--allow-empty', '-m', 'work in progress');
+  const before = git(workspace, 'rev-parse', 'HEAD');
+  await writeFile(join(workspace, 'edit'), 'keep');
+  const seen = [];
+  const build = async options => {
+    assert.equal(options.home, undefined);
+    assert.equal(options.repository, workspace);
+    seen.push(options.revision);
+    return 'running';
+  };
+  for (const channel of ['dev', 'working']) {
+    await rebuild({root, workspace, channel, channels:{Dev:build, Working:build}, report:()=>{}});
+  }
+  assert.deepEqual(seen, [revision, revision]);
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), before);
+  assert.equal(await readFile(join(workspace, 'edit'), 'utf8'), 'keep');
+});

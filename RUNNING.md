@@ -10,7 +10,7 @@ and the remaining crash-recovery boundaries.
 
 ## Preview this checkout on macOS
 
-Choose **Run → preview-branch-with-fake-accounts** in this workspace, or run `make preview`.
+Choose **Run → fake-setup** in this workspace, or run `make fake-setup`.
 Approve the workspace scripts when prompted. The action builds the current
 checkout, including local edits, and opens **Lazybox Preview** with its own
 simulated Runner. The first build needs Node, npm, Rust and the macOS build

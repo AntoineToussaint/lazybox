@@ -66,7 +66,7 @@ try{
  await expect(page.getByText('You are running inside Lazybox.',{exact:true})).toBeVisible();
  const events=fixture.openEvents('alpha-session');
  events.push({type:'turn_ended',status:'completed',text:'private trace payload'});
- await expect(page.getByText('update-dev-from-main',{exact:true})).toBeVisible();
+ for (const command of ['make developer','make production','make fake-setup']) await expect(page.getByText(command,{exact:true})).toBeVisible();
  events.push({type:'failure',text:'private failure payload'});
  // The failure should still be inspectable after noisy internal records.
  for (let i=0;i<110;i++) events.push({type:'internal',text:'private trace payload'});

@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { rebuild, stopDev } from './managed-build.mjs';
+import { launchDaily, rebuild, stopDev } from './managed-build.mjs';
 
 test('managed update identifies the missing prerequisite before attempting a build', async () => {
   await assert.rejects(rebuild({root:tmpdir()}), /Home checkouts.*Use existing folder/);
@@ -240,6 +240,11 @@ setInterval(() => {}, 1000);
   const lines = [], request = { ...f, report: line => lines.push(line) };
   const lock = join(f.root, 'dev/launch.lock');
   try {
+    await launchDaily('dev', true, { LAZYBOX_V2_ENVIRONMENTS: f.root, XDG_CONFIG_HOME: f.root }, f.home);
+    assert.equal(f.git(f.home, 'status', '--porcelain'), '');
+    assert.notEqual(f.git(f.home, 'rev-parse', 'HEAD'), revision);
+    assert.equal(JSON.parse(await readFile(join(lock, 'control.json'))).revision, revision);
+    // Now exercise a registered home's fast-forward (including its .gitignore).
     await rebuild({ ...request, channel: 'dev' });
     const first = JSON.parse(await readFile(join(lock, 'control.json')));
     await writeFile(join(f.root, 'cancel-handoff'), '');
@@ -548,4 +553,50 @@ test('an older unresponsive launcher warns after 60 s and still hands off its re
   assert.ok(warnings[0].includes(join(f.root, 'working', 'state', 'runner.lock')));
   assert.match(warnings[0], /Force Quit.*Runner.*Agents keep running in session hosts/);
   assert.match(warnings[1], /70 s/);
+});
+
+test('without a home both daily channels fetch main and leave workspace edits and commits alone', async t => {
+  const {root, home: workspace, git, revision} = await fixture(t);
+  git(workspace, 'switch', '-c', 'feature');
+  git(workspace, 'commit', '--allow-empty', '-m', 'work in progress');
+  const before = git(workspace, 'rev-parse', 'HEAD');
+  await writeFile(join(workspace, 'edit'), 'keep');
+  const seen = [];
+  const build = async options => {
+    assert.equal(options.home, undefined);
+    assert.equal(options.repository, workspace);
+    seen.push(options.revision);
+    return 'running';
+  };
+  for (const channel of ['dev', 'working']) {
+    await rebuild({root, workspace, channel, channels:{Dev:build, Working:build}, report:()=>{}});
+  }
+  assert.deepEqual(seen, [revision, revision]);
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), before);
+  assert.equal(await readFile(join(workspace, 'edit'), 'utf8'), 'keep');
+});
+
+test('daily launches require one explicit mode and preserve the Runner storage boundary', async () => {
+  await assert.rejects(launchDaily(undefined, true), /make developer or make production/);
+  await assert.rejects(launchDaily('working', true, { LAZYBOX_WORKTREE: tmpdir() }), /environment root/);
+});
+
+test('terminal production stages main without moving a feature checkout', async t => {
+  const f = await fixture(t);
+  f.git(f.home, 'switch', '-c', 'feature');
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  await mkdir(join(f.remote, 'scripts'));
+  await writeFile(join(f.remote, 'scripts/environments.mjs'), `
+    if (process.argv[2] !== 'stage') process.exit(1);
+    process.send({id:'candidate', revision:process.env.LAZYBOX_BUILD_REVISION});
+  `);
+  await writeFile(join(f.remote, 'scripts/activate-working.mjs'), `
+    import { writeFileSync } from 'node:fs';
+    writeFileSync(process.env.LAZYBOX_V2_ENVIRONMENTS + '/active', process.env.LAZYBOX_BUILD_REVISION);
+  `);
+  f.git(f.remote, 'add', 'scripts');
+  f.git(f.remote, 'commit', '-m', 'production fixture');
+  await launchDaily('working', true, { LAZYBOX_V2_ENVIRONMENTS:f.root, XDG_CONFIG_HOME:f.root }, f.home);
+  assert.equal(await readFile(join(f.root, 'active'), 'utf8'), f.git(f.remote, 'rev-parse', 'HEAD'));
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
 });

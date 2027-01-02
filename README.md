@@ -124,6 +124,10 @@ privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Contributing
 
+For [daily launches on macOS](ENVIRONMENTS.md#daily-launches-on-macos), use
+`make developer` for Dev or `make production` for Working. Both fetch latest main.
+Use `make fake-setup` for a fresh setup with simulated accounts on this branch.
+
 `make deps` and `make dev` for a hot-reloading Dev app; [CONTRIBUTING.md](CONTRIBUTING.md)
 has the setup, the tests and the conventions, and [AGENTS.md](AGENTS.md)
 the rules for coding agents.

@@ -1,4 +1,4 @@
-// Entry point for the update-dev-from-main and update-working-from-main workspace actions: each takes the latest origin/main first.
+// Entry point for the developer and production actions: each takes the latest origin/main first.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setAsideStaleLock } from './directory-lock.mjs';
 
-import { environmentPaths, startWorkingDesktop, waitForDesktop } from './environments.mjs';
+import { resolveEnvironments } from './storage.mjs';
+import { refuseEmptyBesideData, validateEnvironmentRoot, environmentPaths, startWorkingDesktop, waitForDesktop } from './environments.mjs';
 import { spawnProcessGroup, stopProcessGroup } from './desktop-dev.mjs';
 
 const exec = promisify(execFile);
@@ -26,11 +27,14 @@ async function canSyncHome(home, revision) {
   }
   throw new Error('Repository home must be a clean checkout of main');
 }
+async function fetchMain(repository) {
+  await git(repository, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+  return git(repository, 'rev-parse', 'refs/remotes/origin/main');
+}
 // Fetch the revision once for both channels. The caller decides when the
 // home checkout can move without reloading a live source-watching Dev.
 export async function selectRevision(home, { moveHome = true, beforeMove } = {}) {
-  await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
-  const revision = await git(home, 'rev-parse', 'refs/remotes/origin/main');
+  const revision = await fetchMain(home);
   await canSyncHome(home, revision);
   try { await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision); }
   catch (error) {
@@ -162,14 +166,14 @@ async function pruneDevBuilds(builds, current) {
   }
 }
 
-async function dev({ home, root, revision, env }) {
-  const previousRevision = await git(home, 'rev-parse', 'HEAD');
+async function dev({ repository, home, root, revision, env }) {
+  const previousRevision = home && await git(home, 'rev-parse', 'HEAD');
   const builds = join(root, 'dev', 'builds'), lock = join(root, 'dev', 'launch.lock');
   await mkdir(builds, { recursive: true });
   const candidate = await mkdtemp(join(builds, 'build-source-'));
   let previous, handoffDesktop, live = false;
   try {
-    const source = await archiveSource(home, candidate, revision);
+    const source = await archiveSource(repository, candidate, revision);
     if (!await exists(join(source, 'scripts/managed-build.mjs'))) throw new Error('Selected main has no managed Dev launcher');
     await run(source, process.execPath, ['scripts/environments.mjs', 'prepare-dev'], env);
     const isolated = join(candidate, 'environment');
@@ -177,11 +181,14 @@ async function dev({ home, root, revision, env }) {
       ...env, LAZYBOX_V2_ENVIRONMENTS: isolated,
     });
     await rm(isolated, { recursive: true, force: true });
-    const syncHome = await canSyncHome(home, revision);
-    if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
-    await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
-    if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
+    if (home) {
+      const syncHome = await canSyncHome(home, revision);
+      if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
+      await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
+      if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
+    }
     previous = await stopDev(lock, async control => {
+      if (!home && !control.source) throw new Error('Cannot locate the previous Dev source for rollback. Quit the old Dev launcher before retrying.');
       const paths = environmentPaths(root, 'dev');
       const receipt = join(candidate, 'handoff-ready');
       const cancel = new AbortController();
@@ -216,6 +223,7 @@ async function dev({ home, root, revision, env }) {
     });
     await launchDev({ source, root, revision, prepared: true, env });
     live = true;
+    if (!home) return 'running';
     try {
       if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
       if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) return 'running (home moved during update)';
@@ -260,9 +268,9 @@ async function waitForDev({ reader, child, log, lock, request, revision }) {
   }
   throw new Error('Dev launcher timed out. See ' + log);
 }
-async function working({ home, root, revision, env }) {
+async function working({ repository, root, revision, env }) {
   // Build only tracked bytes from the selected commit, even if home changes.
-  return withSource(home, root, revision, async source => {
+  return withSource(repository, root, revision, async source => {
     const stage = spawn(process.execPath, ['scripts/environments.mjs', 'stage'], {
       cwd: source, env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
@@ -320,10 +328,11 @@ export async function takeBuildLock(lock, report = console.log, hooks) {
   }
   throw new Error('A managed build already holds ' + lock);
 }
-export async function rebuild({ home, root, channel, channels = { Dev: dev, Working: working }, report = console.log }) {
+export async function rebuild({ home, workspace, root, channel, channels = { Dev: dev, Working: working }, report = console.log }) {
   const missing = [];
-  if (!home || !isAbsolute(home)) {
-    missing.push('Lazybox needs a home checkout. In Settings → Repositories → Home checkouts, select Lazybox and choose Use existing folder… for your clone, or Create clone if you have none.');
+  const repository = home || workspace;
+  if (!repository || !isAbsolute(repository)) {
+    missing.push('Run from a Lazybox workspace or register a home checkout. In Settings → Repositories → Home checkouts, select Lazybox and choose Use existing folder… for your clone, or Create clone if you have none.');
   }
   if (!root || !isAbsolute(root)) {
     missing.push('The Runner did not supply an absolute environment root. Start this update from the Lazybox workspace Run menu in Dev or Working.');
@@ -337,9 +346,9 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     let revision;
     try {
-      revision = await selectRevision(home, {
+      revision = home ? await selectRevision(home, {
         moveHome: channels.Dev !== dev && selected.some(([name]) => name === 'Dev'),
-      });
+      }) : await fetchMain(repository);
     }
     catch (error) {
       for (const [name] of selected) report(`[${name}] skipped: ${error.message}`);
@@ -352,7 +361,7 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
     for (const [name, build] of selected) {
       report(`[${name}] building ${revision}`);
       let outcome;
-      try { outcome = `[${name}] ${await build({ home, root, revision, env })} ${revision}`; }
+      try { outcome = `[${name}] ${await build({ repository, home, root, revision, env })} ${revision}`; }
       catch (error) {
         failed = true;
         outcome = `[${name}] failed for ${revision}: ${error.message}`;
@@ -364,8 +373,23 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
     if (failed) throw new Error('One or more channels failed');
   } finally { await rm(lock, { recursive: true }); }
 }
+// Terminal launches share the storage resolver and empty-install guard with make dev.
+// Workspace actions must use the Runner's root, never a disposable checkout default.
+export async function launchDaily(channel, fromCheckout, env = process.env, checkout = process.cwd()) {
+  if (!['dev', 'working'].includes(channel)) throw new Error('Choose make developer or make production.');
+  if (!fromCheckout || env.LAZYBOX_WORKTREE) {
+    return rebuild({ workspace: env.LAZYBOX_WORKTREE, home: env.LAZYBOX_REPOSITORY_HOME,
+      root: env.LAZYBOX_ENVIRONMENTS, channel });
+  }
+  const { root, from } = resolveEnvironments({ checkout, env });
+  await mkdir(root, { recursive: true });
+  const canonical = await realpath(root);
+  validateEnvironmentRoot(checkout, canonical);
+  await refuseEmptyBesideData(channel, environmentPaths(canonical, channel, { env }), from, env);
+  return rebuild({ workspace: checkout, root: canonical, channel });
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  rebuild({ home: process.env.LAZYBOX_REPOSITORY_HOME, root: process.env.LAZYBOX_ENVIRONMENTS, channel: process.argv[2] }).catch(error => {
+  launchDaily(process.argv[2], process.argv[3] === '--from-checkout').catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });

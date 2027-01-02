@@ -812,7 +812,10 @@ share the setting. Reopen a panel in another window to refresh its controls.
   Select a workspace and click **Review conversations**. The client looks at
   up to 20 recent entries, reading up to 128 KiB per visible conversation.
   It counts approval requests, questions, failures and interruptions. Use
-  **Inspect trace** to investigate a specific chat. These are clues for UI
+  **Inspect trace** to investigate a specific chat. Failures and interrupted
+  turns appear first. The review reads up to three histories concurrently,
+  reports progress and marks missing or partial histories. Changing the
+  workspace clears the previous trace. These are clues for UI
   improvements, not confirmed bugs. The review stays local to the client,
   displays conversation titles and excludes message text and commands from
   results. It does not publish an artifact or require automatic feedback.
@@ -833,7 +836,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   same archive request does not publish another version.
   Collection is best effort and requires the destination to remain active.
 - **Diagnostics** lets you inspect configured Runner instructions and recent
-  event metadata from a selected conversation. It uses existing owner
+  event metadata from a selected conversation. The trace includes the latest
+  100 visible events and older review signals in the latest 128 KiB. It uses existing owner
   access and hides message text and tool payloads. It does not show the
   complete provider prompt.
 

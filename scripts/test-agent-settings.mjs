@@ -67,6 +67,8 @@ try{
  events.push({type:'turn_ended',status:'completed',text:'private trace payload'});
  await expect(page.getByText('update-dev-from-main',{exact:true})).toBeVisible();
  events.push({type:'failure',text:'private failure payload'});
+ // The failure should still be inspectable after noisy internal records.
+ for (let i=0;i<110;i++) events.push({type:'internal',text:'private trace payload'});
  fixture.openEvents('beta-session').push({type:'failure',text:'another workspace'});
  const review=page.locator('.settings-group').filter({hasText:'Review workspace conversations'});
  const choose=review.getByLabel('Workspace to review');
@@ -79,9 +81,30 @@ try{
  await reviewShot(review, {path:'.cache/workspace-feedback-review.png'});
  await review.getByRole('button',{name:'Inspect trace'}).click();
  await expect(page.getByLabel('Execution trace',{exact:true})).toHaveValue('alpha-session');
+ await expect(page.locator('#developer-panel pre')).toContainText('failure');
  await expect(page.locator('#developer-panel pre')).toContainText('turn_ended');
  await expect(page.locator('#developer-panel pre')).not.toContainText('private trace payload');
  await choose.selectOption('beta');
+ await expect(page.getByLabel('Execution trace',{exact:true})).toHaveValue('');
+ await expect(page.locator('#developer-panel pre')).toHaveCount(0);
+ await expect(review.getByRole('status')).toHaveCount(0);
+ // Unreadable histories must not count as clean chats. Results stay in
+ // priority order even when the Runner returns quiet conversations first.
+ const extra = ['quiet','missing','stopped'].map(id=>({...fixture.sessions[1],id,collectionId:'beta',title:id}));
+ fixture.sessions.unshift(...extra);
+ fixture.openEvents('quiet');
+ fixture.openEvents('missing').missing=true;
+ fixture.openEvents('stopped').push({type:'turn_ended',status:'interrupted'});
+ await review.getByRole('button',{name:'Review conversations'}).click();
+ await expect(review.getByRole('status')).toContainText('Reviewed 3 of 4');
+ await expect(review.locator('.dev-review-row strong')).toHaveText(['Conversation beta-session','stopped','missing','quiet']);
+ await expect(review).toContainText('History unavailable');
+ await reviewShot(review, {path:'.cache/workspace-feedback-mixed.png'});
+ fixture.tailReadDelayMs=500;
+ await review.getByRole('button',{name:'Review again'}).click();
+ await review.getByRole('button',{name:'Cancel review'}).click();
+ fixture.tailReadDelayMs=0;
+ fixture.sessions.splice(0,extra.length);
  await expect(review.getByRole('status')).toHaveCount(0);
  await mode.selectOption('off');
  await expect(review).toHaveCount(0);

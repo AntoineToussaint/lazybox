@@ -322,3 +322,12 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .dev-review-controls select{min-width:0;flex:1 1 220px}
 .dev-review-result{display:grid;gap:6px;margin-top:12px;color:var(--s-muted);font-size:var(--description-size);line-height:1.5}
 .dev-review-result strong{color:var(--s-text)}
+.dev-review-row,.dev-trace-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--s-line)}
+.dev-review-row>div{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.dev-review-row strong{font-size:calc(13px * var(--text-scale));font-weight:550}
+.dev-review-row small{color:var(--s-muted);font-size:var(--description-size)}
+.dev-review-row button,.dev-trace-controls button{flex:none;border:1px solid var(--s-line);padding:6px 10px;border-radius:6px}
+.dev-trace-controls{flex-wrap:wrap}
+.dev-trace{max-height:18rem;overflow:auto;margin:0 16px 16px;padding:12px;background:var(--surface-sunken);line-height:1.7}
+.dev-trace [data-signal]{font-weight:600;color:var(--accent-soft)}
+.dev-trace [data-signal=failures]{color:var(--danger-strong)}

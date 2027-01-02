@@ -436,7 +436,8 @@ under **Reviews** targets only that review and leaves its author’s conversatio
 in place. Check the name and press **Enter** to delete or **Esc** to cancel.
 The next visible conversation in the same workspace takes focus, or the
 previous one if you deleted the last row. Repeat **Backspace**, **Enter**
-to keep going. A bulk deletion still starts on **Cancel**. Confirmed rows disappear
+to keep going. When no conversations remain, focus stays on the empty
+workspace so you can move with the arrow keys. A bulk deletion still starts on **Cancel**. Confirmed rows disappear
 immediately while the Runner schedules deletion. You can keep working.
 If scheduling fails, the row returns and a notification explains why.
 While the deletion notification is visible, press **⌘Z** (**Ctrl+Z** on Windows

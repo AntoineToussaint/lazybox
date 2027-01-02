@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2027-01-01.3] - 2027-01-01 · Follow up on workspace issues
+
+- **Find failures faster.** Workspace reviews show progress and list failures and interrupted conversations first. The trace keeps earlier review signals visible even after a burst of internal events.
+- **Keep navigating** with the arrow keys after deleting a workspace’s last conversation.
+- **Read long script names** in the Run menu at larger text sizes. Dev and Working updates now explain how to register a missing home checkout.
+
 ## [2027-01-01.2] - 2027-01-01 · Keyboard cleanup and Developer Mode
 
 - **Delete conversations from the keyboard.** Press Backspace, then Enter to confirm or Esc to cancel. Focus moves to a neighboring conversation in the same workspace so you can repeat the shortcut. Undo stays available for one minute.

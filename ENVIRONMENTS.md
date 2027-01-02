@@ -684,7 +684,10 @@ reinstalling dependencies underneath a running development environment.
 In the Lazybox workspace Actions panel, run **update-dev-from-main**
 (`lazybox/update-dev-from-main`) to build and launch Dev from the latest main, or
 **update-working-from-main** (`lazybox/update-working-from-main`) to build and open Working
-from it. Both actions fetch `origin/main` and build its archived revision using
+from it. Both require a registered Lazybox home checkout. If you already
+run `make dev`, go to **Settings → Repositories → Home checkouts**, select
+Lazybox and choose **Use existing folder…** to register that checkout.
+Select the top-level clone, outside the workspace. Both actions fetch `origin/main` and build its archived revision using
 the existing environment root. If the only local change is an unstaged Runner
 manifest that already matches the fetched revision, the update proceeds and
 leaves the home checkout and edit in place. Other local changes and local
@@ -794,6 +797,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   Both features are selected by default inside Developer Mode. On upgrade,
   Working and release users must opt in to resume using them. A notice
   points users upgrading from the previous settings version to this page.
+  The notice hides while the page is open or Developer Mode is active.
+  Reverting all edits disables Save again.
 - **Artifact design preferences** adds optional guidance to coding agents
   at start and on the next message after a change. User requests and
   repository styles take priority. Existing documents are unchanged.
@@ -809,7 +814,10 @@ share the setting. Reopen a panel in another window to refresh its controls.
   Select a workspace and click **Review conversations**. The client looks at
   up to 20 recent entries, reading up to 128 KiB per visible conversation.
   It counts approval requests, questions, failures and interruptions. Use
-  **Inspect trace** to investigate a specific chat. These are clues for UI
+  **Inspect trace** to investigate a specific chat. Failures and interrupted
+  turns appear first. The review reads up to three histories concurrently,
+  reports progress and marks missing or partial histories. Changing the
+  workspace clears the previous trace. These are clues for UI
   improvements, not confirmed bugs. The review stays local to the client,
   displays conversation titles and excludes message text and commands from
   results. It does not publish an artifact or require automatic feedback.
@@ -830,7 +838,8 @@ share the setting. Reopen a panel in another window to refresh its controls.
   same archive request does not publish another version.
   Collection is best effort and requires the destination to remain active.
 - **Diagnostics** lets you inspect configured Runner instructions and recent
-  event metadata from a selected conversation. It uses existing owner
+  event metadata from a selected conversation. The trace includes the latest
+  100 visible events and older review signals in the latest 128 KiB. It uses existing owner
   access and hides message text and tool payloads. It does not show the
   complete provider prompt.
 

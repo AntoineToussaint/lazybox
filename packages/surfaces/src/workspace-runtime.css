@@ -40,9 +40,9 @@
 .workspace-shell .run-menu-row>button{border:0;background:transparent;border-radius:4px;font-size:calc(12px * var(--text-scale));padding:7px 8px;margin:0}
 .workspace-shell .run-menu-row>button:hover:not(:disabled){background:var(--surface-strong)}
 .workspace-shell .run-menu-action{flex:1;display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
-.run-menu-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run-menu-name{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
 .run-menu-name small{color:var(--text-muted);font-size:calc(10px * var(--text-scale));margin-left:4px}
-.run-menu-action>small{color:var(--muted,var(--text-muted));font-size:calc(10px * var(--text-scale))}
+.run-menu-action>small{white-space:normal;overflow-wrap:anywhere;color:var(--muted,var(--text-muted));font-size:calc(10px * var(--text-scale))}
 .workspace-shell .run-menu-icon{display:flex;align-items:center;justify-content:center;width:28px;padding:7px 0!important;color:var(--text-secondary)}
 .workspace-shell .run-menu-icon .stop-square{color:var(--danger-soft)}
 .workspace-shell .run-control .action-popover>.run-menu-footer{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);border-radius:0;margin-top:3px}

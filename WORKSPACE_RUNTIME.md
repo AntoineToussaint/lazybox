@@ -16,7 +16,7 @@ The Actions header summarizes setup across repositories. Script errors, failures
   actions stay visible, followed by the default, updates (`update-*`) and
   previews (actions with URLs or `preview-*`). Expand **Other scripts** to
   reach remaining commands. **Show actions and logs** keeps the full list
-  visible per repository. The menu shows ports for actions with URLs.
+  visible per repository. Long script names wrap at larger text sizes. The menu shows ports for actions with URLs.
   A running action in the header shows a live dot,
   its port and how long it has run, with **Stop** beside it. While setup runs
   the control reads *Setting up api · 12s*; click it for the log.

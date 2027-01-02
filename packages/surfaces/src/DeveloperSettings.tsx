@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { RunnerSettings } from '@lazybox/protocol';
-import { WorkspaceFeedbackReview } from './WorkspaceFeedbackReview';
+import { equals } from '@bufbuild/protobuf';
+import { DeveloperSettingsSchema, type RunnerSettings } from '@lazybox/protocol';
+import { traceRows, WorkspaceFeedbackReview } from './WorkspaceFeedbackReview';
 import { developerActive } from './experiments';
 import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
@@ -24,6 +25,8 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const [listError, setListError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [workspaces, setWorkspaces] = useState<{id:string;name:string}[]>();
+  // A settings refresh creates fresh message objects even with no edits.
+  const dirty = !!settings.developer && !equals(DeveloperSettingsSchema, dev, settings.developer);
   const active = developerActive(dev);
   const feedback = active && dev.experiments.some(e => e.id === 'workspace-feedback' && e.enabled);
   const loadWorkspaces = feedback || (active && !!settings.developer && developerActive(settings.developer));
@@ -39,6 +42,7 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
   const unavailable = feedback && workspaces && dev.feedbackWorkspace && !workspaces.some(ws=>ws.id===dev.feedbackWorkspace);
   return <form className="runner-preferences agent-settings" onSubmit={async event => {
     event.preventDefault();
+    if (!dirty || busy) return;
     setBusy(true); setError('');
     try {
       // A paused, incomplete selection must never activate after switching channels.
@@ -92,8 +96,8 @@ function DeveloperForm({settings, onSave}: {settings: RunnerSettings; onSave(val
       <Diagnostics settings={settings} workspaces={workspaces}/>
     </>}
     <div className="settings-savebar">
-      {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dev!==settings.developer ? 'Unsaved changes' : ''}</p>}
-      <button className="primary" type="submit" disabled={busy || dev===settings.developer || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>
+      {error ? <p role="alert">{error}</p> : <p className="settings-dirty">{dirty ? 'Unsaved changes' : ''}</p>}
+      <button className="primary" type="submit" disabled={busy || !dirty || (feedback && !workspaces)}>{busy ? 'Saving…' : 'Save developer settings'}</button>
     </div>
   </form>;
 }
@@ -103,7 +107,7 @@ function Diagnostics({settings,workspaces}: {settings: RunnerSettings; workspace
   const {api} = useRunner();
   const [sessions,setSessions] = useState<{id:string;title:string}[]>([]);
   const [sessionId,select] = useState('');
-  const [trace,setTrace] = useState<{line:string;internal:boolean}[]>();
+  const [trace,setTrace] = useState<ReturnType<typeof traceRows>>();
   const [internal,showInternal] = useState(false);
   const [error,setError] = useState('');
   const [refresh,reload] = useState(0);
@@ -117,20 +121,23 @@ function Diagnostics({settings,workspaces}: {settings: RunnerSettings; workspace
   useEffect(()=>{
     if (!sessionId) return;
     const ctrl = new AbortController();
-    setError('');
+    setError(''); setTrace(undefined);
     void api.readSessionTail({sessionId,maxBytes:128<<10},{signal:ctrl.signal,timeoutMs:8000}).then(page=>{
       if (ctrl.signal.aborted) return;
-      setTrace(page.events.slice(-100).map(({event,cursor,capturedAt,receipt})=>({
-        line:[String(cursor),capturedAt,event?.type || (receipt?'receipt':'metadata'),event?.status].filter(Boolean).join('  '),
-        internal:!event || !['turn_started','turn_ended','approval','question','failure','operation_accepted','tool_activity'].includes(event.type)
-      })));
+      setTrace(traceRows(page.events));
     },e=>{if(!ctrl.signal.aborted)setError(settingsError(e,'load'));});
     return ()=>ctrl.abort();
   },[api,sessionId,refresh]);
+  // Apply visibility before limiting the list. An older event counted in
+  // the review must remain inspectable even after a noisy burst of tools.
+  const visible = trace?.filter(row => internal || !row.internal) || [];
+  const shown = visible.filter((row, i) => row.signal || i >= visible.length - 100);
   return <>
-    <WorkspaceFeedbackReview workspaces={workspaces} inspect={chat => {
+    <WorkspaceFeedbackReview workspaces={workspaces} clearTrace={() => {
+      select(''); setTrace(undefined); setError(''); showInternal(false);
+    }} inspect={chat => {
       setSessions(list => list.some(s => s.id === chat.id) ? list : [chat, ...list]);
-      setTrace(undefined); select(chat.id); reload(n => n+1);
+      setTrace(undefined); showInternal(false); select(chat.id); reload(n => n+1);
       document.getElementById('dev-trace')?.focus();
     }}/>
     <SettingsGroup title="Diagnostics" description="Inspect this Runner without changing the conversation.">
@@ -139,7 +146,7 @@ function Diagnostics({settings,workspaces}: {settings: RunnerSettings; workspace
       {Object.entries({Shared:settings.context,Claude:settings.claudeContext,Codex:settings.codexContext}).map(([label,text])=>text &&
         <div key={label}><strong>{label}</strong><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text}</p></div>)}
     </details>
-    <SettingsRow label="Execution trace" htmlFor="dev-trace" description="Up to 100 recent events. Message text and tool payloads are hidden.">
+    <SettingsRow label="Execution trace" htmlFor="dev-trace" description="The latest 100 visible events plus earlier review signals in the sampled history. Message text and tool payloads are hidden.">
       <select id="dev-trace" value={sessionId} onChange={e=>{setTrace(undefined); select(e.target.value);}}>
         <option value="">Choose a conversation…</option>
         {sessions.map(s=><option key={s.id} value={s.id}>{s.title||s.id}</option>)}
@@ -147,9 +154,13 @@ function Diagnostics({settings,workspaces}: {settings: RunnerSettings; workspace
     </SettingsRow>
     {error && <p role="alert">{error}</p>}
     {sessionId && <>
-      <label><input type="checkbox" checked={internal} onChange={e=>showInternal(e.target.checked)}/> Show internal events</label>
-      <button type="button" onClick={()=>reload(n=>n+1)}>Refresh trace</button>
-      {trace && <pre style={{overflow:'auto',maxHeight:'18rem'}}>{trace.filter(row=>internal||!row.internal).map(row=>row.line).join('\n')||'No matching events'}</pre>}
+      <div className="dev-trace-controls">
+        <label><input type="checkbox" checked={internal} onChange={e=>showInternal(e.target.checked)}/> Show internal events</label>
+        <button type="button" onClick={()=>reload(n=>n+1)}>Refresh trace</button>
+      </div>
+      {!trace && !error && <p role="status">Loading trace…</p>}
+      {trace && <pre className="dev-trace" tabIndex={0}>{shown.length ? shown.map(row =>
+        <span key={row.line} data-signal={row.signal}>{row.line}{'\n'}</span>) : 'No matching events'}</pre>}
     </>}
   </SettingsGroup></>;
 }

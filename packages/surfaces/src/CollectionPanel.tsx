@@ -268,19 +268,21 @@ function WorkspaceList({
     if (target.sessionId === id) onTarget({ ...target, sessionId: "", commandId: "" });
   });
   const [confirmDelete, setConfirmDelete] = useState<Session>();
-  const afterDelete = useRef("");
+  const afterDelete = useRef<{ workspace: string; id: string } | undefined>(undefined);
   useLayoutEffect(() => {
-    const id = afterDelete.current;
-    if (!id) return;
-    afterDelete.current = "";
-    if (target.sessionId !== id) return;
-    // The last remaining conversation moves onto the workspace button.
-    const row = panel.current?.querySelector<HTMLButtonElement>(
-      `:is(.workspace-link, .conversation-link)[data-session-id="${CSS.escape(id)}"][aria-current="page"]`,
-    );
+    const pending = afterDelete.current;
+    if (!pending) return;
+    afterDelete.current = undefined;
+    if (target.collectionId !== pending.workspace || target.sessionId !== pending.id) return;
+    // The last chat moves onto the workspace button. After deleting that
+    // chat, keep the empty workspace focused so arrow navigation still works.
+    const selector = pending.id
+      ? `:is(.workspace-link, .conversation-link)[data-session-id="${CSS.escape(pending.id)}"]`
+      : ".workspace-link";
+    const row = panel.current?.querySelector<HTMLButtonElement>(`${selector}[aria-current="page"]`);
     focusWhenShown(row, { preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
-  }, [target.sessionId]);
+  }, [target.collectionId, target.sessionId]);
   const confirmRemoval = (session: Session) => {
     // Snapshot the displayed order before the optimistic removal changes it.
     const rows = [...panel.current?.querySelectorAll<HTMLButtonElement>(".conversation-link[data-session-id]") || []]
@@ -290,9 +292,9 @@ function WorkspaceList({
     const siblings = group ? rows.filter(row => group.contains(row)) : [];
     const position = current ? siblings.indexOf(current) : -1;
     const next = position < 0 ? undefined : siblings[position + 1] || siblings[position - 1];
+    const sessionId = next?.dataset.sessionId || "";
     deletion.remove(session, () => {
-      const sessionId = next?.dataset.sessionId || "";
-      afterDelete.current = sessionId;
+      afterDelete.current = { workspace: session.collectionId, id: sessionId };
       onTarget({ ...target, sessionId, commandId: "" });
     });
     setConfirmDelete(undefined);

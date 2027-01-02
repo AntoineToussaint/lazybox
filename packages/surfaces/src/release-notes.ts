@@ -9,6 +9,16 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2027-01-01.3',
+    date: '2027-01-01',
+    title: 'Follow up on workspace issues',
+    items: [
+      { title: 'Find failures faster.', body: 'Workspace reviews show progress and list failures and interrupted conversations first. The trace keeps earlier review signals visible even after a burst of internal events.' },
+      { title: 'Keep navigating', body: 'with the arrow keys after deleting a workspace’s last conversation.' },
+      { title: 'Read long script names', body: 'in the Run menu at larger text sizes. Dev and Working updates now explain how to register a missing home checkout.' },
+    ],
+  },
+  {
     id: '2027-01-01.2',
     date: '2027-01-01',
     title: 'Keyboard cleanup and Developer Mode',
